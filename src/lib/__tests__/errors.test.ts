@@ -93,6 +93,15 @@ describe("failureCopy", () => {
 			"Report.pdf",
 		);
 	});
+	it("uses natural phrasing without a file name", () => {
+		expect(failureCopy("permission", "").message).toBe(
+			"Paperwren no longer has access to this file. Choose it again to restore access.",
+		);
+		expect(failureCopy("not_found", "").message).toBe(
+			"This file has been moved or deleted. Choose it again to update this recent.",
+		);
+		expect(failureCopy("empty", "").message).toBe("This file contains no data.");
+	});
 });
 
 describe("an out-of-date WebView", () => {

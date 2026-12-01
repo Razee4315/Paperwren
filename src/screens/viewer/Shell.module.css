@@ -125,7 +125,8 @@
 	gap: 4px;
 	flex-shrink: 0;
 	height: 40px;
-	padding: 0 4px 0 8px;
+	padding-block: 0;
+	padding-inline: 8px 4px;
 	border-bottom: 1px solid var(--line);
 }
 .sideHead > button {
@@ -153,8 +154,10 @@
 	width: 32px;
 	padding: 0;
 }
-.sideTab:hover {
-	color: var(--text);
+@media (hover: hover) {
+	.sideTab:hover {
+		color: var(--text);
+	}
 }
 .sideTab[aria-selected="true"] {
 	background: var(--accent-soft);
@@ -181,9 +184,11 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.sideItem:hover {
-	background: var(--surface-2);
-	color: var(--text);
+@media (hover: hover) {
+	.sideItem:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
 }
 /* The same list in a sheet on a phone: rows a thumb can hit. */
 .listItem {
@@ -197,8 +202,10 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.listItem:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.listItem:hover {
+		background: var(--surface-2);
+	}
 }
 .sideEmpty {
 	padding: 16px 8px;
@@ -227,6 +234,9 @@
 	transform: scaleX(0);
 	transform-origin: left center;
 	pointer-events: none;
+}
+:global(html[dir="rtl"]) .progress {
+	transform-origin: right center;
 }
 /* Zoom level, shown only while a gesture is changing it. */
 .hud {
@@ -433,6 +443,10 @@
 	padding: 0 calc(4px + var(--safe-right)) 0 calc(12px + var(--safe-left));
 	border-top: 1px solid var(--line);
 }
+:global(html[dir="rtl"]) .find {
+	padding-left: calc(4px + var(--safe-left));
+	padding-right: calc(12px + var(--safe-right));
+}
 .find input {
 	flex: 1;
 	min-width: 0;
@@ -480,15 +494,18 @@ button.findCount {
 /* A switch in the find bar: match case, whole words. */
 .findOption {
 	flex-shrink: 0;
-	height: 28px;
+	min-width: 44px;
+	height: 44px;
 	padding: 0 8px;
 	border-radius: var(--r-s);
 	font-size: 12px;
 	font-weight: 800;
 	color: var(--text-3);
 }
-.findOption:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.findOption:hover {
+		background: var(--surface-2);
+	}
 }
 .findOption[aria-pressed="true"] {
 	background: var(--accent-soft);
@@ -504,10 +521,15 @@ button.findCount {
 	inset-inline-end: 16px;
 	width: min(460px, calc(100vw - 32px));
 	height: 44px;
-	padding: 0 4px 0 6px;
+	padding-block: 0;
+	padding-inline: 6px 4px;
 	border: 1px solid var(--line-control);
 	border-radius: var(--r-m);
 	background: var(--surface);
+}
+:global(html.desktop) .findOption {
+	min-width: 0;
+	height: 28px;
 }
 :global(html.desktop) .find input {
 	height: 30px;
@@ -670,9 +692,6 @@ button.findCount {
 	width: 40px;
 	height: 40px;
 }
-.zoom > button:hover:not(:disabled) {
-	background: var(--surface-3);
-}
 .zoomValue {
 	min-width: 76px;
 	height: 40px;
@@ -685,8 +704,13 @@ button.findCount {
 	color: var(--text);
 	transition: color var(--t-fast) var(--ease);
 }
-.zoomValue:hover {
-	color: var(--accent);
+@media (hover: hover) {
+	.zoom > button:hover:not(:disabled) {
+		background: var(--surface-3);
+	}
+	.zoomValue:hover {
+		color: var(--accent);
+	}
 }
 /* The label and every label it may show share one cell: the widest
  * sets the width, only the one in use is seen. */
@@ -855,8 +879,10 @@ button.findCount {
 	font-variant-numeric: tabular-nums;
 	color: var(--text-2);
 }
-.speechRate:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.speechRate:hover {
+		background: var(--surface-2);
+	}
 }
 
 /* Dim the screen: a shade over the document, never the system's own

@@ -140,33 +140,44 @@ export interface FailureCopy {
 }
 
 export function failureCopy(failure: OpenFailure, name: string): FailureCopy {
-	const file = name ? `“${name}”` : t("This file");
 	switch (failure) {
 		case "not_found":
 			return {
 				title: t("File not found"),
-				message: t(
-					"{file} has been moved or deleted. Choose it again to update this recent.",
-					{ file },
-				),
+				message: name
+					? t(
+							"“{name}” has been moved or deleted. Choose it again to update this recent.",
+							{ name },
+						)
+					: t(
+							"This file has been moved or deleted. Choose it again to update this recent.",
+						),
 				action: "locate",
 			};
 		case "permission":
 			return {
 				title: t("Access expired"),
-				message: t(
-					"Paperwren no longer has access to {file}. Choose it again to restore access.",
-					{ file },
-				),
+				message: name
+					? t(
+							"Paperwren no longer has access to “{name}”. Choose it again to restore access.",
+							{ name },
+						)
+					: t(
+							"Paperwren no longer has access to this file. Choose it again to restore access.",
+						),
 				action: "locate",
 			};
 		case "busy":
 			return {
 				title: t("File in use"),
-				message: t(
-					"{file} is open in another app that won't share it. Close it there, then try again.",
-					{ file },
-				),
+				message: name
+					? t(
+							"“{name}” is open in another app that won't share it. Close it there, then try again.",
+							{ name },
+						)
+					: t(
+							"This file is open in another app that won't share it. Close it there, then try again.",
+						),
 				action: null,
 			};
 		case "unreadable":
@@ -175,26 +186,38 @@ export function failureCopy(failure: OpenFailure, name: string): FailureCopy {
 				// On a phone a file comes from an app (a cloud drive, a mail
 				// app), which may be what is missing; a desktop reads its disk.
 				message: isDesktop
-					? t("{file} could not be read.", { file })
-					: t(
-							"{file} could not be read. The app that provided it may be unavailable.",
-							{ file },
-						),
+					? name
+						? t("“{name}” could not be read.", { name })
+						: t("This file could not be read.")
+					: name
+						? t(
+								"“{name}” could not be read. The app that provided it may be unavailable.",
+								{ name },
+							)
+						: t(
+								"This file could not be read. The app that provided it may be unavailable.",
+							),
 				action: "locate",
 			};
 		case "empty":
 			return {
 				title: t("Empty file"),
-				message: t("{file} contains no data.", { file }),
+				message: name
+					? t("“{name}” contains no data.", { name })
+					: t("This file contains no data."),
 				action: null,
 			};
 		case "corrupt":
 			return {
 				title: t("File is damaged"),
-				message: t(
-					"{file} looks damaged or incomplete. Try downloading it again.",
-					{ file },
-				),
+				message: name
+					? t(
+							"“{name}” looks damaged or incomplete. Try downloading it again.",
+							{ name },
+						)
+					: t(
+							"This file looks damaged or incomplete. Try downloading it again.",
+						),
 				action: null,
 			};
 		case "unsupported":
@@ -208,10 +231,14 @@ export function failureCopy(failure: OpenFailure, name: string): FailureCopy {
 		case "password":
 			return {
 				title: t("Can't unlock this file"),
-				message: t(
-					"{file} is protected in a way Paperwren can't open (a certificate or rights management, not a password).",
-					{ file },
-				),
+				message: name
+					? t(
+							"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).",
+							{ name },
+						)
+					: t(
+							"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).",
+						),
 				action: null,
 			};
 	}

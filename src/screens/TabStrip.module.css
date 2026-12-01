@@ -29,7 +29,7 @@
 	height: 3px;
 }
 .tabs::-webkit-scrollbar-thumb {
-	background: var(--line-strong);
+	background: var(--line-control);
 	border-radius: 3px;
 }
 .tab {
@@ -43,8 +43,10 @@
 	border-radius: var(--r-s) var(--r-s) 0 0;
 	color: var(--text-2);
 }
-.tab:hover {
-	background: var(--surface-3);
+@media (hover: hover) {
+	.tab:hover {
+		background: var(--surface-3);
+	}
 }
 /* A tab dragged to another place: the others step aside smoothly, the
  * one taken up follows the pointer, above them. Only while dragging:
@@ -66,10 +68,15 @@
 .strip[data-dragging] .tab[data-lifted] .main {
 	cursor: grabbing;
 }
-.on,
-.on:hover {
+.on {
 	background: var(--canvas);
 	color: var(--text);
+}
+@media (hover: hover) {
+	.on:hover {
+		background: var(--canvas);
+		color: var(--text);
+	}
 }
 /* Shown beside the current tab, side by side: on show too, without the
  * keyboard. */
@@ -119,10 +126,6 @@
 	border-radius: var(--r-s);
 	color: var(--text-3);
 }
-.close:hover {
-	background: var(--surface-2);
-	color: var(--text);
-}
 .home {
 	display: grid;
 	place-items: center;
@@ -133,9 +136,15 @@
 	border-radius: var(--r-s);
 	color: var(--text-2);
 }
-.home:hover {
-	background: var(--surface-3);
-	color: var(--text);
+@media (hover: hover) {
+	.close:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.home:hover {
+		background: var(--surface-3);
+		color: var(--text);
+	}
 }
 :global(html[data-fullscreen]) .strip {
 	display: none;

@@ -17,7 +17,8 @@
 	display: flex;
 	align-items: center;
 	gap: 4px;
-	padding: calc(8px + var(--safe-top)) calc(8px + var(--bar-controls)) 4px
+	padding: calc(8px + var(--safe-top))
+		calc(8px + var(--safe-right) + var(--bar-controls)) 4px
 		calc(4px + var(--safe-left) + var(--bar-lights));
 	min-height: calc(64px + var(--safe-top));
 }
@@ -261,7 +262,7 @@
 	background: var(--surface-3);
 }
 .action:disabled {
-	opacity: 0.45;
+	color: var(--text-3);
 	cursor: default;
 }
 .actionText {
@@ -504,6 +505,16 @@
 		border: 1px solid HighlightText;
 	}
 	.segment[aria-checked="true"] {
+		color: HighlightText;
+	}
+	.combo[data-recording] {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+		border-color: ButtonText;
+		outline: 2px solid Highlight;
+	}
+	.combo[data-recording] .listening {
 		color: HighlightText;
 	}
 }

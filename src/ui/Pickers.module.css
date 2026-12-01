@@ -73,7 +73,7 @@
 }
 .mockFab {
 	position: absolute;
-	right: 10%;
+	inset-inline-end: 10%;
 	bottom: 8%;
 	width: 36%;
 	height: 11%;
@@ -91,7 +91,7 @@
 .check {
 	position: absolute;
 	top: 6px;
-	right: 6px;
+	inset-inline-end: 6px;
 	z-index: 2;
 	display: flex;
 	width: 20px;
@@ -104,12 +104,23 @@
 }
 
 @media (hover: hover) {
-	@media (hover: hover) {
-		.theme:hover {
-			background: var(--surface-2);
-		}
+	.theme:hover {
+		background: var(--surface-2);
 	}
 }
 .theme:active {
 	background: var(--surface-3);
+}
+
+@media (forced-colors: active) {
+	.theme[aria-checked="true"] .preview {
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
+	.check {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+		border: 1px solid ButtonText;
+	}
 }
