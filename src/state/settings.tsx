@@ -1,5 +1,4 @@
 import { backend } from "@/lib/backend";
-import { isDesktop, isTauri } from "@/lib/env";
 import { loadLanguage, resolveLanguage, setLanguage } from "@/lib/i18n";
 import {
 	hintTheme,
@@ -60,8 +59,6 @@ const THEME_COLOR: Record<ResolvedTheme, string> = {
 	"plain-dark": "#0e0e10",
 };
 
-/** Desktop windows share the store (see the focus refresh below). */
-const SHARED = isTauri && isDesktop;
 /** A burst of changes this close together (a slider dragged) is one
  * write, made after the last. */
 const WRITE_AFTER = 250;
@@ -74,13 +71,9 @@ function systemPrefersDark() {
 }
 
 export async function loadSettings(): Promise<Settings> {
-	const stored = await backend
-		.storeGet(STORAGE_KEYS.settings)
-		.catch(() => null);
-	if (stored) return normalizeSettings(stored);
-	const legacy = await backend
-		.storeGet(STORAGE_KEYS.legacySettings)
-		.catch(() => null);
+	const stored = await backend.storeGet(STORAGE_KEYS.settings);
+	if (stored != null) return normalizeSettings(stored);
+	const legacy = await backend.storeGet(STORAGE_KEYS.legacySettings);
 	const migrated = legacy
 		? migrateLegacySettings(legacy)
 		: { ...DEFAULT_SETTINGS };
@@ -104,7 +97,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 				initial: theme ? { ...DEFAULT_SETTINGS, theme } : DEFAULT_SETTINGS,
 				normalize: normalizeSettings,
 				read: loadSettings,
-				shared: SHARED,
 				delay: WRITE_AFTER,
 			});
 			const values = saved.value;
@@ -133,18 +125,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		void stores.saved.load();
 	}, [stores]);
-
-	// Desktop: each open document is a window of its own, and they share
-	// the settings. Coming back to a window, take up what was changed in
-	// another (the theme, most of all). A change made here is written
-	// onto the settings as stored then, so it does not put back this
-	// window's older copy of the others.
-	useEffect(() => {
-		if (!ready || !SHARED) return;
-		const refresh = () => stores.saved.refresh();
-		window.addEventListener("focus", refresh);
-		return () => window.removeEventListener("focus", refresh);
-	}, [ready, stores]);
 
 	useEffect(() => {
 		const mq = window.matchMedia?.("(prefers-color-scheme: dark)");

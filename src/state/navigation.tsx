@@ -50,11 +50,13 @@ interface NavActions {
 	onLeave: (leave: (state: NavState) => boolean) => () => void;
 }
 
-// Three contexts, so a reader is drawn again only for what it reads: an
+// Four contexts, so a reader is drawn again only for what it reads: an
 // overlay opening (a menu, a dialog) changes the state but not the
-// screens, and the actions never change.
+// screens, Home-on-top changes only when Home is covered or uncovered,
+// and the actions never change.
 const NavStateContext = createContext<NavState | null>(null);
 const NavScreensContext = createContext<Screen[] | null>(null);
+const NavHomeTopContext = createContext<boolean | null>(null);
 const NavActionsContext = createContext<NavActions | null>(null);
 
 export function NavigationProvider({ children }: { children: ReactNode }) {
@@ -210,13 +212,16 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
 		}),
 		[push, replace, back, close, reset, registerOverlay, noteClosed, onLeave],
 	);
+	const isHomeTop = state.screens.length === 1;
 	return (
 		<NavActionsContext.Provider value={actions}>
-			<NavScreensContext.Provider value={state.screens}>
-				<NavStateContext.Provider value={state}>
-					{children}
-				</NavStateContext.Provider>
-			</NavScreensContext.Provider>
+			<NavHomeTopContext.Provider value={isHomeTop}>
+				<NavScreensContext.Provider value={state.screens}>
+					<NavStateContext.Provider value={state}>
+						{children}
+					</NavStateContext.Provider>
+				</NavScreensContext.Provider>
+			</NavHomeTopContext.Provider>
 		</NavActionsContext.Provider>
 	);
 }
@@ -236,6 +241,15 @@ export function useNavScreens(): Screen[] {
 	if (!screens)
 		throw new Error("useNavScreens must be used inside NavigationProvider");
 	return screens;
+}
+
+/** Whether Home is the top screen: changes only when Home is covered or
+ * uncovered, not when switching documents or tools above it. */
+export function useIsHomeTop(): boolean {
+	const value = useContext(NavHomeTopContext);
+	if (value === null)
+		throw new Error("useIsHomeTop must be used inside NavigationProvider");
+	return value;
 }
 
 /** What moves between screens and overlays. The same functions at

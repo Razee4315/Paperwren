@@ -42,44 +42,86 @@ export function validRead(raw: unknown): KeptRead | null {
 
 const LIST_KEY = "reads_v1";
 
+/** A snapshot of cleared OCR reads, for Settings Undo. */
+export type ReadSnapshot = Array<{ key: string; read: KeptRead }>;
+
 /** The list as last read or written: each page read saves, and the
  * list is not read from the store again for every one. */
 let known: string[] | null = null;
+/** Index updates wait their turn so concurrent saves and clears do not race. */
+let listing: Promise<unknown> = Promise.resolve();
 
 const readList = async (): Promise<string[]> => {
 	if (known) return known;
-	let list: unknown;
-	try {
-		list = await backend.storeGet(LIST_KEY);
-	} catch {
-		// Not kept: the next ask reads it again.
-		return [];
-	}
+	const list = await backend.storeGet(LIST_KEY);
 	const valid = Array.isArray(list)
-		? list.filter((key) => /^[0-9a-f]{32}$/.test(key))
+		? list.filter(
+				(key): key is string =>
+					typeof key === "string" && /^[0-9a-f]{32}$/.test(key),
+			)
 		: [];
 	// A write made while this was reading is the newer list.
 	known ??= valid;
 	return known;
 };
 
+function changeList(edit: (list: string[]) => string[]): Promise<string[]> {
+	const run = listing.then(async () => {
+		const next = edit(await readList());
+		await backend.storeSet(LIST_KEY, next);
+		known = next;
+		return next;
+	});
+	listing = run.catch(() => {});
+	return run;
+}
+
 export const loadRead = async (key: string) =>
 	validRead(await backend.storeGet(storeKey(key)).catch(() => null));
 
 export async function saveRead(key: string, read: KeptRead | null) {
-	await backend.storeSet(storeKey(key), read).catch(() => {});
-	const rest = (await readList()).filter((other) => other !== key);
-	known = read ? [key, ...rest] : rest;
-	await backend.storeSet(LIST_KEY, known).catch(() => {});
+	if (read) {
+		await backend.storeSet(storeKey(key), read);
+		await changeList((list) => [key, ...list.filter((other) => other !== key)]);
+	} else {
+		await changeList((list) => list.filter((other) => other !== key));
+		await backend.storeSet(storeKey(key), null);
+	}
 }
 
 /** How many documents have text kept. */
 export const readCount = async () => (await readList()).length;
 
-/** Forget everything read from scans. */
-export async function clearReads() {
-	for (const key of await readList())
-		await backend.storeSet(storeKey(key), null).catch(() => {});
-	known = [];
-	await backend.storeSet(LIST_KEY, []).catch(() => {});
+/** Forget everything read from scans. Returns a snapshot for Undo. */
+export async function clearReads(): Promise<ReadSnapshot> {
+	const keys = await readList();
+	const snapshot: ReadSnapshot = [];
+	for (const key of keys) {
+		const read = await loadRead(key);
+		if (read) snapshot.push({ key, read });
+	}
+	for (const key of keys) await backend.storeSet(storeKey(key), null);
+	await changeList(() => []);
+	return snapshot;
+}
+
+/** Bring back previously cleared OCR reads (for Settings Undo). */
+export async function restoreReads(snapshot: ReadSnapshot): Promise<number> {
+	if (!snapshot.length) return 0;
+	const written: string[] = [];
+	for (const { key, read } of snapshot) {
+		if (!/^[0-9a-f]{32}$/.test(key)) continue;
+		const clean = validRead(read);
+		if (!clean) continue;
+		await backend.storeSet(storeKey(key), clean);
+		written.push(key);
+	}
+	if (written.length) {
+		const added = new Set(written);
+		await changeList((list) => [
+			...written,
+			...list.filter((key) => !added.has(key)),
+		]);
+	}
+	return written.length;
 }

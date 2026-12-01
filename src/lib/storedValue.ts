@@ -104,6 +104,8 @@ export function storeFailed(retry: () => void) {
 
 interface Flushable {
 	flush(): Promise<boolean>;
+	reload(): Promise<void>;
+	ready(): boolean;
 	waiting(): boolean;
 }
 const all = new Set<Flushable>();
@@ -112,16 +114,19 @@ if (typeof window !== "undefined") {
 	// is written now. Back again, what could not be written is tried
 	// again, and said if it still cannot.
 	const writeAll = () => {
-		for (const one of all) void one.flush();
+		for (const one of all) if (one.ready()) void one.flush();
 	};
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState === "hidden") writeAll();
 		else
 			for (const one of all)
-				if (one.waiting())
-					void one.flush().then((ok) => {
-						if (!ok) storeFailed(() => void one.flush());
-					});
+				if (one.waiting()) {
+					if (!one.ready()) void one.reload();
+					else
+						void one.flush().then((ok) => {
+							if (!ok) storeFailed(() => void one.flush());
+						});
+				}
 	});
 	window.addEventListener("pagehide", writeAll);
 }
@@ -165,7 +170,7 @@ export function createStoredValue<T>(options: Options<T>): StoredValue<T> {
 				let base = kept;
 				if (options.shared) {
 					const there = await backend.storeGet(key);
-					if (there != null) base = normalize(there);
+					base = normalize(there);
 				}
 				const next = apply(base, writing);
 				await backend.storeSet(
@@ -197,18 +202,23 @@ export function createStoredValue<T>(options: Options<T>): StoredValue<T> {
 	};
 
 	const load = () => {
+		if (ready.get()) return loading ?? Promise.resolve();
 		loading ??= (
-			options.read
-				? options.read()
-				: backend.storeGet(key).then(normalize, () => options.initial)
-		)
-			.catch(() => options.initial)
-			.then((read) => {
+			options.read ? options.read() : backend.storeGet(key).then(normalize)
+		).then(
+			(read) => {
 				kept = read;
 				show();
 				ready.set(true);
 				if (waiting.length) later();
-			});
+			},
+			() => {
+				// A failed read must not open the write gate or write defaults over
+				// saved data; keep load() retryable and tell the user.
+				loading = null;
+				storeFailed(() => void load());
+			},
+		);
 		return loading;
 	};
 
@@ -221,6 +231,7 @@ export function createStoredValue<T>(options: Options<T>): StoredValue<T> {
 
 	const commit = async (change: Change<T>) => {
 		await load();
+		if (!ready.get()) throw new Error(`${key} not read`);
 		edit(change);
 		if (await flush()) return;
 		waiting = waiting.filter((one) => one !== change);
@@ -237,15 +248,19 @@ export function createStoredValue<T>(options: Options<T>): StoredValue<T> {
 			.then(async () => {
 				if (waiting.length || made !== before) return;
 				const there = await backend.storeGet(key);
-				// Nothing there to take up, or a change made here since: its
-				// write is made onto the store as it is.
-				if (there == null || waiting.length || made !== before) return;
+				// A change made here since: its write is made onto the store as it is.
+				if (waiting.length || made !== before) return;
 				kept = normalize(there);
 				show();
 			})
 			.catch(() => {});
 	};
 
-	all.add({ flush, waiting: () => waiting.length > 0 });
+	all.add({
+		flush,
+		reload: load,
+		ready: () => ready.get(),
+		waiting: () => waiting.length > 0,
+	});
 	return { value, ready, load, edit, commit, flush, refresh };
 }

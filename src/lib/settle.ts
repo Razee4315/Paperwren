@@ -18,7 +18,11 @@ export function atEdges(run: () => void, quiet = 150) {
 			run();
 		}, quiet);
 	};
-	call.cancel = () => window.clearTimeout(timer);
+	call.cancel = () => {
+		window.clearTimeout(timer);
+		timer = 0;
+		burst = false;
+	};
 	return call;
 }
 
@@ -29,8 +33,14 @@ export function afterQuiet(run: () => void, quiet = 200) {
 	let timer = 0;
 	const call = () => {
 		window.clearTimeout(timer);
-		timer = window.setTimeout(run, quiet);
+		timer = window.setTimeout(() => {
+			timer = 0;
+			run();
+		}, quiet);
 	};
-	call.cancel = () => window.clearTimeout(timer);
+	call.cancel = () => {
+		window.clearTimeout(timer);
+		timer = 0;
+	};
 	return call;
 }
