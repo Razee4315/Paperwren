@@ -140,6 +140,7 @@ export function MarksPanel({
 	label,
 	onShow,
 	onSaveCopy,
+	savingCopy = false,
 	marksVisible = true,
 	onToggleMarksVisible,
 }: {
@@ -149,6 +150,8 @@ export function MarksPanel({
 	label: (page: number) => string;
 	onShow: (mark: DocMark) => void;
 	onSaveCopy: () => void;
+	/** True while saving a copy with marks is in flight. */
+	savingCopy?: boolean;
 	/** Whether highlights are shown on the document pages (default true). */
 	marksVisible?: boolean;
 	/** Toggle visibility of highlights on the document pages. */
@@ -170,19 +173,29 @@ export function MarksPanel({
 			toast(t("Couldn't copy"));
 		}
 	};
+	const savingText = useRef(false);
+	const [textBusy, setTextBusy] = useState(false);
 	const saveText = async () => {
-		const [stem] = splitName(name);
-		const saved = await backend
-			.saveFile(
-				`${stem} (${t("notes")}).md`,
-				new TextEncoder().encode(markdown()),
-				"text/markdown",
-			)
-			.catch(() => {
-				toast(t("Couldn't save a copy"));
-				return null;
-			});
-		if (saved) toast(t("Saved as {name}", { name: saved.name }));
+		if (savingText.current) return;
+		savingText.current = true;
+		setTextBusy(true);
+		try {
+			const [stem] = splitName(name);
+			const saved = await backend
+				.saveFile(
+					`${stem} (${t("notes")}).md`,
+					new TextEncoder().encode(markdown()),
+					"text/markdown",
+				)
+				.catch(() => {
+					toast(t("Couldn't save a copy"));
+					return null;
+				});
+			if (saved) toast(t("Saved as {name}", { name: saved.name }));
+		} finally {
+			savingText.current = false;
+			setTextBusy(false);
+		}
 	};
 	const addingNote = useRef(false);
 	const [noteBusy, setNoteBusy] = useState(false);
@@ -272,7 +285,13 @@ export function MarksPanel({
 					<Button variant="ghost" onClick={copy} data-testid="marks-copy">
 						<Copy size={16} /> {t("Copy all")}
 					</Button>
-					<Button variant="ghost" onClick={saveText} data-testid="marks-save">
+					<Button
+						variant="ghost"
+						onClick={saveText}
+						disabled={textBusy}
+						aria-busy={textBusy}
+						data-testid="marks-save"
+					>
 						<Download size={16} /> {t("Save as a file")}
 					</Button>
 					<Button
@@ -288,6 +307,8 @@ export function MarksPanel({
 						<Button
 							variant="ghost"
 							onClick={onSaveCopy}
+							disabled={savingCopy}
+							aria-busy={savingCopy}
 							data-testid="marks-pdf"
 						>
 							<FileDown size={16} /> {t("Save a copy with them")}

@@ -557,14 +557,21 @@ function SlideThumbs({
 		if (!root) return;
 		const seen = new IntersectionObserver(
 			(entries) => {
-				const fresh = entries
-					.filter((entry) => entry.isIntersecting)
-					.map((entry) => Number((entry.target as HTMLElement).dataset.index));
-				if (!fresh.length) return;
 				setDrawn((before) => {
-					const after = new Set(before);
-					for (const i of fresh) after.add(i);
-					return after.size === before.size ? before : after;
+					let after: Set<number> | null = null;
+					for (const entry of entries) {
+						const idx = Number((entry.target as HTMLElement).dataset.index);
+						if (entry.isIntersecting) {
+							if (!before.has(idx)) {
+								after ??= new Set(before);
+								after.add(idx);
+							}
+						} else if (before.has(idx)) {
+							after ??= new Set(before);
+							after.delete(idx);
+						}
+					}
+					return after ?? before;
 				});
 			},
 			{ root: root.parentElement, rootMargin: "400px 0px" },
@@ -676,8 +683,11 @@ export default function SlidesView({
 	onPosition,
 	onClose,
 	active,
+	onBroken,
 	passwordProtected,
 }: ViewerProps) {
+	const brokenRef = useRef(onBroken);
+	brokenRef.current = onBroken;
 	const rememberPosition = useSetting("rememberPosition");
 	const details = useOfficeDetails(data, format);
 	const shown = onShow(active, useContext(PaneContext));
@@ -727,6 +737,7 @@ export default function SlidesView({
 				if ("failed" in result) {
 					setFault(result.fault ?? null);
 					setError(result.failed);
+					brokenRef.current?.();
 					return;
 				}
 				loaded = result.deck;
@@ -737,6 +748,7 @@ export default function SlidesView({
 				if (abort.signal.aborted || err?.name === "AbortError") return;
 				setFault(err);
 				setError("corrupt");
+				brokenRef.current?.();
 			});
 		return () => {
 			abort.abort();
@@ -1141,7 +1153,7 @@ export default function SlidesView({
 				onClose={() => setThumbsOpen(false)}
 				wide
 			>
-				{deck && (
+				{thumbsOpen && deck && (
 					<SlideThumbs
 						deck={deck}
 						current={current}

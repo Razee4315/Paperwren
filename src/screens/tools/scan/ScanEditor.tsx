@@ -258,7 +258,9 @@ export function ScanEditor({
 	const scale = photo ? photoScale(photo) : null;
 	const good = !!quad && isConvex(quad);
 
+	const lookingRef = useRef(false);
 	const toLooks = async () => {
+		if (lookingRef.current) return;
 		// A tap on Next mid-glide means the outline where it was going.
 		const outline = settle();
 		if (!photo || !outline || !scale || !job.current || !isConvex(outline))
@@ -268,6 +270,7 @@ export function ScanEditor({
 			setPhase("look");
 			return;
 		}
+		lookingRef.current = true;
 		setPhase("looking");
 		try {
 			const started = performance.now();
@@ -290,6 +293,8 @@ export function ScanEditor({
 			if (!alive.current) return;
 			setPhase("edges");
 			toast(t("Something went wrong with this photo."));
+		} finally {
+			lookingRef.current = false;
 		}
 	};
 
@@ -315,6 +320,7 @@ export function ScanEditor({
 	};
 
 	const back = () => {
+		if (finished.current) return;
 		if (phase === "look") setPhase("edges");
 		else onCancel();
 	};
@@ -337,7 +343,12 @@ export function ScanEditor({
 			data-testid="scan-editor"
 		>
 			<header className={s.bar} data-tauri-drag-region="deep">
-				<IconButton label={t("Back")} onClick={back} data-testid="scan-back">
+				<IconButton
+					label={t("Back")}
+					onClick={back}
+					disabled={finishing}
+					data-testid="scan-back"
+				>
 					<ArrowLeft size={22} className="pw-flip" />
 				</IconButton>
 				<div className={s.title}>
@@ -463,7 +474,7 @@ export function ScanEditor({
 				<footer className={s.footer}>
 					{onEdges ? (
 						<>
-							<Button variant="ghost" onClick={onCancel}>
+							<Button variant="ghost" onClick={onCancel} disabled={finishing}>
 								{t("Cancel")}
 							</Button>
 							<Button
@@ -477,13 +488,18 @@ export function ScanEditor({
 						</>
 					) : (
 						<>
-							<Button variant="ghost" onClick={() => setPhase("edges")}>
+							<Button
+								variant="ghost"
+								onClick={() => setPhase("edges")}
+								disabled={finishing}
+							>
 								<ArrowLeft size={18} className="pw-flip" />
 								{t("Edges")}
 							</Button>
 							<Button
 								onClick={finish}
 								disabled={phase !== "look" || finishing}
+								aria-busy={finishing || undefined}
 								data-testid="scan-done"
 							>
 								<Check size={18} />

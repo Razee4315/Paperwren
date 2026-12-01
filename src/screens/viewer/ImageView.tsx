@@ -112,8 +112,11 @@ export default function ImageView({
 	onPosition,
 	onClose,
 	active,
+	onBroken,
 	passwordProtected,
 }: ViewerProps) {
+	const brokenRef = useRef(onBroken);
+	brokenRef.current = onBroken;
 	const settings = useSettingsOf("rememberPosition", "tapToTurn");
 	const visible = onShow(active, useContext(PaneContext));
 	const visibleRef = useRef(visible);
@@ -152,6 +155,7 @@ export default function ImageView({
 				if (!alive) return;
 				if (!found.count) {
 					setFailed("damaged");
+					brokenRef.current?.();
 					return;
 				}
 				setPictures(found);
@@ -160,6 +164,7 @@ export default function ImageView({
 				if (!alive) return;
 				setFault(err);
 				setFailed("damaged");
+				brokenRef.current?.();
 			});
 		return () => {
 			alive = false;
@@ -185,7 +190,11 @@ export default function ImageView({
 		setDecoding(false);
 		fallback.current = async () => {
 			if (!alive) return;
-			if (decoded) return setFailed("unshown");
+			if (decoded) {
+				setFailed("unshown");
+				brokenRef.current?.();
+				return;
+			}
 			decoded = true;
 			setDecoding(true);
 			try {
@@ -195,7 +204,11 @@ export default function ImageView({
 					new Uint8Array(await blob.arrayBuffer()),
 				);
 				if (!alive) return;
-				if (!jpeg) return setFailed("unshown");
+				if (!jpeg) {
+					setFailed("unshown");
+					brokenRef.current?.();
+					return;
+				}
 				if (made) URL.revokeObjectURL(made);
 				made = URL.createObjectURL(jpeg);
 				setUrl(made);
@@ -203,6 +216,7 @@ export default function ImageView({
 				if (alive) {
 					setFault(err);
 					setFailed("unshown");
+					brokenRef.current?.();
 				}
 			} finally {
 				if (alive) setDecoding(false);
@@ -221,6 +235,7 @@ export default function ImageView({
 				if (!alive) return;
 				setFault(err);
 				setFailed("damaged");
+				brokenRef.current?.();
 			});
 		return () => {
 			alive = false;
@@ -720,11 +735,13 @@ export default function ImageView({
 										h: e.currentTarget.naturalHeight,
 									})
 								}
-								onError={() =>
-									pictures?.type === "image/heic"
-										? fallback.current()
-										: setFailed("damaged")
-								}
+								onError={() => {
+									if (pictures?.type === "image/heic") fallback.current();
+									else {
+										setFailed("damaged");
+										brokenRef.current?.();
+									}
+								}}
 								data-testid="image"
 								data-turn={turn}
 								data-page={several ? shown + 1 : undefined}
@@ -767,7 +784,9 @@ export default function ImageView({
 					<ReadText
 						source={reading}
 						onClose={() => setReading(null)}
-						onSaved={(saved) => announceSaved(saved, context?.openOver)}
+						onSaved={(saved, size) =>
+							announceSaved(saved, context?.openOver, size)
+						}
 					/>
 				</Suspense>
 			)}

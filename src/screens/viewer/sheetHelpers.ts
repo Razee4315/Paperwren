@@ -1,4 +1,4 @@
-import { type Cells, cellKey } from "@/lib/cellPack";
+import { type Cells, cellCoords, cellKey } from "@/lib/cellPack";
 import { t } from "@/lib/i18n";
 import type { ChartColors } from "@/lib/pptx/chart";
 import { attrOf, kid } from "@/lib/pptx/xml";
@@ -97,8 +97,7 @@ export function rangeStats(
 	} else {
 		// Sparse walk: only the cells that exist.
 		for (const [k, cell] of sheet.cells) {
-			const r = Math.floor(k / 1024);
-			const c = k % 1024;
+			const { r, c } = cellCoords(k);
 			if (r < range.r0 || r > range.r1 || c < range.c0 || c > range.c1)
 				continue;
 			const n = toNumber(cell.value);
@@ -621,8 +620,9 @@ export function arrange(sheet: Sheet, how: Arrangement): Sheet {
 	const cells = new Map<number, GridCell>();
 	if (!blank)
 		for (const [k, cell] of sheet.cells) {
-			const r = at.get(Math.floor(k / 1024));
-			if (r !== undefined) cells.set(key(r, k % 1024), cell);
+			const { r: origR, c } = cellCoords(k);
+			const r = at.get(origR);
+			if (r !== undefined) cells.set(key(r, c), cell);
 		}
 	const rowHeights = order.map((r) => sheet.rowHeights[r]);
 	const rowPrefix = [0];

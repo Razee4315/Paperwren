@@ -94,14 +94,21 @@ function PageField({
 					const field = e.currentTarget;
 					requestAnimationFrame(() => field.select());
 				}}
-				onChange={(e) => setDraft(e.target.value)}
+				onChange={(e) => {
+					setDraft(e.target.value);
+					if (invalid) setInvalid(false);
+				}}
 				onBlur={() => {
 					if (validate()) setDraft(null);
 				}}
 				aria-invalid={invalid || undefined}
 				aria-describedby={invalid ? errorId : undefined}
 				onKeyDown={(e) => {
-					if (e.key === "Escape") e.currentTarget.blur();
+					if (e.key === "Escape") {
+						setInvalid(false);
+						setDraft(null);
+						e.currentTarget.blur();
+					}
 				}}
 				aria-label={t(words.field, { pages })}
 				title={t(words.go)}
@@ -130,10 +137,18 @@ export function PageJump(props: PageJumpProps) {
 	const words = WORDS[what];
 	const [open, setOpen] = useState(false);
 	const [value, setValue] = useState("");
+	const [invalid, setInvalid] = useState(false);
+	const errorId = useId();
 	if (isDesktop) return <PageField {...props} />;
 	const go = () => {
-		const n = Math.round(Number(value));
-		if (n >= 1 && n <= pages) onGo(n);
+		const text = value.trim();
+		const n = Number(text);
+		if (!text || !Number.isInteger(n) || n < 1 || n > pages) {
+			setInvalid(true);
+			return;
+		}
+		setInvalid(false);
+		onGo(n);
 		setOpen(false);
 	};
 	return (
@@ -143,6 +158,7 @@ export function PageJump(props: PageJumpProps) {
 				className={s.pill}
 				onClick={() => {
 					setValue(String(page));
+					setInvalid(false);
 					setOpen(true);
 				}}
 				aria-label={t(words.at, { page, pages })}
@@ -167,25 +183,47 @@ export function PageJump(props: PageJumpProps) {
 					</>
 				}
 			>
-				<form
-					onSubmit={(e) => {
-						e.preventDefault();
-						go();
-					}}
-				>
-					<input
-						className={s.input}
-						type="number"
-						inputMode="numeric"
-						min={1}
-						max={pages}
-						value={value}
-						onChange={(e) => setValue(e.target.value)}
-						onFocus={(e) => e.currentTarget.select()}
-						aria-label={t(words.field, { pages })}
-						data-testid={`${testId}-jump-input`}
-					/>
-				</form>
+				{open && (
+					<form
+						onSubmit={(e) => {
+							e.preventDefault();
+							go();
+						}}
+					>
+						<input
+							className={s.input}
+							type="number"
+							inputMode="numeric"
+							spellCheck={false}
+							min={1}
+							max={pages}
+							value={value}
+							onChange={(e) => {
+								setValue(e.target.value);
+								if (invalid) setInvalid(false);
+							}}
+							onFocus={(e) => e.currentTarget.select()}
+							aria-invalid={invalid || undefined}
+							aria-describedby={invalid ? errorId : undefined}
+							aria-label={t(words.field, { pages })}
+							data-testid={`${testId}-jump-input`}
+						/>
+						{invalid && (
+							<p
+								id={errorId}
+								role="alert"
+								style={{
+									color: "var(--danger)",
+									fontSize: "13px",
+									marginTop: "6px",
+								}}
+							>
+								{t("Use a whole number, 1 or more.")}{" "}
+								{t(words.field, { pages })}
+							</p>
+						)}
+					</form>
+				)}
 			</Dialog>
 		</>
 	);
@@ -211,6 +249,7 @@ export function PasswordDialog({
 	const [password, setPassword] = useState("");
 	// A long password typed blind on a phone is easy to get wrong.
 	const [shown, setShown] = useState(false);
+	const hintId = useId();
 
 	useEffect(() => {
 		if (!open) {
@@ -253,39 +292,48 @@ export function PasswordDialog({
 				</>
 			}
 		>
-			<form
-				onSubmit={(e) => {
-					e.preventDefault();
-					submit();
-				}}
-			>
-				<p className={s.passwordHint}>
-					{wrong
-						? t("That password didn't work. Try again.")
-						: t("Enter the password for “{name}”.", { name })}
-				</p>
-				<div className={s.passwordField}>
-					<input
-						className={s.input}
-						type={shown ? "text" : "password"}
-						autoComplete="off"
-						autoCapitalize="off"
-						spellCheck={false}
-						value={password}
-						onChange={(e) => setPassword(e.target.value)}
-						aria-label={t("Password")}
-						data-testid={`${testId}-password`}
-					/>
-					<IconButton
-						label={shown ? t("Hide password") : t("Show password")}
-						aria-pressed={shown}
-						onClick={() => setShown((v) => !v)}
-						data-testid={`${testId}-password-show`}
+			{open && (
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						submit();
+					}}
+				>
+					<p
+						id={hintId}
+						className={s.passwordHint}
+						role={wrong ? "alert" : undefined}
+						style={wrong ? { color: "var(--danger)" } : undefined}
 					>
-						{shown ? <EyeOff size={20} /> : <Eye size={20} />}
-					</IconButton>
-				</div>
-			</form>
+						{wrong
+							? t("That password didn't work. Try again.")
+							: t("Enter the password for “{name}”.", { name })}
+					</p>
+					<div className={s.passwordField}>
+						<input
+							className={s.input}
+							type={shown ? "text" : "password"}
+							autoComplete="off"
+							autoCapitalize="off"
+							spellCheck={false}
+							value={password}
+							onChange={(e) => setPassword(e.target.value)}
+							aria-invalid={wrong || undefined}
+							aria-describedby={hintId}
+							aria-label={t("Password")}
+							data-testid={`${testId}-password`}
+						/>
+						<IconButton
+							label={shown ? t("Hide password") : t("Show password")}
+							aria-pressed={shown}
+							onClick={() => setShown((v) => !v)}
+							data-testid={`${testId}-password-show`}
+						>
+							{shown ? <EyeOff size={20} /> : <Eye size={20} />}
+						</IconButton>
+					</div>
+				</form>
+			)}
 		</Dialog>
 	);
 }

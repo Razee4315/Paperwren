@@ -4,12 +4,7 @@ import { byName } from "@/lib/fileName";
 import { t, tn } from "@/lib/i18n";
 import { holdOpen } from "@/lib/openFiles";
 import { openPdf } from "@/lib/pdfEngine";
-import {
-	type Protection,
-	ToolError,
-	pdfInfo,
-	pdfProtection,
-} from "@/lib/pdfTools";
+import type { Protection } from "@/lib/pdfTools";
 import { copyNote } from "@/lib/protection";
 import { sniffFormat } from "@/lib/sniff";
 import type { OpenRequest, Reopen } from "@/lib/types";
@@ -157,6 +152,10 @@ export function useToolFiles(
 				};
 				if (format === "pdf" && takes !== "image") {
 					let tried: string | undefined;
+					const { ToolError, pdfInfo, pdfProtection } = await import(
+						"@/lib/pdfTools"
+					);
+					if (!alive.current) return;
 					let wrong = false;
 					for (;;) {
 						try {
@@ -263,6 +262,7 @@ export function FileList({
 	several,
 	addLabel,
 	disabled = false,
+	onRemove,
 }: {
 	kit: ReturnType<typeof useToolFiles>;
 	/** Several files, in an order the reader sets. */
@@ -270,8 +270,11 @@ export function FileList({
 	addLabel: string;
 	/** Locked while the tool is running. */
 	disabled?: boolean;
+	/** Custom remove handler (e.g. to guard unsaved edits with askLeave). */
+	onRemove?: (key: number) => void;
 }) {
 	const { files, busy, add, move, remove, adding, sortByName } = kit;
+	const handleRemove = onRemove ?? remove;
 	const locked = busy || disabled;
 	return (
 		<div className={s.files} aria-busy={busy}>
@@ -328,7 +331,7 @@ export function FileList({
 					<IconButton
 						label={t("Remove {name}", { name: file.name })}
 						disabled={locked}
-						onClick={() => remove(file.key)}
+						onClick={() => handleRemove(file.key)}
 						data-testid="tool-file-remove"
 					>
 						<X size={18} />
@@ -417,7 +420,9 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 		} catch (err) {
 			if (!alive.current) return null;
 			const message =
-				err instanceof ToolError && err.reason === "password"
+				err instanceof Error &&
+				"reason" in err &&
+				(err as { reason?: unknown }).reason === "password"
 					? t("This PDF's password is needed to save a copy")
 					: t("Couldn't save a copy");
 			setError(message);
@@ -701,7 +706,6 @@ export function Choice<T extends string>({
 						// biome-ignore lint/a11y/useSemanticElements: a row of buttons with radio semantics
 						role="radio"
 						aria-checked={value === v}
-						aria-selected={value === v}
 						className={s.way}
 						onClick={() => onChange(v)}
 						data-testid={`${testId}-${v}`}

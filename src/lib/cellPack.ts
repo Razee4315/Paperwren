@@ -13,9 +13,18 @@
 
 import type { GridCell } from "./workbookModel";
 
-/** A cell's place as one number: its row, then its column (sheets
- * have at most 500 columns, so 1024 leaves room). */
-export const cellKey = (r: number, c: number) => r * 1024 + c;
+/** Row stride in a packed cell key (sheets have at most 500 columns,
+ * so 1024 leaves room). */
+export const CELL_STRIDE = 1024;
+
+/** A cell's place as one number: its row, then its column. */
+export const cellKey = (r: number, c: number) => r * CELL_STRIDE + c;
+
+/** Unpack a cell key back into zero-based `{ r, c }`. */
+export const cellCoords = (k: number): { r: number; c: number } => ({
+	r: Math.floor(k / CELL_STRIDE),
+	c: k % CELL_STRIDE,
+});
 
 export interface PackedCells {
 	/** Each cell's place, in order. */

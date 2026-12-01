@@ -100,8 +100,11 @@ export default function ReflowView(props: ViewerProps) {
 		onPosition,
 		onClose,
 		active,
+		onBroken,
 		passwordProtected,
 	} = props;
+	const brokenRef = useRef(onBroken);
+	brokenRef.current = onBroken;
 	const details = useOfficeDetails(props.data, format);
 	const scroller = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
@@ -125,11 +128,13 @@ export default function ReflowView(props: ViewerProps) {
 			.then((r) => {
 				if (abort.signal.aborted) return;
 				setResult(r);
+				if (!r.ok) brokenRef.current?.();
 			})
 			.catch((e) => {
 				if (abort.signal.aborted || e?.name === "AbortError") return;
 				setFault(e);
 				setResult({ ok: false, reason: "corrupt" });
+				brokenRef.current?.();
 			});
 		return () => abort.abort();
 	}, [props.data]);
@@ -375,13 +380,15 @@ export default function ReflowView(props: ViewerProps) {
 				onClose={() => setOutlineOpen(false)}
 				wide
 			>
-				<HeadingList
-					headings={headings}
-					onPick={(h) => {
-						setOutlineOpen(false);
-						goToHeading(h);
-					}}
-				/>
+				{outlineOpen && (
+					<HeadingList
+						headings={headings}
+						onPick={(h) => {
+							setOutlineOpen(false);
+							goToHeading(h);
+						}}
+					/>
+				)}
 			</Sheet>
 		</Shell>
 	);

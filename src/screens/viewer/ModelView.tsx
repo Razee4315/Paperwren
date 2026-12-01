@@ -60,7 +60,10 @@ export default function ModelView({
 	format,
 	onClose,
 	active,
+	onBroken,
 }: ViewerProps) {
+	const brokenRef = useRef(onBroken);
+	brokenRef.current = onBroken;
 	const reading = useMemo(() => readGlb(data), [data]);
 	const host = useRef<HTMLDivElement>(null);
 	const model = useRef<ModelScene | null>(null);
@@ -87,6 +90,9 @@ export default function ModelView({
 	playingRef.current = playing;
 
 	const ok = reading.ok;
+	useEffect(() => {
+		if (!ok) brokenRef.current?.();
+	}, [ok]);
 	useEffect(() => {
 		const box = host.current;
 		if (!box || !ok) return;
@@ -119,6 +125,7 @@ export default function ModelView({
 						? "webgl"
 						: "damaged",
 				);
+				brokenRef.current?.();
 			});
 		const fit = fitWhenSettled(() => {
 			if (!shownRef.current) {
