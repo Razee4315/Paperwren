@@ -249,8 +249,19 @@ export function largeFileLimit(format: FileFormat): number {
 	}
 }
 
+/** Cumulative byte cap (250 MiB) for whole-file reads when a provider
+ * omits or cannot report size upfront. Matches MAX_INGEST_BYTES on Android. */
+export const MAX_WHOLE_READ_BYTES = 250 * MB;
+
+/** True when a provider did not report a file's byte size (negative or
+ * non-finite). Distinct from a known 0-byte file. */
+export function isUnknownSize(size: number): boolean {
+	return !Number.isFinite(size) || size < 0;
+}
+
 /** Going by the name: the bytes have not been read yet. An unknown
- * size (some providers do not say) is never called large. */
+ * size (some providers do not say) is never called large here; whole-file
+ * reads enforce MAX_WHOLE_READ_BYTES separately. */
 export function isLargeFile(name: string, size: number): boolean {
 	return size > largeFileLimit(formatFromName(name));
 }
