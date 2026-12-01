@@ -195,6 +195,7 @@ function validateActivity(src) {
 		"package app.paperwren.docs",
 		"class MainActivity : TauriActivity()",
 		"override fun onCreate(savedInstanceState: Bundle?)",
+		"override fun onSaveInstanceState(outState: Bundle)",
 		"super.onCreate(savedInstanceState)",
 		"override fun onNewIntent(intent: Intent)",
 		"__paperwrenOpenFile",
@@ -208,6 +209,8 @@ function validateActivity(src) {
 		"fun stopSpeaking()",
 		"fun volumeKeys(on: Boolean)",
 		"fun decodePicture(base64: String, token: String)",
+		"fun saveAbort(token: String)",
+		"fun closeRange()",
 		"__paperwrenDecoded",
 		"__paperwrenSpoken",
 		"__paperwrenVolumeKey",
@@ -216,6 +219,16 @@ function validateActivity(src) {
 	];
 	for (const needle of required) {
 		if (!src.includes(needle)) fail(`MainActivity.kt is missing: ${needle}`);
+	}
+	const extStart = src.indexOf("private fun withExtension(");
+	if (extStart === -1) fail("MainActivity.kt is missing withExtension().");
+	const extEnd = src.indexOf("\n  }", extStart);
+	const extBlock =
+		extEnd === -1 ? src.slice(extStart) : src.slice(extStart, extEnd);
+	for (const type of MIME_TYPES) {
+		if (!extBlock.includes(`"${type}"`)) {
+			fail(`MainActivity.kt withExtension() is missing MIME type: ${type}`);
+		}
 	}
 	if (!balanced(src)) fail("MainActivity.kt has unbalanced braces.");
 }
