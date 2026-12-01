@@ -1,3 +1,4 @@
+import { markRanges, unmarkRanges } from "@/lib/markRanges";
 import { describe, expect, it } from "vitest";
 import { findRanges } from "./useDomFind";
 
@@ -46,5 +47,67 @@ describe("findRanges", () => {
 			"TEA",
 		]);
 		expect(findRanges(root, "")).toHaveLength(0);
+	});
+
+	it("maps matches across many text nodes using binary search", () => {
+		const spans = Array.from(
+			{ length: 64 },
+			(_, i) => `<span>w${i} </span>`,
+		).join("");
+		const root = page(`<p>${spans}</p>`);
+		const [first] = findRanges(root, "w0 ");
+		expect(first.toString()).toBe("w0 ");
+		expect(first.startOffset).toBe(0);
+		expect(first.endOffset).toBe(3);
+
+		const [mid] = findRanges(root, "w31 w32");
+		expect(mid.toString()).toBe("w31 w32");
+		expect(mid.startContainer.nodeValue).toBe("w31 ");
+		expect(mid.startOffset).toBe(0);
+		expect(mid.endContainer.nodeValue).toBe("w32 ");
+		expect(mid.endOffset).toBe(3);
+
+		const [last] = findRanges(root, "w63");
+		expect(last.toString()).toBe("w63");
+		expect(last.startContainer.nodeValue).toBe("w63 ");
+		expect(last.endOffset).toBe(3);
+	});
+});
+
+describe("markRanges owner isolation", () => {
+	it("keeps another owner's highlights when one owner clears", () => {
+		const root = page("<p>alpha beta</p>");
+		const [a] = findRanges(root, "alpha");
+		const [b] = findRanges(root, "beta");
+
+		const store = new Map<string, { ranges: Range[] }>();
+		class FakeHighlight {
+			ranges: Range[];
+			constructor(...ranges: Range[]) {
+				this.ranges = ranges;
+			}
+		}
+		const g = globalThis as unknown as {
+			CSS?: { highlights?: Map<string, { ranges: Range[] }> };
+			Highlight?: typeof FakeHighlight;
+		};
+		const prevCss = g.CSS;
+		const prevHighlight = g.Highlight;
+		g.CSS = { highlights: store };
+		g.Highlight = FakeHighlight;
+		try {
+			markRanges("pw-find", [a], null, "tab-a");
+			markRanges("pw-find", [b], null, "tab-b");
+			expect(store.get("pw-find")?.ranges).toEqual([a, b]);
+
+			unmarkRanges("pw-find", "tab-a");
+			expect(store.get("pw-find")?.ranges).toEqual([b]);
+
+			unmarkRanges("pw-find", "tab-b");
+			expect(store.has("pw-find")).toBe(false);
+		} finally {
+			g.CSS = prevCss;
+			g.Highlight = prevHighlight;
+		}
 	});
 });

@@ -23,6 +23,7 @@
  */
 
 import type * as XLSXNamespace from "xlsx";
+import { cellKey } from "./cellPack";
 import {
 	type CellStyle,
 	type CondLook,
@@ -192,6 +193,8 @@ interface RawRow {
 	hpx?: number;
 	hpt?: number;
 	hidden?: boolean;
+	/** Explicit customHeight flag when supplied by the reader. */
+	customHeight?: boolean | number;
 }
 
 const num = (v: unknown): v is number =>
@@ -220,9 +223,20 @@ function normalizeWidth(col: RawCol | undefined): number {
 	return Math.min(MAX_COL_WIDTH, Math.max(MIN_COL_WIDTH, Math.round(px)));
 }
 
-/** True when the file itself says how tall the row is. */
-const hasHeight = (row: RawRow | undefined) =>
-	!!row && (num(row.hpt) || num(row.hpx));
+/** True when the row has an explicit custom height rather than a
+ * default single-line height left for Excel to auto-fit. */
+const hasCustomHeight = (row: RawRow | undefined) => {
+	if (!row) return false;
+	if (row.customHeight === false || row.customHeight === 0) return false;
+	if (row.customHeight === true || row.customHeight === 1)
+		return num(row.hpt) || num(row.hpx);
+	// SheetJS omits customHeight on OOXML rows: treat heights above a
+	// standard single-line default (~18 pt / 24 px) as explicit so
+	// default non-custom ht values (14.4–15.75 pt) still auto-fit.
+	if (num(row.hpt)) return row.hpt > 18;
+	if (num(row.hpx)) return row.hpx > 24;
+	return false;
+};
 
 function normalizeHeight(row: RawRow | undefined): number {
 	if (!row) return DEFAULT_ROW_HEIGHT;
@@ -238,10 +252,10 @@ function normalizeHeight(row: RawRow | undefined): number {
 
 /** Roughly how wide a line of text is in the grid's font. CJK and
  * other wide characters take about two Latin ones. */
-function textPx(line: string): number {
+function textPx(line: string, scale = 1): number {
 	let units = 0;
 	for (const ch of line) units += (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 1.8 : 1;
-	return units * CHAR_PX;
+	return units * CHAR_PX * scale;
 }
 
 function cellValue(cell: CellObject): {
@@ -697,36 +711,56 @@ export function parseWorkbook(
 					);
 			}
 		}
-		// Wrapped text in a row the file gave no height (it was left to
-		// fit itself): tall enough for its lines. Merged text wraps across
-		// the whole merged width and its rows share the height; the last
-		// one grows.
-		if (styles) {
-			const anchors = new Map(mergeRanges.map((m) => [m.r0 * 1024 + m.c0, m]));
-			let grew = false;
-			for (const [r, c, cell] of sample) {
-				if (cell.style === undefined || !styles[cell.style]?.wrap) continue;
-				const merge = anchors.get(r * 1024 + c);
-				const last = merge?.r1 ?? r;
-				if (hasHeight(rawRows[rowOrigins[last]]) || !cell.value) continue;
+		// Wrapped text, merged cells, or explicit line breaks in a row
+		// without an explicit custom height: tall enough for its lines.
+		// Merged text wraps across the whole merged width and its rows
+		// share the height; the last one grows. Covers every row, not
+		// just the first 500-row column-width sample.
+		const anchors = mergeRanges.length
+			? new Map(mergeRanges.map((m) => [cellKey(m.r0, m.c0), m]))
+			: null;
+		let grew = false;
+		for (const [r, c, cell] of cells) {
+			if (!cell.value) continue;
+			const st =
+				styles && cell.style !== undefined ? styles[cell.style] : undefined;
+			const wrap = !!st?.wrap;
+			const hasNewline = cell.value.includes("\n");
+			const merge = anchors?.get(cellKey(r, c));
+			if (!wrap && !hasNewline && !merge) continue;
+			const last = merge?.r1 ?? r;
+			if (hasCustomHeight(rawRows[rowOrigins[last]])) continue;
+			const fontSize = st?.fontSize ?? 13;
+			const charScale = (fontSize / 13) * (st?.bold ? 1.08 : 1);
+			const linePx = st?.fontSize
+				? Math.max(LINE_PX, Math.ceil(fontSize * 1.28))
+				: LINE_PX;
+			let lines = 0;
+			if (wrap || merge) {
 				let width = 0;
 				for (let k = c; k <= (merge?.c1 ?? c); k++) width += widths[k];
 				const room = Math.max(24, width - 14);
-				let lines = 0;
-				for (const line of cell.value.split("\n"))
-					lines += Math.max(1, Math.ceil(textPx(line) / room));
-				const needed = Math.min(MAX_ROW_HEIGHT, lines * LINE_PX + 10);
-				let have = 0;
-				for (let k = r; k <= last; k++) have += rowHeights[k];
-				if (needed > have) {
-					rowHeights[last] += needed - have;
-					grew = true;
-				}
+				const parts = hasNewline ? cell.value.split("\n") : [cell.value];
+				for (const line of parts)
+					lines += Math.max(1, Math.ceil(textPx(line, charScale) / room));
+			} else {
+				// Explicit line breaks even when wrapText is false.
+				lines = 1;
+				for (let i = 0; i < cell.value.length; i++)
+					if (cell.value.charCodeAt(i) === 10) lines++;
 			}
-			if (grew)
-				for (let r = 0; r < rows; r++)
-					rowPrefix[r + 1] = rowPrefix[r] + rowHeights[r];
+			if (lines <= 1 && fontSize <= 14) continue;
+			const needed = Math.min(MAX_ROW_HEIGHT, lines * linePx + 10);
+			let have = 0;
+			for (let k = r; k <= last; k++) have += rowHeights[k];
+			if (needed > have) {
+				rowHeights[last] += needed - have;
+				grew = true;
+			}
 		}
+		if (grew)
+			for (let r = 0; r < rows; r++)
+				rowPrefix[r + 1] = rowPrefix[r] + rowHeights[r];
 
 		// Frozen panes count rows/columns as the file has them; hidden
 		// ones do not take part in the visible grid.

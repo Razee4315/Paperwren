@@ -4,6 +4,7 @@ import {
 	type RefObject,
 	useCallback,
 	useEffect,
+	useId,
 	useRef,
 	useState,
 } from "react";
@@ -12,9 +13,9 @@ import { isPaged, reveal } from "./paged";
 
 const MAX_MATCHES = 2000;
 
-function clearHighlights() {
-	unmarkRanges("pw-find");
-	unmarkRanges("pw-find-active");
+function clearHighlights(owner: string) {
+	unmarkRanges("pw-find", owner);
+	unmarkRanges("pw-find-active", owner);
 }
 
 /** Elements that end a line of text: a match never runs across one. */
@@ -70,9 +71,14 @@ export function findRanges(
 	/** The node holding the character at `offset` (for an end offset,
 	 * the one holding the character before it). */
 	const nodeAt = (offset: number, end: boolean) => {
-		let i = nodes.length - 1;
-		while (i > 0 && (end ? starts[i] >= offset : starts[i] > offset)) i--;
-		return i;
+		let lo = 0;
+		let hi = nodes.length - 1;
+		while (lo < hi) {
+			const mid = (lo + hi + 1) >> 1;
+			if (end ? starts[mid] < offset : starts[mid] <= offset) lo = mid;
+			else hi = mid - 1;
+		}
+		return lo;
 	};
 	const flush = () => {
 		for (const at of matchesIn(
@@ -123,6 +129,7 @@ export function useDomFind(
 	root: RefObject<HTMLElement | null>,
 	scroller: RefObject<HTMLElement | null>,
 ) {
+	const owner = useId();
 	const [open, setOpen] = useState(false);
 	const [state, setState] = useState<FindState>({
 		query: "",
@@ -136,9 +143,8 @@ export function useDomFind(
 		(index: number) => {
 			const r = ranges.current[index];
 			const box = scroller.current;
-			markRanges("pw-find", ranges.current, box);
-			if (r) markRanges("pw-find-active", [r], box);
-			else unmarkRanges("pw-find-active");
+			if (r) markRanges("pw-find-active", [r], box, owner);
+			else unmarkRanges("pw-find-active", owner);
 			if (r && box) {
 				const rect = r.getBoundingClientRect();
 				const view = box.getBoundingClientRect();
@@ -153,7 +159,7 @@ export function useDomFind(
 				}
 			}
 		},
-		[scroller],
+		[scroller, owner],
 	);
 
 	useEffect(() => {
@@ -164,11 +170,13 @@ export function useDomFind(
 				: [];
 			const total = ranges.current.length;
 			setState((s) => ({ ...s, total, current: total ? 0 : -1 }));
-			if (total) show(0);
-			else clearHighlights();
+			if (total) {
+				markRanges("pw-find", ranges.current, scroller.current, owner);
+				show(0);
+			} else clearHighlights(owner);
 		}, 150);
 		return () => window.clearTimeout(t);
-	}, [open, state.query, options, root, show]);
+	}, [open, state.query, options, root, scroller, owner, show]);
 
 	const step = useCallback(
 		(dir: 1 | -1) => {
@@ -185,11 +193,11 @@ export function useDomFind(
 	const close = useCallback(() => {
 		setOpen(false);
 		ranges.current = [];
-		clearHighlights();
+		clearHighlights(owner);
 		setState({ query: "", total: 0, current: -1 });
-	}, []);
+	}, [owner]);
 
-	useEffect(() => clearHighlights, []);
+	useEffect(() => () => clearHighlights(owner), [owner]);
 
 	return {
 		open,

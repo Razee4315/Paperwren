@@ -34,7 +34,9 @@ interface Painted {
 	/** What the marks stay inside: the scrolling view of the document. */
 	clip: HTMLElement | null;
 }
-const painted = new Map<string, Painted>();
+/** Highlight name -> owner ID -> ranges, so unmounting a background
+ * tab never erases another tab's marks. */
+const owned = new Map<string, Map<string, Painted>>();
 let layer: HTMLDivElement | null = null;
 let frame = 0;
 
@@ -43,23 +45,25 @@ function repaint() {
 	if (!layer) return;
 	layer.textContent = "";
 	const view = { w: window.innerWidth, h: window.innerHeight };
-	for (const [name, { ranges, clip }] of painted) {
-		const bounds = clip?.getBoundingClientRect() ?? {
-			left: 0,
-			top: 0,
-			right: view.w,
-			bottom: view.h,
-		};
-		for (const range of ranges) {
-			for (const r of Array.from(range.getClientRects())) {
-				const left = Math.max(r.left, bounds.left);
-				const top = Math.max(r.top, bounds.top);
-				const right = Math.min(r.right, bounds.right);
-				const bottom = Math.min(r.bottom, bounds.bottom);
-				if (right <= left || bottom <= top) continue;
-				const box = document.createElement("div");
-				box.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px;background:${COLOURS[name] ?? COLOURS["pw-find"]};border-radius:2px`;
-				layer.appendChild(box);
+	for (const [name, entries] of owned) {
+		for (const { ranges, clip } of entries.values()) {
+			const bounds = clip?.getBoundingClientRect() ?? {
+				left: 0,
+				top: 0,
+				right: view.w,
+				bottom: view.h,
+			};
+			for (const range of ranges) {
+				for (const r of Array.from(range.getClientRects())) {
+					const left = Math.max(r.left, bounds.left);
+					const top = Math.max(r.top, bounds.top);
+					const right = Math.min(r.right, bounds.right);
+					const bottom = Math.min(r.bottom, bounds.bottom);
+					if (right <= left || bottom <= top) continue;
+					const box = document.createElement("div");
+					box.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px;background:${COLOURS[name] ?? COLOURS["pw-find"]};border-radius:2px`;
+					layer.appendChild(box);
+				}
 			}
 		}
 	}
@@ -96,30 +100,57 @@ function dropLayer() {
 	layer = null;
 }
 
-/** Mark these ranges under `name`, in place of what it marked before. */
+function combinedRanges(entries: Map<string, Painted>): Range[] {
+	if (entries.size === 1) {
+		const only = entries.values().next().value;
+		return only ? only.ranges : [];
+	}
+	const all: Range[] = [];
+	for (const entry of entries.values()) all.push(...entry.ranges);
+	return all;
+}
+
+/** Mark these ranges under `name` for `owner`, in place of what that
+ * owner marked before. */
 export function markRanges(
 	name: string,
 	ranges: Range[],
 	clip: HTMLElement | null = null,
+	owner = "default",
 ) {
+	let entries = owned.get(name);
+	if (!entries) {
+		entries = new Map();
+		owned.set(name, entries);
+	}
+	entries.set(owner, { ranges, clip });
 	const reg = registry();
 	if (reg && typeof Highlight !== "undefined") {
-		reg.set(name, new Highlight(...ranges));
+		reg.set(name, new Highlight(...combinedRanges(entries)));
 		return;
 	}
-	painted.set(name, { ranges, clip });
 	ensureLayer(clip ?? document.body);
 	schedule();
 }
 
-/** Take away what `name` marked. */
-export function unmarkRanges(name: string) {
+/** Take away what `owner` marked under `name`. */
+export function unmarkRanges(name: string, owner = "default") {
+	const entries = owned.get(name);
+	if (!entries || !entries.delete(owner)) return;
 	const reg = registry();
-	if (reg) {
-		reg.delete(name);
+	if (entries.size === 0) {
+		owned.delete(name);
+		if (reg) {
+			reg.delete(name);
+			return;
+		}
+		if (owned.size === 0) dropLayer();
+		else schedule();
 		return;
 	}
-	painted.delete(name);
-	if (painted.size === 0) dropLayer();
-	else schedule();
+	if (reg && typeof Highlight !== "undefined") {
+		reg.set(name, new Highlight(...combinedRanges(entries)));
+		return;
+	}
+	schedule();
 }

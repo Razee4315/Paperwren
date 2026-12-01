@@ -11,7 +11,6 @@ import {
 	textOfLines,
 } from "@/lib/ocr";
 import { loadRead, saveRead } from "@/lib/ocrStore";
-import { addTextLayer } from "@/lib/pdfTools";
 import { copyNote } from "@/lib/protection";
 import { holdScreen } from "@/lib/wake";
 import { useBackClose } from "@/state/navigation";
@@ -92,7 +91,7 @@ export function ReadText({
 	/** The page to begin from, when opened from a page. */
 	start?: number;
 	onClose: () => void;
-	onSaved?: (saved: SavedFile) => void;
+	onSaved?: (saved: SavedFile, size?: number) => void;
 }) {
 	const [phase, setPhase] = useState<Phase>("ready");
 	const [lang, setLang] = useState<Language>(language);
@@ -355,12 +354,13 @@ export function ReadText({
 		savingTextRef.current = true;
 		setSavingText(true);
 		try {
+			const data = new TextEncoder().encode(allText(reads, false));
 			const saved = await backend.saveFile(
 				`${splitName(source.name)[0]}.txt`,
-				new TextEncoder().encode(allText(reads, false)),
+				data,
 				"text/plain",
 			);
-			if (saved && alive.current) onSaved?.(saved);
+			if (saved && alive.current) onSaved?.(saved, data.byteLength);
 		} catch {
 			if (alive.current) toast(t("Couldn't save a copy"));
 		} finally {
@@ -387,12 +387,16 @@ export function ReadText({
 				if (alive.current) setNoteBusy(false);
 			});
 	};
-	const scanned = Object.entries(reads).filter(([, read]) => !read.own);
+	const scanned = useMemo(
+		() => Object.entries(reads).filter(([, read]) => !read.own),
+		[reads],
+	);
 	const saveSearchable = async () => {
 		if (!source.pdf || savingPdfRef.current) return;
 		savingPdfRef.current = true;
 		setSaving(true);
 		try {
+			const { addTextLayer } = await import("@/lib/pdfTools");
 			const bytes = await addTextLayer(
 				await source.pdf(),
 				scanned.map(([page, read]) => ({
@@ -407,7 +411,7 @@ export function ReadText({
 				bytes,
 				"application/pdf",
 			);
-			if (saved && alive.current) onSaved?.(saved);
+			if (saved && alive.current) onSaved?.(saved, bytes.byteLength);
 		} catch {
 			if (alive.current) toast(t("Couldn't save a copy"));
 		} finally {
@@ -416,8 +420,14 @@ export function ReadText({
 		}
 	};
 
-	const words = wordCount(reads);
-	const readPages = Object.keys(reads).map(Number);
+	const words = useMemo(() => wordCount(reads), [reads]);
+	const readPages = useMemo(
+		() =>
+			Object.keys(reads)
+				.map(Number)
+				.sort((a, b) => a - b),
+		[reads],
+	);
 	const onShown = reads[shown];
 	const total = pagesWanted.length;
 	const doneCount = total - missing.length;
@@ -634,66 +644,64 @@ export function ReadText({
 										<p>{t("The words will appear here.")}</p>
 									</div>
 								)}
-								{readPages
-									.sort((a, b) => a - b)
-									.map((page) => (
-										<article key={page} data-page={page}>
-											<h3>
-												{t("Page {n}", { n: page + 1 })}
-												{reads[page].own && <small>{t("Its own text")}</small>}
-											</h3>
-											{reads[page].lines.length === 0 && (
-												<p className={s.none}>{t("No words on this page.")}</p>
-											)}
-											{reads[page].lines.map((line, index) => (
-												<button
-													type="button"
-													key={`${index}-${line.y}`}
-													className={s.line}
-													tabIndex={0}
-													onKeyDown={(e) => {
-														if (e.key === "Enter" || e.key === " ") {
-															e.preventDefault();
-															light(page, index);
-														}
-													}}
-													dir="auto"
-													data-opens={line.opens || undefined}
-													data-line={`${page}-${index}`}
-													data-lit={
-														(lit?.page === page && lit.line === index) ||
-														undefined
+								{readPages.map((page) => (
+									<article key={page} data-page={page}>
+										<h3>
+											{t("Page {n}", { n: page + 1 })}
+											{reads[page].own && <small>{t("Its own text")}</small>}
+										</h3>
+										{reads[page].lines.length === 0 && (
+											<p className={s.none}>{t("No words on this page.")}</p>
+										)}
+										{reads[page].lines.map((line, index) => (
+											<button
+												type="button"
+												key={`${index}-${line.y}`}
+												className={s.line}
+												tabIndex={0}
+												onKeyDown={(e) => {
+													if (e.key === "Enter" || e.key === " ") {
+														e.preventDefault();
+														light(page, index);
 													}
-													style={
-														{
-															"--at": `${Math.min(
-																WORDS_MAX_MS,
-																index * WORD_STEP_MS * 8,
-															)}ms`,
-														} as React.CSSProperties
-													}
-													onClick={() => light(page, index)}
-												>
-													{reads[page].own
-														? line.text
-														: line.words.map((word, i) => (
-																<span
-																	key={i}
-																	className={
-																		word.sure !== undefined &&
-																		word.sure < DOUBTFUL
-																			? s.doubtful
-																			: undefined
-																	}
-																>
-																	{i ? " " : ""}
-																	{word.text}
-																</span>
-															))}
-												</button>
-											))}
-										</article>
-									))}
+												}}
+												dir="auto"
+												data-opens={line.opens || undefined}
+												data-line={`${page}-${index}`}
+												data-lit={
+													(lit?.page === page && lit.line === index) ||
+													undefined
+												}
+												style={
+													{
+														"--at": `${Math.min(
+															WORDS_MAX_MS,
+															index * WORD_STEP_MS * 8,
+														)}ms`,
+													} as React.CSSProperties
+												}
+												onClick={() => light(page, index)}
+											>
+												{reads[page].own
+													? line.text
+													: line.words.map((word, i) => (
+															<span
+																key={i}
+																className={
+																	word.sure !== undefined &&
+																	word.sure < DOUBTFUL
+																		? s.doubtful
+																		: undefined
+																}
+															>
+																{i ? " " : ""}
+																{word.text}
+															</span>
+														))}
+											</button>
+										))}
+									</article>
+								))}
 							</div>
 						</>
 					)}

@@ -84,10 +84,40 @@ export function loadEngine() {
  */
 let spare: Worker | null = null;
 let refill = 0;
+let idleTimer = 0;
+let activeDocs = 0;
+const SPARE_AFTER = 5000;
+/** Terminate an unused spare worker after the last PDF closes. */
+const SPARE_IDLE_MS = 60_000;
+
+function lowMemory(): boolean {
+	const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+	return typeof mem === "number" && mem <= 4;
+}
+
+function dropSpare() {
+	window.clearTimeout(refill);
+	refill = 0;
+	if (spare) {
+		spare.terminate();
+		spare = null;
+	}
+}
+
+function scheduleIdle() {
+	window.clearTimeout(idleTimer);
+	idleTimer = window.setTimeout(() => {
+		idleTimer = 0;
+		if (activeDocs === 0) dropSpare();
+	}, SPARE_IDLE_MS);
+}
+
 function startSpare() {
-	if (spare || typeof Worker === "undefined") return;
+	if (spare || typeof Worker === "undefined" || lowMemory() || activeDocs > 1)
+		return;
 	try {
 		spare = new Worker(workerUrl, { type: "module" });
+		if (activeDocs === 0) scheduleIdle();
 	} catch {
 		spare = null;
 	}
@@ -103,29 +133,44 @@ export function documentWorker(pdfjs: Engine): {
 	worker?: PdfWorker;
 	release: () => void;
 } {
+	activeDocs++;
+	window.clearTimeout(idleTimer);
+	idleTimer = 0;
 	const port = spare;
 	spare = null;
-	// The next one, once this document has had the computer to itself.
+	// The next one, once this document has had the computer to itself,
+	// unless multiple PDFs are open or the device has little memory.
 	window.clearTimeout(refill);
-	refill = window.setTimeout(startSpare, SPARE_AFTER);
-	if (!port) return { release: () => {} };
+	refill = 0;
+	if (activeDocs <= 1 && !lowMemory())
+		refill = window.setTimeout(startSpare, SPARE_AFTER);
+
+	let released = false;
+	const markClosed = () => {
+		if (released) return;
+		released = true;
+		activeDocs = Math.max(0, activeDocs - 1);
+		if (activeDocs === 0) scheduleIdle();
+	};
+	if (!port) return { release: markClosed };
 	let worker: PdfWorker;
 	try {
 		// (pdf.js types the port as never given; it takes a Worker.)
 		worker = new pdfjs.PDFWorker({ port: port as never });
 	} catch {
 		port.terminate();
-		return { release: () => {} };
+		return { release: markClosed };
 	}
 	return {
 		worker,
 		release: () => {
+			if (released) return;
 			worker.destroy();
 			port.terminate();
+			markClosed();
 		},
 	};
 }
-const SPARE_AFTER = 5000;
 
 /** A PDF opened for drawing its pages (a tool's thumbnails, Fill &
  * sign from a tool). pdf.js is handed a copy: the bytes stay usable. */

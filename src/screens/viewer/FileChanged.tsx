@@ -11,6 +11,32 @@ import s from "./FileChanged.module.css";
 const LOOK_MS = 2000;
 
 let windowApi: Promise<typeof import("@tauri-apps/api/window")> | null = null;
+let nativeWindowFocused =
+	typeof document === "undefined" ? true : document.hasFocus();
+const focusListeners = new Set<(focused: boolean) => void>();
+let nativeFocusListening = false;
+
+/** Share one native onFocusChanged subscription across every tab. */
+function subscribeNativeFocus(listener: (focused: boolean) => void) {
+	focusListeners.add(listener);
+	if (isTauri && isDesktop && !nativeFocusListening) {
+		nativeFocusListening = true;
+		windowApi ??= import("@tauri-apps/api/window");
+		windowApi
+			.then(({ getCurrentWindow }) =>
+				getCurrentWindow().onFocusChanged(({ payload }) => {
+					nativeWindowFocused = payload;
+					for (const fn of focusListeners) fn(payload);
+				}),
+			)
+			.catch(() => {
+				nativeFocusListening = false;
+			});
+	}
+	return () => {
+		focusListeners.delete(listener);
+	};
+}
 
 function canWatch(reopen: Reopen): boolean {
 	if (reopen.kind === "path") return !window.__paperwrenAndroid;
@@ -49,11 +75,10 @@ export function useFileChanged(
 		};
 	}, [reopen, read, watchable]);
 	useEffect(() => {
-		if (!watching || !watchable) return;
+		if (!watching || !watchable || changed) return;
 		let alive = true;
 		let id = 0;
-		let nativeFocused = document.hasFocus();
-		let unlistenFocus: (() => void) | null = null;
+		let nativeFocused = nativeWindowFocused && document.hasFocus();
 		const look = () => {
 			if (
 				document.visibilityState !== "visible" ||
@@ -94,6 +119,7 @@ export function useFileChanged(
 			}
 		};
 		const onFocus = () => {
+			nativeWindowFocused = true;
 			nativeFocused = true;
 			sync(true);
 		};
@@ -107,33 +133,22 @@ export function useFileChanged(
 		window.addEventListener("blur", onBlur);
 		document.addEventListener("visibilitychange", onVisibility);
 		// Windows WebView2 can keep document.hasFocus() true after another app
-		// takes focus; follow the native window focus event as well.
-		if (isTauri && isDesktop) {
-			windowApi ??= import("@tauri-apps/api/window");
-			windowApi
-				.then(({ getCurrentWindow }) =>
-					getCurrentWindow().onFocusChanged(({ payload }) => {
-						if (!alive) return;
-						nativeFocused = payload;
-						if (payload) sync(true);
-						else stop();
-					}),
-				)
-				.then((fn) => {
-					if (alive) unlistenFocus = fn;
-					else fn();
-				})
-				.catch(() => {});
-		}
+		// takes focus; follow the shared native window focus event as well.
+		const unlistenFocus = subscribeNativeFocus((focused) => {
+			if (!alive) return;
+			nativeFocused = focused;
+			if (focused) sync(true);
+			else stop();
+		});
 		return () => {
 			alive = false;
 			stop();
-			unlistenFocus?.();
+			unlistenFocus();
 			window.removeEventListener("focus", onFocus);
 			window.removeEventListener("blur", onBlur);
 			document.removeEventListener("visibilitychange", onVisibility);
 		};
-	}, [reopen, watching, watchable]);
+	}, [reopen, watching, watchable, changed]);
 	const dismiss = () => {
 		// Asked again only if it changes once more.
 		const mine = ++generation.current;

@@ -53,8 +53,10 @@ import {
 	Suspense,
 	createContext,
 	lazy,
+	useCallback,
 	useContext,
 	useEffect,
+	useId,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -121,7 +123,9 @@ function Progress({
 	useEffect(() => {
 		const el = of.current;
 		if (!el || given) return;
+		let frame = 0;
 		const update = () => {
+			frame = 0;
 			const sideways = across(el);
 			const range = sideways
 				? el.scrollWidth - el.clientWidth
@@ -130,9 +134,15 @@ function Progress({
 			const ratio = range > 1 ? Math.min(1, at / range) : 0;
 			if (bar.current) bar.current.style.transform = `scaleX(${ratio})`;
 		};
+		const onScroll = () => {
+			if (!frame) frame = requestAnimationFrame(update);
+		};
 		update();
-		el.addEventListener("scroll", update, { passive: true });
-		return () => el.removeEventListener("scroll", update);
+		el.addEventListener("scroll", onScroll, { passive: true });
+		return () => {
+			el.removeEventListener("scroll", onScroll);
+			if (frame) cancelAnimationFrame(frame);
+		};
 	}, [of, given]);
 	return <div ref={bar} className={s.progress} aria-hidden="true" />;
 }
@@ -165,19 +175,20 @@ function PageColorSheet({
 			onClose={onClose}
 			testId="page-color-menu"
 		>
-			{PAGE_COLORS.map((value) => (
-				<SheetItem
-					key={value}
-					checked={pageColor === value}
-					onClick={() => {
-						update("pageColor", value);
-						onClose();
-					}}
-					testId={`page-color-${value}`}
-				>
-					{t(PAGE_COLOR_NAMES[value])}
-				</SheetItem>
-			))}
+			{open &&
+				PAGE_COLORS.map((value) => (
+					<SheetItem
+						key={value}
+						checked={pageColor === value}
+						onClick={() => {
+							update("pageColor", value);
+							onClose();
+						}}
+						testId={`page-color-${value}`}
+					>
+						{t(PAGE_COLOR_NAMES[value])}
+					</SheetItem>
+				))}
 		</Sheet>
 	);
 }
@@ -206,11 +217,14 @@ function BookmarkList({
 	onRemove: (mark: Mark) => void;
 	compact?: boolean;
 }) {
+	const bookmarkKey = hintFor("bookmark");
 	if (!list.length)
 		return (
 			<p className={s.sideEmpty}>
-				{isDesktop
-					? t("No bookmarks yet. Add one from the menu, or with Ctrl+D.")
+				{isDesktop && bookmarkKey
+					? t("No bookmarks yet. Add one from the menu, or with {key}.", {
+							key: bookmarkKey,
+						})
 					: t("No bookmarks yet. Add one from the menu.")}
 			</p>
 		);
@@ -262,6 +276,7 @@ function SidePanel({
 	focus?: { id: string; at: number };
 	onClose: () => void;
 }) {
+	const panelId = useId();
 	const [id, setId] = useState(focus?.id ?? tabs[0]?.id);
 	useEffect(() => {
 		if (focus) setId(focus.id);
@@ -272,12 +287,19 @@ function SidePanel({
 	return (
 		<aside className={s.side} dir={uiDir()} data-testid="side-panel">
 			<div className={s.sideHead}>
-				<div className={s.sideTabs} role="tablist">
+				<div
+					className={s.sideTabs}
+					role="tablist"
+					data-roving-tabs=""
+					aria-label={t("Side panel")}
+				>
 					{tabs.map((x) => (
 						<button
 							type="button"
 							role="tab"
 							key={x.id}
+							id={`${panelId}-tab-${x.id}`}
+							aria-controls={`${panelId}-panel-${x.id}`}
 							aria-selected={x.id === tab.id}
 							className={`${s.sideTab} ${icons ? s.sideIcon : ""}`}
 							onClick={() => setId(x.id)}
@@ -293,7 +315,13 @@ function SidePanel({
 					<X size={16} />
 				</IconButton>
 			</div>
-			<div className={s.sideBody} key={tab.id}>
+			<div
+				className={s.sideBody}
+				key={tab.id}
+				role="tabpanel"
+				id={`${panelId}-panel-${tab.id}`}
+				aria-labelledby={`${panelId}-tab-${tab.id}`}
+			>
 				{tab.content}
 			</div>
 		</aside>
@@ -994,6 +1022,23 @@ export function Shell({
 		(immersed
 			? chromeHidden === fullFrom
 			: chromeHidden !== tapShows || autoHidden);
+	const showBars = useCallback(() => {
+		if (immersed) setFullFrom(!chromeHiddenRef.current);
+		else {
+			setAutoHidden(false);
+			setTapShows(chromeHiddenRef.current);
+		}
+	}, [immersed]);
+	useEffect(() => {
+		if (!active || !barsHidden) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== "Escape" || e.defaultPrevented || !ownsKeys()) return;
+			e.preventDefault();
+			showBars();
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [active, barsHidden, showBars]);
 	const tabs = isDesktop
 		? [
 				...(side ?? []),
@@ -1034,6 +1079,16 @@ export function Shell({
 				data-away={shown ? undefined : ""}
 				{...inert(!shown)}
 			>
+				{barsHidden && (
+					<button
+						type="button"
+						className="visually-hidden"
+						onClick={showBars}
+						data-testid="show-bars"
+					>
+						{t("Show bars")}
+					</button>
+				)}
 				<header
 					ref={topBar}
 					className={`${s.top} ${barsHidden ? s.hiddenTop : ""} ${finding ? s.pinned : ""}`}
@@ -1390,12 +1445,26 @@ export function FindBar({
 				aria-label={t("Find in document")}
 				data-testid="find-input"
 			/>
-			{onList && state.total > 0 && !state.busy ? (
+			{onList ? (
 				<button
 					type="button"
 					className={s.findCount}
 					aria-live="polite"
-					aria-label={`${label}. ${t("All results")}`}
+					aria-label={
+						state.total > 0 && !state.busy
+							? `${label}. ${t("All results")}`
+							: undefined
+					}
+					disabled={!state.total || !!state.busy}
+					style={
+						!state.total || state.busy
+							? {
+									color: "var(--text-3)",
+									textDecoration: "none",
+									cursor: "default",
+								}
+							: undefined
+					}
 					onClick={onList}
 					data-testid="find-count"
 				>

@@ -225,20 +225,21 @@ export async function openModel(
 		};
 		let lastZoom = -1;
 		let lastView = "";
+		const scratchOffset = new Vector3();
+		const scratchSpherical = new Spherical();
 
 		const draw = () => {
 			renderer.render(scene, camera);
-			const away = camera.position.distanceTo(controls.target);
+			scratchOffset.copy(camera.position).sub(controls.target);
+			const away = scratchOffset.length();
 			const percent = Math.round((framedDistance / away) * 100);
 			if (percent !== lastZoom) {
 				lastZoom = percent;
 				hooks.onZoom(percent);
 			}
 			// What a test reads to see the view change.
-			const spin = new Spherical().setFromVector3(
-				camera.position.clone().sub(controls.target),
-			);
-			const view = `${spin.theta.toFixed(2)} ${spin.phi.toFixed(2)} ${spin.radius.toFixed(2)}`;
+			scratchSpherical.setFromVector3(scratchOffset);
+			const view = `${scratchSpherical.theta.toFixed(2)} ${scratchSpherical.phi.toFixed(2)} ${scratchSpherical.radius.toFixed(2)}`;
 			if (view !== lastView) {
 				lastView = view;
 				host.dataset.view = view;
@@ -311,21 +312,25 @@ export async function openModel(
 				queue();
 			},
 			turn: (sideways, upright) => {
-				const spin = new Spherical().setFromVector3(
-					camera.position.clone().sub(controls.target),
+				scratchOffset.copy(camera.position).sub(controls.target);
+				scratchSpherical.setFromVector3(scratchOffset);
+				scratchSpherical.theta -= sideways;
+				scratchSpherical.phi = MathUtils.clamp(
+					scratchSpherical.phi - upright,
+					0.05,
+					Math.PI - 0.05,
 				);
-				spin.theta -= sideways;
-				spin.phi = MathUtils.clamp(spin.phi - upright, 0.05, Math.PI - 0.05);
-				orbit(new Vector3().setFromSpherical(spin));
+				scratchOffset.setFromSpherical(scratchSpherical);
+				orbit(scratchOffset);
 			},
 			zoom: (factor) => {
-				const offset = camera.position.clone().sub(controls.target);
+				scratchOffset.copy(camera.position).sub(controls.target);
 				const length = MathUtils.clamp(
-					offset.length() / factor,
+					scratchOffset.length() / factor,
 					controls.minDistance,
 					controls.maxDistance,
 				);
-				orbit(offset.setLength(length));
+				orbit(scratchOffset.setLength(length));
 			},
 			setPlaying: (on) => {
 				playing = on;

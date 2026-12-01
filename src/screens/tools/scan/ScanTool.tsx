@@ -3,7 +3,7 @@ import { isDesktop, isTouch } from "@/lib/env";
 import { unreadNote } from "@/lib/errors";
 import { t, tn } from "@/lib/i18n";
 import { SCAN_MARK, scansToPdf } from "@/lib/pdfTools";
-import { findPage, warmUp } from "@/lib/scan/detect";
+import { findPage, releaseDetector, warmUp } from "@/lib/scan/detect";
 import { scaleQuad } from "@/lib/scan/geometry";
 import { type Photo, ScanJob, decodePhoto, photoScale } from "@/lib/scan/job";
 import type { OpenRequest } from "@/lib/types";
@@ -260,6 +260,7 @@ export function ScanTool({
 		warmUp();
 		return () => {
 			alive.current = false;
+			releaseDetector();
 			for (const job of jobs.current) job.close();
 			jobs.current.clear();
 			for (const p of pagesRef.current)
@@ -318,17 +319,28 @@ export function ScanTool({
 
 	const working = pages.filter((p) => p.state === "working").length;
 	const failed = pages.some((p) => p.state === "failed");
-	// Pages taken and not saved since are asked about before the tool goes.
-	const [savedPages, setSavedPages] = useState<ScanPage[] | null>(null);
-	useLeaveGuard(pages.length > 0 && pages !== savedPages);
+	// Pages or export options changed since the last saved PDF are asked
+	// about before leaving the tool.
+	const [savedSnapshot, setSavedSnapshot] = useState<{
+		pages: ScanPage[];
+		paper: typeof paper;
+		mark: boolean;
+	} | null>(null);
+	const dirty =
+		pages.length > 0 &&
+		(!savedSnapshot ||
+			savedSnapshot.pages !== pages ||
+			savedSnapshot.paper !== paper ||
+			savedSnapshot.mark !== mark);
+	useLeaveGuard(dirty);
 
 	const save = async () => {
-		const done = await make();
-		// Mark saved only once the PDF has actually been saved.
-		if (done && alive.current) setSavedPages(pagesRef.current);
-	};
-	const make = () =>
-		run(async () => {
+		let exported: {
+			pages: ScanPage[];
+			paper: typeof paper;
+			mark: boolean;
+		} | null = null;
+		const saved = await run(async () => {
 			// Wait for pages still being made.
 			for (;;) {
 				const before = queue.current;
@@ -339,6 +351,9 @@ export function ScanTool({
 			const ready = pagesRef.current;
 			if (!ready.length || ready.some((p) => !p.jpeg || p.state !== "ready"))
 				throw new Error("pages not ready");
+			// Capture the exact revision going into the PDF so any edit made
+			// during PDF generation or saving keeps the leave guard dirty.
+			exported = { pages: ready, paper, mark };
 			const scans = await Promise.all(
 				ready.map(async (p) => ({
 					bytes: new Uint8Array(await (p.jpeg as Blob).arrayBuffer()),
@@ -357,6 +372,9 @@ export function ScanTool({
 				mime: "application/pdf",
 			};
 		});
+		// Mark saved only once the PDF has actually been saved.
+		if (saved && exported && alive.current) setSavedSnapshot(exported);
+	};
 
 	const inputs = (
 		<>

@@ -17,6 +17,7 @@ import {
 import { isEncryptedPackage, sniffFormat } from "@/lib/sniff";
 import type { OpenRequest, Position } from "@/lib/types";
 import { holdScreen } from "@/lib/wake";
+import { LeaveScope, askLeave } from "@/state/leave";
 import { useIsRecent, useRecentsActions } from "@/state/recents";
 import { useSetting } from "@/state/settings";
 import { Button, Dialog, ErrorArt, OpeningView } from "@/ui";
@@ -27,6 +28,7 @@ import {
 	Suspense,
 	lazy,
 	useCallback,
+	useContext,
 	useEffect,
 	useMemo,
 	useRef,
@@ -123,12 +125,20 @@ async function pdfStream(
 /** A file can hold something an engine chokes on while drawing. That
  * must end in an honest message, never a blank app. */
 class ViewerBoundary extends Component<
-	{ name: string; onClose: () => void; children: ReactNode },
+	{
+		name: string;
+		onClose: () => void;
+		onBroken?: () => void;
+		children: ReactNode;
+	},
 	{ failed: boolean }
 > {
 	state = { failed: false };
 	static getDerivedStateFromError() {
 		return { failed: true };
+	}
+	componentDidCatch() {
+		this.props.onBroken?.();
 	}
 	render() {
 		if (!this.state.failed) return this.props.children;
@@ -164,10 +174,12 @@ export default function ViewerScreen({
 }: Parameters<typeof Viewer>[0] & { pane?: Pane }) {
 	if (!pane) return <Viewer {...props} />;
 	const half = pane.side && pane.visible;
-	// A press in this half turns to it: in the half itself, not in a
-	// menu or dialog it opened (drawn elsewhere, over the window), and
-	// not focus put back by one closing. Ctrl+Tab turns halves too.
-	const turn = (e: React.PointerEvent<HTMLDivElement>) => {
+	// A press or keyboard focus in this half turns to it: in the half
+	// itself, not in a menu or dialog it opened (drawn elsewhere, over
+	// the window). Ctrl+Tab turns halves too.
+	const turn = (
+		e: React.PointerEvent<HTMLDivElement> | React.FocusEvent<HTMLDivElement>,
+	) => {
 		if (!props.active && e.currentTarget.contains(e.target as Node))
 			pane.onFocus?.();
 	};
@@ -185,6 +197,7 @@ export default function ViewerScreen({
 				data-pane={half ? pane.side : undefined}
 				data-focused={half && props.active ? "" : undefined}
 				onPointerDownCapture={turn}
+				onFocusCapture={turn}
 				data-testid={half ? `pane-${pane.side}` : undefined}
 			>
 				<Viewer {...props} />
@@ -363,16 +376,22 @@ function Viewer({
 		};
 	}, [request, allowed, reads]);
 
+	const scope = useContext(LeaveScope);
 	const [changed, keepVersion] = useFileChanged(
 		request.reopen,
 		!!loaded && active,
 		reads,
 	);
 	const reload = () => {
-		setInitialPosition((was) => positionOf(request.id) ?? was);
-		setLoaded(null);
-		setReads((n) => n + 1);
+		askLeave([scope], () => {
+			setInitialPosition((was) => positionOf(request.id) ?? was);
+			setLoaded(null);
+			setReads((n) => n + 1);
+		});
 	};
+	const onBroken = useCallback(() => {
+		if (firstOpen.current) settle(remove(request.id));
+	}, [request.id, remove, settle]);
 
 	const onPosition = useCallback(
 		(p: Position) => {
@@ -523,7 +542,7 @@ function Viewer({
 	if (!View) return null;
 	return (
 		<ViewerFileContext.Provider value={fileContext}>
-			<ViewerBoundary name={loaded.name} onClose={onClose}>
+			<ViewerBoundary name={loaded.name} onClose={onClose} onBroken={onBroken}>
 				<Suspense fallback={<OpeningView name={request.name} />}>
 					<View
 						data={loaded.data}
@@ -535,9 +554,7 @@ function Viewer({
 						onClose={onClose}
 						active={active}
 						passwordProtected={loaded.passwordProtected}
-						onBroken={() => {
-							if (firstOpen.current) settle(remove(request.id));
-						}}
+						onBroken={onBroken}
 					/>
 				</Suspense>
 			</ViewerBoundary>
