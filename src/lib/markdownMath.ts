@@ -18,13 +18,11 @@ const placeholder = (tex: string, block: boolean) =>
 		? `<div class="pw-math" data-display="block">${escapeHtml(tex)}</div>\n`
 		: `<span class="pw-math">${escapeHtml(tex)}</span>`;
 
-/**
- * `$…$` in a line counts only when the dollars hug the TeX, as in
- * `$x$`, and the closing one is not followed by a digit: "costs $5 and
- * $10" stays prose.
- */
-const INLINE = /^\$(?!\s)((?:\\[\s\S]|[^\\$\n])+?)(?<!\s)\$(?![\d$])/;
-const BLOCK = /^\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/;
+const MAX_INLINE_MATH = 4096;
+const MAX_BLOCK_MATH = 32_768;
+
+const isSpace = (ch: string | undefined) =>
+	ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f";
 
 /** Where the next `$$` starting a line is. Marked asks again at each
  * block, with what is left of the file: a plain search for the two
@@ -35,18 +33,36 @@ function nextBlock(src: string): number | undefined {
 	return undefined;
 }
 
+/** Find the next unescaped `$` that could start inline math (`$x...`). */
+function nextInline(src: string): number | undefined {
+	for (let at = src.indexOf("$"); at !== -1; at = src.indexOf("$", at + 1)) {
+		if (at > 0 && src[at - 1] === "\\") continue;
+		const next = src[at + 1];
+		if (!next || next === "$" || isSpace(next)) continue;
+		return at;
+	}
+	return undefined;
+}
+
 const mathBlock: NonNullable<MarkedExtension["extensions"]>[number] = {
 	name: "mathBlock",
 	level: "block",
 	start: nextBlock,
 	tokenizer(src) {
-		const m = BLOCK.exec(src);
-		if (m)
-			return {
-				type: "mathBlock",
-				raw: m[0],
-				text: m[1].trim(),
-			} as Tokens.Generic;
+		if (!src.startsWith("$$")) return undefined;
+		const close = src.indexOf("$$", 2);
+		if (close < 3 || close > MAX_BLOCK_MATH) return undefined;
+		let end = close + 2;
+		while (end < src.length && (src[end] === " " || src[end] === "\t")) end++;
+		if (end < src.length) {
+			if (src[end] !== "\n") return undefined;
+			end++;
+		}
+		return {
+			type: "mathBlock",
+			raw: src.slice(0, end),
+			text: src.slice(2, close).trim(),
+		} as Tokens.Generic;
 	},
 	renderer: (token) => placeholder(token.text, true),
 };
@@ -54,18 +70,38 @@ const mathBlock: NonNullable<MarkedExtension["extensions"]>[number] = {
 const mathInline: NonNullable<MarkedExtension["extensions"]>[number] = {
 	name: "mathInline",
 	level: "inline",
-	start: (src) => {
-		const at = src.search(/(?<!\\)\$/);
-		return at < 0 ? undefined : at;
-	},
+	start: nextInline,
 	tokenizer(src) {
-		const m = INLINE.exec(src);
-		if (m)
-			return {
-				type: "mathInline",
-				raw: m[0],
-				text: m[1],
-			} as Tokens.Generic;
+		// `$…$` counts only when the dollars hug the TeX and the closing `$`
+		// is not followed by a digit or `$`. Stops at the first unescaped `$`
+		// or newline so lines with many unclosed `$` scan in O(N), not O(N^2).
+		if (src[0] !== "$") return undefined;
+		const first = src[1];
+		if (!first || first === "$" || isSpace(first)) return undefined;
+		const limit = Math.min(src.length, MAX_INLINE_MATH + 2);
+		for (let i = 1; i < limit; i++) {
+			const ch = src[i];
+			if (ch === "\n") return undefined;
+			if (ch === "\\") {
+				i++;
+				continue;
+			}
+			if (ch === "$") {
+				if (i === 1 || isSpace(src[i - 1])) return undefined;
+				const after = src[i + 1];
+				if (
+					after !== undefined &&
+					(after === "$" || (after >= "0" && after <= "9"))
+				)
+					return undefined;
+				return {
+					type: "mathInline",
+					raw: src.slice(0, i + 1),
+					text: src.slice(1, i),
+				} as Tokens.Generic;
+			}
+		}
+		return undefined;
 	},
 	renderer: (token) => placeholder(token.text, false),
 };

@@ -119,8 +119,11 @@ export default function EpubView(props: ViewerProps) {
 		onPosition,
 		onClose,
 		active,
+		onBroken,
 		passwordProtected,
 	} = props;
+	const brokenRef = useRef(onBroken);
+	brokenRef.current = onBroken;
 	const scroller = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const hud = useRef<HTMLDivElement>(null);
@@ -136,11 +139,16 @@ export default function EpubView(props: ViewerProps) {
 		let alive = true;
 		setResult(null);
 		read(data)
-			.then((r) => alive && setResult(r))
-			.catch(
-				(err) =>
-					alive && setResult({ ok: false, reason: "corrupt", fault: err }),
-			);
+			.then((r) => {
+				if (!alive) return;
+				setResult(r);
+				if (!r.ok) brokenRef.current?.();
+			})
+			.catch((err) => {
+				if (!alive) return;
+				setResult({ ok: false, reason: "corrupt", fault: err });
+				brokenRef.current?.();
+			});
 		return () => {
 			alive = false;
 		};
@@ -175,6 +183,7 @@ export default function EpubView(props: ViewerProps) {
 				);
 				urls.set(key, url);
 			}
+			img.loading = "lazy";
 			img.src = url;
 		}
 		return () => {
@@ -286,8 +295,17 @@ export default function EpubView(props: ViewerProps) {
 			onPrint={
 				book
 					? (root) => {
-							const clone = content.current?.cloneNode(true);
-							if (clone) root.appendChild(sheet(clone));
+							const clone = content.current?.cloneNode(true) as
+								| HTMLElement
+								| undefined;
+							if (!clone) return;
+							for (const sec of clone.querySelectorAll<HTMLElement>(
+								"section",
+							)) {
+								sec.style.contentVisibility = "";
+								sec.style.containIntrinsicSize = "";
+							}
+							root.appendChild(sheet(clone));
 						}
 					: undefined
 			}
@@ -353,6 +371,14 @@ export default function EpubView(props: ViewerProps) {
 										id={chapter.id}
 										dir={chapter.dir ?? "auto"}
 										className={d.chapter}
+										style={
+											sideways
+												? undefined
+												: {
+														contentVisibility: "auto",
+														containIntrinsicSize: "auto 800px",
+													}
+										}
 										// biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized with DOMPurify in lib/epub.ts
 										dangerouslySetInnerHTML={{ __html: chapter.html }}
 									/>
@@ -396,7 +422,7 @@ export default function EpubView(props: ViewerProps) {
 				onClose={() => setTocOpen(false)}
 				wide
 			>
-				{book && (
+				{tocOpen && book && (
 					<Contents
 						items={book.toc}
 						depth={0}

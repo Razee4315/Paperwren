@@ -26,4 +26,12 @@ describe("readExif", () => {
 		expect(exifDate("2024:05:01 14:03:22")?.getMonth()).toBe(4);
 		expect(exifDate("not a date")).toBeNull();
 	});
+
+	it("handles truncated APP1 EXIF segment lengths without throwing", () => {
+		// JPEG SOI + APP1 marker with length 4 (< 8) followed by "Exif" bytes.
+		const malformed = new Uint8Array([
+			0xff, 0xd8, 0xff, 0xe1, 0x00, 0x04, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00,
+		]);
+		expect(readExif(malformed)).toEqual({});
+	});
 });

@@ -39,6 +39,7 @@ export type StreamLookup = (name: string) => Uint8Array | null;
 
 const cp1252 = new TextDecoder("windows-1252");
 const utf16 = new TextDecoder("utf-16le");
+const MAX_EXTRACTED_CHARS = 20_000_000;
 
 const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
 const i16 = (b: Uint8Array, o: number) => (u16(b, o) << 16) >> 16;
@@ -377,24 +378,28 @@ function readRuns(
 	for (let i = 0; i < n; i++) {
 		const page = (u32(table, fc + (n + 1) * 4 + i * 4) & 0x3fffff) * 512;
 		if (page + 512 > word.length) continue;
-		const count = word[page + 511];
+		const stride = paragraphs ? 13 : 1;
+		const maxCount = Math.floor((511 - 4) / (4 + stride));
+		const count = Math.min(word[page + 511], maxCount);
 		const boxes = page + (count + 1) * 4;
 		for (let k = 0; k < count; k++) {
 			const start = u32(word, page + k * 4);
 			const end = u32(word, page + (k + 1) * 4);
-			const offset = word[boxes + k * (paragraphs ? 13 : 1)] * 2;
+			const offset = word[boxes + k * stride] * 2;
 			let from = 0;
 			let to = 0;
 			let istd = 0;
-			if (offset > 0) {
+			if (offset > 0 && page + offset < page + 511) {
 				let at = page + offset;
 				let cb = word[at++];
 				if (paragraphs) {
-					if (cb === 0) cb = word[at++] * 2;
+					if (cb === 0) cb = at < page + 511 ? word[at++] * 2 : 0;
 					else cb = cb * 2 - 1;
-					istd = u16(word, at);
-					from = at + 2;
-					to = Math.min(at + cb, page + 511);
+					if (at + 2 <= page + 511) {
+						istd = u16(word, at);
+						from = at + 2;
+						to = Math.min(at + cb, page + 511);
+					}
 				} else {
 					from = at;
 					to = Math.min(at + cb, page + 511);
@@ -486,11 +491,15 @@ function readLists(
 ): Array<number[] | undefined> {
 	const byLfo: Array<number[] | undefined> = [];
 	if (lcbLst < 2 || lcbLfo < 4) return byLfo;
+	const lstEnd = Math.min(table.length, fcLst + lcbLst);
+	const lfoEnd = Math.min(table.length, fcLfo + lcbLfo);
+	if (fcLst + 2 > lstEnd || fcLfo + 4 > lfoEnd) return byLfo;
 	try {
-		const count = u16(table, fcLst);
+		const maxCount = Math.floor((lstEnd - (fcLst + 2)) / 28);
+		const count = Math.min(u16(table, fcLst), maxCount);
 		const lists: Array<{ lsid: number; levels: number }> = [];
 		let pos = fcLst + 2;
-		for (let i = 0; i < count; i++) {
+		for (let i = 0; i < count && pos + 28 <= lstEnd; i++) {
 			lists.push({
 				lsid: u32(table, pos),
 				levels: table[pos + 26] & 1 ? 1 : 9,
@@ -502,15 +511,19 @@ function readLists(
 		for (const list of lists) {
 			const nfcs: number[] = [];
 			for (let l = 0; l < list.levels; l++) {
+				if (pos + 28 > table.length) break;
 				nfcs.push(table[pos + 4]);
 				const cbChpx = table[pos + 24];
 				const cbPapx = table[pos + 25];
 				pos += 28 + cbPapx + cbChpx;
+				if (pos + 2 > table.length) break;
 				pos += 2 + u16(table, pos) * 2; // number text (xst)
+				if (pos > table.length) break;
 			}
 			formats.set(list.lsid, nfcs);
 		}
-		const lfoCount = u32(table, fcLfo);
+		const maxLfo = Math.floor((lfoEnd - (fcLfo + 4)) / 16);
+		const lfoCount = Math.min(u32(table, fcLfo), maxLfo, 0x07ff);
 		for (let i = 0; i < lfoCount; i++)
 			byLfo[i + 1] = formats.get(u32(table, fcLfo + 4 + i * 16));
 	} catch {
@@ -546,8 +559,13 @@ function roman(n: number): string {
 }
 
 const letters = (n: number) => {
+	if (!Number.isFinite(n)) return "a";
 	let out = "";
-	for (let left = Math.max(1, n); left > 0; left = Math.floor((left - 1) / 26))
+	for (
+		let left = Math.min(1_000_000, Math.max(1, Math.trunc(n)));
+		left > 0;
+		left = Math.floor((left - 1) / 26)
+	)
 		out = String.fromCharCode(97 + ((left - 1) % 26)) + out;
 	return out;
 };
@@ -641,12 +659,19 @@ function readPieces(
 	lcbClx: number,
 ): Piece[] {
 	const pieces: Piece[] = [];
-	if (lcbClx <= 0 || fcClx + lcbClx > table.length) return pieces;
+	if (lcbClx <= 0 || fcClx >= table.length || fcClx + lcbClx > table.length)
+		return pieces;
 	let pos = fcClx;
-	const end = fcClx + lcbClx;
-	while (pos < end && table[pos] === 0x01) pos += 3 + u16(table, pos + 1);
-	if (table[pos] !== 0x02) throw new Error("corrupt: no piece table");
-	const lcb = u32(table, pos + 1);
+	const end = Math.min(table.length, fcClx + lcbClx);
+	while (pos + 3 <= end && table[pos] === 0x01) {
+		const step = 3 + u16(table, pos + 1);
+		if (pos + step > end) break;
+		pos += step;
+	}
+	if (pos + 5 > end || table[pos] !== 0x02)
+		throw new Error("corrupt: no piece table");
+	const lcb = Math.min(u32(table, pos + 1), end - (pos + 5));
+	if (lcb < 4) return pieces;
 	const plc = pos + 5;
 	const n = Math.floor((lcb - 4) / 12);
 	for (let i = 0; i < n; i++) {
@@ -656,7 +681,11 @@ function readPieces(
 		const compressed = (raw & 0x40000000) !== 0;
 		const fc = compressed ? (raw & 0x3fffffff) / 2 : raw;
 		const chars = cpEnd - cpStart;
-		if (chars > 0 && fc + chars * (compressed ? 1 : 2) <= word.length)
+		if (
+			chars > 0 &&
+			fc >= 0 &&
+			fc + chars * (compressed ? 1 : 2) <= word.length
+		)
 			pieces.push({ cpStart, chars, fc, wide: !compressed });
 	}
 	return pieces;
@@ -759,7 +788,12 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 	try {
 		const [fcSpa, lcbSpa] = optional(40);
 		const [fcDgg, lcbDgg] = optional(50);
-		if (lcbSpa >= 34 && lcbDgg > 16 && fcDgg + lcbDgg <= table.length) {
+		if (
+			lcbSpa >= 34 &&
+			fcSpa + lcbSpa <= table.length &&
+			lcbDgg > 16 &&
+			fcDgg + lcbDgg <= table.length
+		) {
 			const store = readBlipStore(table, fcDgg, fcDgg + lcbDgg);
 			// Drawings follow the first container, each after a one-byte tag.
 			const shapes = new Map<number, number>();
@@ -813,6 +847,7 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 		inResult: boolean;
 		href?: string;
 	}> = [];
+	let hiddenFields = 0;
 
 	const endParagraph = (markFc: number, mark: number) => {
 		const run = runAt(papRuns, markFc);
@@ -895,9 +930,16 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 		spans = [];
 	};
 
+	let totalChars = 0;
 	for (const piece of pieces) {
-		if (piece.cpStart >= mainEnd) break;
-		const chars = Math.min(piece.chars, mainEnd - piece.cpStart);
+		if (piece.cpStart >= mainEnd || totalChars >= MAX_EXTRACTED_CHARS) break;
+		const chars = Math.min(
+			piece.chars,
+			mainEnd - piece.cpStart,
+			MAX_EXTRACTED_CHARS - totalChars,
+		);
+		if (chars <= 0) break;
+		totalChars += chars;
 		const step = piece.wide ? 2 : 1;
 		const text = piece.wide
 			? utf16.decode(word.subarray(piece.fc, piece.fc + chars * 2))
@@ -914,7 +956,7 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 			const emit = () => {
 				if (!buffer) return;
 				const field = fields[fields.length - 1];
-				if (!fields.some((f) => !f.inResult))
+				if (hiddenFields === 0)
 					spans.push({ text: buffer, run, href: field?.href });
 				buffer = "";
 			};
@@ -925,11 +967,13 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 				if (code === 0x13) {
 					emit();
 					fields.push({ instruction: "", inResult: false });
+					hiddenFields++;
 				} else if (code === 0x14) {
 					emit();
 					const field = fields[fields.length - 1];
-					if (field) {
+					if (field && !field.inResult) {
 						field.inResult = true;
+						hiddenFields--;
 						const link = /HYPERLINK\s+(?:\\l\s+)?"([^"]+)"/i.exec(
 							field.instruction,
 						);
@@ -937,9 +981,11 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 					}
 				} else if (code === 0x15) {
 					emit();
-					fields.pop();
+					const popped = fields.pop();
+					if (popped && !popped.inResult) hiddenFields--;
 				} else if (fields.length && !fields[fields.length - 1].inResult) {
-					fields[fields.length - 1].instruction += text[i];
+					const top = fields[fields.length - 1];
+					if (top.instruction.length < 4096) top.instruction += text[i];
 				} else if (code === 0x0d || code === 0x07 || code === 0x0c) {
 					emit();
 					flushSpans(at);

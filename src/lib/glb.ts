@@ -17,6 +17,12 @@ const JSON_CHUNK = 0x4e4f534a;
 
 /** Above this a model is not tried: it would not fit a phone's memory. */
 export const MAX_GLB_BYTES = 250 * 1024 * 1024;
+export const MAX_GLB_NODES = 4096;
+export const MAX_GLB_MESHES = 2048;
+export const MAX_GLB_PRIMITIVES = 16_384;
+export const MAX_GLB_VERTICES = 20_000_000;
+
+const SAFE_DATA_IMAGE = /^data:image\/(png|jpeg|webp|ktx2);/i;
 
 /** The squeezing methods Paperwren has no decoder for. */
 const COMPRESSION = [
@@ -87,12 +93,13 @@ function countOf(gltf: Gltf, index: number | undefined): number {
 function meshFacts(gltf: Gltf, mesh: { primitives?: Primitive[] }) {
 	let triangles = 0;
 	let vertices = 0;
-	for (const prim of mesh.primitives ?? []) {
-		const points = countOf(gltf, prim.attributes?.POSITION);
+	const primitives = Array.isArray(mesh?.primitives) ? mesh.primitives : [];
+	for (const prim of primitives) {
+		const points = countOf(gltf, prim?.attributes?.POSITION);
 		const corners =
-			prim.indices === undefined ? points : countOf(gltf, prim.indices);
+			prim?.indices === undefined ? points : countOf(gltf, prim.indices);
 		vertices += points;
-		const mode = prim.mode ?? 4;
+		const mode = prim?.mode ?? 4;
 		// Triangles, a strip, a fan; points and lines have none.
 		if (mode === 4) triangles += Math.floor(corners / 3);
 		else if (mode === 5 || mode === 6) triangles += Math.max(0, corners - 2);
@@ -137,36 +144,50 @@ export function readGlb(buffer: ArrayBuffer): GlbReading {
 
 	// The binary part of the file is a buffer without an address. Any
 	// other buffer is in a file or at an address, and so is any picture
-	// that is not written into the JSON itself.
-	if (gltf.buffers?.some((b) => b?.uri !== undefined))
+	// that is not a raster data URI embedded in the JSON itself.
+	if (
+		Array.isArray(gltf.buffers) &&
+		gltf.buffers.some((b) => b?.uri !== undefined)
+	)
 		return refuse("external");
 	if (
-		gltf.images?.some(
+		Array.isArray(gltf.images) &&
+		gltf.images.some(
 			(i) =>
 				i?.uri !== undefined &&
-				!(typeof i.uri === "string" && /^data:image\//i.test(i.uri)),
+				!(typeof i.uri === "string" && SAFE_DATA_IMAGE.test(i.uri)),
 		)
 	)
 		return refuse("external");
 
-	const meshes = gltf.meshes ?? [];
+	const nodes = Array.isArray(gltf.nodes) ? gltf.nodes : [];
+	const meshes = Array.isArray(gltf.meshes) ? gltf.meshes : [];
+	if (nodes.length > MAX_GLB_NODES || meshes.length > MAX_GLB_MESHES)
+		return refuse("tooLarge");
+	let totalPrimitives = 0;
+	for (const mesh of meshes) {
+		totalPrimitives += Array.isArray(mesh?.primitives)
+			? mesh.primitives.length
+			: 0;
+		if (totalPrimitives > MAX_GLB_PRIMITIVES) return refuse("tooLarge");
+	}
 	const per = meshes.map((mesh) => meshFacts(gltf, mesh));
 	let triangles = 0;
 	let vertices = 0;
 	// A mesh used by several nodes is drawn as many times.
-	const used = (gltf.nodes ?? []).filter(
-		(node) => typeof node?.mesh === "number",
-	);
+	const used = nodes.filter((node) => typeof node?.mesh === "number");
 	if (used.length)
 		for (const node of used) {
 			const own = per[node.mesh as number];
 			triangles += own?.triangles ?? 0;
 			vertices += own?.vertices ?? 0;
+			if (vertices > MAX_GLB_VERTICES) return refuse("tooLarge");
 		}
 	else
 		for (const own of per) {
 			triangles += own.triangles;
 			vertices += own.vertices;
+			if (vertices > MAX_GLB_VERTICES) return refuse("tooLarge");
 		}
 	return {
 		ok: true,

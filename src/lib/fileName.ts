@@ -7,6 +7,8 @@
 import { msg } from "./i18n";
 
 const FORBIDDEN = /[<>:"/\\|?*]/;
+/** Unicode Bidi format controls that can spoof a file's extension. */
+const BIDI_CONTROL = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
 /** Tabs, line breaks and the other characters no one types on purpose. */
 const control = (text: string) =>
 	[...text].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
@@ -26,11 +28,12 @@ export function splitName(name: string): [stem: string, ext: string] {
 export function nameProblem(stem: string, ext = ""): string | null {
 	const name = stem.trim();
 	// Dots and spaces at the end are dropped (joinName), so "..." is no
-	// name at all.
-	if (!name.replace(/[. ]+$/, "")) return msg("Type a name");
-	if (FORBIDDEN.test(name) || control(name))
+	// name at all, and "CON . " reduces to a reserved device name.
+	const cleaned = name.replace(/[. ]+$/, "");
+	if (!cleaned) return msg("Type a name");
+	if (FORBIDDEN.test(name) || control(name) || BIDI_CONTROL.test(name))
 		return msg("A name can't contain any of \\ / : * ? \" < > |");
-	if (RESERVED.test(name.split(".")[0]))
+	if (RESERVED.test(cleaned.split(".")[0].trimEnd()))
 		return msg("That name is kept by the system");
 	if (new TextEncoder().encode(name + ext).length > MAX_BYTES)
 		return msg("That name is too long");

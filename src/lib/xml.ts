@@ -7,6 +7,7 @@
 const INDENT = "  ";
 /** Lines shorter than this on average mean somebody already indented it. */
 const LAID_OUT_BELOW = 200;
+const MAX_XML_DEPTH = 256;
 
 function alreadyLaidOut(raw: string): boolean {
 	let lines = 1;
@@ -29,12 +30,15 @@ function openTag(el: Element, selfClose = false): string {
 }
 
 /** A node and everything in it, on one line. */
-function inline(node: Node): string {
+function inline(node: Node, depth = 0): string {
+	if (depth > MAX_XML_DEPTH) throw new RangeError("XML nesting too deep");
 	switch (node.nodeType) {
 		case Node.ELEMENT_NODE: {
 			const el = node as Element;
 			if (!el.childNodes.length) return openTag(el, true);
-			const inner = Array.from(el.childNodes).map(inline).join("");
+			const inner = Array.from(el.childNodes)
+				.map((child) => inline(child, depth + 1))
+				.join("");
 			return `${openTag(el)}${inner}</${el.tagName}>`;
 		}
 		case Node.TEXT_NODE:
@@ -54,9 +58,10 @@ const isBlank = (node: Node) =>
 	node.nodeType === Node.TEXT_NODE && !(node.nodeValue ?? "").trim();
 
 function write(node: Node, depth: number, out: string[]) {
+	if (depth > MAX_XML_DEPTH) throw new RangeError("XML nesting too deep");
 	const pad = INDENT.repeat(depth);
 	if (node.nodeType !== Node.ELEMENT_NODE) {
-		const text = inline(node).trim();
+		const text = inline(node, depth).trim();
 		if (text) out.push(pad + text);
 		return;
 	}
@@ -69,7 +74,7 @@ function write(node: Node, depth: number, out: string[]) {
 			c.nodeType === Node.TEXT_NODE || c.nodeType === Node.CDATA_SECTION_NODE,
 	);
 	if (!children.length || prose) {
-		out.push(pad + inline(el));
+		out.push(pad + inline(el, depth));
 		return;
 	}
 	out.push(pad + openTag(el));

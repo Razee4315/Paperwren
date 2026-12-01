@@ -101,6 +101,7 @@ describe("parseEpub", () => {
 		expect(two).not.toContain("onclick");
 		expect(two).not.toContain("color:red");
 		expect(one).toContain('data-pw-src="OEBPS/images/wren one.png"');
+		expect(one).toContain('loading="lazy"');
 		expect(read.images.get("OEBPS/images/wren one.png")?.type).toBe(
 			"image/png",
 		);
@@ -173,6 +174,31 @@ describe("parseEpub", () => {
 			OPF3,
 		);
 		expect(parseEpub(fonts).chapters[0].html).toContain("Readable");
+	});
+
+	it("caps deeply nested table-of-contents trees at depth 32", () => {
+		const open = '<li><a href="text/one.xhtml">L</a><ol>'.repeat(40);
+		const close = "</ol></li>".repeat(40);
+		const deepNav = chapter(
+			`<nav epub:type="toc"><ol>${open}${close}</ol></nav>`,
+		);
+		const parsed = parseEpub(
+			book(
+				{
+					"OEBPS/nav.xhtml": deepNav,
+					"OEBPS/text/one.xhtml": chapter("<p>One</p>"),
+					"OEBPS/text/two.xhtml": chapter("<p>Two</p>"),
+				},
+				OPF3,
+			),
+		);
+		let depth = 0;
+		let cur = parsed.toc;
+		while (cur.length) {
+			depth++;
+			cur = cur[0].items;
+		}
+		expect(depth).toBe(32);
 	});
 });
 
