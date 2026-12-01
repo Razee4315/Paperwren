@@ -13,6 +13,7 @@ export type StreamLookup = (name: string) => Uint8Array | null;
 
 const cp1252 = new TextDecoder("windows-1252");
 const utf16 = new TextDecoder("utf-16le");
+const MAX_EXTRACTED_CHARS = 20_000_000;
 
 function u16(b: Uint8Array, o: number) {
 	return b[o] | (b[o + 1] << 8);
@@ -28,21 +29,26 @@ export function cleanWordText(raw: string): string {
 	// Field nesting: 0x13 begin, 0x14 separator, 0x15 end. Inside the
 	// instruction part (before 0x14) text is hidden.
 	const stack: boolean[] = [];
+	let hiddenFields = 0;
 	for (const ch of raw) {
 		const c = ch.charCodeAt(0);
 		if (c === 0x13) {
 			stack.push(true);
+			hiddenFields++;
 			continue;
 		}
 		if (c === 0x14) {
-			if (stack.length) stack[stack.length - 1] = false;
+			if (stack.length && stack[stack.length - 1]) {
+				stack[stack.length - 1] = false;
+				hiddenFields--;
+			}
 			continue;
 		}
 		if (c === 0x15) {
-			stack.pop();
+			if (stack.pop()) hiddenFields--;
 			continue;
 		}
-		if (stack.some((hidden) => hidden)) continue;
+		if (hiddenFields > 0) continue;
 		if (c === 0x0d || c === 0x0b || c === 0x0c) out += "\n";
 		else if (c === 0x07) out += "\t";
 		else if (c === 0x09 || c >= 0x20) out += ch;
@@ -67,36 +73,60 @@ export function extractDoc(stream: StreamLookup): Extracted {
 		ident === 0xa5ec &&
 		table &&
 		lcbClx > 0 &&
+		fcClx < table.length &&
 		fcClx + lcbClx <= table.length
 	) {
 		let pos = fcClx;
-		const end = fcClx + lcbClx;
+		const end = Math.min(table.length, fcClx + lcbClx);
 		// Skip Prc entries, find the Pcdt piece table.
-		while (pos < end && table[pos] === 0x01) pos += 3 + u16(table, pos + 1);
-		if (table[pos] !== 0x02) throw new Error("corrupt: no piece table");
-		const lcb = u32(table, pos + 1);
+		while (pos + 3 <= end && table[pos] === 0x01) {
+			const step = 3 + u16(table, pos + 1);
+			if (pos + step > end) break;
+			pos += step;
+		}
+		if (pos + 5 > end || table[pos] !== 0x02)
+			throw new Error("corrupt: no piece table");
+		const lcb = Math.min(u32(table, pos + 1), end - (pos + 5));
 		const plc = pos + 5;
-		const n = Math.floor((lcb - 4) / 12);
-		for (let i = 0; i < n; i++) {
+		const n = lcb >= 4 ? Math.floor((lcb - 4) / 12) : 0;
+		const parts: string[] = [];
+		let totalChars = 0;
+		for (let i = 0; i < n && totalChars < MAX_EXTRACTED_CHARS; i++) {
 			const cpStart = u32(table, plc + i * 4);
 			const cpEnd = u32(table, plc + (i + 1) * 4);
 			const pcd = plc + (n + 1) * 4 + i * 8;
 			const fcRaw = u32(table, pcd + 2);
 			const compressed = (fcRaw & 0x40000000) !== 0;
-			const chars = cpEnd - cpStart;
-			if (chars <= 0) continue;
+			const rawChars = cpEnd - cpStart;
+			if (rawChars <= 0) continue;
+			const budget = MAX_EXTRACTED_CHARS - totalChars;
 			if (compressed) {
 				const fc = (fcRaw & 0x3fffffff) / 2;
-				text += cp1252.decode(word.subarray(fc, fc + chars));
+				if (fc >= word.length) continue;
+				const chars = Math.min(rawChars, word.length - fc, budget);
+				parts.push(cp1252.decode(word.subarray(fc, fc + chars)));
+				totalChars += chars;
 			} else {
-				text += utf16.decode(word.subarray(fcRaw, fcRaw + chars * 2));
+				if (fcRaw >= word.length) continue;
+				const chars = Math.min(
+					rawChars,
+					Math.floor((word.length - fcRaw) / 2),
+					budget,
+				);
+				parts.push(utf16.decode(word.subarray(fcRaw, fcRaw + chars * 2)));
+				totalChars += chars;
 			}
 		}
+		text = parts.join("");
 	} else {
 		// Word 6/95 style: contiguous text between fcMin and fcMac.
-		const fcMin = u32(word, 0x18);
-		const fcMac = u32(word, 0x1c);
-		text = cp1252.decode(word.subarray(fcMin, Math.min(fcMac, word.length)));
+		const fcMin = Math.min(u32(word, 0x18), word.length);
+		const fcMac = Math.min(
+			u32(word, 0x1c),
+			word.length,
+			fcMin + MAX_EXTRACTED_CHARS,
+		);
+		text = cp1252.decode(word.subarray(fcMin, fcMac));
 	}
 	return { kind: "document", blocks: paragraphs(cleanWordText(text)) };
 }
@@ -116,6 +146,7 @@ export function extractPpt(stream: StreamLookup): Extracted {
 	const fromSlides: string[][] = [];
 	const fromList: string[][] = [];
 	let inList = false;
+	let totalChars = 0;
 
 	const walk = (
 		start: number,
@@ -124,13 +155,13 @@ export function extractPpt(stream: StreamLookup): Extracted {
 		depth: number,
 	) => {
 		let pos = start;
-		while (pos + 8 <= end) {
+		while (pos + 8 <= end && totalChars < MAX_EXTRACTED_CHARS) {
 			const verInst = u16(doc, pos);
 			const type = u16(doc, pos + 2);
 			const len = u32(doc, pos + 4);
 			const body = pos + 8;
 			const next = body + len;
-			if (next > end || depth > 32) return;
+			if (next < body || next > end || depth > 32) return;
 			if ((verInst & 0x0f) === 0x0f) {
 				if (type === RT_NOTES || type === RT_MAIN_MASTER) {
 					// Speaker notes and master placeholders are not slide text.
@@ -148,11 +179,15 @@ export function extractPpt(stream: StreamLookup): Extracted {
 			} else if (type === RT_SLIDE_PERSIST_ATOM && inList) {
 				fromList.push([]);
 			} else if (type === RT_TEXT_CHARS || type === RT_TEXT_BYTES) {
+				const maxBytes =
+					(MAX_EXTRACTED_CHARS - totalChars) * (type === RT_TEXT_CHARS ? 2 : 1);
+				const sliceEnd = Math.min(next, body + maxBytes);
 				const text = (type === RT_TEXT_CHARS ? utf16 : cp1252)
-					.decode(doc.subarray(body, next))
+					.decode(doc.subarray(body, sliceEnd))
 					.replace(/\r|\v/g, "\n")
 					.trim();
 				if (text && text !== "*") {
+					totalChars += text.length;
 					if (slide) slide.push(text);
 					else if (inList && fromList.length)
 						fromList[fromList.length - 1].push(text);

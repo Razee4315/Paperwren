@@ -6,8 +6,9 @@
  */
 
 import type { FileFormat } from "./formats";
-import { guardedUnzip } from "./safeZip";
+import { type ZipEntryIndex, extractZipEntry, indexZip } from "./safeZip";
 import { COMIC_PAGE, isJunk, sniffImageType } from "./sniff";
+import type { TiffWorkerRequest, TiffWorkerResponse } from "./tiffWorker";
 
 export interface Pictures {
 	count: number;
@@ -30,19 +31,46 @@ export function comicPages(names: string[]): string[] {
 		.sort(byName.compare);
 }
 
+/** How many extracted CBZ pages stay cached at once. */
+const COMIC_KEPT = 6;
+
 function comic(bytes: Uint8Array): Pictures {
-	const entries = guardedUnzip(bytes, {
-		filter: (f) => COMIC_PAGE.test(f.name) && !isJunk(f.name),
-	});
-	const names = comicPages(Object.keys(entries));
+	const indexed = indexZip(bytes);
+	const byPageName = new Map<string, ZipEntryIndex>();
+	for (const entry of indexed) {
+		if (COMIC_PAGE.test(entry.name) && !isJunk(entry.name)) {
+			byPageName.set(entry.name, entry);
+		}
+	}
+	const names = comicPages([...byPageName.keys()]);
+	const cache = new Map<number, Promise<Blob>>();
 	return {
 		count: names.length,
 		type: "application/vnd.comicbook+zip",
-		page: async (i) => {
-			const data = entries[names[i]];
-			return new Blob([data as BlobPart], {
-				type: sniffImageType(data) ?? "image/jpeg",
+		page: (i) => {
+			let hit = cache.get(i);
+			if (hit) {
+				cache.delete(i);
+				cache.set(i, hit);
+				return hit;
+			}
+			hit = (async () => {
+				const entry = byPageName.get(names[i]);
+				if (!entry) throw new Error("comic page out of range");
+				const data = extractZipEntry(bytes, entry);
+				return new Blob([data as BlobPart], {
+					type: sniffImageType(data) ?? "image/jpeg",
+				});
+			})();
+			hit.catch(() => {
+				if (cache.get(i) === hit) cache.delete(i);
 			});
+			cache.set(i, hit);
+			if (cache.size > COMIC_KEPT) {
+				const oldest = cache.keys().next().value;
+				if (oldest !== undefined) cache.delete(oldest);
+			}
+			return hit;
 		},
 	};
 }
@@ -60,10 +88,218 @@ interface Utif {
 
 /** How many drawn TIFF pages are kept at once. */
 const TIFF_KEPT = 8;
+const MAX_TIFF_IFDS = 512;
+const MAX_TIFF_PIXELS = 32_000_000;
+const MAX_TIFF_DIM = 16_384;
+const TIFF_WORKER_TIMEOUT_MS = 30_000;
+
+/** Pre-walk a TIFF's IFD chain to reject cycles, out-of-bounds offsets,
+ * and excessive IFD counts before UTIF.decode() runs. */
+export function validateTiffIfds(buffer: ArrayBuffer): void {
+	if (buffer.byteLength < 8) throw new Error("corrupt: truncated TIFF");
+	const view = new DataView(buffer);
+	const order = view.getUint16(0, false);
+	if (order !== 0x4949 && order !== 0x4d4d)
+		throw new Error("corrupt: not a TIFF");
+	const little = order === 0x4949;
+	if (view.getUint16(2, little) !== 42)
+		throw new Error("corrupt: unsupported TIFF version");
+	const visitedOffsets = new Set<number>();
+	let offset = view.getUint32(4, little);
+	let count = 0;
+	while (offset !== 0) {
+		if (visitedOffsets.has(offset)) throw new Error("corrupt: TIFF IFD cycle");
+		if (++count > MAX_TIFF_IFDS) throw new Error("corrupt: too many TIFF IFDs");
+		if (offset < 8 || offset + 2 > buffer.byteLength)
+			throw new Error("corrupt: TIFF IFD out of bounds");
+		visitedOffsets.add(offset);
+		const numEntries = view.getUint16(offset, little);
+		const nextPos = offset + 2 + numEntries * 12;
+		if (nextPos + 4 > buffer.byteLength)
+			throw new Error("corrupt: TIFF IFD truncated");
+		offset = view.getUint32(nextPos, little);
+	}
+}
+
+function checkTiffDimensions(width: number, height: number): void {
+	if (
+		!Number.isFinite(width) ||
+		!Number.isFinite(height) ||
+		width <= 0 ||
+		height <= 0 ||
+		width > MAX_TIFF_DIM ||
+		height > MAX_TIFF_DIM ||
+		width * height > MAX_TIFF_PIXELS
+	) {
+		throw new Error("TIFF image exceeds pixel budget");
+	}
+}
+
+async function rgbaToPngBlob(
+	rgba: Uint8Array,
+	width: number,
+	height: number,
+): Promise<Blob> {
+	checkTiffDimensions(width, height);
+	const canvas = document.createElement("canvas");
+	try {
+		canvas.width = width;
+		canvas.height = height;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) throw new Error("no canvas");
+		ctx.putImageData(
+			new ImageData(
+				new Uint8ClampedArray(
+					rgba.buffer as ArrayBuffer,
+					rgba.byteOffset,
+					rgba.byteLength,
+				),
+				width,
+				height,
+			),
+			0,
+			0,
+		);
+		const png = await new Promise<Blob | null>((resolve) =>
+			canvas.toBlob(resolve, "image/png"),
+		);
+		if (!png) throw new Error("not drawn");
+		return png;
+	} finally {
+		canvas.width = canvas.height = 0;
+	}
+}
+
+let tiffWorker: Worker | null = null;
+let tiffJobs = 0;
+const tiffWaiting = new Map<
+	number,
+	{
+		resolve: (res: TiffWorkerResponse) => void;
+		reject: (err: Error) => void;
+		timer: ReturnType<typeof setTimeout>;
+	}
+>();
+
+function stopTiffWorker(reason?: Error) {
+	if (reason) {
+		for (const job of tiffWaiting.values()) {
+			clearTimeout(job.timer);
+			job.reject(reason);
+		}
+		tiffWaiting.clear();
+	}
+	tiffWorker?.terminate();
+	tiffWorker = null;
+}
+
+function callTiffWorker(
+	req:
+		| { op: "count"; buffer: ArrayBuffer }
+		| { op: "page"; buffer: ArrayBuffer; index: number },
+): Promise<TiffWorkerResponse> {
+	if (!tiffWorker) {
+		tiffWorker = new Worker(new URL("./tiffWorker.ts", import.meta.url), {
+			type: "module",
+		});
+		tiffWorker.onmessage = (event: MessageEvent<TiffWorkerResponse>) => {
+			const job = tiffWaiting.get(event.data.id);
+			if (!job) return;
+			clearTimeout(job.timer);
+			tiffWaiting.delete(event.data.id);
+			job.resolve(event.data);
+			if (!tiffWaiting.size) stopTiffWorker();
+		};
+		tiffWorker.onerror = (event) => {
+			stopTiffWorker(new Error(event.message || "TIFF worker failed"));
+		};
+	}
+	const id = ++tiffJobs;
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(() => {
+			if (!tiffWaiting.has(id)) return;
+			tiffWaiting.delete(id);
+			stopTiffWorker(new Error("TIFF worker timed out"));
+			reject(new Error("TIFF worker timed out"));
+		}, TIFF_WORKER_TIMEOUT_MS);
+		tiffWaiting.set(id, { resolve, reject, timer });
+		try {
+			const copy = req.buffer.slice(0);
+			const message: TiffWorkerRequest =
+				req.op === "count"
+					? { id, op: "count", buffer: copy }
+					: { id, op: "page", buffer: copy, index: req.index };
+			tiffWorker?.postMessage(message, [copy]);
+		} catch (err) {
+			clearTimeout(timer);
+			tiffWaiting.delete(id);
+			if (!tiffWaiting.size) stopTiffWorker();
+			reject(err instanceof Error ? err : new Error(String(err)));
+		}
+	});
+}
 
 /** A TIFF's pages, each drawn when it is shown. Reduced copies a scanner
  * adds as thumbnails (subfile type 1) are not pages. */
 async function tiff(buffer: ArrayBuffer): Promise<Pictures> {
+	validateTiffIfds(buffer);
+	if (typeof Worker !== "undefined") {
+		try {
+			const res = await callTiffWorker({ op: "count", buffer });
+			if (!res.ok) throw new Error(res.error);
+			if ("count" in res) {
+				const drawn = new Map<number, Promise<Blob>>();
+				return {
+					count: res.count,
+					type: "image/tiff",
+					page: (i) => {
+						let blob = drawn.get(i);
+						if (blob) {
+							drawn.delete(i);
+							drawn.set(i, blob);
+						} else {
+							blob = (async () => {
+								const pageRes = await callTiffWorker({
+									op: "page",
+									buffer,
+									index: i,
+								});
+								if (!pageRes.ok) throw new Error(pageRes.error);
+								if ("blob" in pageRes) return pageRes.blob;
+								if ("rgba" in pageRes) {
+									return rgbaToPngBlob(
+										new Uint8Array(pageRes.rgba),
+										pageRes.width,
+										pageRes.height,
+									);
+								}
+								throw new Error("not drawn");
+							})();
+							blob.catch(() => {
+								if (drawn.get(i) === blob) drawn.delete(i);
+							});
+							drawn.set(i, blob);
+							if (drawn.size > TIFF_KEPT) {
+								const oldest = drawn.keys().next().value;
+								if (oldest !== undefined) drawn.delete(oldest);
+							}
+						}
+						return blob;
+					},
+				};
+			}
+		} catch (err) {
+			// Validation / corrupt-file errors must propagate rather than falling back.
+			if (
+				err instanceof Error &&
+				/corrupt:|pixel budget|timed out/i.test(err.message)
+			) {
+				throw err;
+			}
+		}
+	}
+
+	// Main-thread fallback for non-Worker / jsdom test environments.
 	const imported = (await import("utif2")) as unknown as {
 		default?: Utif;
 	} & Utif;
@@ -71,7 +307,7 @@ async function tiff(buffer: ArrayBuffer): Promise<Pictures> {
 	const ifds = UTIF.decode(buffer);
 	const pages = ifds.filter((ifd) => {
 		const kind = (ifd.t254 as number[] | undefined)?.[0] ?? 0;
-		return ifd.t256 && ifd.t257 && (kind & 1) === 0;
+		return Boolean(ifd.t256 && ifd.t257 && (kind & 1) === 0);
 	});
 	// The last few pages drawn, kept to turn back to: a long scan is
 	// not held as hundreds of PNGs.
@@ -88,31 +324,20 @@ async function tiff(buffer: ArrayBuffer): Promise<Pictures> {
 			} else {
 				blob = (async () => {
 					const ifd = pages[i];
+					if (!ifd) throw new Error("TIFF page out of range");
+					const tagW = (ifd.t256 as number[] | undefined)?.[0] ?? 0;
+					const tagH = (ifd.t257 as number[] | undefined)?.[0] ?? 0;
+					checkTiffDimensions(tagW, tagH);
 					UTIF.decodeImage(buffer, ifd, ifds);
+					checkTiffDimensions(ifd.width, ifd.height);
 					const rgba = UTIF.toRGBA8(ifd);
-					const canvas = document.createElement("canvas");
-					canvas.width = ifd.width;
-					canvas.height = ifd.height;
-					const ctx = canvas.getContext("2d");
-					if (!ctx) throw new Error("no canvas");
-					ctx.putImageData(
-						new ImageData(
-							new Uint8ClampedArray(rgba.buffer as ArrayBuffer),
-							ifd.width,
-							ifd.height,
-						),
-						0,
-						0,
-					);
 					// The decoded pixels are the heavy part: let them go.
 					(ifd as { data?: unknown }).data = undefined;
-					const png = await new Promise<Blob | null>((resolve) =>
-						canvas.toBlob(resolve, "image/png"),
-					);
-					canvas.width = canvas.height = 0;
-					if (!png) throw new Error("not drawn");
-					return png;
+					return rgbaToPngBlob(rgba, ifd.width, ifd.height);
 				})();
+				blob.catch(() => {
+					if (drawn.get(i) === blob) drawn.delete(i);
+				});
 				drawn.set(i, blob);
 				if (drawn.size > TIFF_KEPT) {
 					const oldest = drawn.keys().next().value;

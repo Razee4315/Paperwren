@@ -119,4 +119,18 @@ describe("vCard", () => {
 		).toHaveLength(10000);
 		expect(card("NOTE:x\n".repeat(1001)).values).toHaveLength(1000);
 	});
+
+	it("handles multi-thousand-line base64 folds and many header parameters in linear time", () => {
+		const b64Lines = `PHOTO;ENCODING=BASE64:\n${"AAAA".repeat(19).concat("\n").repeat(3000)}`;
+		const manyParams = `TEL${";X=1".repeat(2000)};TYPE="a;b:c":555-0100`;
+		const started = performance.now();
+		const parsed = card(`${b64Lines}FN:Fast\n${manyParams}`);
+		expect(performance.now() - started).toBeLessThan(1000);
+		expect(parsed.name).toBe("Fast");
+		expect(parsed.values[0]).toEqual({
+			kind: "TEL",
+			value: "555-0100",
+			types: ["a;b:c"],
+		});
+	});
 });

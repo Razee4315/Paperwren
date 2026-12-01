@@ -42,4 +42,12 @@ describe("markdownFor", () => {
 		expect(read(long)).toContain("Paragraph 3999");
 		expect(performance.now() - started).toBeLessThan(2000);
 	});
+
+	it("handles lines with thousands of unclosed dollar signs in linear time", () => {
+		const line = "$1 ".repeat(5000);
+		const started = performance.now();
+		const out = read(line);
+		expect(out).not.toContain("pw-math");
+		expect(performance.now() - started).toBeLessThan(1000);
+	});
 });

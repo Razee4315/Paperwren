@@ -35,10 +35,12 @@ function readIfd(
 		if (!size) continue;
 		const where =
 			size * n <= 4 ? entry + 8 : start + view.getUint32(entry + 8, little);
-		if (where + size * n > view.byteLength) continue;
+		if (where < 0 || n > view.byteLength || where + size * n > view.byteLength)
+			continue;
 		if (type === 2) {
 			let text = "";
-			for (let k = 0; k < n; k++) {
+			const limit = Math.min(n, 4096);
+			for (let k = 0; k < limit; k++) {
 				const c = view.getUint8(where + k);
 				if (!c) break;
 				text += String.fromCharCode(c);
@@ -74,8 +76,11 @@ function exifBlock(bytes: Uint8Array): DataView | null {
 	while (at + 4 < bytes.length && bytes[at] === 0xff) {
 		const marker = bytes[at + 1];
 		const length = (bytes[at + 2] << 8) | bytes[at + 3];
+		if (length < 2) return null;
 		if (
 			marker === 0xe1 &&
+			length >= 8 &&
+			at + 10 <= bytes.length &&
 			bytes[at + 4] === 0x45 && // E
 			bytes[at + 5] === 0x78 && // x
 			bytes[at + 6] === 0x69 && // i

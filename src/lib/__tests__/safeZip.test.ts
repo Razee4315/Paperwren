@@ -1,6 +1,12 @@
-import { strToU8, zipSync } from "fflate";
+import { deflateSync, strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { ZipTooLarge, guardedUnzip } from "../safeZip";
+import {
+	ZipTooLarge,
+	extractZipEntry,
+	guardedUnzip,
+	indexZip,
+	validateZip,
+} from "../safeZip";
 
 /** Byte-wise equality: fflate returns views into a shared buffer, and
  * a deep equal on those trips over the backing ArrayBuffer. */
@@ -318,5 +324,98 @@ describe("guardedUnzip, against archives that lie", () => {
 			limits: { maxEntryBytes: 1024 },
 		});
 		expect(files).toEqual({});
+	});
+});
+
+describe("validateZip, EOCD smuggling and lying-header bombs", () => {
+	it("accepts an honest compressed archive", () => {
+		const zip = zipSync({
+			"word/document.xml": strToU8("<doc>hello world</doc>"),
+			"empty.txt": new Uint8Array(0),
+		});
+		expect(() => validateZip(zip)).not.toThrow();
+	});
+
+	it("refuses a lying-header zip bomb whose stream expands past its claimed size", () => {
+		// Real deflate stream of 512 KiB of zeroes, but both local and central
+		// headers lie and claim it unpacks to 128 bytes.
+		const deflated = deflateSync(new Uint8Array(512 * 1024));
+		const name = "bomb.xml";
+		const lfh = cat([
+			le(0x04034b50, 4),
+			le(20, 2),
+			le(0, 2),
+			le(8, 2),
+			le(0, 8),
+			le(deflated.length, 4),
+			le(128, 4),
+			le(name.length, 2),
+			le(0, 2),
+			strToU8(name),
+			deflated,
+		]);
+		const cd = central(name, deflated.length, 128, 8);
+		const bomb = cat([lfh, cd, endRecord(1, cd.length, lfh.length)]);
+		expect(() => validateZip(bomb)).toThrow(ZipTooLarge);
+	});
+
+	it("refuses a lying-header zip bomb claiming 0 uncompressed bytes when it exceeds budget", () => {
+		const deflated = deflateSync(new Uint8Array(256 * 1024));
+		const name = "zero.xml";
+		const lfh = cat([
+			le(0x04034b50, 4),
+			le(20, 2),
+			le(0, 2),
+			le(8, 2),
+			le(0, 8),
+			le(deflated.length, 4),
+			le(0, 4),
+			le(name.length, 2),
+			le(0, 2),
+			strToU8(name),
+			deflated,
+		]);
+		const cd = central(name, deflated.length, 0, 8);
+		const bomb = cat([lfh, cd, endRecord(1, cd.length, lfh.length)]);
+		expect(() => validateZip(bomb, { maxEntryBytes: 64 * 1024 })).toThrow(
+			ZipTooLarge,
+		);
+	});
+
+	it("refuses EOCD comment smuggling and trailing data after EOCD", () => {
+		const honest = zipSync({ "a.txt": strToU8("hello") });
+		// Trailing bytes past the declared 0-byte EOCD comment.
+		const trailing = cat([honest, strToU8("extra")]);
+		expect(() => validateZip(trailing)).toThrow("Invalid archive");
+
+		// A fake EOCD hidden inside a real EOCD's comment (not reaching EOF).
+		const fakeEocd = endRecord(0, 0, 0);
+		const comment = cat([fakeEocd, strToU8("pad")]);
+		const smuggled = honest.slice();
+		// Update comment length of honest EOCD (last 2 bytes) and append comment.
+		const eocdAt = smuggled.length - 22;
+		smuggled[eocdAt + 20] = comment.length & 255;
+		smuggled[eocdAt + 21] = (comment.length >>> 8) & 255;
+		expect(() => validateZip(cat([smuggled, comment]))).toThrow(
+			"Invalid archive",
+		);
+	});
+
+	it("refuses archives whose Local File Header disagrees with Central Directory", () => {
+		const honest = zipSync({ "a.txt": strToU8("hello world") });
+		const tampered = claimInflatesTo(honest, 999);
+		expect(() => validateZip(tampered)).toThrow("Invalid archive");
+	});
+
+	it("indexes and extracts entries on demand via indexZip / extractZipEntry", () => {
+		const zip = zipSync({
+			"01.txt": strToU8("first"),
+			"02.txt": strToU8("second"),
+		});
+		const entries = indexZip(zip);
+		expect(entries.map((e) => e.name)).toEqual(["01.txt", "02.txt"]);
+		expect(new TextDecoder().decode(extractZipEntry(zip, entries[1]))).toBe(
+			"second",
+		);
 	});
 });

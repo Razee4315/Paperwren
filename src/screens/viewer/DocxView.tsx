@@ -1,7 +1,7 @@
 import { isDesktop } from "@/lib/env";
 import { explainFailure } from "@/lib/errors";
 import { fitWhenSettled } from "@/lib/fullscreen";
-import { t } from "@/lib/i18n";
+import { formatNumber, t } from "@/lib/i18n";
 import { fitted } from "@/lib/print";
 import { hintFor } from "@/lib/shortcuts";
 import { useSetting, useUpdateSetting } from "@/state/settings";
@@ -99,11 +99,14 @@ export default function DocxView({
 	onPosition,
 	onClose,
 	active,
+	onBroken,
 	passwordProtected,
 }: ViewerProps) {
 	const reading = useSetting("readingView");
 	const update = useUpdateSetting();
 	const details = useOfficeDetails(data, format);
+	const brokenRef = useRef(onBroken);
+	brokenRef.current = onBroken;
 	const shown = onShow(active, useContext(PaneContext));
 	const shownRef = useRef(shown);
 	shownRef.current = shown;
@@ -137,7 +140,7 @@ export default function DocxView({
 		(async () => {
 			try {
 				await renderDocx(
-					data.slice(0),
+					data,
 					staging,
 					{
 						inWrapper: true,
@@ -149,6 +152,7 @@ export default function DocxView({
 						experimental: true,
 						useBase64URL: true,
 						renderComments: comments,
+						renderAltChunks: false,
 					},
 					!reading,
 				);
@@ -167,6 +171,7 @@ export default function DocxView({
 				if (cancelled) return;
 				setFault(err);
 				setStatus("error");
+				brokenRef.current?.();
 			}
 		})();
 		return () => {
@@ -241,6 +246,8 @@ export default function DocxView({
 		relayout: `${status}|${comments}`,
 	});
 
+	const formatPercent = (ratio: number) =>
+		formatNumber(Math.round(ratio * 100) / 100, { style: "percent" });
 	const scale = fit * zoom;
 	const { zoomBy, zoomTo } = useZoom({
 		scroller,
@@ -249,7 +256,7 @@ export default function DocxView({
 		zoom,
 		commit,
 		hud,
-		label: (z) => `${Math.round(fit * z * 100)}%`,
+		label: (z) => formatPercent(fit * z),
 		min: MIN_ZOOM,
 		max: MAX_ZOOM,
 		active,
@@ -425,7 +432,7 @@ export default function DocxView({
 							source.className = s.docx;
 							root.appendChild(source);
 							await renderDocx(
-								data.slice(0),
+								data,
 								source,
 								{
 									inWrapper: true,
@@ -436,6 +443,7 @@ export default function DocxView({
 									experimental: true,
 									useBase64URL: true,
 									renderComments: comments,
+									renderAltChunks: false,
 								},
 								true,
 							);
@@ -495,7 +503,7 @@ export default function DocxView({
 							label={
 								Math.abs(zoom - 1) < 0.005 && !reading
 									? t("Fit width")
-									: `${Math.round(scale * 100)}%`
+									: formatPercent(scale)
 							}
 							onOut={() => zoomBy(1 / 1.25)}
 							onIn={() => zoomBy(1.25)}
@@ -565,13 +573,15 @@ export default function DocxView({
 				onClose={() => setOutlineOpen(false)}
 				wide
 			>
-				<HeadingList
-					headings={headings}
-					onPick={(h) => {
-						setOutlineOpen(false);
-						goToHeading(h);
-					}}
-				/>
+				{outlineOpen && (
+					<HeadingList
+						headings={headings}
+						onPick={(h) => {
+							setOutlineOpen(false);
+							goToHeading(h);
+						}}
+					/>
+				)}
 			</Sheet>
 		</Shell>
 	);

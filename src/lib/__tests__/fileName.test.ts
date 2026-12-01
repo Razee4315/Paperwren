@@ -25,7 +25,10 @@ describe("file names", () => {
 		expect(nameProblem("a/b")).toMatch(/can't contain/);
 		expect(nameProblem("what?")).toMatch(/can't contain/);
 		expect(nameProblem("CON")).toBe("That name is kept by the system");
+		expect(nameProblem("CON . .")).toBe("That name is kept by the system");
+		expect(nameProblem("NUL .txt")).toBe("That name is kept by the system");
 		expect(nameProblem("lpt1.backup")).toBe("That name is kept by the system");
+		expect(nameProblem("report\u202efdp")).toMatch(/can't contain/);
 		expect(nameProblem("ü".repeat(130), ".pdf")).toBe("That name is too long");
 	});
 

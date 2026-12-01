@@ -265,6 +265,27 @@ function collapse(text: string, before: string): string {
 		: squeezed;
 }
 
+/** Last character emitted across `runs`, or "" if none: O(1) for `collapse`. */
+function trailingOf(runs: ReadonlyArray<{ text: string }>): string {
+	for (let i = runs.length - 1; i >= 0; i--) {
+		const t = runs[i].text;
+		if (t.length > 0) return t[t.length - 1];
+	}
+	return "";
+}
+
+const MAX_DEPTH = 64;
+const safeHex = (value: string | undefined): string | undefined =>
+	value && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined;
+
+const clampStart = (raw: string | null | undefined, fallback = 1): number => {
+	if (raw == null || raw === "") return fallback;
+	const n = Number(raw);
+	return Number.isFinite(n)
+		? Math.min(1_000_000, Math.max(1, Math.trunc(n)))
+		: fallback;
+};
+
 const safeHref = (url: string | null) =>
 	url && /^(https?:|mailto:)/i.test(url) ? url : undefined;
 
@@ -285,9 +306,10 @@ const levelStyle = (styles: Styles, listStyle: string | null, level: number) =>
 
 /** The number a list level counts from (1 unless the style says). */
 const levelStart = (styles: Styles, listStyle: string | null, level: number) =>
-	Number(
-		levelStyle(styles, listStyle, level)?.getAttribute("text:start-value") ?? 1,
-	) || 1;
+	clampStart(
+		levelStyle(styles, listStyle, level)?.getAttribute("text:start-value"),
+		1,
+	);
 
 /** A list style's marker for `level` (0-based) and item number. */
 function markerFor(
@@ -346,7 +368,9 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 		format: TextFormat,
 		href: string | undefined,
 		out: RichRun[],
+		depth = 0,
 	) => {
+		if (depth >= MAX_DEPTH) return;
 		const push = (text: string) => {
 			if (!text) return;
 			const last = out[out.length - 1];
@@ -356,7 +380,7 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 		};
 		for (const child of Array.from(node.childNodes)) {
 			if (child.nodeType === Node.TEXT_NODE) {
-				push(collapse(child.nodeValue ?? "", out.map((r) => r.text).join("")));
+				push(collapse(child.nodeValue ?? "", trailingOf(out)));
 				continue;
 			}
 			if (!(child instanceof Element)) continue;
@@ -383,6 +407,7 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 						),
 						href,
 						out,
+						depth + 1,
 					);
 					break;
 				case "a":
@@ -391,6 +416,7 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 						format,
 						safeHref(child.getAttribute("xlink:href")) ?? href,
 						out,
+						depth + 1,
 					);
 					break;
 				case "frame": {
@@ -408,7 +434,7 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 				case "tracked-changes":
 					break;
 				default:
-					inline(child, format, href, out);
+					inline(child, format, href, out, depth + 1);
 			}
 		}
 	};
@@ -452,7 +478,13 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 	const listById = new Map<string, number[]>();
 
 	/** A <text:list>: items in order, nested lists one level deeper. */
-	const listOf = (el: Element, out: RichBlock[], parent?: ListState) => {
+	const listOf = (
+		el: Element,
+		out: RichBlock[],
+		parent?: ListState,
+		depth = 0,
+	) => {
+		if (depth >= MAX_DEPTH) return;
 		const style = el.getAttribute("text:style-name") ?? parent?.style ?? null;
 		const carriesOn = parent
 			? undefined
@@ -477,14 +509,16 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 			// Only an item's first paragraph carries the marker.
 			let first = item.localName === "list-item";
 			for (const child of kids(item)) {
-				if (child.localName === "list") listOf(child, out, state);
+				if (child.localName === "list") listOf(child, out, state, depth + 1);
 				else if (child.localName === "p" || child.localName === "h") {
 					if (first) {
 						const at = item.getAttribute("text:start-value");
+						const fallback =
+							(state.counts[state.level] ??
+								levelStart(styles, state.style, state.level) - 1) + 1;
 						const n = at
-							? Number(at)
-							: (state.counts[state.level] ??
-									levelStart(styles, state.style, state.level) - 1) + 1;
+							? clampStart(at, fallback)
+							: Math.min(1_000_000, Math.max(1, fallback));
 						state.counts[state.level] = n;
 						state.counts.length = state.level + 1;
 					}
@@ -502,24 +536,31 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 						}),
 					);
 					first = false;
-				} else blocksOf(child, out);
+				} else blocksOf(child, out, undefined, depth + 1);
 			}
 		}
 	};
 
-	const blocksOf = (root: Element, out: RichBlock[], list?: ListState) => {
+	const blocksOf = (
+		root: Element,
+		out: RichBlock[],
+		list?: ListState,
+		depth = 0,
+	) => {
+		if (depth >= MAX_DEPTH) return;
 		for (const el of kids(root)) {
 			switch (el.localName) {
 				case "p":
 				case "h": {
 					// A frame anchored to a paragraph may hold a text box.
 					for (const frame of kids(el, "frame"))
-						for (const box of kids(frame, "text-box")) blocksOf(box, out);
+						for (const box of kids(frame, "text-box"))
+							blocksOf(box, out, undefined, depth + 1);
 					out.push(paragraph(el));
 					break;
 				}
 				case "list":
-					listOf(el, out, list);
+					listOf(el, out, list, depth + 1);
 					break;
 				case "table": {
 					const cols: number[] = [];
@@ -554,7 +595,7 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 						const cells: RichCell[] = [];
 						for (const cell of kids(row, "table-cell")) {
 							const blocks: RichBlock[] = [];
-							blocksOf(cell, blocks);
+							blocksOf(cell, blocks, undefined, depth + 1);
 							const fill = styles.props(
 								"table-cell",
 								cell.getAttribute("table:style-name"),
@@ -570,7 +611,7 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 								blocks,
 								colSpan: colSpan > 1 ? colSpan : undefined,
 								rowSpan: rowSpan > 1 ? rowSpan : undefined,
-								fill: fill && /^#[0-9a-f]{6}$/i.test(fill) ? fill : undefined,
+								fill: safeHex(fill),
 							});
 						}
 						if (cells.length) rows.push(cells);
@@ -591,7 +632,7 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 					break;
 				default:
 					// Sections, indexes, text boxes: their content, in order.
-					blocksOf(el, out, list);
+					blocksOf(el, out, list, depth + 1);
 			}
 		}
 	};
@@ -683,8 +724,8 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 			const ref = picture(fillImage?.getAttribute("xlink:href") ?? null);
 			if (ref) return ref;
 		}
-		if (bag.fill === "solid" && bag["fill-color"]) return bag["fill-color"];
-		if (bag.fill === "gradient" && bag["fill-color"]) return bag["fill-color"];
+		if (bag.fill === "solid") return safeHex(bag["fill-color"]);
+		if (bag.fill === "gradient") return safeHex(bag["fill-color"]);
 		return undefined;
 	};
 
@@ -736,7 +777,13 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 				baseFormat(level),
 			);
 			const runs: Run[] = [];
-			const walk = (node: Element, format: TextFormat, href?: string) => {
+			const walk = (
+				node: Element,
+				format: TextFormat,
+				href?: string,
+				walkDepth = 0,
+			) => {
+				if (walkDepth >= MAX_DEPTH) return;
 				const style = (): Omit<Run, "text"> => ({
 					size: ((format.size ?? 18) * 4) / 3,
 					bold: format.bold ?? false,
@@ -749,10 +796,7 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 				});
 				for (const child of Array.from(node.childNodes)) {
 					if (child.nodeType === Node.TEXT_NODE) {
-						const text = collapse(
-							child.nodeValue ?? "",
-							runs.map((r) => r.text).join(""),
-						);
+						const text = collapse(child.nodeValue ?? "", trailingOf(runs));
 						if (text) runs.push({ ...style(), text });
 						continue;
 					}
@@ -778,12 +822,14 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 								format,
 							),
 							href,
+							walkDepth + 1,
 						);
 					else if (child.localName === "a")
 						walk(
 							child,
 							format,
 							safeHref(child.getAttribute("xlink:href")) ?? href,
+							walkDepth + 1,
 						);
 					else if (
 						// Page number / date / footer fields have no stored text.
@@ -791,7 +837,7 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 							child.localName,
 						)
 					)
-						walk(child, format, href);
+						walk(child, format, href, walkDepth + 1);
 				}
 			};
 			walk(p, base);
@@ -839,6 +885,7 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 
 		/** A <text:list> inside a shape: nesting depth is the level. */
 		const listIn = (el: Element, depth: number, inherited: string | null) => {
+			if (depth >= MAX_DEPTH) return;
 			const style = el.getAttribute("text:style-name") ?? inherited;
 			for (const item of kids(el)) {
 				if (item.localName !== "list-item" && item.localName !== "list-header")
@@ -913,12 +960,14 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 		master: string,
 		out: SlideElement[],
 		decorationOnly: boolean,
+		depth = 0,
 	) => {
+		if (depth >= MAX_DEPTH) return;
 		for (const el of kids(root)) {
 			const name = el.localName;
 			if (name === "g") {
 				// Children of a group already carry page coordinates.
-				readShapes(el, styles, master, out, decorationOnly);
+				readShapes(el, styles, master, out, decorationOnly, depth + 1);
 				continue;
 			}
 			if (
@@ -953,12 +1002,12 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 				graphic.fill === "none"
 					? undefined
 					: graphic.fill === "solid" || graphic.fill === "gradient"
-						? graphic["fill-color"]
+						? safeHex(graphic["fill-color"])
 						: undefined;
 			const line =
 				graphic.stroke && graphic.stroke !== "none"
 					? {
-							color: graphic["stroke-color"] ?? "#000000",
+							color: safeHex(graphic["stroke-color"]) ?? "#000000",
 							width: Math.max(0.75, length(graphic["stroke-width"]) ?? 0.75),
 							dash: graphic.stroke === "dash",
 						}
@@ -1045,7 +1094,7 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 									},
 									fill:
 										cellGraphic.fill === "solid"
-											? cellGraphic["fill-color"]
+											? safeHex(cellGraphic["fill-color"])
 											: undefined,
 									span:
 										Number(cell.getAttribute("table:number-columns-spanned")) ||
