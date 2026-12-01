@@ -13,8 +13,8 @@ import { createContext, useContext, useEffect, useRef } from "react";
  */
 
 /** A guard's question: show it, and call `go` on Discard. Keep editing
- * just closes the question, and nothing leaves. */
-export type Ask = (go: () => void) => void;
+ * just closes the question (or calls `cancel`), and nothing leaves. */
+export type Ask = (go: () => void, cancel?: () => void) => void;
 
 /** Where a guard is: one screen of the stack, or one desktop tab. */
 export const LeaveScope = createContext("app");
@@ -50,6 +50,54 @@ export function setDefaultAsk(ask: Ask | null) {
 	defaultAsk = ask;
 }
 
+interface ActivePrompt {
+	guard: Guard;
+	depthBefore: number;
+	sawModal: boolean;
+	proceeded: boolean;
+}
+/** Prompt currently awaiting an answer: blocks re-entrant askLeave calls so
+ * a second trigger cannot overwrite `asking` or orphan the first continuation. */
+let active: ActivePrompt | null = null;
+let currentModalDepth = 0;
+
+/** Called by Overlay when the modal stack depth changes so dismissing a
+ * leave dialog via "Keep editing" / Escape releases the active prompt. */
+export function notifyModalDepth(depth: number) {
+	currentModalDepth = depth;
+	if (!active) return;
+	if (depth > active.depthBefore) {
+		active.sawModal = true;
+	} else if (
+		active.sawModal &&
+		!active.proceeded &&
+		depth <= active.depthBefore
+	) {
+		active = null;
+	}
+}
+
+/** Register a leave guard directly; returns an unregister callback. */
+export function registerLeaveGuard(scope: string, ask?: Ask): () => void {
+	const guard: Guard = {
+		scope,
+		ask: (go, cancel) => {
+			const own = ask ?? defaultAsk;
+			// Nothing can ask (no host yet): leaving goes on, as before.
+			if (own) own(go, cancel);
+			else go();
+		},
+	};
+	guards.push(guard);
+	emit();
+	return () => {
+		const at = guards.indexOf(guard);
+		if (at >= 0) guards.splice(at, 1);
+		if (active && active.guard === guard && !active.proceeded) active = null;
+		emit();
+	};
+}
+
 /** While `dirty`, leaving this screen asks first: `ask` shows the
  * question, or the app's own "Leave without saving?" when left out. */
 export function useLeaveGuard(dirty: boolean, ask?: Ask) {
@@ -58,22 +106,11 @@ export function useLeaveGuard(dirty: boolean, ask?: Ask) {
 	askRef.current = ask;
 	useEffect(() => {
 		if (!dirty) return;
-		const guard: Guard = {
-			scope,
-			ask: (go) => {
-				const own = askRef.current ?? defaultAsk;
-				// Nothing can ask (no host yet): leaving goes on, as before.
-				if (own) own(go);
-				else go();
-			},
-		};
-		guards.push(guard);
-		emit();
-		return () => {
-			const at = guards.indexOf(guard);
-			if (at >= 0) guards.splice(at, 1);
-			emit();
-		};
+		return registerLeaveGuard(scope, (go, cancel) => {
+			const own = askRef.current ?? defaultAsk;
+			if (own) own(go, cancel);
+			else go();
+		});
 	}, [dirty, scope]);
 }
 
@@ -101,12 +138,14 @@ export function askLeave(
 	go: () => void,
 	show?: (scope: string) => void,
 ) {
+	if (active) return;
 	const asked = new Set<Guard>();
 	const next = () => {
 		const guard = [...guards]
 			.reverse()
 			.find((one) => !asked.has(one) && within(one, where));
 		if (!guard) {
+			active = null;
 			for (const one of asked) released.add(one);
 			try {
 				go();
@@ -119,10 +158,32 @@ export function askLeave(
 		}
 		asked.add(guard);
 		show?.(guard.scope);
-		// On after the Discard has been drawn: a guard it cleared (Mark up
-		// and the reader share one document's marks) has let go by then,
-		// and is not asked the same thing twice.
-		guard.ask(() => window.setTimeout(next));
+		const step: ActivePrompt = {
+			guard,
+			depthBefore: currentModalDepth,
+			sawModal: false,
+			proceeded: false,
+		};
+		active = step;
+		const proceed = () => {
+			if (active !== step || step.proceeded) return;
+			step.proceeded = true;
+			// On after the Discard has been drawn: a guard it cleared (Mark up
+			// and the reader share one document's marks) has let go by then,
+			// and is not asked the same thing twice.
+			window.setTimeout(() => {
+				if (active === step) next();
+			});
+		};
+		const cancel = () => {
+			if (active === step && !step.proceeded) active = null;
+		};
+		try {
+			guard.ask(proceed, cancel);
+		} catch (err) {
+			if (active === step) active = null;
+			throw err;
+		}
 	};
 	next();
 }

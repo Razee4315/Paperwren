@@ -267,12 +267,11 @@ export async function loadMarks(key: string): Promise<DocMarks | null> {
 let listing: Promise<unknown> = Promise.resolve();
 
 function changeList(edit: (list: DocSummary[]) => DocSummary[]) {
-	const next = listing
-		.then(async () => {
-			await backend.storeSet(LIST_KEY, edit(await loadMarkList()));
-		})
-		.catch(() => {});
-	listing = next;
+	const next = listing.then(async () => {
+		const current = validList(await backend.storeGet(LIST_KEY));
+		await backend.storeSet(LIST_KEY, edit(current));
+	});
+	listing = next.catch(() => {});
 	return next;
 }
 

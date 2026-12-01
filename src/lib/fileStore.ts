@@ -34,8 +34,18 @@ function db(): Promise<IDBDatabase> {
 					database.createObjectStore(STORE, { keyPath: "source" });
 				}
 			};
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => reject(request.error);
+			request.onsuccess = () => {
+				const database = request.result;
+				database.onversionchange = () => {
+					database.close();
+					dbPromise = null;
+				};
+				resolve(database);
+			};
+			request.onerror = () => {
+				dbPromise = null;
+				reject(request.error);
+			};
 		});
 	}
 	return dbPromise;
@@ -49,11 +59,56 @@ function request<T>(
 		(database) =>
 			new Promise<T>((resolve, reject) => {
 				const transaction = database.transaction(STORE, mode);
-				const request = run(transaction.objectStore(STORE));
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
+				let result: T;
+				let settled = false;
+				const fail = (err: unknown) => {
+					if (settled) return;
+					settled = true;
+					reject(err);
+				};
+				const req = run(transaction.objectStore(STORE));
+				req.onsuccess = () => {
+					result = req.result;
+				};
+				req.onerror = () => fail(req.error);
+				transaction.oncomplete = () => {
+					if (settled) return;
+					settled = true;
+					resolve(result);
+				};
+				transaction.onabort = () =>
+					fail(
+						transaction.error ??
+							req.error ??
+							new DOMException("Transaction aborted", "AbortError"),
+					);
+				transaction.onerror = () => fail(transaction.error ?? req.error);
 			}),
 	);
+}
+
+function isQuotaError(err: unknown): boolean {
+	return (
+		typeof err === "object" &&
+		err !== null &&
+		"name" in err &&
+		(err.name === "QuotaExceededError" ||
+			err.name === "NS_ERROR_DOM_QUOTA_REACHED")
+	);
+}
+
+/** Drop oldest copies until at least `targetBytes` have been freed. */
+async function evictOldest(targetBytes: number): Promise<boolean> {
+	const records = await request<StoredRecord[]>("readonly", (s) => s.getAll());
+	if (!records.length) return false;
+	const byAge = [...records].sort((a, b) => a.storedAt - b.storedAt);
+	let freed = 0;
+	for (const record of byAge) {
+		await request("readwrite", (s) => s.delete(record.source));
+		freed += Math.max(record.bytes, 1);
+		if (freed >= targetBytes) break;
+	}
+	return freed > 0;
 }
 
 /** Drop oldest copies until the store fits the cap. Best effort: an
@@ -72,10 +127,21 @@ async function evictOverCap(): Promise<void> {
 
 export async function storedFilePut(source: string, blob: Blob): Promise<void> {
 	if (!hasIndexedDB) return;
-	await request("readwrite", (s) =>
-		s.put({ source, blob, bytes: blob.size, storedAt: Date.now() }),
-	);
-	await evictOverCap();
+	const record: StoredRecord = {
+		source,
+		blob,
+		bytes: blob.size,
+		storedAt: Date.now(),
+	};
+	try {
+		await request("readwrite", (s) => s.put(record));
+	} catch (err) {
+		if (!isQuotaError(err)) throw err;
+		const freed = await evictOldest(Math.max(blob.size, 1)).catch(() => false);
+		if (!freed) throw err;
+		await request("readwrite", (s) => s.put(record));
+	}
+	await evictOverCap().catch(() => {});
 }
 
 export async function storedFileGet(source: string): Promise<Blob | null> {

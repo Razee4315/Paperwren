@@ -55,9 +55,9 @@ export function reachable(place: WindowPlace, screens: Screen[]): boolean {
 	);
 }
 
-/** Keep the window's place saved as it changes. */
-export async function watchWindow(): Promise<void> {
-	if (!isTauri || !isDesktop) return;
+let watching: Promise<void> | null = null;
+
+async function startWatching(): Promise<void> {
 	const api = await import("@tauri-apps/api/window");
 	const win = api.getCurrentWindow();
 	const read = async (): Promise<WindowPlace> => {
@@ -80,29 +80,56 @@ export async function watchWindow(): Promise<void> {
 	let normal: WindowPlace = last ? { ...last, maximized: false } : await read();
 
 	let timer = 0;
+	let pending = false;
+	const persistNow = async () => {
+		if (!pending) return;
+		pending = false;
+		try {
+			// Neither a minimised nor a full-screen window has a size worth
+			// coming back to.
+			if (
+				fullscreenChanging() ||
+				(await win.isMinimized()) ||
+				(await win.isFullscreen())
+			)
+				return;
+			const maximized = await win.isMaximized();
+			if (!maximized) normal = await read();
+			const next = { ...normal, maximized };
+			if (JSON.stringify(next) === JSON.stringify(last)) return;
+			last = next;
+			await backend.storeSet(KEY, next);
+		} catch {
+			// A window on its way out: nothing to save.
+		}
+	};
 	const save = () => {
+		pending = true;
 		window.clearTimeout(timer);
-		timer = window.setTimeout(async () => {
-			try {
-				// Neither a minimised nor a full-screen window has a size worth
-				// coming back to.
-				if (
-					fullscreenChanging() ||
-					(await win.isMinimized()) ||
-					(await win.isFullscreen())
-				)
-					return;
-				const maximized = await win.isMaximized();
-				if (!maximized) normal = await read();
-				const next = { ...normal, maximized };
-				if (JSON.stringify(next) === JSON.stringify(last)) return;
-				last = next;
-				await backend.storeSet(KEY, next);
-			} catch {
-				// A window on its way out: nothing to save.
-			}
+		timer = window.setTimeout(() => {
+			timer = 0;
+			void persistNow();
 		}, SAVE_MS);
 	};
+	const flushOnHide = () => {
+		if (!pending) return;
+		window.clearTimeout(timer);
+		timer = 0;
+		void persistNow();
+	};
+	window.addEventListener("pagehide", flushOnHide);
 	await win.onResized(save);
 	await win.onMoved(save);
+}
+
+/** Keep the window's place saved as it changes. */
+export function watchWindow(): Promise<void> {
+	if (!isTauri || !isDesktop) return Promise.resolve();
+	if (!watching) {
+		watching = startWatching().catch((err) => {
+			watching = null;
+			throw err;
+		});
+	}
+	return watching;
 }
