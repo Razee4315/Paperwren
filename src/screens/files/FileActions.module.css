@@ -43,7 +43,7 @@
 	min-height: 1.5em;
 	margin: 8px 0 0;
 	font-size: 13px;
-	color: var(--danger, #b0312c);
+	color: var(--danger);
 }
 /* Only the app's name for the file changes: said before it is done. */
 .renameNote {

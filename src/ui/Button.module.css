@@ -11,7 +11,7 @@
 	font-size: 15px;
 	white-space: nowrap;
 	user-select: none;
-	transition: background-color var(--t-fast) var(--ease), opacity var(--t-fast)
+	transition: background-color var(--t-fast) var(--ease), color var(--t-fast)
 		var(--ease), transform var(--t-fast) var(--ease);
 }
 /* A press is felt: the button gives a little under the finger. */
@@ -19,7 +19,9 @@
 	transform: scale(0.97);
 }
 .button:disabled {
-	opacity: 0.45;
+	background: var(--surface-2);
+	color: var(--text-3);
+	box-shadow: inset 0 0 0 1px var(--line);
 	cursor: default;
 }
 .primary {
@@ -108,8 +110,14 @@
 	background: var(--surface-3);
 }
 .icon:disabled {
-	opacity: 0.35;
+	background: transparent;
+	color: var(--text-3);
 	cursor: default;
+}
+.ghost:disabled,
+.danger:disabled {
+	background: transparent;
+	box-shadow: none;
 }
 .iconActive {
 	color: var(--accent);

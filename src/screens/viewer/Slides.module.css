@@ -80,9 +80,9 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	border: 1px dashed #b8b8b8;
-	background: rgba(0, 0, 0, 0.03);
-	color: #777;
+	border: 1px dashed var(--line-control);
+	background: var(--surface-2);
+	color: var(--text-3);
 	font-size: 14px;
 }
 .table {
@@ -116,6 +116,15 @@
 
 /* Full screen: one slide on black, as large as the screen allows. */
 .present {
+	--stage-bg: #000;
+	--stage-surface: rgba(28, 28, 30, 0.88);
+	--stage-ink: #fff;
+	--stage-ink-2: rgba(255, 255, 255, 0.72);
+	--stage-hover: rgba(255, 255, 255, 0.14);
+	--stage-fill: rgba(255, 255, 255, 0.08);
+	--stage-line: rgba(255, 255, 255, 0.24);
+	--stage-on: rgba(255, 255, 255, 0.92);
+	--stage-on-ink: #000;
 	position: fixed;
 	inset: 0;
 	z-index: 60;
@@ -123,7 +132,7 @@
 	align-items: center;
 	justify-content: center;
 	overflow: hidden;
-	background: #000;
+	background: var(--stage-bg);
 	outline: none;
 	touch-action: none;
 	user-select: none;
@@ -148,8 +157,8 @@
 	overflow-y: auto;
 	padding: 12px 16px;
 	border-radius: var(--r-m);
-	background: rgba(28, 28, 30, 0.9);
-	color: #fff;
+	background: var(--stage-surface);
+	color: var(--stage-ink);
 	font-size: 15px;
 	line-height: 1.5;
 	white-space: pre-wrap;
@@ -195,8 +204,10 @@
 	font-variant-numeric: tabular-nums;
 	text-align: start;
 }
-.thumb:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.thumb:hover {
+		background: var(--surface-2);
+	}
 }
 .thumb[aria-current="true"] {
 	background: var(--accent-soft);
@@ -270,29 +281,34 @@
 	gap: 2px;
 	padding: 4px;
 	border-radius: 999px;
-	background: rgba(28, 28, 30, 0.86);
-	color: #fff;
+	background: var(--stage-surface);
+	color: var(--stage-ink);
 	opacity: 0;
-	visibility: hidden;
-	transition: opacity var(--t-slow) var(--ease), visibility 0s linear
-		var(--t-slow);
+	pointer-events: none;
+	transition: opacity var(--t-slow) var(--ease);
 }
-.presentBar[data-on] {
+.presentBar[data-on],
+.presentBar:focus-within {
 	opacity: 1;
-	visibility: visible;
+	pointer-events: auto;
 	transition: opacity var(--t-fast) var(--ease);
 }
 .presentBar button {
-	color: #fff;
-}
-.presentBar button:hover:not(:disabled) {
-	background: rgba(255, 255, 255, 0.14);
+	color: var(--stage-ink);
 }
 /* A switch that is on: light, so it reads on the dark bar. */
-.presentBar .presentOn,
-.presentBar .presentOn:hover:not(:disabled) {
-	background: rgba(255, 255, 255, 0.92);
-	color: #000;
+.presentBar .presentOn {
+	background: var(--stage-on);
+	color: var(--stage-on-ink);
+}
+@media (hover: hover) {
+	.presentBar button:hover:not(:disabled) {
+		background: var(--stage-hover);
+	}
+	.presentBar .presentOn:hover:not(:disabled) {
+		background: var(--stage-on);
+		color: var(--stage-on-ink);
+	}
 }
 .presentCount {
 	min-width: 64px;
@@ -339,7 +355,7 @@
 	flex: 1;
 	min-width: 0;
 	align-self: stretch;
-	color: #fff;
+	color: var(--stage-ink);
 	user-select: text;
 }
 @media (orientation: portrait) {
@@ -353,10 +369,12 @@
 	gap: 4px;
 }
 .presenterTime button {
-	color: #fff;
+	color: var(--stage-ink);
 }
-.presenterTime button:hover {
-	background: rgba(255, 255, 255, 0.14);
+@media (hover: hover) {
+	.presenterTime button:hover {
+		background: var(--stage-hover);
+	}
 }
 .presenterWatch {
 	font-size: 34px;
@@ -367,20 +385,20 @@
 .presenterClock {
 	margin-inline-start: auto;
 	font-size: 17px;
-	color: rgba(255, 255, 255, 0.72);
+	color: var(--stage-ink-2);
 	font-variant-numeric: tabular-nums;
 }
 .presenterLabel {
 	margin: 4px 0 0;
 	font-size: 13px;
 	font-weight: 650;
-	color: rgba(255, 255, 255, 0.72);
+	color: var(--stage-ink-2);
 }
 .presenterNext {
 	flex: none;
 	overflow: hidden;
 	border-radius: var(--r-s);
-	outline: 1px solid rgba(255, 255, 255, 0.24);
+	outline: 1px solid var(--stage-line);
 }
 .presenterNext .slide {
 	box-shadow: none;
@@ -392,7 +410,7 @@
 	overflow-y: auto;
 	padding: 12px 14px;
 	border-radius: var(--r-m);
-	background: rgba(255, 255, 255, 0.08);
+	background: var(--stage-fill);
 	font-size: 17px;
 	line-height: 1.5;
 	white-space: pre-wrap;
@@ -400,5 +418,36 @@
 @media (prefers-reduced-motion: reduce) {
 	.presentSlide[data-from] {
 		animation: none;
+	}
+}
+@media (forced-colors: active) {
+	.present {
+		--stage-bg: Canvas;
+		--stage-surface: Canvas;
+		--stage-ink: CanvasText;
+		--stage-ink-2: CanvasText;
+		--stage-hover: Highlight;
+		--stage-fill: Canvas;
+		--stage-line: ButtonText;
+		--stage-on: Highlight;
+		--stage-on-ink: HighlightText;
+	}
+	.presentBar {
+		border: 1px solid ButtonText;
+	}
+	.presentBar .presentOn,
+	.presentBar .presentOn:hover:not(:disabled) {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+		outline: 2px solid ButtonText;
+		outline-offset: -2px;
+	}
+	.thumb[aria-current="true"] {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+		outline: 2px solid ButtonText;
+		outline-offset: -2px;
 	}
 }

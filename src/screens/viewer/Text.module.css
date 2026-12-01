@@ -88,7 +88,7 @@
 }
 .md ul,
 .md ol {
-	padding-left: 1.5em;
+	padding-inline-start: 1.5em;
 }
 .md a {
 	color: var(--accent);
@@ -111,8 +111,8 @@
 	background: none;
 }
 .md blockquote {
-	padding-left: 1em;
-	border-left: 3px solid var(--accent);
+	padding-inline-start: 1em;
+	border-inline-start: 3px solid var(--accent);
 	color: var(--text-2);
 }
 .md table {
@@ -265,11 +265,10 @@
 .branch[open] > summary::before {
 	transform: rotate(90deg);
 }
-:global(html[dir="rtl"]) .branch:not([open]) > summary::before {
-	transform: scaleX(-1);
-}
-.branch > summary:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.branch > summary:hover {
+		background: var(--surface-2);
+	}
 }
 .branch > summary:focus-visible {
 	outline: 2px solid var(--accent);
