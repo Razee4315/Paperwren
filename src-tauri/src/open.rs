@@ -39,9 +39,12 @@ pub const SCRIPT_EXTENSIONS: &[&str] = &[
 ];
 
 /// Documents Paperwren reads but never hands to the system's default
-/// app: that is a browser, and a page or an SVG picture runs its own
-/// script there, with the browser's access to local files.
-const NOT_HANDED_OFF: &[&str] = &["html", "htm", "svg"];
+/// app: pages and SVG pictures run script in a browser, macro-enabled
+/// Office documents can run macros, and build files (`csproj`, `gradle`)
+/// can run tasks in an IDE or build tool.
+const NOT_HANDED_OFF: &[&str] = &[
+    "html", "htm", "svg", "docm", "xlsm", "xlsb", "pptm", "csproj", "gradle",
+];
 
 /// The path's extension, lowercase.
 pub fn extension(path: &Path) -> Option<String> {
@@ -64,6 +67,14 @@ pub fn is_allowed_extension(ext: &str) -> bool {
 /// True for the extension (without the dot, any case) of a script.
 pub fn is_script_extension(ext: &str) -> bool {
     in_list(ext, SCRIPT_EXTENSIONS)
+}
+
+/// True for an extension (without the dot, any case) of a script or
+/// active/web/macro document type that a rename must not introduce.
+pub fn is_active_extension(ext: &str) -> bool {
+    is_script_extension(ext)
+        || in_list(ext, NOT_HANDED_OFF)
+        || ext.eq_ignore_ascii_case("xhtml")
 }
 
 /// True when the path's extension is a document type we open.
@@ -132,6 +143,12 @@ pub fn checked(path: &str) -> AppResult<Checked> {
         return Err(AppError::new(ErrorKind::Path, "not a document type"));
     }
     let real = std::fs::canonicalize(&candidate)?;
+    if !on_this_computer(&real) {
+        return Err(AppError::new(
+            ErrorKind::Path,
+            "not a path on this computer",
+        ));
+    }
     if !real.is_file() {
         return Err(AppError::new(ErrorKind::NotFound, "no such file"));
     }
@@ -210,15 +227,39 @@ pub fn opened_files(urls: &[tauri::Url]) -> Vec<String> {
         .collect()
 }
 
+/// Strip Windows's `\\?\` verbatim prefix from a local drive path so
+/// `explorer.exe` and shell handlers accept it. Non-drive verbatim
+/// paths (UNC/device) and non-Windows paths are returned unchanged.
+#[cfg(any(desktop, test))]
+pub fn shell_path(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(text) = path.to_str() {
+            if let Some(rest) = text.strip_prefix(r"\\?\") {
+                let bytes = rest.as_bytes();
+                if bytes.len() >= 3
+                    && bytes[0].is_ascii_alphabetic()
+                    && bytes[1] == b':'
+                    && bytes[2] == b'\\'
+                {
+                    return PathBuf::from(rest);
+                }
+            }
+        }
+    }
+    path.to_path_buf()
+}
+
 /// Open the document in the system's default app for its type.
 #[cfg(desktop)]
 pub fn open_with_default(path: &Path) -> std::io::Result<()> {
     use std::process::Command;
     #[cfg(target_os = "windows")]
     {
+        let path = shell_path(path);
         // explorer hands the file to its registered app; unlike
         // `cmd /C start` it needs no shell quoting.
-        Command::new("explorer").arg(path).spawn()?;
+        Command::new("explorer").arg(&path).spawn()?;
     }
     #[cfg(target_os = "macos")]
     {
@@ -238,6 +279,7 @@ pub fn reveal(path: &Path) -> std::io::Result<()> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
+        let path = shell_path(path);
         // explorer parses "/select," itself; pass the argument verbatim.
         Command::new("explorer")
             .raw_arg(format!("/select,\"{}\"", path.display()))
@@ -295,11 +337,46 @@ mod tests {
 
     #[test]
     fn pages_and_svg_are_read_but_not_handed_to_a_browser() {
-        for page in ["index.html", "page.HTM", "logo.svg"] {
+        for page in [
+            "index.html",
+            "page.HTM",
+            "logo.svg",
+            "report.docm",
+            "sheet.XLSM",
+            "book.xlsb",
+            "deck.pptm",
+            "app.csproj",
+            "build.gradle",
+        ] {
             assert!(is_document(Path::new(page)), "{page}");
             assert!(!may_hand_off(Path::new(page)), "{page}");
+            assert!(
+                is_active_extension(extension(Path::new(page)).unwrap().as_str()),
+                "{page}"
+            );
         }
+        assert!(is_active_extension("xhtml"));
         assert!(may_hand_off(Path::new("photo.png")));
+        assert!(may_hand_off(Path::new("report.docx")));
+        assert!(may_hand_off(Path::new("sheet.xlsx")));
+        assert!(may_hand_off(Path::new("deck.pptx")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn shell_path_strips_local_verbatim_prefix_only() {
+        assert_eq!(
+            shell_path(Path::new(r"\\?\C:\Users\report.pdf")),
+            PathBuf::from(r"C:\Users\report.pdf")
+        );
+        assert_eq!(
+            shell_path(Path::new(r"C:\Users\report.pdf")),
+            PathBuf::from(r"C:\Users\report.pdf")
+        );
+        assert_eq!(
+            shell_path(Path::new(r"\\?\UNC\server\share\report.pdf")),
+            PathBuf::from(r"\\?\UNC\server\share\report.pdf")
+        );
     }
 
     #[test]

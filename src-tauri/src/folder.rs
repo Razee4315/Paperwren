@@ -12,9 +12,10 @@
 //! The walk is the one the web layer did: breadth first, hidden entries
 //! skipped, links not followed (no loops), within the limits it is given.
 
-use std::collections::{HashSet, VecDeque};
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashSet, VecDeque};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
@@ -66,17 +67,87 @@ fn extension(name: &str) -> Option<String> {
     (dot > 0).then(|| name[dot + 1..].to_ascii_lowercase())
 }
 
+struct FileCandidate {
+    name: String,
+    entry: fs::DirEntry,
+}
+
+impl PartialEq for FileCandidate {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for FileCandidate {}
+
+impl PartialOrd for FileCandidate {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for FileCandidate {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.name.cmp(&other.name)
+    }
+}
+
+struct DirCandidate {
+    name: String,
+    path: PathBuf,
+}
+
+impl PartialEq for DirCandidate {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for DirCandidate {}
+
+impl PartialOrd for DirCandidate {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for DirCandidate {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.name.cmp(&other.name)
+    }
+}
+
+fn is_private_dir(path: &Path, private_dirs: &[PathBuf]) -> bool {
+    if private_dirs.is_empty() {
+        return false;
+    }
+    match path.canonicalize() {
+        Ok(real) => private_dirs.iter().any(|dir| real.starts_with(dir)),
+        Err(_) => false,
+    }
+}
+
 /// The documents under `root` whose extension is one of `extensions`
 /// (lowercase, without the dot; a set, so each file costs one lookup).
 /// The chosen folder must be readable; a deeper one that is not is
-/// passed over.
-pub fn list(root: &Path, extensions: &HashSet<String>, limits: Limits) -> AppResult<Vec<Found>> {
+/// passed over. Any subdirectory whose canonical path starts with an
+/// entry in `private_dirs` is skipped.
+pub fn list(
+    root: &Path,
+    extensions: &HashSet<String>,
+    limits: Limits,
+    private_dirs: &[PathBuf],
+) -> AppResult<Vec<Found>> {
     if !root.is_absolute() {
         return Err(AppError::new(ErrorKind::Path, "path is not absolute"));
     }
     let limits = limits.capped();
+    let private_dirs: Vec<PathBuf> = private_dirs
+        .iter()
+        .map(|d| d.canonicalize().unwrap_or_else(|_| d.clone()))
+        .collect();
     let mut found: Vec<Found> = Vec::new();
-    let mut queue: VecDeque<(std::path::PathBuf, String, usize)> = VecDeque::new();
+    let mut queue: VecDeque<(PathBuf, String, usize)> = VecDeque::new();
     queue.push_back((root.to_path_buf(), String::new(), 0));
     let mut visited = 0usize;
     let mut first = true;
@@ -92,10 +163,21 @@ pub fn list(root: &Path, extensions: &HashSet<String>, limits: Limits) -> AppRes
             Err(_) => continue,
         };
         first = false;
-        // In order of name, so a listing reads the same each time.
-        let mut entries: Vec<fs::DirEntry> = entries.filter_map(Result::ok).collect();
-        entries.sort_by_cached_key(|entry| entry.file_name());
-        for entry in entries {
+
+        let remaining_files = limits.files.saturating_sub(found.len());
+        let remaining_folders = if depth < limits.depth {
+            limits.folders.saturating_sub(visited + queue.len())
+        } else {
+            0
+        };
+
+        // Keep only the alphabetically smallest entries up to the remaining
+        // budgets, bounding memory on ultra-wide directories while keeping
+        // deterministic ordering.
+        let mut files: BinaryHeap<FileCandidate> = BinaryHeap::new();
+        let mut subdirs: BinaryHeap<DirCandidate> = BinaryHeap::new();
+
+        for entry in entries.filter_map(Result::ok) {
             let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
                 continue; // A name that is not text cannot be shown or opened.
             };
@@ -105,38 +187,71 @@ pub fn list(root: &Path, extensions: &HashSet<String>, limits: Limits) -> AppRes
             // The entry's own type: a link is neither, and is not followed.
             let Ok(kind) = entry.file_type() else { continue };
             if kind.is_dir() {
-                if depth < limits.depth {
-                    let sub = if label.is_empty() {
-                        name.clone()
-                    } else {
-                        format!("{label}/{name}")
-                    };
-                    queue.push_back((entry.path(), sub, depth + 1));
+                if remaining_folders == 0 {
+                    continue;
+                }
+                if subdirs.len() >= remaining_folders
+                    && subdirs.peek().is_some_and(|top| name >= top.name)
+                {
+                    continue;
+                }
+                let path = entry.path();
+                if is_private_dir(&path, &private_dirs) {
+                    continue;
+                }
+                subdirs.push(DirCandidate { name, path });
+                if subdirs.len() > remaining_folders {
+                    let _ = subdirs.pop();
                 }
             } else if kind.is_file()
-                && found.len() < limits.files
+                && remaining_files > 0
                 && extension(&name).is_some_and(|ext| extensions.contains(&ext))
             {
-                let Some(path) = entry.path().to_str().map(str::to_owned) else {
+                if files.len() >= remaining_files
+                    && files.peek().is_some_and(|top| name >= top.name)
+                {
                     continue;
-                };
-                // Size and date are a nicety: a file that refuses them is
-                // still listed.
-                let meta = entry.metadata().ok();
-                let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-                let modified = meta
-                    .and_then(|m| m.modified().ok())
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_millis() as u64)
-                    .unwrap_or(0);
-                found.push(Found {
-                    path,
-                    name,
-                    folder: label.clone(),
-                    size,
-                    modified,
-                });
+                }
+                files.push(FileCandidate { name, entry });
+                if files.len() > remaining_files {
+                    let _ = files.pop();
+                }
             }
+        }
+
+        for candidate in files.into_sorted_vec() {
+            let Some(path) = candidate.entry.path().to_str().map(str::to_owned) else {
+                continue;
+            };
+            // Size and date are a nicety: a file that refuses them is
+            // still listed.
+            let meta = candidate.entry.metadata().ok();
+            let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+            let modified = meta
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            found.push(Found {
+                path,
+                name: candidate.name,
+                folder: label.clone(),
+                size,
+                modified,
+            });
+        }
+
+        if found.len() >= limits.files {
+            break;
+        }
+
+        for dir_entry in subdirs.into_sorted_vec() {
+            let sub = if label.is_empty() {
+                dir_entry.name
+            } else {
+                format!("{label}/{}", dir_entry.name)
+            };
+            queue.push_back((dir_entry.path, sub, depth + 1));
         }
     }
     Ok(found)
@@ -183,7 +298,7 @@ mod tests {
         touch(&root.join(".git/x.pdf"), b"1");
         touch(&root.join("Taxes/2026/c.docx"), b"1");
 
-        let found = list(&root, &exts(), ROOMY).unwrap();
+        let found = list(&root, &exts(), ROOMY, &[]).unwrap();
         let names: Vec<(&str, &str)> = found
             .iter()
             .map(|f| (f.name.as_str(), f.folder.as_str()))
@@ -211,13 +326,13 @@ mod tests {
             folders: 400,
             depth: 4,
         };
-        assert_eq!(list(&root, &exts(), few).unwrap().len(), 3);
+        assert_eq!(list(&root, &exts(), few, &[]).unwrap().len(), 3);
         let shallow = Limits {
             files: 2000,
             folders: 400,
             depth: 1,
         };
-        assert!(list(&root, &exts(), shallow)
+        assert!(list(&root, &exts(), shallow, &[])
             .unwrap()
             .iter()
             .all(|f| f.name != "deep.pdf"));
@@ -227,10 +342,66 @@ mod tests {
     #[test]
     fn refuses_a_folder_it_cannot_read() {
         let missing = std::env::temp_dir().join("paperwren-folder-missing-xyz");
-        let err = list(&missing, &exts(), ROOMY).unwrap_err();
+        let err = list(&missing, &exts(), ROOMY, &[]).unwrap_err();
         assert_eq!(err.kind, ErrorKind::NotFound);
-        let err = list(Path::new("relative/dir"), &exts(), ROOMY).unwrap_err();
+        let err = list(Path::new("relative/dir"), &exts(), ROOMY, &[]).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Path);
+    }
+
+    #[test]
+    fn skips_private_subdirectories() {
+        let root = scratch("private-sub");
+        let private = root.join("AppData").join("app.paperwren.docs");
+        touch(&private.join("store/settings.txt"), b"1");
+        touch(&root.join("AppData/app.paperwren.docs2/ok.pdf"), b"1");
+        touch(&root.join("Docs/report.pdf"), b"1");
+
+        let found = list(&root, &exts(), ROOMY, &[private.canonicalize().unwrap()]).unwrap();
+        let names: Vec<(&str, &str)> = found
+            .iter()
+            .map(|f| (f.name.as_str(), f.folder.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                ("ok.pdf", "AppData/app.paperwren.docs2"),
+                ("report.pdf", "Docs"),
+            ]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bounds_wide_directories_deterministically() {
+        let root = scratch("wide");
+        for i in 0..25 {
+            touch(&root.join(format!("d{i:02}/doc.pdf")), b"1");
+        }
+        let tight = Limits {
+            files: 100,
+            folders: 4, // root + 3 lexicographically first subdirectories
+            depth: 4,
+        };
+        let found = list(&root, &exts(), tight, &[]).unwrap();
+        let folders: Vec<&str> = found.iter().map(|f| f.folder.as_str()).collect();
+        assert_eq!(folders, vec!["d00", "d01", "d02"]);
+
+        // Wide directory of files: keeps exact lexicographically first N files.
+        let wide_files = scratch("wide-files");
+        for i in 0..20 {
+            touch(&wide_files.join(format!("f{i:02}.pdf")), b"1");
+        }
+        let few = Limits {
+            files: 3,
+            folders: 10,
+            depth: 2,
+        };
+        let found = list(&wide_files, &exts(), few, &[]).unwrap();
+        let names: Vec<&str> = found.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, vec!["f00.pdf", "f01.pdf", "f02.pdf"]);
+
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&wide_files);
     }
 
     #[test]

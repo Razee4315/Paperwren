@@ -1,7 +1,7 @@
 {
 	"$schema": "../gen/schemas/desktop-schema.json",
 	"identifier": "desktop-capability",
-	"description": "Desktop document viewer. Only the IPC commands used by the web layer are allowed. File reads keep the existing broad scope for picked files, drag-and-drop, adjacent pictures and recents from previous sessions; WebView data remains denied. Folder metadata uses stat and read-dir. Rust handles window restoration, native save dialogs and validated save/rename commands without frontend plugin permissions. Window controls, fullscreen, theme background, macOS menus/printing and desktop update/restart retain their required commands.",
+	"description": "Desktop document viewer. Only the IPC commands used by the web layer are allowed. File reads keep the existing broad scope for picked files, drag-and-drop, adjacent pictures and recents from previous sessions; WebView data and the app's private store ($APPDATA/store/**) remain denied. Folder metadata uses stat and read-dir. Rust handles window restoration, native save dialogs and validated save/rename commands without frontend plugin permissions. Window controls, fullscreen, theme background, macOS menus/printing and desktop update/restart retain their required commands.",
 	"platforms": ["windows", "macOS", "linux"],
 	"windows": ["main"],
 	"permissions": [
@@ -33,6 +33,17 @@
 		"process:allow-restart",
 		"fs:deny-webview-data-linux",
 		"fs:deny-webview-data-windows",
+		{
+			"identifier": "fs:scope",
+			"deny": [
+				{
+					"path": "$APPDATA/store"
+				},
+				{
+					"path": "$APPDATA/store/**"
+				}
+			]
+		},
 		{
 			"identifier": "fs:allow-read-file",
 			"allow": [

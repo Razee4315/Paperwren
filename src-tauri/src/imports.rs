@@ -173,6 +173,37 @@ pub fn clear(root: &Path) -> AppResult<()> {
     }
 }
 
+/// True when every intermediate component under `root` is a real
+/// directory (not a symlink) and the leaf itself is a real file (not a
+/// symlink).
+fn is_real_file_under(root: &Path, path: &Path) -> bool {
+    let Ok(rel) = path.strip_prefix(root) else {
+        return false;
+    };
+    let mut cur = root.to_path_buf();
+    let mut components = rel.components().peekable();
+    while let Some(comp) = components.next() {
+        let Component::Normal(part) = comp else {
+            return false;
+        };
+        cur.push(part);
+        let Ok(meta) = fs::symlink_metadata(&cur) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() {
+            return false;
+        }
+        if components.peek().is_some() {
+            if !meta.is_dir() {
+                return false;
+            }
+        } else if !meta.is_file() {
+            return false;
+        }
+    }
+    cur != root
+}
+
 /// Delete specific copies. Invalid or missing paths are skipped;
 /// the return value counts real deletions.
 pub fn remove(root: &Path, rels: &[String]) -> u64 {
@@ -181,10 +212,7 @@ pub fn remove(root: &Path, rels: &[String]) -> u64 {
         let Ok(path) = resolve(root, rel) else {
             continue;
         };
-        let is_file = fs::symlink_metadata(&path)
-            .map(|m| m.is_file())
-            .unwrap_or(false);
-        if is_file && remove_entry(root, &path) {
+        if is_real_file_under(root, &path) && remove_entry(root, &path) {
             removed += 1;
         }
     }
@@ -443,5 +471,32 @@ mod tests {
         assert_eq!(stats(&root), Stats::default());
         assert!(clear(&root).is_ok());
         assert_eq!(prune(&root, &[], 0, SystemTime::now()).bytes_after, 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remove_never_traverses_intermediate_or_leaf_symlinks() {
+        use std::os::unix::fs::symlink;
+        let root = scratch("symlink-delete");
+        let outside = scratch("symlink-outside");
+        let target = outside.join("victim.pdf");
+        fs::write(&target, b"%PDF-1.4").unwrap();
+
+        // Intermediate directory is a symlink pointing outside `root`.
+        symlink(&outside, root.join("escape")).unwrap();
+        // Direct leaf symlink pointing outside `root`.
+        symlink(&target, root.join("direct.pdf")).unwrap();
+
+        let n = remove(
+            &root,
+            &["escape/victim.pdf".into(), "direct.pdf".into()],
+        );
+        assert_eq!(n, 0);
+        assert!(target.exists());
+        assert!(root.join("escape").symlink_metadata().is_ok());
+        assert!(root.join("direct.pdf").symlink_metadata().is_ok());
+
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&outside);
     }
 }

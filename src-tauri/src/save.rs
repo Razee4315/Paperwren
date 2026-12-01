@@ -31,6 +31,20 @@ const RESERVED: &[&str] = &[
     "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
 ];
 
+/// Unicode bidirectional formatting characters and BOM that can spoof a
+/// file's visible name or extension (e.g. RLO turning `exe.pdf` around).
+fn is_bidi(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{061C}'
+            | '\u{FEFF}'
+    )
+}
+
 /// A new name for a file, checked: a plain name (no folder in it) that
 /// every desktop system accepts.
 pub fn valid_name(name: &str) -> AppResult<String> {
@@ -42,14 +56,22 @@ pub fn valid_name(name: &str) -> AppResult<String> {
     if name.len() > MAX_NAME {
         return bad("name too long");
     }
-    if name.chars().any(|c| c.is_control() || FORBIDDEN.contains(&c)) {
+    if name
+        .chars()
+        .any(|c| c.is_control() || is_bidi(c) || FORBIDDEN.contains(&c))
+    {
         return bad("name has a character file names cannot hold");
     }
     // Windows drops a trailing dot or space without saying so.
     if name.ends_with('.') || name.ends_with(' ') {
         return bad("name ends with a dot or a space");
     }
-    let stem = name.split('.').next().unwrap_or("").to_ascii_lowercase();
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches([' ', '.'])
+        .to_ascii_lowercase();
     if RESERVED.contains(&stem.as_str()) {
         return bad("name is kept by the system");
     }
@@ -71,14 +93,15 @@ pub fn rename(path: &str, new_name: &str) -> AppResult<PathBuf> {
             "the name must keep a document's extension",
         ));
     }
-    // A script keeps its own extension; nothing else may take one.
+    // Active, web, macro and script types keep their own extension; nothing
+    // else may swap into one.
     if let Some(ext) = open::extension(&to) {
-        if open::is_script_extension(&ext)
+        if open::is_active_extension(&ext)
             && open::extension(&from).as_deref() != Some(ext.as_str())
         {
             return Err(AppError::new(
                 ErrorKind::InvalidName,
-                "the name may not make the document a script",
+                "the name may not make the document an active or script type",
             ));
         }
     }
@@ -86,16 +109,101 @@ pub fn rename(path: &str, new_name: &str) -> AppResult<PathBuf> {
         return Ok(to);
     }
     // Another file already has the name, or a link does (one that leads
-    // nowhere too, which `exists` would miss). A change of case alone is
-    // the same file on Windows and macOS, and is allowed.
-    if to.symlink_metadata().is_ok() && !same_file(&from, &to) {
+    // nowhere too, which `exists` would miss). A change of case alone on
+    // the same directory entry is allowed on case-insensitive systems.
+    let is_case_rename = same_file(&from, &to);
+    if to.symlink_metadata().is_ok() && !is_case_rename {
         return Err(AppError::new(ErrorKind::Exists, "a file has that name"));
     }
-    std::fs::rename(&from, &to)?;
+    if is_case_rename {
+        std::fs::rename(&from, &to)?;
+    } else {
+        rename_no_overwrite(&from, &to)?;
+    }
     Ok(to)
 }
 
+#[cfg(unix)]
+fn rename_no_overwrite(from: &Path, to: &Path) -> AppResult<()> {
+    // Regular files use hard_link + remove_file so an existing destination
+    // (including one created concurrently) atomically fails with AlreadyExists.
+    // Symlinks keep the re-check + rename path so macOS does not dereference them.
+    let from_is_symlink = from
+        .symlink_metadata()
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false);
+    if !from_is_symlink {
+        match std::fs::hard_link(from, to) {
+            Ok(()) => {
+                if let Err(err) = std::fs::remove_file(from) {
+                    let _ = std::fs::remove_file(to);
+                    return Err(err.into());
+                }
+                return Ok(());
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(AppError::new(ErrorKind::Exists, "a file has that name"));
+            }
+            Err(err) if hard_link_unsupported(&err) => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+    if to.symlink_metadata().is_ok() {
+        return Err(AppError::new(ErrorKind::Exists, "a file has that name"));
+    }
+    std::fs::rename(from, to)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn hard_link_unsupported(err: &std::io::Error) -> bool {
+    err.kind() == std::io::ErrorKind::Unsupported
+        || err.kind() == std::io::ErrorKind::PermissionDenied
+        // EXDEV is 18 on Linux, macOS, and BSDs (ErrorKind::CrossesDevices is > 1.77.2).
+        || err.raw_os_error() == Some(18)
+}
+
+#[cfg(not(unix))]
+fn rename_no_overwrite(from: &Path, to: &Path) -> AppResult<()> {
+    if to.symlink_metadata().is_ok() {
+        return Err(AppError::new(ErrorKind::Exists, "a file has that name"));
+    }
+    std::fs::rename(from, to)?;
+    Ok(())
+}
+
+/// True only when `a` and `b` refer to the same directory entry (e.g. a
+/// case-only rename on Windows or macOS), never when one is a distinct
+/// symlink or hard link pointing to the other.
 fn same_file(a: &Path, b: &Path) -> bool {
+    let (Ok(am), Ok(bm)) = (a.symlink_metadata(), b.symlink_metadata()) else {
+        return false;
+    };
+    if am.file_type().is_symlink() != bm.file_type().is_symlink() {
+        return false;
+    }
+    let same_name_ci = match (
+        a.file_name().and_then(|n| n.to_str()),
+        b.file_name().and_then(|n| n.to_str()),
+    ) {
+        (Some(x), Some(y)) => x.to_lowercase() == y.to_lowercase(),
+        _ => a.file_name() == b.file_name(),
+    };
+    if !same_name_ci {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        am.dev() == bm.dev() && am.ino() == bm.ino()
+    }
+    #[cfg(not(unix))]
+    {
+        same_canonical_file(a, b)
+    }
+}
+
+fn same_canonical_file(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(x), Ok(y)) => x == y,
         _ => false,
@@ -108,49 +216,94 @@ fn same_file(a: &Path, b: &Path) -> bool {
 /// either slash, a link). A place where no file is yet is never one.
 #[cfg_attr(mobile, allow(dead_code))]
 pub fn is_open(path: &Path, open: &[String]) -> bool {
-    open.iter().any(|o| same_file(path, Path::new(o)))
+    open.iter().any(|o| same_canonical_file(path, Path::new(o)))
 }
 
 /// Write a copy the reader asked for at `path`: into a file of its own
 /// beside it, then moved over the name in one step, so a failure part
 /// way (a full disk, the app closed) leaves no half-written copy, nor a
-/// half-overwritten file the reader chose to replace. Where no file can
-/// be made beside it, or the move is refused, the copy is written
-/// straight to `path`, as before.
+/// half-overwritten file the reader chose to replace. If `path` already
+/// exists and staging or renaming fails, the error is returned without
+/// truncating the existing file. Only when `path` does not exist and
+/// staging beside it fails is exclusive creation attempted.
 #[cfg_attr(mobile, allow(dead_code))]
 pub fn write_copy(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(tmp) = write_beside(path, bytes) {
-        match std::fs::rename(&tmp, path) {
-            Ok(()) => return Ok(()),
-            Err(_) => {
-                let _ = std::fs::remove_file(&tmp);
-            }
-        }
-    }
-    std::fs::write(path, bytes)
+    write_copy_with(path, bytes, write_beside, |from, to| {
+        std::fs::rename(from, to)
+    })
 }
 
-/// The bytes in a new hidden file in `path`'s folder, flushed to disk;
-/// None (and nothing left behind) when that fails.
-fn write_beside(path: &Path, bytes: &[u8]) -> Option<PathBuf> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let folder = path.parent()?;
-    let name = path.file_name()?.to_str()?;
-    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp = folder.join(format!(".{name}.{}.{n}.tmp", std::process::id()));
+#[cfg_attr(mobile, allow(dead_code))]
+fn write_copy_with<S, R>(path: &Path, bytes: &[u8], stage: S, commit: R) -> std::io::Result<()>
+where
+    S: FnOnce(&Path, &[u8]) -> std::io::Result<PathBuf>,
+    R: FnOnce(&Path, &Path) -> std::io::Result<()>,
+{
+    match stage(path, bytes) {
+        Ok(tmp) => match commit(&tmp, path) {
+            Ok(()) => Ok(()),
+            Err(err) => {
+                let _ = std::fs::remove_file(&tmp);
+                Err(err)
+            }
+        },
+        Err(err) => {
+            if path.symlink_metadata().is_ok() {
+                return Err(err);
+            }
+            write_new(path, bytes)
+        }
+    }
+}
+
+/// Exclusively create `path`, removing the partial file if writing or
+/// flushing fails. Never truncates or removes an existing file.
+#[cfg_attr(mobile, allow(dead_code))]
+fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&tmp)
-        .ok()?;
+        .open(path)?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
-    if written.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-        return None;
+    if let Err(err) = written {
+        let _ = std::fs::remove_file(path);
+        return Err(err);
     }
-    Some(tmp)
+    Ok(())
+}
+
+/// The bytes in a new hidden file in `path`'s folder, flushed to disk;
+/// removes the temp file and propagates the I/O error on failure.
+#[cfg_attr(mobile, allow(dead_code))]
+fn write_beside(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let folder = path.parent().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "path has no parent folder",
+        )
+    })?;
+    let name = path.file_name().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "path has no file name")
+    })?;
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let mut tmp_name = std::ffi::OsString::from(".");
+    tmp_name.push(name);
+    tmp_name.push(format!(".{}.{n}.tmp", std::process::id()));
+    let tmp = folder.join(tmp_name);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(err) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(tmp)
 }
 
 /// The open files in the `x-open` header, once decoded: one path a line.
@@ -318,5 +471,134 @@ mod tests {
         assert_eq!(extension_of("x.PDF").as_deref(), Some("pdf"));
         assert_eq!(extension_of("pages.zip").as_deref(), Some("zip"));
         assert_eq!(extension_of("noext"), None);
+    }
+
+    #[test]
+    fn rejects_bidi_and_padded_reserved_names() {
+        for bad in [
+            "report\u{202E}fdp.txt",
+            "\u{2066}report.pdf",
+            "report\u{200E}.pdf",
+            "report\u{200F}.pdf",
+            "report\u{061C}.pdf",
+            "\u{FEFF}report.pdf",
+            "con .pdf",
+            "CON  .txt",
+            "aux .pdf",
+            "lpt1 .md",
+        ] {
+            let err = valid_name(bad).unwrap_err();
+            assert_eq!(err.kind, ErrorKind::InvalidName, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn blocks_unsafe_active_extension_swaps() {
+        let dir = scratch("active-swap");
+        let notes = dir.join("notes.txt");
+        fs::write(&notes, b"hello").unwrap();
+        for unsafe_name in [
+            "notes.html",
+            "notes.HTM",
+            "notes.xhtml",
+            "notes.svg",
+            "notes.docm",
+            "notes.XLSM",
+            "notes.xlsb",
+            "notes.pptm",
+            "notes.csproj",
+            "notes.gradle",
+        ] {
+            let err = rename(notes.to_str().unwrap(), unsafe_name).unwrap_err();
+            assert_eq!(err.kind, ErrorKind::InvalidName, "{unsafe_name}");
+        }
+        assert!(notes.exists());
+
+        // Keeping the exact same active extension is still allowed.
+        let docm = dir.join("macro.docm");
+        fs::write(&docm, b"PK").unwrap();
+        let renamed = rename(docm.to_str().unwrap(), "Updated.DOCM").unwrap();
+        assert_eq!(renamed, dir.join("Updated.DOCM"));
+        // Swapping to a different active extension is refused.
+        assert_eq!(
+            rename(renamed.to_str().unwrap(), "Updated.xlsm")
+                .unwrap_err()
+                .kind,
+            ErrorKind::InvalidName
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn never_overwrites_a_symlink_pointing_to_the_source_file() {
+        let dir = scratch("symlink-same");
+        let a = dir.join("first.pdf");
+        fs::write(&a, b"%PDF-1.4 a").unwrap();
+        let alias = dir.join("alias.pdf");
+        std::os::unix::fs::symlink(&a, &alias).unwrap();
+
+        let err = rename(a.to_str().unwrap(), "alias.pdf").unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Exists);
+        assert!(a.exists());
+        assert!(alias.symlink_metadata().unwrap().file_type().is_symlink());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_copy_preserves_existing_file_on_staging_or_rename_failure() {
+        let dir = scratch("copy-preserve");
+        let target = dir.join("important.pdf");
+        fs::write(&target, b"%PDF-1.4 original").unwrap();
+
+        // Staging fails: existing destination stays intact, error propagates.
+        let err = write_copy_with(
+            &target,
+            b"%PDF-1.4 replacement",
+            |_, _| Err(std::io::Error::new(std::io::ErrorKind::Other, "disk full")),
+            |from, to| std::fs::rename(from, to),
+        )
+        .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::Other);
+        assert_eq!(fs::read(&target).unwrap(), b"%PDF-1.4 original");
+
+        // Rename fails: staged temp file is removed, existing destination stays intact.
+        let err = write_copy_with(
+            &target,
+            b"%PDF-1.4 replacement",
+            write_beside,
+            |_, _| {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "locked",
+                ))
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read(&target).unwrap(), b"%PDF-1.4 original");
+        let names: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, vec!["important.pdf".to_owned()]);
+
+        // Non-existent destination falls back to exclusive creation when staging fails.
+        let fresh = dir.join("fresh.pdf");
+        write_copy_with(
+            &fresh,
+            b"%PDF-1.4 fresh",
+            |_, _| {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "no temp files",
+                ))
+            },
+            |from, to| std::fs::rename(from, to),
+        )
+        .unwrap();
+        assert_eq!(fs::read(&fresh).unwrap(), b"%PDF-1.4 fresh");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
