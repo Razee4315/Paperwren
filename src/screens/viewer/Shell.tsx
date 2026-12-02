@@ -687,20 +687,15 @@ export function Shell({
 		const root = shell.current;
 		if (!root || !floating) return;
 		const room = () => {
-			// offsetHeight is the bar's size wherever its transform has it.
-			root.style.setProperty(
-				"--bars-top",
-				`${topBar.current?.offsetHeight ?? 0}px`,
-			);
-			// A phone held sideways has the bottom bar as a rail beside the
-			// document, in a column of its own: nothing to keep clear of at
-			// the foot (Shell.module.css, --rail).
+			// Sideways the scrubber clears the floating rail at the side.
 			const rail =
 				getComputedStyle(root).getPropertyValue("--rail").trim() === "1";
-			root.style.setProperty(
-				"--bars-bottom",
-				`${rail ? 0 : (footBar.current?.offsetHeight ?? 0)}px`,
-			);
+			const top = topBar.current?.offsetHeight ?? 0;
+			const bottom = rail ? 0 : (footBar.current?.offsetHeight ?? 0);
+			const width = rail ? (footBar.current?.offsetWidth ?? 0) : 0;
+			root.style.setProperty("--bars-top", `${top}px`);
+			root.style.setProperty("--bars-bottom", `${bottom}px`);
+			root.style.setProperty("--rail-width", `${width}px`);
 		};
 		room();
 		// The find bar opens inside the top one and makes it taller.
@@ -712,6 +707,7 @@ export function Shell({
 			watch?.disconnect();
 			root.style.removeProperty("--bars-top");
 			root.style.removeProperty("--bars-bottom");
+			root.style.removeProperty("--rail-width");
 		};
 	}, [floating, footed]);
 
@@ -1022,6 +1018,20 @@ export function Shell({
 		(immersed
 			? chromeHidden === fullFrom
 			: chromeHidden !== tapShows || autoHidden);
+	useEffect(() => {
+		if (!fullHere || !barsHidden) return;
+		const refresh = () => {
+			window.__paperwrenAndroidExtras?.refreshImmersive?.();
+		};
+		refresh();
+		window.addEventListener("resize", refresh);
+		const orientation = screen.orientation;
+		orientation?.addEventListener("change", refresh);
+		return () => {
+			window.removeEventListener("resize", refresh);
+			orientation?.removeEventListener("change", refresh);
+		};
+	}, [fullHere, barsHidden]);
 	const showBars = useCallback(() => {
 		if (immersed) setFullFrom(!chromeHiddenRef.current);
 		else {

@@ -9,16 +9,18 @@ const loadAt = async (mobile: boolean) => {
 };
 
 afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
 	vi.doUnmock("../env");
 	vi.resetModules();
 });
 
 describe("pdfEngine document options", () => {
-	it("downscales huge phone images instead of discarding them (#104)", async () => {
+	it("downscales huge phone images instead of discarding them (#104, #106)", async () => {
 		const { documentOptions } = await loadAt(true);
 		const viewOpts = documentOptions(true);
 		expect(viewOpts.maxImageSize).toBe(-1);
-		expect(viewOpts.canvasMaxAreaInBytes).toBe(64 * 1024 * 1024);
+		expect(viewOpts.canvasMaxAreaInBytes).toBe(16 * 1024 * 1024);
 		expect(viewOpts.isImageDecoderSupported).toBe(false);
 
 		const toolOpts = documentOptions(false);
@@ -31,6 +33,25 @@ describe("pdfEngine document options", () => {
 		const viewOpts = documentOptions(true);
 		expect(viewOpts.maxImageSize).toBe(-1);
 		expect(viewOpts.canvasMaxAreaInBytes).toBe(-1);
+	});
+
+	it("does not spawn a spare background worker on phones (#106)", async () => {
+		vi.useFakeTimers();
+		const created = vi.fn();
+		class FakeWorker {
+			terminate = vi.fn();
+			constructor(...args: unknown[]) {
+				created(...args);
+			}
+		}
+		vi.stubGlobal("Worker", FakeWorker);
+
+		const { documentWorker } = await loadAt(true);
+		const started = documentWorker({} as never);
+		expect(started.worker).toBeUndefined();
+		vi.advanceTimersByTime(10_000);
+		expect(created).not.toHaveBeenCalled();
+		started.release();
 	});
 });
 

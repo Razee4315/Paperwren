@@ -482,9 +482,11 @@ html {
 	scrollbar-color: var(--line-control) transparent;
 	scrollbar-width: thin;
 }
+html.touch,
 html.touch * {
 	scrollbar-width: none;
 }
+html.touch::-webkit-scrollbar,
 html.touch ::-webkit-scrollbar {
 	display: none;
 	width: 0;

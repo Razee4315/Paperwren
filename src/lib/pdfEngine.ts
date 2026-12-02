@@ -24,11 +24,12 @@ export const pdfAsset = (dir: string) =>
  *
  * A phone downscales oversized embedded images in the PDF worker rather
  * than dropping them (#104) or allocating unbounded RGBA bitmaps in the
- * WebView (#94): `canvasMaxAreaInBytes` (64 MiB RGBA = 16 MP) keeps
- * normal photos at full resolution and asks pdf.js's `ImageResizer` to
- * shrink larger camera scans into a compact `ImageBitmap`. A tool that
- * rewrites pages into a new file (`viewing = false`) keeps full input
- * resolution; desktop has no limit.
+ * WebView (#94, #106): `canvasMaxAreaInBytes` (16 MiB RGBA = 4 MP)
+ * matches `ImageResizer`'s 2048px floor and keeps decoded scans aligned
+ * with what a phone canvas can draw, asking `ImageResizer` to shrink
+ * larger camera scans into a compact `ImageBitmap`. A tool that rewrites
+ * pages into a new file (`viewing = false`) keeps full input resolution;
+ * desktop has no limit.
  */
 export function documentOptions(viewing = false) {
 	return {
@@ -43,8 +44,8 @@ export function documentOptions(viewing = false) {
 }
 
 /** Max RGBA byte budget before pdf.js's worker downscales an image on a
- * phone (`canvasMaxAreaInBytes = 64 MiB` -> 16 MP `ImageResizer` cap). */
-const MAX_PHONE_IMAGE_BYTES = 64 * 1024 * 1024;
+ * phone (`canvasMaxAreaInBytes = 16 MiB` -> 4 MP `ImageResizer` cap). */
+const MAX_PHONE_IMAGE_BYTES = 16 * 1024 * 1024;
 
 let loadedEngine: Promise<{
 	pdfjs: typeof import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -95,6 +96,12 @@ function lowMemory(): boolean {
 	return typeof mem === "number" && mem <= 4;
 }
 
+/** Phones skip the idle spare worker: an extra PDF worker holds ~25–40 MiB
+ * in the Android WebView renderer process even on high-RAM phones (#106). */
+function canSpare(): boolean {
+	return isDesktop && !lowMemory();
+}
+
 function dropSpare() {
 	window.clearTimeout(refill);
 	refill = 0;
@@ -113,7 +120,7 @@ function scheduleIdle() {
 }
 
 function startSpare() {
-	if (spare || typeof Worker === "undefined" || lowMemory() || activeDocs > 1)
+	if (spare || typeof Worker === "undefined" || !canSpare() || activeDocs > 1)
 		return;
 	try {
 		spare = new Worker(workerUrl, { type: "module" });
@@ -142,7 +149,7 @@ export function documentWorker(pdfjs: Engine): {
 	// unless multiple PDFs are open or the device has little memory.
 	window.clearTimeout(refill);
 	refill = 0;
-	if (activeDocs <= 1 && !lowMemory())
+	if (activeDocs <= 1 && canSpare())
 		refill = window.setTimeout(startSpare, SPARE_AFTER);
 
 	let released = false;

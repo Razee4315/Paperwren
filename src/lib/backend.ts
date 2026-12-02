@@ -219,6 +219,9 @@ declare global {
 			/** Hide the status and navigation bars (a slide show), turning
 			 * the screen sideways for it when asked. Added after 1.0.4. */
 			immersive?(on: boolean, landscape: boolean): void;
+			/** Reapply an active full-screen request after a tap or rotation
+			 * without starting a new session or changing orientation. */
+			refreshImmersive?(): void;
 			/** Tell the system which way the app's bars are coloured, so
 			 * the clock and battery are drawn to be read on them. */
 			systemBars?(dark: boolean): void;

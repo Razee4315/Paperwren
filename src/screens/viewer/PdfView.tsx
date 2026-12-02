@@ -228,10 +228,29 @@ const TRAIL_MAX = 50;
 const TRAIL_HINT_MS = 8000;
 /** The largest bitmap a page is drawn into before pdf.js stretches a
  * smaller one. A desktop has the memory for sharp pages at high zoom.
- * A phone is held to 4 MP (16 MB a page), still more than a 1080 x
- * 2400 screen shows: at 16 MP, a few pages of a scan drawn at once
- * took the WebView's memory and the app ended (#94). */
-const MAX_CANVAS = isDesktop ? 2 ** 25 : 2 ** 22;
+ * A phone is held to 2 MP (8 MB a page), which covers native fit-width
+ * pixels on a 1080–1170 px wide phone screen while halving canvas + GPU
+ * texture pressure on multi-page camera scans (#94, #106). */
+const MAX_CANVAS = isDesktop ? 2 ** 25 : 2 ** 21;
+/** Quiet window after the last resize/orientation step before releasing
+ * the resize anchor: covers Android multi-step rotation + inset updates. */
+const SETTLE_RESIZE_MS = 350;
+/** Finger drag distance inside the PDF scroller that counts as a deliberate
+ * scroll cancelling resize-settle (incidental grip/tap while turning does not). */
+const CANCEL_DRAG_PX = 24;
+/** Keys that intentionally move the reader's position during resize-settle. */
+const RESIZE_CANCEL_KEYS = new Set([
+	"ArrowUp",
+	"ArrowDown",
+	"ArrowLeft",
+	"ArrowRight",
+	"PageUp",
+	"PageDown",
+	"Home",
+	"End",
+	" ",
+	"Spacebar",
+]);
 /** A PDF larger than this is not read back whole after it opens to look
  * for a digital signature: that waits until a tool that changes it is
  * opened. Reading it back held a second copy of the file (#97). */
@@ -261,7 +280,22 @@ interface DrawnPage {
 	pdfPage?: PDFPageProxy;
 	viewport: ReturnType<PDFPageProxy["getViewport"]>;
 	renderingState: number;
+	destroy?: () => void;
 }
+
+/** Internal pdf.js viewer helpers used on phones to keep active page
+ * memory bounded without corrupting the rendering queue (#106). */
+interface MobileCacheViewer {
+	getCachedPageViews?: () => Set<DrawnPage>;
+	_getVisiblePages?: () => {
+		first?: { id: number };
+		last?: { id: number };
+		ids: Set<number>;
+	};
+}
+
+/** Reader position held across a viewport/orientation resize burst. */
+type ResizeAnchor = { page: number; spot: Spot };
 
 /** Which pages a print job takes. */
 type PrintChoice = { from: number; to: number };
@@ -546,10 +580,11 @@ export default function PdfView({
 	/** Where the reader was while the viewer size held steady, plus
 	 * lock/anchor state across multi-step resizes (such as Android
 	 * landscape -> portrait rotation followed by bar/inset updates). */
-	const steady = useRef<Spot | null>(null);
+	const steady = useRef<ResizeAnchor | null>(null);
 	const resizing = useRef(false);
-	const resizeAnchor = useRef<Spot | null>(null);
+	const resizeAnchor = useRef<ResizeAnchor | null>(null);
 	const lastSize = useRef({ w: 0, h: 0 });
+	const lastWinSize = useRef({ w: 0, h: 0 });
 	const cancelResize = useRef(() => {});
 	const trail = useRef<{ back: Spot[]; forward: Spot[] }>({
 		back: [],
@@ -945,23 +980,90 @@ export default function PdfView({
 							if (!cancelled && view.div.isConnected)
 								placePictures(page, view.div, found, view.viewport.rotation);
 						})
-						.catch(() => {});
+						.catch(() => {})
+						.finally(() => {
+							if (!isDesktop && !cancelled) page.cleanup();
+						});
 				};
+				// On phones, pdf.js's default 10-page cache holds up to 10 full
+				// canvases and decoded bitmaps at once, exhausting Android WebView
+				// memory and clogging the worker with offscreen renders during fast
+				// scrolling (#106). Keep visible pages plus a tight neighbor window
+				// matching pdf.js's pre-render horizon, and release distant pages.
+				const trimMobilePages = () => {
+					if (isDesktop || resizing.current) return;
+					const ext = v as unknown as MobileCacheViewer;
+					const cached = ext.getCachedPageViews?.();
+					if (!cached || cached.size === 0) return;
+					const cur = v.currentPageNumber;
+					const margin = v.spreadMode !== SPREAD_NONE ? 2 : 1;
+					let hasCandidate = false;
+					for (const view of cached) {
+						if (
+							view.renderingState !== UNDRAWN &&
+							(view.id < cur - margin || view.id > cur + margin)
+						) {
+							hasCandidate = true;
+							break;
+						}
+					}
+					if (!hasCandidate) return;
+					const visible = ext._getVisiblePages?.();
+					const visibleIds = visible?.ids;
+					if (!visibleIds || visibleIds.size === 0) return;
+					const first = visible.first?.id ?? cur;
+					const last = visible.last?.id ?? cur;
+					const minKeep = first - margin;
+					const maxKeep = last + margin;
+					for (const view of cached) {
+						if (view.renderingState === UNDRAWN) continue;
+						if (visibleIds.has(view.id)) continue;
+						if (view.id >= minKeep && view.id <= maxKeep) continue;
+						view.destroy?.();
+					}
+				};
+				const isSizeSteady = () =>
+					!resizing.current &&
+					container.current?.clientWidth === lastSize.current.w &&
+					container.current?.clientHeight === lastSize.current.h &&
+					window.innerWidth === lastWinSize.current.w &&
+					window.innerHeight === lastWinSize.current.h;
 				// pdf.js clears a page's own layers before it draws it again.
-				eventBus.on("pagerender", (e: { source: DrawnPage }) =>
-					paintPage.current(e.source),
-				);
-				eventBus.on("pagerendered", (e: { source: DrawnPage }) => {
-					firstDraw.current?.();
-					firstDraw.current = null;
-					keepPictures.current(e.source);
+				eventBus.on("pagerender", (e: { source: DrawnPage }) => {
 					paintPage.current(e.source);
+					trimMobilePages();
 				});
+				eventBus.on(
+					"pagerendered",
+					(e: { source: DrawnPage; cssTransform?: boolean }) => {
+						firstDraw.current?.();
+						firstDraw.current = null;
+						if (tintedRef.current) {
+							keepPictures.current(e.source);
+						} else if (!isDesktop && !e.cssTransform) {
+							// Canvas is painted; release worker-transferred decoded bitmaps
+							// right away instead of holding them alongside the canvas (#106).
+							e.source.pdfPage?.cleanup();
+						}
+						paintPage.current(e.source);
+						trimMobilePages();
+					},
+				);
 				eventBus.on(
 					"pagechanging",
 					(e: { pageNumber: number; pageLabel?: string | null }) => {
 						setPage(e.pageNumber);
 						setPageLabel(e.pageLabel ?? null);
+						if (isSizeSteady() && steady.current?.page !== e.pageNumber) {
+							steady.current = {
+								page: e.pageNumber,
+								spot: {
+									page: e.pageNumber,
+									top: Number.NaN,
+									left: Number.NaN,
+								},
+							};
+						}
 					},
 				);
 				eventBus.on("rotationchanging", (e: { pagesRotation: number }) =>
@@ -999,23 +1101,25 @@ export default function PdfView({
 						};
 					}) => {
 						const loc = e.location;
+						const sizeSteady = isSizeSteady();
 						if (loc) {
 							here.current = {
 								page: loc.pageNumber,
 								top: loc.top,
 								left: loc.left,
 							};
-							// Not while the container is changing size or settling: a scroll
-							// the layout clamped before refit is not where the reader was.
-							if (
-								!resizing.current &&
-								container.current?.clientWidth === lastSize.current.w &&
-								container.current?.clientHeight === lastSize.current.h
-							) {
-								steady.current = here.current;
+							// Not while the container or window is changing size or settling:
+							// a scroll the layout clamped or reset before refit is not where
+							// the reader was.
+							if (sizeSteady) {
+								steady.current = {
+									page: v.currentPageNumber,
+									spot: here.current,
+								};
 							}
 						}
-						if (!loc || !rememberRef.current || resizing.current) return;
+						trimMobilePages();
+						if (!loc || !rememberRef.current || !sizeSteady) return;
 						window.clearTimeout(saveTimer);
 						saveTimer = window.setTimeout(() => {
 							const pos: Position = {
@@ -1159,6 +1263,7 @@ export default function PdfView({
 		zoom: 1,
 		get: () => pdfViewer.current?.currentScale ?? 1,
 		commit,
+		onSettle: () => pdfViewer.current?.update(),
 		hud,
 		min: MIN_SCALE,
 		max: MAX_SCALE,
@@ -1616,15 +1721,22 @@ export default function PdfView({
 	useEffect(() => {
 		if (!doc || status !== "ready") return;
 		let live = true;
-		const timer = window.setTimeout(async () => {
+		let timer = 0;
+		const run = async () => {
 			try {
 				const proxy = await doc.getPage(page);
 				const { items } = await proxy.getTextContent();
+				if (!live) return;
 				const words = items as Array<{ str?: string }>;
 				let next: "scan" | "sign" | null = null;
 				if (!scanRefused && !hasOwnText(words)) {
 					const { pdfjs } = await loadEngine();
-					if (await looksScanned(proxy, pdfjs.OPS)) next = "scan";
+					try {
+						if (await looksScanned(proxy, pdfjs.OPS)) next = "scan";
+					} finally {
+						// Release the extra OPLIST decode on phones right away (#106).
+						if (!isDesktop) proxy.cleanup();
+					}
 				}
 				if (!next && rights.fill && signedRef.current !== true) {
 					const notes = (await proxy.getAnnotations()) as Array<{
@@ -1650,10 +1762,39 @@ export default function PdfView({
 			} catch {
 				if (live) setOffer(null);
 			}
-		}, 500);
+		};
+		const schedule = () => {
+			window.clearTimeout(timer);
+			timer = window.setTimeout(() => void run(), 500);
+		};
+		// Wait until the page has finished drawing before inspecting its
+		// operator list, so scan detection never competes with active page
+		// rendering in the PDF worker on slow phones (#106).
+		const view = pdfViewer.current?.getPageView(page - 1) as
+			| DrawnPage
+			| undefined;
+		let waitBus: EventBus | null = null;
+		let onRendered:
+			| ((e: { pageNumber?: number; source?: DrawnPage }) => void)
+			| null = null;
+		if (!view || view.renderingState === RENDERED) {
+			schedule();
+		} else if (bus.current) {
+			waitBus = bus.current;
+			onRendered = (e) => {
+				if ((e.pageNumber ?? e.source?.id) !== page) return;
+				if (onRendered) waitBus?.off("pagerendered", onRendered);
+				onRendered = null;
+				if (live) schedule();
+			};
+			waitBus.on("pagerendered", onRendered);
+		} else {
+			schedule();
+		}
 		return () => {
 			live = false;
 			window.clearTimeout(timer);
+			if (waitBus && onRendered) waitBus.off("pagerendered", onRendered);
 		};
 	}, [doc, status, page, rights.fill, scanRefused]);
 
@@ -1914,29 +2055,99 @@ export default function PdfView({
 		let width = el.clientWidth;
 		let height = el.clientHeight;
 		lastSize.current = { w: width, h: height };
+		lastWinSize.current = { w: window.innerWidth, h: window.innerHeight };
 		let frame = 0;
 		let settleTimer = 0;
-		const restoreSpot = (v: PDFViewer, spot: Spot) => {
-			if (spot.page < 1 || spot.page > v.pagesCount) return;
-			if (v.scrollMode === SCROLL_ONE || v.currentScaleValue === "page-fit") {
-				v.currentPageNumber = spot.page;
-			} else {
+		let pendingWidthChange = false;
+		let touchOrigin: { x: number; y: number } | null = null;
+		const captureAnchor = (v: PDFViewer): ResizeAnchor => {
+			if (steady.current) return steady.current;
+			if (here.current) {
+				return { page: v.currentPageNumber, spot: here.current };
+			}
+			return {
+				page: v.currentPageNumber,
+				spot: {
+					page: v.currentPageNumber,
+					top: Number.NaN,
+					left: Number.NaN,
+				},
+			};
+		};
+		const restoreSpot = (v: PDFViewer, anchor: ResizeAnchor) => {
+			if (anchor.page < 1 || anchor.page > v.pagesCount) return;
+			const { spot } = anchor;
+			const useCoords =
+				spot.page === anchor.page &&
+				Number.isFinite(spot.left) &&
+				Number.isFinite(spot.top) &&
+				v.scrollMode !== SCROLL_ONE &&
+				v.currentScaleValue !== "page-fit";
+			if (useCoords) {
+				// Clamp negative offsets to the target page's top/left edge: after
+				// an orientation change or pinch-zoom-then-rotate, a stale negative
+				// offset from the wider/shorter viewport could overshoot onto an
+				// earlier page (#106).
 				v.scrollPageIntoView({
 					pageNumber: spot.page,
 					destArray: [null, { name: "XYZ" }, spot.left, spot.top, null],
-					allowNegativeOffset: true,
+					allowNegativeOffset: false,
 				});
+			} else {
+				v.currentPageNumber = anchor.page;
 			}
 			v.update();
+			if (v.currentPageNumber !== anchor.page) {
+				v.currentPageNumber = anchor.page;
+				v.update();
+			}
+		};
+		const finishSettle = () => {
+			settleTimer = 0;
+			const live = pdfViewer.current;
+			const held = resizeAnchor.current;
+			lastSize.current = { w: el.clientWidth, h: el.clientHeight };
+			lastWinSize.current = { w: window.innerWidth, h: window.innerHeight };
+			resizing.current = false;
+			resizeAnchor.current = null;
+			if (live && held && held.page <= live.pagesCount) {
+				if (live.currentPageNumber !== held.page) {
+					restoreSpot(live, held);
+				} else {
+					live.update();
+				}
+			} else if (live && here.current) {
+				steady.current = { page: live.currentPageNumber, spot: here.current };
+			}
+		};
+		const armSettle = () => {
+			window.clearTimeout(settleTimer);
+			settleTimer = window.setTimeout(finishSettle, SETTLE_RESIZE_MS);
 		};
 		const cancelSettle = () => {
 			if (!resizing.current) return;
+			cancelAnimationFrame(frame);
+			frame = 0;
 			window.clearTimeout(settleTimer);
+			settleTimer = 0;
+			pendingWidthChange = false;
+			touchOrigin = null;
+			lastSize.current = { w: el.clientWidth, h: el.clientHeight };
+			lastWinSize.current = { w: window.innerWidth, h: window.innerHeight };
 			resizing.current = false;
 			resizeAnchor.current = null;
-			if (here.current) steady.current = here.current;
 		};
 		cancelResize.current = cancelSettle;
+		const lockResize = () => {
+			const v = pdfViewer.current;
+			if (!v || !shownRef.current || !el.clientWidth || !el.clientHeight)
+				return;
+			if (!resizing.current) {
+				resizeAnchor.current = captureAnchor(v);
+				resizing.current = true;
+			}
+			armSettle();
+		};
 		const measure = () => {
 			// A tab not on show is laid out as if shown, and a window
 			// resized meanwhile would fit all its pages again for nothing:
@@ -1950,8 +2161,10 @@ export default function PdfView({
 			measureFit();
 			const widthChanged = el.clientWidth !== width;
 			const heightChanged = el.clientHeight !== height;
+			lastWinSize.current = { w: window.innerWidth, h: window.innerHeight };
 			if (!widthChanged && !heightChanged) return;
-			if (!pdfViewer.current) {
+			const vNow = pdfViewer.current;
+			if (!vNow || (width === 0 && height === 0)) {
 				width = el.clientWidth;
 				height = el.clientHeight;
 				lastSize.current = { w: width, h: height };
@@ -1960,15 +2173,19 @@ export default function PdfView({
 			// Capture the reader's position once before the first frame of a
 			// multi-step resize (e.g. orientation change + Android bar/insets).
 			if (!resizing.current) {
-				resizeAnchor.current = steady.current ?? here.current;
+				resizeAnchor.current = captureAnchor(vNow);
 				resizing.current = true;
 			}
+			if (widthChanged) pendingWidthChange = true;
 			width = el.clientWidth;
 			height = el.clientHeight;
 			lastSize.current = { w: width, h: height };
 			cancelAnimationFrame(frame);
 			window.clearTimeout(settleTimer);
 			frame = requestAnimationFrame(() => {
+				frame = 0;
+				const didWidthChange = pendingWidthChange;
+				pendingWidthChange = false;
 				const v = pdfViewer.current;
 				if (!v) return;
 				const anchor = resizeAnchor.current;
@@ -1976,7 +2193,7 @@ export default function PdfView({
 				if (
 					named &&
 					Number.isNaN(Number(named)) &&
-					(widthChanged ||
+					(didWidthChange ||
 						named === "page-fit" ||
 						named === "page-height" ||
 						named === "auto")
@@ -1986,21 +2203,7 @@ export default function PdfView({
 				if (anchor && anchor.page <= v.pagesCount) {
 					restoreSpot(v, anchor);
 				}
-				settleTimer = window.setTimeout(() => {
-					const live = pdfViewer.current;
-					const held = resizeAnchor.current;
-					resizing.current = false;
-					resizeAnchor.current = null;
-					if (live && held && held.page <= live.pagesCount) {
-						if (live.currentPageNumber !== held.page) {
-							restoreSpot(live, held);
-						} else {
-							live.update();
-						}
-					} else if (here.current) {
-						steady.current = here.current;
-					}
-				}, 250);
+				armSettle();
 			});
 		};
 		measure();
@@ -2010,23 +2213,83 @@ export default function PdfView({
 		const fit = fitWhenSettled(measure);
 		const ro = new ResizeObserver(fit.run);
 		ro.observe(el);
+		// Lock the anchor as soon as the window or orientation begins changing,
+		// before Blink's layout switch (e.g. landscape rail grid <-> portrait
+		// flex) can fire a reset scroll event ahead of ResizeObserver (#106).
+		const onWindowResize = () => {
+			if (
+				window.innerWidth === lastWinSize.current.w &&
+				window.innerHeight === lastWinSize.current.h
+			)
+				return;
+			lockResize();
+		};
+		const onOrientationChange = () => {
+			lockResize();
+			fit.run();
+		};
+		// Cancel resize-settle only on deliberate user scrolling/navigation,
+		// never on incidental pointerdown/touchstart while turning a phone.
+		const onWheel = () => {
+			if (resizing.current) cancelSettle();
+		};
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (resizing.current && RESIZE_CANCEL_KEYS.has(e.key)) cancelSettle();
+		};
+		const onTouchStart = (e: TouchEvent) => {
+			if (!resizing.current || e.touches.length !== 1) {
+				touchOrigin = null;
+				return;
+			}
+			touchOrigin = {
+				x: e.touches[0].clientX,
+				y: e.touches[0].clientY,
+			};
+		};
+		const onTouchMove = (e: TouchEvent) => {
+			if (!resizing.current || !touchOrigin || frame !== 0) return;
+			if (e.touches.length !== 1) {
+				touchOrigin = null;
+				return;
+			}
+			const dx = e.touches[0].clientX - touchOrigin.x;
+			const dy = e.touches[0].clientY - touchOrigin.y;
+			if (Math.hypot(dx, dy) > CANCEL_DRAG_PX) {
+				cancelSettle();
+			}
+		};
+		const onTouchEnd = () => {
+			touchOrigin = null;
+		};
 		const opts: AddEventListenerOptions = { capture: true, passive: true };
-		window.addEventListener("pointerdown", cancelSettle, opts);
-		window.addEventListener("touchstart", cancelSettle, opts);
-		window.addEventListener("wheel", cancelSettle, opts);
-		window.addEventListener("keydown", cancelSettle, opts);
-		window.addEventListener("click", cancelSettle, opts);
+		window.addEventListener("resize", onWindowResize, opts);
+		window.addEventListener("orientationchange", onOrientationChange, opts);
+		screen.orientation?.addEventListener?.("change", onOrientationChange);
+		el.addEventListener("wheel", onWheel, opts);
+		el.addEventListener("touchstart", onTouchStart, opts);
+		el.addEventListener("touchmove", onTouchMove, opts);
+		el.addEventListener("touchend", onTouchEnd, opts);
+		el.addEventListener("touchcancel", onTouchEnd, opts);
+		window.addEventListener("keydown", onKeyDown, opts);
 		return () => {
 			ro.disconnect();
 			fit.stop();
 			window.clearTimeout(settleTimer);
 			cancelAnimationFrame(frame);
 			cancelResize.current = () => {};
-			window.removeEventListener("pointerdown", cancelSettle, opts);
-			window.removeEventListener("touchstart", cancelSettle, opts);
-			window.removeEventListener("wheel", cancelSettle, opts);
-			window.removeEventListener("keydown", cancelSettle, opts);
-			window.removeEventListener("click", cancelSettle, opts);
+			window.removeEventListener("resize", onWindowResize, opts);
+			window.removeEventListener(
+				"orientationchange",
+				onOrientationChange,
+				opts,
+			);
+			screen.orientation?.removeEventListener?.("change", onOrientationChange);
+			el.removeEventListener("wheel", onWheel, opts);
+			el.removeEventListener("touchstart", onTouchStart, opts);
+			el.removeEventListener("touchmove", onTouchMove, opts);
+			el.removeEventListener("touchend", onTouchEnd, opts);
+			el.removeEventListener("touchcancel", onTouchEnd, opts);
+			window.removeEventListener("keydown", onKeyDown, opts);
 		};
 	}, [measureFit]);
 	useEffect(() => {
@@ -2478,6 +2741,7 @@ export default function PdfView({
 				};
 			},
 			go: (p) => {
+				cancelResize.current();
 				const v = pdfViewer.current;
 				if (!v || p.kind !== "pdf") return;
 				v.scrollPageIntoView({
@@ -2550,6 +2814,7 @@ export default function PdfView({
 	const side = useMemo<SideTab[]>(() => {
 		if (!doc || status !== "ready") return [];
 		const pick = (dest: unknown) => {
+			cancelResize.current();
 			void links.current?.goToDestination(dest as string)?.catch(() => {});
 		};
 		return [
@@ -2565,6 +2830,7 @@ export default function PdfView({
 									finder={finder.current}
 									bus={bus.current}
 									onPick={(n) => {
+										cancelResize.current();
 										const v = pdfViewer.current;
 										if (v) v.currentPageNumber = n;
 									}}
@@ -2582,6 +2848,7 @@ export default function PdfView({
 						doc={doc}
 						rotation={rotation}
 						onPick={(n) => {
+							cancelResize.current();
 							const v = pdfViewer.current;
 							if (v) v.currentPageNumber = n;
 						}}

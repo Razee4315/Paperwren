@@ -312,9 +312,8 @@
 /* ---------- A phone held sideways ----------
  * Height is what a sideways phone lacks: the top bar is a desktop's
  * height, and the bottom bar is a rail at the inline end (the left in
- * Arabic and Urdu) with its controls in a column. The rail keeps its
- * column even while it floats, so the document never changes width;
- * it slides aside instead of down. --rail tells Shell.tsx the bottom
+ * Arabic and Urdu) with its controls in a column. A floating rail
+ * slides over the document. --rail tells Shell.tsx the bottom
  * bar takes no room at the foot. */
 @media (orientation: landscape) and (max-height: 500px) {
 	:global(html:not(.desktop)) .shell {
@@ -346,15 +345,22 @@
 	}
 	:global(html:not(.desktop)) .shell > .hiddenBottom {
 		margin-bottom: 0;
-		margin-inline-end: -120px;
+		margin-inline-end: calc(-1 * (64px + var(--safe-right)));
 	}
-	/* Floating, the rail stays in its column (the top bar lies over its
-	 * head, so its controls start under it) and moves by transform. */
+	:global(html[dir="rtl"]:not(.desktop)) .shell > .hiddenBottom {
+		margin-inline-end: calc(-1 * (64px + var(--safe-left)));
+	}
+	:global(html:not(.desktop)) .shell[data-floating] > .body {
+		grid-column: 1 / -1;
+	}
 	:global(html:not(.desktop)) .shell[data-floating] > .bottom {
-		position: relative;
+		position: absolute;
+		grid-area: auto;
 		left: auto;
 		right: auto;
-		bottom: auto;
+		inset-inline-end: 0;
+		top: 0;
+		bottom: 0;
 		/* Under the top bar, whose end it would otherwise cover. */
 		z-index: 9;
 		padding-top: var(--bars-top, 0px);
@@ -368,13 +374,19 @@
 	:global(html[dir="rtl"]:not(.desktop)) .shell[data-floating] > .hiddenBottom {
 		transform: translateX(-100%);
 	}
-	/* In full screen the document has the whole width, and the rail
-	 * comes back over its edge for a tap. */
-	:global(html:not(.desktop)) .shell[data-floating][data-immersed] > .bottom {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		inset-inline-end: 0;
+	/* The document keeps its width. Only the scrubber clears the rail. */
+	:global(html:not(.desktop)) .shell[data-floating] .scrub {
+		inset-inline-end: max(var(--safe-right), var(--scrub-end, 0px));
+	}
+	:global(html[dir="rtl"]:not(.desktop)) .shell[data-floating] .scrub {
+		direction: rtl;
+		inset-inline-end: max(var(--safe-left), var(--scrub-end, 0px));
+	}
+	:global(html:not(.desktop))
+		.shell[data-floating]
+		> .top:not([inert])
+		~ .body {
+		--scrub-end: var(--rail-width, 0px);
 	}
 	/* The controls, one under another: the zoom first, then the page,
 	 * then the rest. More than the height holds scroll. Auto margins

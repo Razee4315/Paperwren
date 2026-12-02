@@ -608,3 +608,42 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** viewport allows magnification; `KeyboardGroups` observes `childList`/`subtree`; `errors.ts` uses separate localized named and unnamed templates across all 8 locales; CSS enforces `--line-control`, non-opacity disabled states, complete `forced-colors` rules, token colors, transform-only SVG animations, `--safe-right`, logical RTL properties, and centered PDF spreads; workflows upgrade to Node 24-safe Action majors (`checkout@v7`, `setup-node@v7`, `setup-java@v6`, `cache@v6`, `upload-artifact@v7`, `download-artifact@v8`, `upload-pages-artifact@v5`, `deploy-pages@v5`), run `cargo clippy --all-targets -- -D warnings`, run Windows/macOS Rust lib tests, reuse `frontend-dist` in Playwright, and gate `release.yml` behind a `verify` job; website FAQ and platform listings reflect zero-copy Android and macOS/Linux support.
 - **Visible change:** yes — zoomable UI, cleaner disabled states and forced-colors contrast, properly centered PDF two-page spreads, proper RTL alignment, and localized error quotes.
 - **Confirm on:** CI (`ci.yml`, `validate.yml`), Windows release (all 5 themes, RTL Arabic/Urdu, Windows High Contrast, PDF two-page spread).
+
+---
+
+## Android viewer reliability and layout (`#106`)
+
+### Heavy scanned PDF memory bounds and worker hygiene (`#106`)
+
+- **Before:** on phones, `documentOptions` allowed up to 64 MiB RGBA (16 MP) per decoded image, `PdfView` allowed 4 MP (16 MiB) per canvas and relied on pdf.js's 10-page cache (`DEFAULT_CACHE_SIZE`), `pdfEngine` could keep an idle spare PDF worker, and the scan-offer check could inspect a page while it was still rendering. Scrolling multi-page camera-scanned PDFs (such as 30+ page CamScanner scans) could stall on spinners and exceed Android WebView's renderer memory limit, triggering `onRenderProcessGone` restarts.
+- **Now:** mobile `canvasMaxAreaInBytes` is 16 MiB (4 MP RGBA), mobile `MAX_CANVAS` is 2 MP (8 MiB), `startSpare()` is desktop-only, `PdfView` trims distant cached page views beyond visible ±1 (or ±2 in spread mode) on phones and cleans up `pdfPage` decoded bitmaps right after `pagerendered`, and the scan-offer inspection waits for `pagerendered`. Desktop and PDF rewrite tools stay unchanged.
+- **Visible change:** yes — multi-page scanned PDFs stay responsive while scrolling and avoid WebView renderer restarts on phones.
+- **Confirm on:** Android phone (scroll rapidly through a 30+ page CamScanner scan; confirm pages render cleanly without stuck spinners or restarts) and CI (`pdfEngine.test.ts`, Playwright `#104` >16 MP photo test).
+
+### Duplicate scrollbars on Android (`#106`)
+
+- **Before:** `MainActivity.kt` left Android WebView's native scrollbars enabled and `global.css` hid scrollbars on `html.touch *` without `html.touch`, allowing a native scrollbar to appear beside `<Scrubber>`.
+- **Now:** `MainActivity.kt` disables `isVerticalScrollBarEnabled` and `isHorizontalScrollBarEnabled` in `onWebViewCreate`, and `global.css` hides scrollbars on `html.touch` as well as `html.touch *`.
+- **Visible change:** yes — only Paperwren's scrubber appears while scrolling documents on Android.
+- **Confirm on:** Android phone (scroll PDF, DOCX, and PPTX documents; confirm no second scrollbar appears along the edge).
+
+### Landscape floating rail and display cutout (`#106`)
+
+- **Before:** in landscape phone mode (`max-height: 500px`), `.shell[data-floating] > .bottom` stayed `position: relative` in the second CSS Grid column and hid with `transform: translateX(100%)`, leaving a permanent empty dark column (`~44px` + `--safe-right`) clipping the right edge of the document even when zoomed. `MainActivity.kt` also left `layoutInDisplayCutoutMode` at the system default.
+- **Now:** `.shell[data-floating] > .body` spans the full width (`grid-column: 1 / -1`) and `.bottom` overlays at `inset-inline-end: 0` with `--rail-width` clearing only the scrubber while the rail is shown. `MainActivity.kt` sets `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` on Android 11+ (and `SHORT_EDGES` on Android 9–10).
+- **Visible change:** yes — landscape documents use the full screen width with no dark strip on the right, in both LTR and RTL.
+- **Confirm on:** Vite dev server (checked at 844 × 390 LTR/RTL and 201% zoom with simulated cutout) and Android phone with punch-hole camera cutout in landscape.
+
+### Full-screen status bar persistence (`#106`)
+
+- **Before:** `MainActivity.kt` only re-hid system bars in `onWindowFocusChanged`, and `Shell.tsx` only called `immersive(true, false)` once when entering full screen. Rotating the phone, tapping to hide bars again, or transient system-bar reveals could leave Android's status bar stuck over the page.
+- **Now:** `MainActivity.kt` reapplies `applySystemBars()` on restored `onCreate`, `onResume`, `onConfigurationChanged`, and `onWindowFocusChanged`, exposes `refreshImmersive()` on `__paperwrenAndroidExtras` (called by `Shell.tsx` when `fullHere && barsHidden` or on resize/orientation change), and runs a 4 s recovery check in `watchInsets` if transient bars stick. Normal scroll-driven bar auto-hide remains app-chrome-only to avoid inset jumps during scrolling.
+- **Visible change:** yes — full-screen reading keeps Android's status and navigation bars hidden across rotation and taps.
+- **Confirm on:** Android phone (Samsung One UI / Android 15: enter Full screen, rotate portrait <-> landscape, pinch-zoom, and tap to show/hide bars).
+
+### Page retention across orientation changes in PDF, PPTX, and DOCX (`#106`)
+
+- **Before:** `SlidesView.tsx` and `DocxView.tsx` did not save or restore the active slide, page, or scroll ratio across `ResizeObserver` scale changes. In `PdfView.tsx`, incidental `pointerdown`/`touchstart` events while turning a phone cancelled resize-settle and overwrote `steady` with a clamped page-1 position, and multi-step Android resizes after pinch-zoom could lose the page.
+- **Now:** `PdfView.tsx` locks `resizeAnchor` early on window/orientation change, extends settle to 350 ms, accumulates width changes, uses non-negative resize offsets with a `currentPageNumber` fallback, syncs post-pinch settle, and cancels only on deliberate scroll/navigation (wheel, nav keys, >24 px drag, jumps). `SlidesView.tsx` and `DocxView.tsx` capture the steady slide/page + within-element fraction (or scroll ratio in DOCX reading view) immediately on resize, ignore clamped mid-rotation scroll events, and restore synchronously on scale commit plus a 350 ms settle check.
+- **Visible change:** yes — rotating between portrait and landscape (including after zooming) keeps the current page/slide across PDF, PPTX, and DOCX.
+- **Confirm on:** Vite dev server (checked in headless browser) and Android phone (PDF, PPTX, and DOCX at page 4+: portrait -> landscape -> zoom -> portrait).

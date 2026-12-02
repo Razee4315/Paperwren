@@ -22,6 +22,7 @@ import {
 	Search,
 } from "lucide-react";
 import {
+	useCallback,
 	useContext,
 	useEffect,
 	useLayoutEffect,
@@ -55,7 +56,10 @@ import {
 import {
 	PageCount,
 	SidewaysItem,
+	goToRatio,
+	isPaged,
 	jumpTo,
+	readRatio,
 	shownBand,
 	usePaged,
 	useSideways,
@@ -112,6 +116,19 @@ export default function DocxView({
 	shownRef.current = shown;
 	const awayResized = useRef(false);
 	const remeasure = useRef(() => {});
+	const steady = useRef<
+		| { kind: "page"; index: number; frac: number }
+		| { kind: "ratio"; ratio: number }
+		| null
+	>(null);
+	const resizeAnchor = useRef<
+		| { kind: "page"; index: number; frac: number }
+		| { kind: "ratio"; ratio: number }
+		| null
+	>(null);
+	const resizing = useRef(false);
+	const lastSize = useRef({ w: 0, h: 0 });
+	const cancelResize = useRef(() => {});
 	const scroller = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const hud = useRef<HTMLDivElement>(null);
@@ -125,6 +142,8 @@ export default function DocxView({
 	const [fit, setFit] = useState(1);
 	const [pageCount, setPageCount] = useState(0);
 	const [page, setPage] = useState(1);
+	const pageRef = useRef(page);
+	pageRef.current = page;
 	const sheets = useRef<HTMLElement[]>([]);
 	const [chromeHidden, setChromeHidden] = useState(false);
 	const [headings, setHeadings] = useState<Heading[]>([]);
@@ -137,6 +156,10 @@ export default function DocxView({
 		let cancelled = false;
 		const staging = document.createElement("div");
 		setStatus("loading");
+		steady.current = null;
+		resizeAnchor.current = null;
+		resizing.current = false;
+		lastSize.current = { w: 0, h: 0 };
 		(async () => {
 			try {
 				await renderDocx(
@@ -179,38 +202,125 @@ export default function DocxView({
 		};
 	}, [data, reading, comments]);
 
-	// Fit the widest page to the viewport; follow rotation/resizes. In
-	// reading view the text takes the width itself: nothing to fit.
+	const captureDocSpot = useCallback(
+		(el: HTMLElement, readingMode: boolean) => {
+			const list = sheets.current;
+			if (!readingMode && list.length > 0) {
+				let at = list.length - 1;
+				if (el.scrollTop + el.clientHeight < el.scrollHeight - 2) {
+					const line = el.getBoundingClientRect().top + el.clientHeight / 3;
+					let lo = 0;
+					let hi = at;
+					while (lo < hi) {
+						const mid = (lo + hi + 1) >> 1;
+						if (list[mid].getBoundingClientRect().top <= line) lo = mid;
+						else hi = mid - 1;
+					}
+					at = lo;
+				}
+				const box = list[at].getBoundingClientRect();
+				const top = shownBand(el).top;
+				const frac =
+					el.scrollTop <= 1 || box.height <= 1
+						? 0
+						: Math.max(0, Math.min(0.99, (top - box.top) / box.height));
+				return { kind: "page" as const, index: at, frac };
+			}
+			return { kind: "ratio" as const, ratio: readRatio(el) };
+		},
+		[],
+	);
+
+	const restoreDocSpot = useCallback(
+		(
+			el: HTMLElement,
+			spot:
+				| { kind: "page"; index: number; frac: number }
+				| { kind: "ratio"; ratio: number },
+		) => {
+			if (spot.kind === "page") {
+				const list = sheets.current;
+				if (!list.length) return;
+				const idx = Math.max(0, Math.min(spot.index, list.length - 1));
+				const box = list[idx].getBoundingClientRect();
+				const top = shownBand(el).top;
+				const target = el.scrollTop + box.top - top + spot.frac * box.height;
+				const max = Math.max(0, el.scrollHeight - el.clientHeight);
+				el.scrollTop = Math.max(0, Math.min(target, max));
+				if (idx + 1 !== pageRef.current) setPage(idx + 1);
+			} else if (!isPaged(el)) {
+				goToRatio(el, spot.ratio);
+			}
+		},
+		[],
+	);
+
+	// Fit the widest page to the viewport; follow rotation/resizes and hold
+	// the reader's page or scroll ratio across multi-step Android orientation
+	// and inset transitions. In reading view the text takes the width itself.
 	useLayoutEffect(() => {
 		const el = scroller.current;
 		if (status !== "ready" || !el || !host.current) return;
-		if (reading) {
-			setFit(1);
-			remeasure.current = () => {};
-			return;
-		}
+		if (reading) setFit(1);
+		let raf = 0;
+		let settleTimer = 0;
+		const finishSettle = () => {
+			const held = resizeAnchor.current;
+			resizing.current = false;
+			resizeAnchor.current = null;
+			if (held) {
+				restoreDocSpot(el, held);
+				steady.current = held;
+			}
+		};
+		const cancelSettle = () => {
+			if (!resizing.current) return;
+			window.clearTimeout(settleTimer);
+			cancelAnimationFrame(raf);
+			resizing.current = false;
+			resizeAnchor.current = null;
+		};
+		cancelResize.current = cancelSettle;
 		const measure = () => {
 			// A tab not on show has no size, or is kept behind another:
 			// refitting waits until it is shown.
-			if (!el.clientWidth) return;
+			if (!el.clientWidth || !el.clientHeight) return;
 			if (!shownRef.current) {
 				awayResized.current = true;
 				return;
 			}
-			let widest = 0;
-			for (const sec of host.current?.querySelectorAll<HTMLElement>(
-				"section.docx",
-			) ?? []) {
-				widest = Math.max(widest, sec.offsetWidth);
+			const w = el.clientWidth;
+			const h = el.clientHeight;
+			const prev = lastSize.current;
+			const changed =
+				prev.w > 0 && prev.h > 0 && (w !== prev.w || h !== prev.h);
+			if (changed && !resizing.current && !isPaged(el)) {
+				resizeAnchor.current = steady.current ?? captureDocSpot(el, reading);
+				resizing.current = true;
 			}
-			// The 12px side padding sits inside the zoomed box and scales too.
-			if (widest > 0)
-				setFit(
-					Math.min(
-						MAX_FIT,
-						Math.floor((el.clientWidth / (widest + 24)) * 1e3) / 1e3,
-					),
-				);
+			lastSize.current = { w, h };
+			if (!reading) {
+				let widest = 0;
+				for (const sec of host.current?.querySelectorAll<HTMLElement>(
+					"section.docx",
+				) ?? []) {
+					widest = Math.max(widest, sec.offsetWidth);
+				}
+				// The 12px side padding sits inside the zoomed box and scales too.
+				if (widest > 0)
+					setFit(
+						Math.min(MAX_FIT, Math.floor((w / (widest + 24)) * 1e3) / 1e3),
+					);
+			}
+			if (resizing.current && resizeAnchor.current) {
+				cancelAnimationFrame(raf);
+				window.clearTimeout(settleTimer);
+				raf = requestAnimationFrame(() => {
+					const held = resizeAnchor.current;
+					if (held) restoreDocSpot(el, held);
+				});
+				settleTimer = window.setTimeout(finishSettle, 350);
+			}
 		};
 		measure();
 		remeasure.current = measure;
@@ -220,15 +330,68 @@ export default function DocxView({
 				awayResized.current = true;
 				return;
 			}
+			// Capture the reader's spot before the first frame of a rotation
+			// clamps scrollTop while fitWhenSettled waits for the burst to end.
+			if (
+				!isPaged(el) &&
+				el.clientWidth > 0 &&
+				el.clientHeight > 0 &&
+				lastSize.current.w > 0 &&
+				lastSize.current.h > 0 &&
+				(el.clientWidth !== lastSize.current.w ||
+					el.clientHeight !== lastSize.current.h) &&
+				!resizing.current
+			) {
+				resizeAnchor.current = steady.current ?? captureDocSpot(el, reading);
+				resizing.current = true;
+			}
 			fit.run();
 		});
 		ro.observe(el);
+		const onWheel = () => cancelSettle();
+		let touchStartY = 0;
+		let trackingTouch = false;
+		const onTouchStart = (e: TouchEvent) => {
+			if (!resizing.current) return;
+			if (e.touches.length > 1) {
+				cancelSettle();
+				return;
+			}
+			touchStartY = e.touches[0]?.clientY ?? 0;
+			trackingTouch = true;
+		};
+		const onTouchMove = (e: TouchEvent) => {
+			if (!trackingTouch || !resizing.current) return;
+			if (
+				e.touches.length > 1 ||
+				Math.abs((e.touches[0]?.clientY ?? touchStartY) - touchStartY) > 16
+			) {
+				trackingTouch = false;
+				cancelSettle();
+			}
+		};
+		const onTouchEnd = () => {
+			trackingTouch = false;
+		};
+		el.addEventListener("wheel", onWheel, { passive: true });
+		el.addEventListener("touchstart", onTouchStart, { passive: true });
+		el.addEventListener("touchmove", onTouchMove, { passive: true });
+		el.addEventListener("touchend", onTouchEnd, { passive: true });
+		el.addEventListener("touchcancel", onTouchEnd, { passive: true });
 		return () => {
 			ro.disconnect();
 			fit.stop();
+			window.clearTimeout(settleTimer);
+			cancelAnimationFrame(raf);
+			el.removeEventListener("wheel", onWheel);
+			el.removeEventListener("touchstart", onTouchStart);
+			el.removeEventListener("touchmove", onTouchMove);
+			el.removeEventListener("touchend", onTouchEnd);
+			el.removeEventListener("touchcancel", onTouchEnd);
+			cancelResize.current = () => {};
 			remeasure.current = () => {};
 		};
-	}, [status, reading]);
+	}, [status, reading, captureDocSpot, restoreDocSpot]);
 	useLayoutEffect(() => {
 		if (!shown || !awayResized.current) return;
 		awayResized.current = false;
@@ -249,6 +412,14 @@ export default function DocxView({
 	const formatPercent = (ratio: number) =>
 		formatNumber(Math.round(ratio * 100) / 100, { style: "percent" });
 	const scale = fit * zoom;
+	// Restore synchronously right after a resize-driven scale commit so
+	// rotating between portrait and landscape never flashes back to page 1.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: re-runs right after a resize-driven scale commit
+	useLayoutEffect(() => {
+		const el = scroller.current;
+		if (!resizing.current || !resizeAnchor.current || !el) return;
+		restoreDocSpot(el, resizeAnchor.current);
+	}, [scale, restoreDocSpot]);
 	const { zoomBy, zoomTo } = useZoom({
 		scroller,
 		content: pages,
@@ -275,20 +446,18 @@ export default function DocxView({
 		let raf = 0;
 		const update = () => {
 			raf = 0;
-			const list = sheets.current;
-			let at = list.length - 1;
-			if (el.scrollTop + el.clientHeight < el.scrollHeight - 2) {
-				const line = el.getBoundingClientRect().top + el.clientHeight / 3;
-				let lo = 0;
-				let hi = at;
-				while (lo < hi) {
-					const mid = (lo + hi + 1) >> 1;
-					if (list[mid].getBoundingClientRect().top <= line) lo = mid;
-					else hi = mid - 1;
-				}
-				at = lo;
+			// Do not record a layout-clamped scroll mid-rotation.
+			if (
+				resizing.current ||
+				(lastSize.current.w > 0 &&
+					(el.clientWidth !== lastSize.current.w ||
+						el.clientHeight !== lastSize.current.h))
+			) {
+				return;
 			}
-			setPage(at + 1);
+			const spot = captureDocSpot(el, reading);
+			steady.current = spot;
+			if (spot.kind === "page") setPage(spot.index + 1);
 		};
 		const onScroll = () => {
 			if (!raf) raf = requestAnimationFrame(update);
@@ -299,18 +468,23 @@ export default function DocxView({
 			cancelAnimationFrame(raf);
 			el.removeEventListener("scroll", onScroll);
 		};
-	}, [status, scale]);
+	}, [status, scale, reading, captureDocSpot]);
 
 	const goTo = (n: number) => {
+		cancelResize.current();
 		const el = scroller.current;
 		const target = sheets.current[n - 1];
 		if (!el || !target) return;
 		el.scrollTop += target.getBoundingClientRect().top - shownBand(el).top - 8;
+		steady.current = { kind: "page", index: n - 1, frac: 0 };
+		setPage(n);
 	};
 	const goToHeading = (heading: Heading) => {
+		cancelResize.current();
 		const el = scroller.current;
 		if (!el || !heading.el.isConnected) return;
 		jumpTo(el, heading.el);
+		steady.current = captureDocSpot(el, reading);
 	};
 
 	const paged = !reading && pageCount > 0;
@@ -334,9 +508,11 @@ export default function DocxView({
 								<HeadingList
 									headings={headings}
 									onPick={(h) => {
+										cancelResize.current();
 										const el = scroller.current;
 										if (!el || !h.el.isConnected) return;
 										jumpTo(el, h.el);
+										steady.current = captureDocSpot(el, reading);
 									}}
 									compact
 								/>
@@ -344,7 +520,7 @@ export default function DocxView({
 						},
 					]
 				: [],
-		[status, headings],
+		[status, headings, reading, captureDocSpot],
 	);
 
 	return (

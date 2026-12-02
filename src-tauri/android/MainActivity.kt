@@ -7,9 +7,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
@@ -284,8 +286,22 @@ class MainActivity : TauriActivity() {
       callWeb("__paperwrenPicked", JSONObject.quote(token) + "," + list.toString())
     }
 
-  /** A slide show has the screen: the system bars are hidden. */
+  /** The reader or a slide show has requested full screen. */
   private var barsHidden = false
+  private val rehideBars = Runnable {
+    if (!destroyed && barsHidden && hasWindowFocus()) {
+      val insets = ViewCompat.getRootWindowInsets(window.decorView)
+      if (insets != null && barsNeedHiding(insets)) applySystemBars()
+    }
+  }
+  private val rehideAfterTransition = Runnable {
+    if (!destroyed && barsHidden && hasWindowFocus()) {
+      val insets = ViewCompat.getRootWindowInsets(window.decorView)
+      if (insets == null || !insets.isVisible(WindowInsetsCompat.Type.ime())) {
+        applySystemBars()
+      }
+    }
+  }
 
   /** Our Back bridge owns system Back; Wry's default would only walk
    * WebView history (and, registered later, would win over ours). */
@@ -298,6 +314,8 @@ class MainActivity : TauriActivity() {
    * makes window.__paperwrenAndroid available to the app at all. */
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    webView.isVerticalScrollBarEnabled = false
+    webView.isHorizontalScrollBarEnabled = false
     addJsBridge(webView)
     watchInsets(webView)
     main.post { if (!destroyed) recordWebUrl(webView) }
@@ -317,6 +335,19 @@ class MainActivity : TauriActivity() {
     }
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      window.attributes = window.attributes.apply {
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+      }
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      window.attributes = window.attributes.apply {
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+      }
+    }
+    if (barsHidden) {
+      applySystemBars()
+      main.postDelayed(rehideAfterTransition, 300L)
+    }
     installBackBridge()
     // Read before handleIntent, which consumes the action. Opened by
     // another app to show one file (WhatsApp, Gmail, a file manager), the
@@ -348,7 +379,19 @@ class MainActivity : TauriActivity() {
 
   override fun onResume() {
     super.onResume()
+    if (barsHidden) {
+      applySystemBars()
+      main.postDelayed(rehideAfterTransition, 300L)
+    }
     findWebView()?.let { recordWebUrl(it) }
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    if (barsHidden) {
+      applySystemBars()
+      main.postDelayed(rehideAfterTransition, 300L)
+    }
   }
 
   /** Keep this task out of the system's recent apps, or show it there
@@ -633,30 +676,47 @@ class MainActivity : TauriActivity() {
     super.onWindowFocusChanged(hasFocus)
     if (hasFocus) {
       findWebView()?.let { recordWebUrl(it) }
-      if (barsHidden) {
-        WindowCompat.getInsetsController(window, window.decorView)
-          .hide(WindowInsetsCompat.Type.systemBars())
-      }
+      if (barsHidden) applySystemBars()
+    } else {
+      main.removeCallbacks(rehideBars)
+      main.removeCallbacks(rehideAfterTransition)
     }
   }
 
   // ---------- System bars ----------
 
-  /** Hide the status and navigation bars for a slide show (a swipe
-   * from an edge shows them for a moment) and, for slides wider than
-   * tall, turn the screen sideways; or put both back. Main thread. */
-  private fun setImmersive(on: Boolean, landscape: Boolean) {
-    barsHidden = on
+  private fun applySystemBars() {
+    main.removeCallbacks(rehideBars)
+    main.removeCallbacks(rehideAfterTransition)
     val bars = WindowCompat.getInsetsController(window, window.decorView)
-    if (on) {
+    if (barsHidden) {
       bars.systemBarsBehavior =
         WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
       bars.hide(WindowInsetsCompat.Type.systemBars())
-      if (landscape) {
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-      }
     } else {
       bars.show(WindowInsetsCompat.Type.systemBars())
+    }
+  }
+
+  private fun barsNeedHiding(insets: WindowInsetsCompat): Boolean =
+    !insets.isVisible(WindowInsetsCompat.Type.ime()) &&
+      (insets.isVisible(WindowInsetsCompat.Type.statusBars()) ||
+        insets.isVisible(WindowInsetsCompat.Type.navigationBars()))
+
+  private fun scheduleBarRecovery(insets: WindowInsetsCompat) {
+    // Let the edge swipe finish, then check whether either bar stuck.
+    main.removeCallbacks(rehideBars)
+    if (!destroyed && barsHidden && hasWindowFocus() && barsNeedHiding(insets)) {
+      main.postDelayed(rehideBars, 4000L)
+    }
+  }
+
+  private fun setImmersive(on: Boolean, landscape: Boolean) {
+    barsHidden = on
+    applySystemBars()
+    if (on && landscape) {
+      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    } else if (!on) {
       requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
   }
@@ -684,6 +744,7 @@ class MainActivity : TauriActivity() {
    * the insets after us, for its own safe area. */
   private fun watchInsets(webView: WebView) {
     ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+      scheduleBarRecovery(insets)
       recordWebUrl(webView)
       val json = insetsOf(insets)
       if (json != insetsJson) {
@@ -1489,6 +1550,19 @@ class MainActivity : TauriActivity() {
     fun immersive(on: Boolean, landscape: Boolean) {
       if (!fromApp()) return
       main.post { setImmersive(on, landscape) }
+    }
+
+    /** Reapply the reader's request after a tap or resize. A late refresh
+     * must never start a new full-screen session or change orientation. */
+    @JavascriptInterface
+    fun refreshImmersive() {
+      if (!fromApp()) return
+      main.post {
+        if (destroyed || !barsHidden || !hasWindowFocus()) return@post
+        val insets = ViewCompat.getRootWindowInsets(window.decorView)
+        if (insets != null && insets.isVisible(WindowInsetsCompat.Type.ime())) return@post
+        applySystemBars()
+      }
     }
 
     /** Which way the app's own bars are coloured (its theme, which

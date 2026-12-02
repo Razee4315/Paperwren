@@ -60,6 +60,7 @@ import {
 import { SlideChart } from "./SlideChart";
 import s from "./Slides.module.css";
 import { useOfficeDetails, useTapToTurn, useZoom, useZoomLevel } from "./hooks";
+import { shownBand } from "./paged";
 import { PaneContext, onShow } from "./pane";
 import { runWorker } from "./runWorker";
 import { domSpeech } from "./speechSources";
@@ -696,6 +697,11 @@ export default function SlidesView({
 	const awayResized = useRef(false);
 	const remeasure = useRef(() => {});
 	const restored = useRef(false);
+	const steady = useRef<{ index: number; frac: number } | null>(null);
+	const resizeAnchor = useRef<{ index: number; frac: number } | null>(null);
+	const resizing = useRef(false);
+	const lastSize = useRef({ w: 0, h: 0 });
+	const cancelResize = useRef(() => {});
 	const scroller = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const hud = useRef<HTMLDivElement>(null);
@@ -711,6 +717,8 @@ export default function SlidesView({
 	const [measured, setMeasured] = useState(false);
 	const [zoom, commit] = useZoomLevel();
 	const [current, setCurrent] = useState(0);
+	const currentRef = useRef(current);
+	currentRef.current = current;
 	const [notes, setNotes] = useState(false);
 	const [chromeHidden, setChromeHidden] = useState(false);
 	const [presenting, setPresenting] = useState(false);
@@ -728,6 +736,10 @@ export default function SlidesView({
 		setMeasured(false);
 		setCurrent(0);
 		restored.current = false;
+		steady.current = null;
+		resizeAnchor.current = null;
+		resizing.current = false;
+		lastSize.current = { w: 0, h: 0 };
 		loadDeck(format, data, abort.signal)
 			.then((result) => {
 				if (abort.signal.aborted) {
@@ -756,9 +768,48 @@ export default function SlidesView({
 		};
 	}, [data, format]);
 
+	const restoreSlideSpot = useCallback(
+		(
+			el: HTMLElement,
+			frames: HTMLCollection,
+			spot: { index: number; frac: number },
+		) => {
+			if (!frames.length) return;
+			const idx = Math.max(0, Math.min(spot.index, frames.length - 1));
+			const frame = frames[idx] as HTMLElement;
+			const box = frame.getBoundingClientRect();
+			const top = shownBand(el).top;
+			const target = el.scrollTop + box.top - top + spot.frac * box.height;
+			const max = Math.max(0, el.scrollHeight - el.clientHeight);
+			el.scrollTop = Math.max(0, Math.min(target, max));
+			if (idx !== currentRef.current) setCurrent(idx);
+		},
+		[],
+	);
+
 	useLayoutEffect(() => {
 		const el = scroller.current;
 		if (!el || !deck) return;
+		let raf = 0;
+		let settleTimer = 0;
+		const finishSettle = () => {
+			const held = resizeAnchor.current;
+			const frames = list.current?.children;
+			resizing.current = false;
+			resizeAnchor.current = null;
+			if (held && frames?.length) {
+				restoreSlideSpot(el, frames, held);
+				steady.current = held;
+			}
+		};
+		const cancelSettle = () => {
+			if (!resizing.current) return;
+			window.clearTimeout(settleTimer);
+			cancelAnimationFrame(raf);
+			resizing.current = false;
+			resizeAnchor.current = null;
+		};
+		cancelResize.current = cancelSettle;
 		// A slide is looked at whole: it fits the width on a phone held
 		// upright, and the height too on a wide window, where fitting
 		// only the width would show half a slide. The list's padding sits
@@ -771,14 +822,37 @@ export default function SlidesView({
 				awayResized.current = true;
 				return;
 			}
+			const w = el.clientWidth;
+			const h = el.clientHeight;
+			const prev = lastSize.current;
+			const changed =
+				prev.w > 0 && prev.h > 0 && (w !== prev.w || h !== prev.h);
+			if (changed && !resizing.current) {
+				resizeAnchor.current = steady.current ?? {
+					index: currentRef.current,
+					frac: 0,
+				};
+				resizing.current = true;
+			}
+			lastSize.current = { w, h };
 			setFit(
 				Math.min(
 					2,
-					Math.floor((el.clientWidth / (deck.width + 24)) * 1e3) / 1e3,
-					Math.floor((el.clientHeight / (deck.height + 32)) * 1e3) / 1e3,
+					Math.floor((w / (deck.width + 24)) * 1e3) / 1e3,
+					Math.floor((h / (deck.height + 32)) * 1e3) / 1e3,
 				),
 			);
 			setMeasured(true);
+			if (resizing.current && resizeAnchor.current) {
+				cancelAnimationFrame(raf);
+				window.clearTimeout(settleTimer);
+				raf = requestAnimationFrame(() => {
+					const held = resizeAnchor.current;
+					const frames = list.current?.children;
+					if (held && frames?.length) restoreSlideSpot(el, frames, held);
+				});
+				settleTimer = window.setTimeout(finishSettle, 350);
+			}
 		};
 		measure();
 		remeasure.current = measure;
@@ -788,15 +862,70 @@ export default function SlidesView({
 				awayResized.current = true;
 				return;
 			}
+			// Lock the current slide immediately on the first resize frame,
+			// before browser scroll clamping can overwrite it while settling.
+			if (
+				el.clientWidth > 0 &&
+				el.clientHeight > 0 &&
+				lastSize.current.w > 0 &&
+				lastSize.current.h > 0 &&
+				(el.clientWidth !== lastSize.current.w ||
+					el.clientHeight !== lastSize.current.h) &&
+				!resizing.current
+			) {
+				resizeAnchor.current = steady.current ?? {
+					index: currentRef.current,
+					frac: 0,
+				};
+				resizing.current = true;
+			}
 			fit.run();
 		});
 		ro.observe(el);
+		const onWheel = () => cancelSettle();
+		let touchStartY = 0;
+		let trackingTouch = false;
+		const onTouchStart = (e: TouchEvent) => {
+			if (!resizing.current) return;
+			if (e.touches.length > 1) {
+				cancelSettle();
+				return;
+			}
+			touchStartY = e.touches[0]?.clientY ?? 0;
+			trackingTouch = true;
+		};
+		const onTouchMove = (e: TouchEvent) => {
+			if (!trackingTouch || !resizing.current) return;
+			if (
+				e.touches.length > 1 ||
+				Math.abs((e.touches[0]?.clientY ?? touchStartY) - touchStartY) > 16
+			) {
+				trackingTouch = false;
+				cancelSettle();
+			}
+		};
+		const onTouchEnd = () => {
+			trackingTouch = false;
+		};
+		el.addEventListener("wheel", onWheel, { passive: true });
+		el.addEventListener("touchstart", onTouchStart, { passive: true });
+		el.addEventListener("touchmove", onTouchMove, { passive: true });
+		el.addEventListener("touchend", onTouchEnd, { passive: true });
+		el.addEventListener("touchcancel", onTouchEnd, { passive: true });
 		return () => {
 			ro.disconnect();
 			fit.stop();
+			window.clearTimeout(settleTimer);
+			cancelAnimationFrame(raf);
+			el.removeEventListener("wheel", onWheel);
+			el.removeEventListener("touchstart", onTouchStart);
+			el.removeEventListener("touchmove", onTouchMove);
+			el.removeEventListener("touchend", onTouchEnd);
+			el.removeEventListener("touchcancel", onTouchEnd);
+			cancelResize.current = () => {};
 			remeasure.current = () => {};
 		};
-	}, [deck]);
+	}, [deck, restoreSlideSpot]);
 	useLayoutEffect(() => {
 		if (!shown || !awayResized.current) return;
 		awayResized.current = false;
@@ -818,9 +947,26 @@ export default function SlidesView({
 	});
 	const scale = fit * zoom;
 
+	// Re-apply the locked slide synchronously after a resize-driven scale
+	// commit so the viewport never flashes back to slide 1 during rotation.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: re-runs right after a resize-driven scale commit
+	useLayoutEffect(() => {
+		const el = scroller.current;
+		const frames = list.current?.children;
+		if (!resizing.current || !resizeAnchor.current || !el || !frames?.length)
+			return;
+		restoreSlideSpot(el, frames, resizeAnchor.current);
+	}, [scale, restoreSlideSpot]);
+
 	const goTo = useCallback((i: number) => {
-		const frame = list.current?.children[i] as HTMLElement | undefined;
+		cancelResize.current();
+		const frames = list.current?.children;
+		if (!frames?.length) return;
+		const idx = Math.max(0, Math.min(i, frames.length - 1));
+		const frame = frames[idx] as HTMLElement | undefined;
 		frame?.scrollIntoView({ block: "start" });
+		steady.current = { index: idx, frac: 0 };
+		setCurrent(idx);
 	}, []);
 
 	// Restore the saved slide once the deck is laid out.
@@ -840,8 +986,6 @@ export default function SlidesView({
 	// Current slide = the one crossing the upper third of the viewport.
 	const saveTimer = useRef(0);
 	const scrollRaf = useRef(0);
-	const currentRef = useRef(current);
-	currentRef.current = current;
 	const onPositionRef = useRef(onPosition);
 	onPositionRef.current = onPosition;
 	const rememberRef = useRef(rememberPosition);
@@ -851,6 +995,16 @@ export default function SlidesView({
 		const el = scroller.current;
 		const frames = list.current?.children;
 		if (!el || !frames?.length) return;
+		// Ignore scroll events caused by container clamping during rotation
+		// or Android bar/inset transitions until layout has settled.
+		if (
+			resizing.current ||
+			(lastSize.current.w > 0 &&
+				(el.clientWidth !== lastSize.current.w ||
+					el.clientHeight !== lastSize.current.h))
+		) {
+			return;
+		}
 		// The last slide may never climb that high; the end of the list
 		// is the last slide.
 		let idx = frames.length - 1;
@@ -866,6 +1020,13 @@ export default function SlidesView({
 			}
 			idx = lo;
 		}
+		const box = (frames[idx] as HTMLElement).getBoundingClientRect();
+		const bandTop = shownBand(el).top;
+		const frac =
+			el.scrollTop <= 1 || box.height <= 1
+				? 0
+				: Math.max(0, Math.min(0.99, (bandTop - box.top) / box.height));
+		steady.current = { index: idx, frac };
 		if (idx !== currentRef.current) setCurrent(idx);
 		if (!rememberRef.current) return;
 		window.clearTimeout(saveTimer.current);
