@@ -1,5 +1,15 @@
 # What's new
 
+## 1.11.0
+
+- Android: heavy scanned PDFs (such as CamScanner files) stay responsive instead of stalling on spinners or restarting the app, with tighter mobile image, canvas, and active page-cache limits and immediate bitmap cleanup.
+- Android: fixed duplicate scrollbars on PDFs, removed the right-side dark bar in landscape across camera cutouts, and kept the system status bar hidden across rotation and taps in full screen.
+- Rotating between portrait and landscape (including after zooming) now holds your page or slide in PDF, PPTX, and DOCX.
+- Tools and scanning run smoother: PDF tool libraries load on demand, Scan edge detection and TIFF decoding run off the main thread, and Fill & sign and Mark up load the first page first and guard close while saving.
+- Stronger error recovery and unsaved-work protection: unexpected viewer crashes show a recovery screen instead of a blank window, every desktop close/switch/drop path prompts before losing unsaved work, and Settings Undo restores OCR reads too.
+- Harder security and file-parser checks across desktop and Android: stricter ZIP/Office/EPUB/XML/DOCX/SVG sanitization, non-blocking Android print and folder scans, atomic saves that never truncate open files, and tighter path and navigation guards.
+- Better accessibility and layout: pinch-zoomable interface, centered two-page PDF spreads, keyboard-accessible hidden-bar restore and tab strips, cleaner contrast and forced-colors states, and RTL polish.
+
 ## 1.10.0
 
 - PDFs open faster, with document fingerprints computed off the main thread, signature scans deferred until a form field is present or a tool opens, and larger desktop range reads on streamed files.
