@@ -555,7 +555,7 @@ mod tests {
         let err = write_copy_with(
             &target,
             b"%PDF-1.4 replacement",
-            |_, _| Err(std::io::Error::new(std::io::ErrorKind::Other, "disk full")),
+            |_, _| Err(std::io::Error::other("disk full")),
             |from, to| std::fs::rename(from, to),
         )
         .unwrap_err();

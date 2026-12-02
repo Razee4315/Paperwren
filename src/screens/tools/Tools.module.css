@@ -833,7 +833,10 @@
 	max-width: 100%;
 	max-height: 220px;
 	border-radius: var(--r-m);
-	background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%)
+	background: repeating-conic-gradient(
+			var(--surface-2) 0 25%,
+			var(--surface) 0 50%
+		)
 		0 0 / 16px 16px;
 	animation: pw-settle var(--t-slow) var(--ease);
 }

@@ -100,7 +100,9 @@ describe("failureCopy", () => {
 		expect(failureCopy("not_found", "").message).toBe(
 			"This file has been moved or deleted. Choose it again to update this recent.",
 		);
-		expect(failureCopy("empty", "").message).toBe("This file contains no data.");
+		expect(failureCopy("empty", "").message).toBe(
+			"This file contains no data.",
+		);
 	});
 });
 
