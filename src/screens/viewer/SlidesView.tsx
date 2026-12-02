@@ -808,6 +808,9 @@ export default function SlidesView({
 			cancelAnimationFrame(raf);
 			resizing.current = false;
 			resizeAnchor.current = null;
+			if (el.clientWidth > 0 && el.clientHeight > 0) {
+				lastSize.current = { w: el.clientWidth, h: el.clientHeight };
+			}
 		};
 		cancelResize.current = cancelSettle;
 		// A slide is looked at whole: it fits the width on a phone held
@@ -957,6 +960,12 @@ export default function SlidesView({
 			return;
 		restoreSlideSpot(el, frames, resizeAnchor.current);
 	}, [scale, restoreSlideSpot]);
+
+	// Searching or stepping through Find results scrolls intentionally.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: cancel resize-settle whenever Find jumps
+	useEffect(() => {
+		if (find.open && find.state.query) cancelResize.current();
+	}, [find.open, find.state.query, find.state.current]);
 
 	const goTo = useCallback((i: number) => {
 		cancelResize.current();

@@ -279,6 +279,9 @@ export default function DocxView({
 			cancelAnimationFrame(raf);
 			resizing.current = false;
 			resizeAnchor.current = null;
+			if (el.clientWidth > 0 && el.clientHeight > 0) {
+				lastSize.current = { w: el.clientWidth, h: el.clientHeight };
+			}
 		};
 		cancelResize.current = cancelSettle;
 		const measure = () => {
@@ -292,8 +295,9 @@ export default function DocxView({
 			const w = el.clientWidth;
 			const h = el.clientHeight;
 			const prev = lastSize.current;
-			const changed =
-				prev.w > 0 && prev.h > 0 && (w !== prev.w || h !== prev.h);
+			// Only width changes refit or reflow a Word document; height-only
+			// changes (such as opening the Find bar) keep layout intact.
+			const changed = prev.w > 0 && w !== prev.w;
 			if (changed && !resizing.current && !isPaged(el)) {
 				resizeAnchor.current = steady.current ?? captureDocSpot(el, reading);
 				resizing.current = true;
@@ -337,9 +341,7 @@ export default function DocxView({
 				el.clientWidth > 0 &&
 				el.clientHeight > 0 &&
 				lastSize.current.w > 0 &&
-				lastSize.current.h > 0 &&
-				(el.clientWidth !== lastSize.current.w ||
-					el.clientHeight !== lastSize.current.h) &&
+				el.clientWidth !== lastSize.current.w &&
 				!resizing.current
 			) {
 				resizeAnchor.current = steady.current ?? captureDocSpot(el, reading);
@@ -437,6 +439,12 @@ export default function DocxView({
 	const marks = useScrollBookmarks(scroller, host);
 	const speech = useMemo(() => domSpeech(scroller, host), []);
 
+	// Searching or stepping through Find results scrolls intentionally.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: cancel resize-settle whenever Find jumps
+	useEffect(() => {
+		if (find.open && find.state.query) cancelResize.current();
+	}, [find.open, find.state.query, find.state.current]);
+
 	// Which page the reader is on: the one under a line a third of the
 	// way down the screen (the last one, at the very end).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new scale moves every page
@@ -449,9 +457,7 @@ export default function DocxView({
 			// Do not record a layout-clamped scroll mid-rotation.
 			if (
 				resizing.current ||
-				(lastSize.current.w > 0 &&
-					(el.clientWidth !== lastSize.current.w ||
-						el.clientHeight !== lastSize.current.h))
+				(lastSize.current.w > 0 && el.clientWidth !== lastSize.current.w)
 			) {
 				return;
 			}
