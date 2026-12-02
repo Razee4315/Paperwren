@@ -4,10 +4,12 @@ import { keys } from "@/lib/keys";
 import { usePendingTasks } from "@/lib/taskFeedback";
 import { useDelayed } from "@/lib/useDelayed";
 import { useExitPresence } from "@/lib/useExitPresence";
+import { notifyModalDepth } from "@/state/leave";
 import { useBackClose } from "@/state/navigation";
 import { X } from "lucide-react";
 import {
 	type ReactNode,
+	isValidElement,
 	useCallback,
 	useEffect,
 	useId,
@@ -106,6 +108,14 @@ export function placeMenu(
 	return { left, top };
 }
 
+function isVisible(el: HTMLElement): boolean {
+	if (el.hidden) return false;
+	const style = getComputedStyle(el);
+	if (style.display === "none" || style.visibility === "hidden") return false;
+	if (el.offsetParent === null && style.position !== "fixed") return false;
+	return true;
+}
+
 /** Trap Tab inside `root`, close on Escape, restore focus on unmount.
  * A dialog that asks for something (a password, a page number) starts
  * in its field, so typing works at once and a phone shows its keyboard. */
@@ -127,6 +137,7 @@ export function useModalFocus(
 		// taken out of reach of Tab and assistive tech while one is open.
 		const app = document.getElementById("root");
 		const depth = ++modals;
+		notifyModalDepth(modals);
 		own.current = depth;
 		let left = false;
 		let gone = false;
@@ -149,19 +160,36 @@ export function useModalFocus(
 				}, 400);
 				closeRef.current();
 			} else if (e.key === "Tab" && root.current) {
-				const items = root.current.querySelectorAll<HTMLElement>(
-					"button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex='-1'])",
+				const modalItems = [
+					...root.current.querySelectorAll<HTMLElement>(
+						"button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex='-1'])",
+					),
+				].filter(isVisible);
+				const toastAction = document.querySelector<HTMLElement>(
+					'[data-testid="toast"] button:not(:disabled)',
 				);
+				const hasToast = !!toastAction && isVisible(toastAction);
+				const items = hasToast ? [...modalItems, toastAction] : modalItems;
 				if (!items.length) return;
 				const first = items[0];
 				const last = items[items.length - 1];
-				const at = document.activeElement;
-				if (e.shiftKey && (at === first || at === root.current)) {
+				const at = document.activeElement as HTMLElement | null;
+				const idx = at ? items.indexOf(at) : -1;
+				if (at === root.current || idx < 0) {
+					e.preventDefault();
+					(e.shiftKey ? last : first).focus();
+				} else if (e.shiftKey && idx === 0) {
 					e.preventDefault();
 					last.focus();
-				} else if (!e.shiftKey && at === last) {
+				} else if (!e.shiftKey && idx === items.length - 1) {
 					e.preventDefault();
 					first.focus();
+				} else if (hasToast && e.shiftKey && at === toastAction) {
+					e.preventDefault();
+					items[idx - 1].focus();
+				} else if (hasToast && !e.shiftKey && idx === items.length - 2) {
+					e.preventDefault();
+					toastAction.focus();
 				}
 			}
 		};
@@ -171,11 +199,24 @@ export function useModalFocus(
 			gone = true;
 			own.current = -1;
 			if (left) leaving--;
-			if (--modals === 0 && appInert) {
+			const remaining = --modals;
+			notifyModalDepth(remaining);
+			if (remaining === 0 && appInert) {
 				app?.removeAttribute("inert");
 				appInert = false;
 			}
-			opener?.focus?.();
+			if (opener?.isConnected) {
+				opener.focus();
+			} else if (remaining === 0) {
+				const fallback =
+					document.querySelector<HTMLElement>("main, [role='main']") ??
+					document.body;
+				if (fallback) {
+					if (fallback !== document.body && fallback.tabIndex < 0)
+						fallback.tabIndex = -1;
+					fallback.focus();
+				}
+			}
 		};
 	}, [root]);
 	// Apply `inert` to `#root` after first paint so toggling it does not
@@ -242,6 +283,7 @@ export function Sheet({
 
 function SheetPanel({ title, onClose, children, testId }: PanelProps) {
 	const ref = useRef<HTMLDivElement>(null);
+	const titleId = useId();
 	const [drag, setDrag] = useState(0);
 	const [dragging, setDragging] = useState(false);
 	const start = useRef<number | null>(null);
@@ -278,7 +320,7 @@ function SheetPanel({ title, onClose, children, testId }: PanelProps) {
 				// biome-ignore lint/a11y/useSemanticElements: custom modal; native <dialog> can't do drag-to-dismiss
 				role="dialog"
 				aria-modal="true"
-				aria-label={typeof title === "string" ? title : undefined}
+				aria-labelledby={titleId}
 				tabIndex={-1}
 				data-testid={testId}
 				style={{
@@ -294,7 +336,9 @@ function SheetPanel({ title, onClose, children, testId }: PanelProps) {
 				>
 					<div className={s.handle} />
 					<div className={s.sheetHead}>
-						<h2 className={s.sheetTitle}>{title}</h2>
+						<h2 id={titleId} className={s.sheetTitle}>
+							{title}
+						</h2>
 						<IconButton label={t("Close")} onClick={onClose}>
 							<X size={20} />
 						</IconButton>
@@ -323,6 +367,7 @@ function markMore(el: HTMLElement) {
 function MenuPanel({ title, onClose, children, testId }: PanelProps) {
 	const ref = useRef<HTMLDivElement>(null);
 	const body = useRef<HTMLDivElement>(null);
+	const titleId = useId();
 	// Read before the menu takes the focus from the button it hangs on.
 	const [anchor] = useState(anchorBox);
 
@@ -383,11 +428,14 @@ function MenuPanel({ title, onClose, children, testId }: PanelProps) {
 				// biome-ignore lint/a11y/useSemanticElements: the same items the sheet holds, as a menu
 				role="dialog"
 				aria-modal="true"
-				aria-label={typeof title === "string" ? title : undefined}
+				aria-labelledby={titleId}
 				tabIndex={-1}
 				data-testid={testId}
 				onKeyDown={onKey}
 			>
+				<h2 id={titleId} className="visually-hidden">
+					{title}
+				</h2>
 				<div
 					ref={body}
 					className={s.menuBody}
@@ -516,6 +564,7 @@ export function SheetDivider() {
 export function Dialog({
 	open,
 	title,
+	description,
 	children,
 	actions,
 	onClose,
@@ -527,6 +576,8 @@ export function Dialog({
 }: {
 	open: boolean;
 	title: string;
+	/** Short text description referenced by aria-describedby. */
+	description?: ReactNode;
 	children?: ReactNode;
 	actions: ReactNode;
 	onClose: () => void;
@@ -546,6 +597,7 @@ export function Dialog({
 	return createPortal(
 		<DialogPanel
 			title={title}
+			description={description}
 			actions={actions}
 			onClose={close}
 			testId={testId}
@@ -560,8 +612,14 @@ export function Dialog({
 	);
 }
 
+function isSimpleDescription(node: ReactNode): boolean {
+	if (typeof node === "string" || typeof node === "number") return true;
+	return isValidElement(node) && node.type === "p";
+}
+
 function DialogPanel({
 	title,
+	description,
 	children,
 	actions,
 	onClose,
@@ -572,6 +630,7 @@ function DialogPanel({
 	wide,
 }: {
 	title: string;
+	description?: ReactNode;
 	children?: ReactNode;
 	actions: ReactNode;
 	onClose: () => void;
@@ -582,10 +641,13 @@ function DialogPanel({
 	wide: boolean;
 }) {
 	const ref = useRef<HTMLDivElement>(null);
+	const titleId = useId();
 	const descriptionId = useId();
 	const wrap = useRef<HTMLDivElement>(null);
 	useModalFocus(ref, onClose);
 	useExitPresence(wrap);
+	const describeBody = !description && isSimpleDescription(children);
+	const describedBy = description || describeBody ? descriptionId : undefined;
 	return (
 		<>
 			<Backdrop />
@@ -601,16 +663,26 @@ function DialogPanel({
 					className={s.dialog}
 					role={alert ? "alertdialog" : "dialog"}
 					aria-modal="true"
-					aria-label={title}
-					aria-describedby={children ? descriptionId : undefined}
+					aria-labelledby={titleId}
+					aria-describedby={describedBy}
 					tabIndex={-1}
 					onClick={(e) => e.stopPropagation()}
 					data-testid={testId}
 				>
 					{art && <div className={s.dialogArt}>{art}</div>}
-					<h2 className={s.dialogTitle}>{title}</h2>
-					{children && (
+					<h2 id={titleId} className={s.dialogTitle}>
+						{title}
+					</h2>
+					{description && (
 						<div id={descriptionId} className={s.dialogBody}>
+							{description}
+						</div>
+					)}
+					{children && (
+						<div
+							id={describeBody ? descriptionId : undefined}
+							className={s.dialogBody}
+						>
 							{children}
 						</div>
 					)}
@@ -765,8 +837,9 @@ export function ToastHost() {
 							type="button"
 							className={s.toastAction}
 							onClick={() => {
-								current.action?.run();
+								const action = current.action;
 								end(current, true);
+								action?.run();
 							}}
 						>
 							{current.action.label}

@@ -5,7 +5,7 @@ import { renameRefusal } from "@/lib/rename";
 import type { Reopen } from "@/lib/types";
 import { useRecentsActions } from "@/state/recents";
 import { Button, Dialog, toast } from "@/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import s from "./FileActions.module.css";
 
 /**
@@ -33,12 +33,26 @@ export function RenameDialog({
 	const [stem0, ext] = splitName(file.name);
 	const [stem, setStem] = useState(stem0);
 	const [busy, setBusy] = useState(false);
+	const busyRef = useRef(false);
+	const alive = useRef(true);
 	const [error, setError] = useState<string | null>(null);
 	const problem = nameProblem(stem, ext);
 	const inAppOnly = !backend.abilities(file).renameOriginal;
 
+	useEffect(() => {
+		alive.current = true;
+		return () => {
+			alive.current = false;
+		};
+	}, []);
+
+	const handleClose = () => {
+		if (busyRef.current) return;
+		onClose();
+	};
+
 	const submit = async () => {
-		if (busy) return;
+		if (busyRef.current) return;
 		if (problem) {
 			setError(t(problem));
 			return;
@@ -48,16 +62,21 @@ export function RenameDialog({
 			onClose();
 			return;
 		}
+		busyRef.current = true;
 		setBusy(true);
 		let done: Awaited<ReturnType<typeof backend.rename>>;
 		try {
 			done = await backend.rename(file, name);
 		} catch (err) {
 			// Nothing was renamed: the old name stays everywhere.
-			setError(t(renameRefusal(err)));
-			setBusy(false);
+			busyRef.current = false;
+			if (alive.current) {
+				setError(t(renameRefusal(err)));
+				setBusy(false);
+			}
 			return;
 		}
+		busyRef.current = false;
 		const now = recents.rename(id, done.name, done.reopen);
 		onRenamed?.(done.name, done.reopen, now);
 		toast(
@@ -70,24 +89,24 @@ export function RenameDialog({
 						},
 					),
 		);
-		onClose();
+		if (alive.current) onClose();
 	};
 
 	return (
 		<Dialog
 			open
 			title={t("Rename")}
-			onClose={onClose}
+			onClose={handleClose}
 			testId="rename"
 			actions={
 				<>
-					<Button variant="ghost" onClick={onClose}>
+					<Button variant="ghost" onClick={handleClose} disabled={busy}>
 						{t("Cancel")}
 					</Button>
 					<Button
 						onClick={submit}
 						disabled={busy || !!problem}
-						aria-busy={busy}
+						aria-busy={busy || undefined}
 						data-testid="rename-go"
 					>
 						{busy ? t("Loading") : t("Rename")}

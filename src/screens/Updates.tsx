@@ -60,6 +60,7 @@ export function UpdateHost({ paused }: { paused: boolean }) {
 		}
 	};
 
+	const askOpen = asking && updates === "ask";
 	const offered =
 		status.phase === "available" || status.phase === "installing"
 			? status
@@ -69,24 +70,27 @@ export function UpdateHost({ paused }: { paused: boolean }) {
 	return (
 		<>
 			<Dialog
-				open={asking && updates === "ask"}
+				open={askOpen}
 				title={t("Check for updates automatically?")}
 				onClose={() => setAsking(false)}
 				testId="updates-ask"
 				actions={
-					<>
-						<Button variant="ghost" onClick={() => answer(false)}>
-							{t("No thanks")}
-						</Button>
-						<Button onClick={() => answer(true)} data-testid="updates-allow">
-							{t("Check automatically")}
-						</Button>
-					</>
+					askOpen ? (
+						<>
+							<Button variant="ghost" onClick={() => answer(false)}>
+								{t("No thanks")}
+							</Button>
+							<Button onClick={() => answer(true)} data-testid="updates-allow">
+								{t("Check automatically")}
+							</Button>
+						</>
+					) : null
 				}
 			>
-				{t(
-					"When it starts, Paperwren can ask GitHub whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.",
-				)}
+				{askOpen &&
+					t(
+						"When it starts, Paperwren can ask GitHub whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.",
+					)}
 			</Dialog>
 			<Dialog
 				open={offered !== null}
@@ -96,36 +100,40 @@ export function UpdateHost({ paused }: { paused: boolean }) {
 				onClose={() => !installing && dismissUpdate()}
 				testId="updates-offer"
 				actions={
-					<>
-						<Button
-							variant="ghost"
-							onClick={dismissUpdate}
-							disabled={installing}
-						>
-							{t("Later")}
-						</Button>
-						<Button
-							onClick={() => installUpdate()}
-							disabled={installing}
-							data-testid="updates-install"
-						>
-							{t("Install and restart")}
-						</Button>
-					</>
+					offered !== null ? (
+						<>
+							<Button
+								variant="ghost"
+								onClick={dismissUpdate}
+								disabled={installing}
+							>
+								{t("Later")}
+							</Button>
+							<Button
+								onClick={() => installUpdate()}
+								disabled={installing}
+								aria-busy={installing || undefined}
+								data-testid="updates-install"
+							>
+								{t("Install and restart")}
+							</Button>
+						</>
+					) : null
 				}
 			>
-				{status.phase === "installing" ? (
-					<p aria-live="polite">
-						{status.percent === null
-							? t("Downloading the update")
-							: t("Downloading the update: {percent}%", {
-									percent: status.percent,
-								})}
-					</p>
-				) : (
-					// One line: what changed is in What's new, once it is installed.
-					<p>{t("A new version of Paperwren is ready to install.")}</p>
-				)}
+				{offered !== null &&
+					(status.phase === "installing" ? (
+						<p aria-live="polite">
+							{status.percent === null
+								? t("Downloading the update")
+								: t("Downloading the update: {percent}%", {
+										percent: status.percent,
+									})}
+						</p>
+					) : (
+						// One line: what changed is in What's new, once it is installed.
+						<p>{t("A new version of Paperwren is ready to install.")}</p>
+					))}
 			</Dialog>
 		</>
 	);

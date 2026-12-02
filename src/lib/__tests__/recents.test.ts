@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { androidSaved, requestForSaved } from "../backend";
+import { loadRecents, protectedManagedPaths } from "@/state/recents";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { androidSaved, backend, requestForSaved } from "../backend";
 import {
 	PICK_GRACE,
 	capOrigins,
@@ -419,5 +420,57 @@ describe("access taken at a pick that no entry took up", () => {
 		).toEqual({ [A]: 5 });
 		expect(normalizeGrants(null)).toEqual({});
 		expect(normalizeGrants([A])).toEqual({});
+	});
+});
+
+describe("recents load failure and undo-prune protection", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it("distinguishes a missing store key from a storeGet failure", async () => {
+		const getSpy = vi.spyOn(backend, "storeGet");
+		getSpy.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+		expect(await loadRecents()).toEqual({ ok: true, entries: [] });
+
+		const saved = [entry(1)];
+		getSpy.mockResolvedValueOnce(saved);
+		const loaded = await loadRecents();
+		expect(loaded.ok).toBe(true);
+		expect(loaded.entries.map((e) => e.id)).toEqual([saved[0].id]);
+
+		getSpy.mockRejectedValueOnce(new Error("storage unavailable"));
+		expect(await loadRecents()).toEqual({ ok: false, entries: [] });
+	});
+
+	it("protects open, current and undo-held managed copies from pruning", () => {
+		const managed = (rel: string, n: number): RecentEntry =>
+			entry(n, {
+				id: idForReopen({ kind: "managed", path: `/data/imports/${rel}` }),
+				reopen: { kind: "managed", path: `/data/imports/${rel}` },
+			});
+		const kept = managed("a/current.pdf", 1);
+		const removedForUndo = managed("b/removed.pdf", 2);
+		const clearedForUndo = managed("c/cleared.pdf", 3);
+
+		const protectedBeforeSettle = protectedManagedPaths(
+			["open/live.pdf"],
+			[kept],
+			[[removedForUndo], [clearedForUndo]],
+		);
+		expect(protectedBeforeSettle).toEqual([
+			"open/live.pdf",
+			"a/current.pdf",
+			"b/removed.pdf",
+			"c/cleared.pdf",
+		]);
+
+		// Once settled, undo-held copies are no longer protected.
+		const protectedAfterSettle = protectedManagedPaths(
+			["open/live.pdf"],
+			[kept],
+			[],
+		);
+		expect(protectedAfterSettle).toEqual(["open/live.pdf", "a/current.pdf"]);
 	});
 });

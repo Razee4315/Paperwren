@@ -18,7 +18,7 @@ import {
 	saveNote,
 } from "@/lib/notes";
 import { withFeedback } from "@/lib/taskFeedback";
-import { relativeTime } from "@/screens/home/Home";
+import { relativeTime } from "@/lib/time";
 import { announceSaved } from "@/screens/tools/saved";
 import { useLeaveGuard } from "@/state/leave";
 import { useBackClose, useNavActions } from "@/state/navigation";
@@ -210,7 +210,9 @@ export function NotesScreen() {
 								</span>
 							)}
 							<span className={s.when}>
-								{note.drawn && <PenLine size={13} aria-label={t("Drawing")} />}
+								{note.drawn && (
+									<PenLine size={13} role="img" aria-label={t("Drawing")} />
+								)}
 								{relativeTime(note.updatedAt)}
 							</span>
 						</button>
@@ -235,27 +237,31 @@ export function NotesScreen() {
 				onClose={() => setMenu(false)}
 				testId="notes-menu"
 			>
-				<SheetItem
-					icon={<FileDown size={20} />}
-					hint={t(
-						"Notes go with the app if it is removed. Keep this file somewhere safe.",
-					)}
-					disabled={!notes?.length}
-					onClick={() => withFeedback("notes-library", backup)}
-					testId="notes-backup"
-				>
-					{t("Back up all notes")}
-				</SheetItem>
-				<SheetItem
-					icon={<Upload size={20} />}
-					onClick={() => {
-						setMenu(false);
-						setOfferRestore(true);
-					}}
-					testId="notes-restore"
-				>
-					{t("Bring back from a backup")}
-				</SheetItem>
+				{menu && (
+					<>
+						<SheetItem
+							icon={<FileDown size={20} />}
+							hint={t(
+								"Notes go with the app if it is removed. Keep this file somewhere safe.",
+							)}
+							disabled={!notes?.length}
+							onClick={() => withFeedback("notes-backup", backup)}
+							testId="notes-backup"
+						>
+							{t("Back up all notes")}
+						</SheetItem>
+						<SheetItem
+							icon={<Upload size={20} />}
+							onClick={() => {
+								setMenu(false);
+								setOfferRestore(true);
+							}}
+							testId="notes-restore"
+						>
+							{t("Bring back from a backup")}
+						</SheetItem>
+					</>
+				)}
 			</Sheet>
 			{offerRestore && (
 				<Dialog
@@ -269,7 +275,7 @@ export function NotesScreen() {
 								{t("Cancel")}
 							</Button>
 							<Button
-								onClick={() => withFeedback("notes-library", restore)}
+								onClick={() => withFeedback("notes-restore", restore)}
 								data-testid="notes-restore-go"
 							>
 								{t("Choose a file")}
@@ -379,8 +385,11 @@ function NoteEditor({
 	/** Write the note down, then `leave` (by default this editor's own
 	 * close; Ctrl+W or the window closing hand theirs). */
 	const closeThen = useCallback(
-		async (leave: () => void) => {
-			if (mutation.current) return;
+		async (leave: () => void, cancel?: () => void) => {
+			if (mutation.current) {
+				cancel?.();
+				return;
+			}
 			mutation.current = true;
 			setBusy(true);
 			try {
@@ -394,7 +403,10 @@ function NoteEditor({
 				// Try again; a second Back leaves, so a full or read-only disk
 				// never traps the reader here.
 				if (leaveAnyway.current) leave();
-				else leaveAnyway.current = true;
+				else {
+					leaveAnyway.current = true;
+					cancel?.();
+				}
 			} finally {
 				mutation.current = false;
 				if (alive.current) setBusy(false);
@@ -406,7 +418,7 @@ function NoteEditor({
 	useBackClose("note", true, close);
 	// Any other way out (Ctrl+W, the window) writes it down first too,
 	// and is held the same way when that fails.
-	useLeaveGuard(dirty, (go) => void closeThen(go));
+	useLeaveGuard(dirty, (go, cancel) => void closeThen(go, cancel));
 
 	const setBlock = (id: string, change: Partial<NoteBlock>) =>
 		update({
@@ -446,16 +458,19 @@ function NoteEditor({
 		setMenu(false);
 		try {
 			await store();
+			if (!alive.current) return;
 			const { noteToPdf } = await import("./notePdf");
+			if (!alive.current) return;
 			const bytes = await noteToPdf(latest.current);
+			if (!alive.current) return;
 			const saved = await backend.saveFile(
 				`${safeName(latest.current.title)}.pdf`,
 				bytes,
 				"application/pdf",
 			);
-			if (saved) announceSaved(saved);
+			if (saved && alive.current) announceSaved(saved);
 		} catch {
-			toast(t("Couldn't save a copy"));
+			if (alive.current) toast(t("Couldn't save a copy"));
 		}
 	};
 
@@ -637,23 +652,27 @@ function NoteEditor({
 				onClose={() => setMenu(false)}
 				testId="note-menu"
 			>
-				<SheetItem
-					icon={<FileDown size={20} />}
-					onClick={() => withFeedback("notes-export", exportPdf)}
-					testId="note-pdf"
-				>
-					{t("Save as PDF")}
-				</SheetItem>
-				<SheetItem
-					icon={<Trash2 size={20} />}
-					onClick={() => {
-						setMenu(false);
-						setDeleting(true);
-					}}
-					testId="note-delete"
-				>
-					{t("Delete")}
-				</SheetItem>
+				{menu && (
+					<>
+						<SheetItem
+							icon={<FileDown size={20} />}
+							onClick={() => withFeedback("notes-export", exportPdf)}
+							testId="note-pdf"
+						>
+							{t("Save as PDF")}
+						</SheetItem>
+						<SheetItem
+							icon={<Trash2 size={20} />}
+							onClick={() => {
+								setMenu(false);
+								setDeleting(true);
+							}}
+							testId="note-delete"
+						>
+							{t("Delete")}
+						</SheetItem>
+					</>
+				)}
 			</Sheet>
 			{deleting && (
 				<Dialog
