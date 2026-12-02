@@ -1468,6 +1468,8 @@ test.describe("PDF tools", () => {
 		await page.getByTestId("tool-page").nth(2).click();
 		await page.getByTestId("tool-turn-right").click();
 		await page.getByTestId("tool-file-remove").click();
+		await expect(page.getByTestId("leave")).toBeVisible();
+		await page.getByTestId("leave-discard").click();
 		await addFile(page, "features/form.pdf");
 		await expect(page.getByTestId("tool-page")).toHaveCount(2);
 		await expect(page.getByTestId("tool-page").first()).toHaveAttribute(

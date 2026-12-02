@@ -1061,16 +1061,33 @@ export function FillSign({
 					const pageFields = fieldsByPage.get(page);
 					const pageItems = itemsByPage.get(page) ?? [];
 					const pageHeight = (pageWidth * ph) / pw;
+					const orderedSlots: Array<
+						| { kind: "field"; f: Field; i: number }
+						| {
+								kind: "radiogroup";
+								name: string;
+								group: Array<{ f: Field; i: number }>;
+						  }
+					> = [];
 					const radioGroups = new Map<string, Array<{ f: Field; i: number }>>();
-					const nonRadio: Array<{ f: Field; i: number }> = [];
 					if (pageFields) {
 						for (let i = 0; i < pageFields.length; i++) {
 							const f = pageFields[i];
 							if (f.kind === "radio") {
-								const group = radioGroups.get(f.name);
-								if (group) group.push({ f, i });
-								else radioGroups.set(f.name, [{ f, i }]);
-							} else nonRadio.push({ f, i });
+								const existing = radioGroups.get(f.name);
+								if (existing) existing.push({ f, i });
+								else {
+									const group = [{ f, i }];
+									radioGroups.set(f.name, group);
+									orderedSlots.push({
+										kind: "radiogroup",
+										name: f.name,
+										group,
+									});
+								}
+							} else {
+								orderedSlots.push({ kind: "field", f, i });
+							}
 						}
 					}
 					return (
@@ -1091,42 +1108,43 @@ export function FillSign({
 								}
 							}}
 						>
-							{nonRadio.map(({ f, i }) => (
-								<FieldInput
-									key={`${f.name}-${i}`}
-									onSign={
-										canMark && !signedIn(f, pageItems)
-											? () => signInto(f)
-											: undefined
-									}
-									field={f}
-									value={value(f)}
-									pageHeight={pageHeight}
-									onChange={(v) =>
-										setValues((all) => ({ ...all, [f.name]: v }))
-									}
-								/>
-							))}
-							{[...radioGroups.entries()].map(([groupName, group]) => (
-								<div
-									key={`radio-${groupName}`}
-									role="radiogroup"
-									aria-label={groupName}
-									style={{ display: "contents" }}
-								>
-									{group.map(({ f, i }) => (
-										<FieldInput
-											key={`${f.name}-${i}`}
-											field={f}
-											value={value(f)}
-											pageHeight={pageHeight}
-											onChange={(v) =>
-												setValues((all) => ({ ...all, [f.name]: v }))
-											}
-										/>
-									))}
-								</div>
-							))}
+							{orderedSlots.map((slot) =>
+								slot.kind === "field" ? (
+									<FieldInput
+										key={`${slot.f.name}-${slot.i}`}
+										onSign={
+											canMark && !signedIn(slot.f, pageItems)
+												? () => signInto(slot.f)
+												: undefined
+										}
+										field={slot.f}
+										value={value(slot.f)}
+										pageHeight={pageHeight}
+										onChange={(v) =>
+											setValues((all) => ({ ...all, [slot.f.name]: v }))
+										}
+									/>
+								) : (
+									<div
+										key={`radio-${slot.name}`}
+										role="radiogroup"
+										data-radio-group={slot.name}
+										style={{ display: "contents" }}
+									>
+										{slot.group.map(({ f, i }) => (
+											<FieldInput
+												key={`${f.name}-${i}`}
+												field={f}
+												value={value(f)}
+												pageHeight={pageHeight}
+												onChange={(v) =>
+													setValues((all) => ({ ...all, [f.name]: v }))
+												}
+											/>
+										))}
+									</div>
+								),
+							)}
 							{pageItems.map((item) => (
 								<PlacedItem
 									key={item.id}
