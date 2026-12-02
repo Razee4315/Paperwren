@@ -441,7 +441,6 @@ export const zh: Table = {
 	Split: "拆分",
 	"Take out": "移除",
 	"Tap pages to select them": "点按页面以选择",
-	"The document has {n} pages": "该文档共 {n} 页",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"你指定的页面将按该顺序保存为新的 PDF。",
 	"The pictures are saved together in a ZIP file.":
@@ -624,8 +623,6 @@ export const zh: Table = {
 	Bookmarks: "书签",
 	"Remove bookmark": "移除书签",
 	"Bookmark added": "已添加书签",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"还没有书签。可从菜单或按 Ctrl+D 添加。",
 	"No bookmarks yet. Add one from the menu.": "还没有书签。可从菜单添加。",
 	"{n}% through": "已读 {n}%",
 	"Bookmark this place": "为此处添加书签",
@@ -1267,4 +1264,11 @@ export const zh: Table = {
 		"“{name}”的保护方式 Paperwren 无法打开（证书或权限管理，而非密码）。",
 	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
 		"此文件的保护方式 Paperwren 无法打开（证书或权限管理，而非密码）。",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"还没有书签。可从菜单或按 {key} 添加。",
+	"Show bars": "显示工具栏",
+	"Side panel": "侧边栏",
+	"Something went wrong": "出错了",
+	"Your files are untouched.": "你的文件未被改动。",
+	"The document has {n} pages": "该文档共 {n} 页",
 };

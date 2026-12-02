@@ -484,7 +484,6 @@ export const ru: Table = {
 	Split: "Разделить",
 	"Take out": "Убрать",
 	"Tap pages to select them": "Коснитесь страниц, чтобы выбрать их",
-	"The document has {n} pages": "В документе страниц: {n}",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"Указанные вами страницы сохраняются в этом порядке как новый PDF.",
 	"The pictures are saved together in a ZIP file.":
@@ -684,8 +683,6 @@ export const ru: Table = {
 	Bookmarks: "Закладки",
 	"Remove bookmark": "Удалить закладку",
 	"Bookmark added": "Закладка добавлена",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"Закладок пока нет. Добавьте её через меню или нажмите Ctrl+D.",
 	"No bookmarks yet. Add one from the menu.":
 		"Закладок пока нет. Добавьте её через меню.",
 	"{n}% through": "Пройдено {n}%",
@@ -1405,4 +1402,16 @@ export const ru: Table = {
 		"«{name}» защищён способом, который Paperwren не может открыть (сертификатом или управлением правами, а не паролем).",
 	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
 		"Этот файл защищён способом, который Paperwren не может открыть (сертификатом или управлением правами, а не паролем).",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"Закладок пока нет. Добавьте её через меню или нажмите {key}.",
+	"Show bars": "Показать панели",
+	"Side panel": "Боковая панель",
+	"Something went wrong": "Что-то пошло не так",
+	"Your files are untouched.": "Ваши файлы не затронуты.",
+	"The document has {n} pages": {
+		one: "В документе {n} страница",
+		few: "В документе {n} страницы",
+		many: "В документе {n} страниц",
+		other: "В документе страниц: {n}",
+	},
 };

@@ -477,7 +477,6 @@ export const pt: Table = {
 	Split: "Dividir",
 	"Take out": "Retirar",
 	"Tap pages to select them": "Toque nas páginas para selecioná-las",
-	"The document has {n} pages": "O documento tem {n} páginas",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"As páginas que você indicar são salvas, nessa ordem, como um novo PDF.",
 	"The pictures are saved together in a ZIP file.":
@@ -675,8 +674,6 @@ export const pt: Table = {
 	Bookmarks: "Marcadores",
 	"Remove bookmark": "Remover marcador",
 	"Bookmark added": "Marcador adicionado",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"Ainda não há marcadores. Adicione um pelo menu ou com Ctrl+D.",
 	"No bookmarks yet. Add one from the menu.":
 		"Ainda não há marcadores. Adicione um pelo menu.",
 	"{n}% through": "Em {n}%",
@@ -1377,4 +1374,14 @@ export const pt: Table = {
 		"“{name}” está protegido de um jeito que o Paperwren não consegue abrir (um certificado ou gerenciamento de direitos, não uma senha).",
 	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
 		"Este arquivo está protegido de um jeito que o Paperwren não consegue abrir (um certificado ou gerenciamento de direitos, não uma senha).",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"Ainda não há marcadores. Adicione um pelo menu ou com {key}.",
+	"Show bars": "Mostrar barras",
+	"Side panel": "Painel lateral",
+	"Something went wrong": "Algo deu errado",
+	"Your files are untouched.": "Seus arquivos não foram alterados.",
+	"The document has {n} pages": {
+		one: "O documento tem {n} página",
+		other: "O documento tem {n} páginas",
+	},
 };

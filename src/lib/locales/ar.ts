@@ -476,7 +476,6 @@ export const ar: Table = {
 	Split: "تقسيم",
 	"Take out": "إزالة",
 	"Tap pages to select them": "انقر على الصفحات لتحديدها",
-	"The document has {n} pages": "يحتوي المستند على {n} صفحة",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"تُحفظ الصفحات التي تذكرها، بهذا الترتيب، في ملف PDF جديد.",
 	"The pictures are saved together in a ZIP file.":
@@ -674,8 +673,6 @@ export const ar: Table = {
 	Bookmarks: "الإشارات المرجعية",
 	"Remove bookmark": "إزالة الإشارة المرجعية",
 	"Bookmark added": "أُضيفت الإشارة المرجعية",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"لا توجد إشارات مرجعية بعد. أضف واحدة من القائمة أو باستخدام Ctrl+D.",
 	"No bookmarks yet. Add one from the menu.":
 		"لا توجد إشارات مرجعية بعد. أضف واحدة من القائمة.",
 	"{n}% through": "{n}% من المستند",
@@ -1398,4 +1395,17 @@ export const ar: Table = {
 		"“{name}” محميّ بطريقة لا يستطيع Paperwren فتحها (شهادة أو إدارة حقوق، لا كلمة مرور).",
 	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
 		"هذا الملف محميّ بطريقة لا يستطيع Paperwren فتحها (شهادة أو إدارة حقوق، لا كلمة مرور).",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"لا توجد إشارات مرجعية بعد. أضف واحدة من القائمة أو باستخدام {key}.",
+	"Show bars": "إظهار الأشرطة",
+	"Side panel": "اللوحة الجانبية",
+	"Something went wrong": "حدث خطأ ما",
+	"Your files are untouched.": "ملفاتك لم تُمس.",
+	"The document has {n} pages": {
+		one: "يحتوي المستند على صفحة واحدة",
+		two: "يحتوي المستند على صفحتين",
+		few: "يحتوي المستند على {n} صفحات",
+		many: "يحتوي المستند على {n} صفحة",
+		other: "يحتوي المستند على {n} صفحة",
+	},
 };

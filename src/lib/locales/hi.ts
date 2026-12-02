@@ -462,7 +462,6 @@ export const hi: Table = {
 	Split: "अलग करें",
 	"Take out": "निकालें",
 	"Tap pages to select them": "पृष्ठ चुनने के लिए उन पर टैप करें",
-	"The document has {n} pages": "दस्तावेज़ में {n} पृष्ठ हैं",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"आपके बताए पृष्ठ उसी क्रम में एक नई PDF में सहेजे जाते हैं।",
 	"The pictures are saved together in a ZIP file.":
@@ -655,8 +654,6 @@ export const hi: Table = {
 	Bookmarks: "बुकमार्क",
 	"Remove bookmark": "बुकमार्क हटाएँ",
 	"Bookmark added": "बुकमार्क जोड़ा गया",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"अभी कोई बुकमार्क नहीं। मेनू से या Ctrl+D से जोड़ें।",
 	"No bookmarks yet. Add one from the menu.": "अभी कोई बुकमार्क नहीं। मेनू से जोड़ें।",
 	"{n}% through": "{n}% पूरा",
 	"Bookmark this place": "इस जगह को बुकमार्क करें",
@@ -1337,4 +1334,14 @@ export const hi: Table = {
 		"“{name}” इस तरह सुरक्षित है जिसे Paperwren नहीं खोल सकता (प्रमाणपत्र या अधिकार प्रबंधन, पासवर्ड नहीं)।",
 	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
 		"यह फ़ाइल इस तरह सुरक्षित है जिसे Paperwren नहीं खोल सकता (प्रमाणपत्र या अधिकार प्रबंधन, पासवर्ड नहीं)।",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"अभी कोई बुकमार्क नहीं। मेनू से या {key} से जोड़ें।",
+	"Show bars": "बार दिखाएँ",
+	"Side panel": "साइड पैनल",
+	"Something went wrong": "कुछ गलत हो गया",
+	"Your files are untouched.": "आपकी फ़ाइलें जैसी थीं वैसी ही हैं।",
+	"The document has {n} pages": {
+		one: "दस्तावेज़ में {n} पृष्ठ है",
+		other: "दस्तावेज़ में {n} पृष्ठ हैं",
+	},
 };

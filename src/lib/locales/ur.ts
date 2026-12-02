@@ -470,7 +470,6 @@ export const ur: Table = {
 	Split: "الگ کریں",
 	"Take out": "نکالیں",
 	"Tap pages to select them": "صفحات چننے کے لیے ان پر ٹیپ کریں",
-	"The document has {n} pages": "دستاویز میں {n} صفحات ہیں",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"آپ کے بتائے ہوئے صفحات اسی ترتیب میں ایک نئی PDF میں محفوظ ہوتے ہیں۔",
 	"The pictures are saved together in a ZIP file.":
@@ -663,8 +662,6 @@ export const ur: Table = {
 	Bookmarks: "بُک مارکس",
 	"Remove bookmark": "بُک مارک ہٹائیں",
 	"Bookmark added": "بُک مارک شامل ہو گیا",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"ابھی کوئی بُک مارک نہیں۔ مینو سے یا Ctrl+D سے شامل کریں۔",
 	"No bookmarks yet. Add one from the menu.":
 		"ابھی کوئی بُک مارک نہیں۔ مینو سے شامل کریں۔",
 	"{n}% through": "{n}% مکمل",
@@ -1359,4 +1356,14 @@ export const ur: Table = {
 		"“{name}” ایسے طریقے سے محفوظ ہے جسے Paperwren نہیں کھول سکتا (سرٹیفکیٹ یا حقوق کا انتظام، پاس ورڈ نہیں)۔",
 	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
 		"یہ فائل ایسے طریقے سے محفوظ ہے جسے Paperwren نہیں کھول سکتا (سرٹیفکیٹ یا حقوق کا انتظام، پاس ورڈ نہیں)۔",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"ابھی کوئی بُک مارک نہیں۔ مینو سے یا {key} سے شامل کریں۔",
+	"Show bars": "بارز دکھائیں",
+	"Side panel": "سائیڈ پینل",
+	"Something went wrong": "کچھ غلط ہو گیا",
+	"Your files are untouched.": "آپ کی فائلیں جوں کی توں ہیں۔",
+	"The document has {n} pages": {
+		one: "دستاویز میں {n} صفحہ ہے",
+		other: "دستاویز میں {n} صفحات ہیں",
+	},
 };
