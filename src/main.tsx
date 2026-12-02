@@ -20,6 +20,7 @@ import { language, loadLanguage } from "./lib/i18n";
 import { followNativeInsets } from "./lib/insets";
 import { traceMark } from "./lib/trace";
 import { watchWindow } from "./lib/windowState";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { KeyboardGroups } from "./ui/KeyboardGroups";
 
 traceMark("code loaded");
@@ -41,7 +42,9 @@ if (root) {
 			createRoot(root).render(
 				<StrictMode>
 					<KeyboardGroups />
-					<App />
+					<ErrorBoundary>
+						<App />
+					</ErrorBoundary>
 				</StrictMode>,
 			),
 		);

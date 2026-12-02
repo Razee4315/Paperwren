@@ -6,19 +6,12 @@ import {
 } from "@/lib/backend";
 import { isDesktop } from "@/lib/env";
 import { type FormatKind, kindOf } from "@/lib/formats";
-import {
-	compareNames,
-	formatDate,
-	isolate,
-	language,
-	locale,
-	msg,
-	t,
-} from "@/lib/i18n";
+import { compareNames, isolate, language, locale, msg, t } from "@/lib/i18n";
 import { keys } from "@/lib/keys";
 import { folderOf, sharedNames } from "@/lib/recents";
 import { samplePdf } from "@/lib/sample";
 import { loadThumb, watchThumb } from "@/lib/thumbs";
+import { relativeTime } from "@/lib/time";
 import { traceMark } from "@/lib/trace";
 import type { OpenRequest, RecentEntry } from "@/lib/types";
 import { FileDetails, HandOffItems } from "@/screens/files/FileActions";
@@ -115,42 +108,6 @@ const SORTS = [
 	["size", msg("Size")],
 ] as const;
 type Sort = (typeof SORTS)[number][0];
-
-let dayCache: {
-	minute: number;
-	today: string;
-	yesterday: string;
-	year: number;
-} | null = null;
-
-function dayInfo(now: number) {
-	const minute = Math.floor(now / 60_000);
-	if (dayCache && dayCache.minute === minute) return dayCache;
-	const today = new Date(now);
-	const yesterday = new Date(now - 86_400_000);
-	dayCache = {
-		minute,
-		today: today.toDateString(),
-		yesterday: yesterday.toDateString(),
-		year: today.getFullYear(),
-	};
-	return dayCache;
-}
-
-export function relativeTime(ts: number, now = Date.now()): string {
-	if (!ts) return "";
-	const d = new Date(ts);
-	const { today, yesterday, year } = dayInfo(now);
-	const day = d.toDateString();
-	if (day === today)
-		return formatDate(d, { hour: "numeric", minute: "2-digit" });
-	if (day === yesterday) return t("Yesterday");
-	return formatDate(d, {
-		month: "short",
-		day: "numeric",
-		year: d.getFullYear() === year ? undefined : "numeric",
-	});
-}
 
 function greeting(hour = new Date().getHours()): string {
 	if (hour < 5) return t("Up late");
@@ -270,7 +227,12 @@ const RecentRow = memo(function RecentRow({
 				<span className={s.rowText}>
 					<span className={s.name}>
 						{e.pinned && (
-							<Pin size={13} className={s.pin} aria-label={t("Pinned")} />
+							<Pin
+								size={13}
+								className={s.pin}
+								role="img"
+								aria-label={t("Pinned")}
+							/>
 						)}
 						{e.name}
 					</span>
@@ -365,7 +327,17 @@ export function Home({
 	const [place, setPlace] = useState<string | null>(null);
 	const activeFolder = folders.find((f) => f.id === place) ?? null;
 	const canBrowse = backend.canBrowseFolders();
+	const alive = useRef(true);
+	useEffect(() => {
+		alive.current = true;
+		return () => {
+			alive.current = false;
+		};
+	}, []);
+	const browsingRef = useRef(false);
+	const [browsingFolder, setBrowsingFolder] = useState(false);
 	const browse = () => {
+		if (browsingRef.current) return;
 		if (folders.length >= MAX_FOLDERS) {
 			toast(
 				t("Paperwren keeps up to {n} folders. Remove one to add another.", {
@@ -374,9 +346,38 @@ export function Home({
 			);
 			return;
 		}
+		browsingRef.current = true;
+		setBrowsingFolder(true);
 		addFolder()
-			.then((folder) => folder && setPlace(folder.id))
-			.catch(() => toast(t("Couldn't open the folder picker")));
+			.then((folder) => {
+				if (alive.current && folder) setPlace(folder.id);
+			})
+			.catch(() => {
+				if (alive.current) toast(t("Couldn't open the folder picker"));
+			})
+			.finally(() => {
+				browsingRef.current = false;
+				if (alive.current) setBrowsingFolder(false);
+			});
+	};
+	const sampleRef = useRef(false);
+	const [openingSample, setOpeningSample] = useState(false);
+	const openSample = () => {
+		if (sampleRef.current) return;
+		sampleRef.current = true;
+		setOpeningSample(true);
+		samplePdf()
+			.then((bytes) => {
+				if (alive.current)
+					onOpenRequest(requestForBytes("Welcome to Paperwren.pdf", bytes));
+			})
+			.catch(() => {
+				if (alive.current) toast(t("Couldn't open that file"));
+			})
+			.finally(() => {
+				sampleRef.current = false;
+				if (alive.current) setOpeningSample(false);
+			});
 	};
 	const refOf = (e: RecentEntry): FileRef => ({
 		name: e.name,
@@ -565,6 +566,8 @@ export function Home({
 								type="button"
 								className={`${s.place} ${s.addPlace}`}
 								onClick={browse}
+								disabled={browsingFolder}
+								aria-busy={browsingFolder || undefined}
 								data-testid="add-folder"
 							>
 								<FolderPlus size={16} />
@@ -617,15 +620,9 @@ export function Home({
 							<button
 								type="button"
 								className={s.sample}
-								onClick={() => {
-									samplePdf()
-										.then((bytes) =>
-											onOpenRequest(
-												requestForBytes("Welcome to Paperwren.pdf", bytes),
-											),
-										)
-										.catch(() => {});
-								}}
+								onClick={openSample}
+								disabled={openingSample}
+								aria-busy={openingSample || undefined}
 								data-testid="open-sample"
 							>
 								<BookOpen size={16} /> {t("Try a sample document")}
@@ -657,6 +654,8 @@ export function Home({
 									type="button"
 									className={s.browse}
 									onClick={browse}
+									disabled={browsingFolder}
+									aria-busy={browsingFolder || undefined}
 									data-testid="browse-folder"
 								>
 									<FolderPlus size={18} />
@@ -687,21 +686,47 @@ export function Home({
 							)}
 							{pinned.length > 0 && (
 								<>
-									<h2 className={s.section}>
-										{t("Pinned")}{" "}
-										<span className={s.bubble}>{pinned.length}</span>
+									<div className={s.section}>
+										<h2
+											style={{
+												display: "inline-flex",
+												alignItems: "center",
+												gap: 8,
+												fontSize: "inherit",
+												fontWeight: "inherit",
+												letterSpacing: "inherit",
+												textTransform: "inherit",
+												margin: 0,
+											}}
+										>
+											{t("Pinned")}{" "}
+											<span className={s.bubble}>{pinned.length}</span>
+										</h2>
 										{sortButton}
-									</h2>
+									</div>
 									<div className={s.list}>{pinned.map(row)}</div>
 								</>
 							)}
 							{recent.length > 0 && (
 								<>
-									<h2 className={s.section}>
-										{t("Recent")}{" "}
-										<span className={s.bubble}>{recent.length}</span>
+									<div className={s.section}>
+										<h2
+											style={{
+												display: "inline-flex",
+												alignItems: "center",
+												gap: 8,
+												fontSize: "inherit",
+												fontWeight: "inherit",
+												letterSpacing: "inherit",
+												textTransform: "inherit",
+												margin: 0,
+											}}
+										>
+											{t("Recent")}{" "}
+											<span className={s.bubble}>{recent.length}</span>
+										</h2>
 										{pinned.length === 0 && sortButton}
-									</h2>
+									</div>
 									<div className={s.list}>{recent.map(row)}</div>
 								</>
 							)}
@@ -734,6 +759,7 @@ export function Home({
 					SORTS.map(([value, label]) => (
 						<SheetItem
 							key={value}
+							checked={sort === value}
 							icon={
 								<Check
 									size={20}
@@ -773,6 +799,7 @@ export function Home({
 							<HandOffItems
 								file={refOf(menuFor)}
 								onDone={() => setMenuFor(null)}
+								onOpen={onOpenRequest}
 								testPrefix="menu"
 							/>
 						)}
