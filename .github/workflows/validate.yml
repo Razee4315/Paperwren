@@ -96,7 +96,7 @@ jobs:
         run: npm ci
 
       - name: Install Playwright without touching the lockfile
-        run: npm install --no-save @playwright/test@1.52.0
+        run: npm install --no-save @playwright/test@1.65.2
 
       - name: Install Chromium
         run: npx playwright install chromium --with-deps
