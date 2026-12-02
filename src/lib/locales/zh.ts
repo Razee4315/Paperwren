@@ -40,27 +40,15 @@ export const zh: Table = {
 	"Embedded object": "嵌入对象",
 	Image: "图片",
 	"Couldn't open the file picker": "无法打开文件选择器",
-	"This file": "此文件",
 	"File not found": "找不到文件",
-	"{file} has been moved or deleted. Choose it again to update this recent.":
-		"{file} 已被移动或删除。请重新选择它以更新这条记录。",
 	"Access expired": "访问权限已过期",
-	"Paperwren no longer has access to {file}. Choose it again to restore access.":
-		"Paperwren 已无法访问 {file}。请重新选择它以恢复访问。",
 	"Couldn't read the file": "无法读取文件",
-	"{file} could not be read. The app that provided it may be unavailable.":
-		"无法读取 {file}。提供它的应用可能不可用。",
 	"Empty file": "空文件",
-	"{file} contains no data.": "{file} 不包含任何数据。",
 	"File is damaged": "文件已损坏",
-	"{file} looks damaged or incomplete. Try downloading it again.":
-		"{file} 似乎已损坏或不完整。请尝试重新下载。",
 	"Unsupported file": "不支持的文件",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"Paperwren 可打开 PDF、Word、Excel、PowerPoint、OpenDocument、RTF、EPUB、CSV、Markdown、文本文件、漫画、图片和源代码。",
 	"Can't unlock this file": "无法解锁此文件",
-	"{file} is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"{file} 的保护方式 Paperwren 无法打开（证书或权限管理，而非密码）。",
 	"Couldn't show this file": "无法显示此文件",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"“{name}”包含 Paperwren 无法绘制的内容。文件本身未被改动。",
@@ -453,7 +441,6 @@ export const zh: Table = {
 	Split: "拆分",
 	"Take out": "移除",
 	"Tap pages to select them": "点按页面以选择",
-	"The document has {n} pages": "该文档共 {n} 页",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"你指定的页面将按该顺序保存为新的 PDF。",
 	"The pictures are saved together in a ZIP file.":
@@ -636,8 +623,6 @@ export const zh: Table = {
 	Bookmarks: "书签",
 	"Remove bookmark": "移除书签",
 	"Bookmark added": "已添加书签",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"还没有书签。可从菜单或按 Ctrl+D 添加。",
 	"No bookmarks yet. Add one from the menu.": "还没有书签。可从菜单添加。",
 	"{n}% through": "已读 {n}%",
 	"Bookmark this place": "为此处添加书签",
@@ -1125,9 +1110,6 @@ export const zh: Table = {
 		"此手机的网页引擎版本过旧。请更新 Android System WebView（华为手机请更新华为 WebView），然后重试。",
 	"Place another": "再放一个",
 	"File in use": "文件正在使用",
-	"{file} is open in another app that won't share it. Close it there, then try again.":
-		"{file} 已在另一个不允许共享的应用中打开。请在那里关闭它，然后重试。",
-	"{file} could not be read.": "无法读取 {file}。",
 	"Unavailable · click to locate": "不可用 · 点击以查找",
 	"Nothing to crop on these pages": "这些页面没有可裁剪的边距",
 	"Crop by hand": "手动裁剪",
@@ -1254,4 +1236,39 @@ export const zh: Table = {
 		"没有结果。请尝试其他词语或关闭搜索选项。",
 	"Hide highlights": "隐藏高亮",
 	"Show highlights": "显示高亮",
+	"“{name}” has been moved or deleted. Choose it again to update this recent.":
+		"“{name}”已被移动或删除。请重新选择它以更新这条记录。",
+	"This file has been moved or deleted. Choose it again to update this recent.":
+		"此文件已被移动或删除。请重新选择它以更新这条记录。",
+	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
+		"Paperwren 已无法访问“{name}”。请重新选择它以恢复访问。",
+	"Paperwren no longer has access to this file. Choose it again to restore access.":
+		"Paperwren 已无法访问此文件。请重新选择它以恢复访问。",
+	"“{name}” is open in another app that won't share it. Close it there, then try again.":
+		"“{name}”已在另一个不允许共享的应用中打开。请在那里关闭它，然后重试。",
+	"This file is open in another app that won't share it. Close it there, then try again.":
+		"此文件已在另一个不允许共享的应用中打开。请在那里关闭它，然后重试。",
+	"“{name}” could not be read.": "无法读取“{name}”。",
+	"This file could not be read.": "无法读取此文件。",
+	"“{name}” could not be read. The app that provided it may be unavailable.":
+		"无法读取“{name}”。提供它的应用可能不可用。",
+	"This file could not be read. The app that provided it may be unavailable.":
+		"无法读取此文件。提供它的应用可能不可用。",
+	"“{name}” contains no data.": "“{name}”不包含任何数据。",
+	"This file contains no data.": "此文件不包含任何数据。",
+	"“{name}” looks damaged or incomplete. Try downloading it again.":
+		"“{name}”似乎已损坏或不完整。请尝试重新下载。",
+	"This file looks damaged or incomplete. Try downloading it again.":
+		"此文件似乎已损坏或不完整。请尝试重新下载。",
+	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"“{name}”的保护方式 Paperwren 无法打开（证书或权限管理，而非密码）。",
+	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"此文件的保护方式 Paperwren 无法打开（证书或权限管理，而非密码）。",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"还没有书签。可从菜单或按 {key} 添加。",
+	"Show bars": "显示工具栏",
+	"Side panel": "侧边栏",
+	"Something went wrong": "出错了",
+	"Your files are untouched.": "你的文件未被改动。",
+	"The document has {n} pages": "该文档共 {n} 页",
 };

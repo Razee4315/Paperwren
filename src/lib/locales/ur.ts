@@ -41,27 +41,15 @@ export const ur: Table = {
 	"Embedded object": "شامل شدہ شے",
 	Image: "تصویر",
 	"Couldn't open the file picker": "فائل چننے والا نہیں کھل سکا",
-	"This file": "یہ فائل",
 	"File not found": "فائل نہیں ملی",
-	"{file} has been moved or deleted. Choose it again to update this recent.":
-		"{file} منتقل یا حذف ہو چکی ہے۔ اس اندراج کو تازہ کرنے کے لیے اسے دوبارہ چنیں۔",
 	"Access expired": "رسائی ختم ہو گئی",
-	"Paperwren no longer has access to {file}. Choose it again to restore access.":
-		"Paperwren کو اب {file} تک رسائی نہیں رہی۔ رسائی بحال کرنے کے لیے اسے دوبارہ چنیں۔",
 	"Couldn't read the file": "فائل نہیں پڑھی جا سکی",
-	"{file} could not be read. The app that provided it may be unavailable.":
-		"{file} نہیں پڑھی جا سکی۔ ممکن ہے اسے فراہم کرنے والی ایپ دستیاب نہ ہو۔",
 	"Empty file": "خالی فائل",
-	"{file} contains no data.": "{file} میں کوئی ڈیٹا نہیں۔",
 	"File is damaged": "فائل خراب ہے",
-	"{file} looks damaged or incomplete. Try downloading it again.":
-		"{file} خراب یا نامکمل لگتی ہے۔ اسے دوبارہ ڈاؤن لوڈ کر کے دیکھیں۔",
 	"Unsupported file": "غیر معاون فائل",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"Paperwren یہ فائلیں کھولتا ہے: PDF، Word، Excel، PowerPoint، OpenDocument، RTF، EPUB، CSV، Markdown، متن، کامک کتابیں، تصاویر اور سورس کوڈ۔",
 	"Can't unlock this file": "یہ فائل اَن لاک نہیں ہو سکتی",
-	"{file} is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"{file} ایسے طریقے سے محفوظ ہے جسے Paperwren نہیں کھول سکتا (سرٹیفکیٹ یا حقوق کا انتظام، پاس ورڈ نہیں)۔",
 	"Couldn't show this file": "یہ فائل نہیں دکھائی جا سکی",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"“{name}” میں کچھ ایسا ہے جو Paperwren نہیں دکھا سکتا۔ اصل فائل جوں کی توں ہے۔",
@@ -482,7 +470,6 @@ export const ur: Table = {
 	Split: "الگ کریں",
 	"Take out": "نکالیں",
 	"Tap pages to select them": "صفحات چننے کے لیے ان پر ٹیپ کریں",
-	"The document has {n} pages": "دستاویز میں {n} صفحات ہیں",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"آپ کے بتائے ہوئے صفحات اسی ترتیب میں ایک نئی PDF میں محفوظ ہوتے ہیں۔",
 	"The pictures are saved together in a ZIP file.":
@@ -675,8 +662,6 @@ export const ur: Table = {
 	Bookmarks: "بُک مارکس",
 	"Remove bookmark": "بُک مارک ہٹائیں",
 	"Bookmark added": "بُک مارک شامل ہو گیا",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"ابھی کوئی بُک مارک نہیں۔ مینو سے یا Ctrl+D سے شامل کریں۔",
 	"No bookmarks yet. Add one from the menu.":
 		"ابھی کوئی بُک مارک نہیں۔ مینو سے شامل کریں۔",
 	"{n}% through": "{n}% مکمل",
@@ -1215,9 +1200,6 @@ export const ur: Table = {
 		"اس فون کا ویب انجن پرانا ہے۔ Android System WebView اپ ڈیٹ کریں (Huawei فونز پر Huawei WebView)، پھر دوبارہ کوشش کریں۔",
 	"Place another": "ایک اور لگائیں",
 	"File in use": "فائل استعمال میں ہے",
-	"{file} is open in another app that won't share it. Close it there, then try again.":
-		"{file} کسی اور ایپ میں کھلی ہے جو اسے بانٹنے نہیں دیتی۔ اسے وہاں بند کریں، پھر دوبارہ کوشش کریں۔",
-	"{file} could not be read.": "{file} نہیں پڑھی جا سکی۔",
 	"Unavailable · click to locate": "دستیاب نہیں · تلاش کرنے کے لیے کلک کریں",
 	"Nothing to crop on these pages": "ان صفحات پر کاٹنے کو کچھ نہیں",
 	"Crop by hand": "خود کاٹیں",
@@ -1346,4 +1328,42 @@ export const ur: Table = {
 		"کوئی نتیجہ نہیں ملا۔ دوسرے الفاظ آزمائیں یا تلاش کے اختیارات بند کریں۔",
 	"Hide highlights": "نمایاں چھپائیں",
 	"Show highlights": "نمایاں دکھائیں",
+	"“{name}” has been moved or deleted. Choose it again to update this recent.":
+		"“{name}” منتقل یا حذف ہو چکی ہے۔ اس اندراج کو تازہ کرنے کے لیے اسے دوبارہ چنیں۔",
+	"This file has been moved or deleted. Choose it again to update this recent.":
+		"یہ فائل منتقل یا حذف ہو چکی ہے۔ اس اندراج کو تازہ کرنے کے لیے اسے دوبارہ چنیں۔",
+	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
+		"Paperwren کو اب “{name}” تک رسائی نہیں رہی۔ رسائی بحال کرنے کے لیے اسے دوبارہ چنیں۔",
+	"Paperwren no longer has access to this file. Choose it again to restore access.":
+		"Paperwren کو اب اس فائل تک رسائی نہیں رہی۔ رسائی بحال کرنے کے لیے اسے دوبارہ چنیں۔",
+	"“{name}” is open in another app that won't share it. Close it there, then try again.":
+		"“{name}” کسی اور ایپ میں کھلی ہے جو اسے بانٹنے نہیں دیتی۔ اسے وہاں بند کریں، پھر دوبارہ کوشش کریں۔",
+	"This file is open in another app that won't share it. Close it there, then try again.":
+		"یہ فائل کسی اور ایپ میں کھلی ہے جو اسے بانٹنے نہیں دیتی۔ اسے وہاں بند کریں، پھر دوبارہ کوشش کریں۔",
+	"“{name}” could not be read.": "“{name}” نہیں پڑھی جا سکی۔",
+	"This file could not be read.": "یہ فائل نہیں پڑھی جا سکی۔",
+	"“{name}” could not be read. The app that provided it may be unavailable.":
+		"“{name}” نہیں پڑھی جا سکی۔ ممکن ہے اسے فراہم کرنے والی ایپ دستیاب نہ ہو۔",
+	"This file could not be read. The app that provided it may be unavailable.":
+		"یہ فائل نہیں پڑھی جا سکی۔ ممکن ہے اسے فراہم کرنے والی ایپ دستیاب نہ ہو۔",
+	"“{name}” contains no data.": "“{name}” میں کوئی ڈیٹا نہیں۔",
+	"This file contains no data.": "اس فائل میں کوئی ڈیٹا نہیں۔",
+	"“{name}” looks damaged or incomplete. Try downloading it again.":
+		"“{name}” خراب یا نامکمل لگتی ہے۔ اسے دوبارہ ڈاؤن لوڈ کر کے دیکھیں۔",
+	"This file looks damaged or incomplete. Try downloading it again.":
+		"یہ فائل خراب یا نامکمل لگتی ہے۔ اسے دوبارہ ڈاؤن لوڈ کر کے دیکھیں۔",
+	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"“{name}” ایسے طریقے سے محفوظ ہے جسے Paperwren نہیں کھول سکتا (سرٹیفکیٹ یا حقوق کا انتظام، پاس ورڈ نہیں)۔",
+	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"یہ فائل ایسے طریقے سے محفوظ ہے جسے Paperwren نہیں کھول سکتا (سرٹیفکیٹ یا حقوق کا انتظام، پاس ورڈ نہیں)۔",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"ابھی کوئی بُک مارک نہیں۔ مینو سے یا {key} سے شامل کریں۔",
+	"Show bars": "بارز دکھائیں",
+	"Side panel": "سائیڈ پینل",
+	"Something went wrong": "کچھ غلط ہو گیا",
+	"Your files are untouched.": "آپ کی فائلیں جوں کی توں ہیں۔",
+	"The document has {n} pages": {
+		one: "دستاویز میں {n} صفحہ ہے",
+		other: "دستاویز میں {n} صفحات ہیں",
+	},
 };

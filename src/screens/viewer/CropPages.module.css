@@ -40,7 +40,7 @@
 	overflow: visible;
 }
 .mask {
-	fill: rgba(18, 18, 16, 0.5);
+	fill: var(--scrim);
 	fill-rule: evenodd;
 	pointer-events: none;
 }
@@ -52,16 +52,18 @@
 	cursor: move;
 }
 .handle {
-	fill: #fff;
+	fill: var(--surface);
 	stroke: var(--accent);
 	stroke-width: 3;
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
-	transition: r var(--t-fast) var(--ease);
+	transform-box: fill-box;
+	transform-origin: center;
+	transition: transform var(--t-fast) var(--ease);
 }
 .edgeHandle {
 	fill: var(--accent);
-	stroke: #fff;
+	stroke: var(--surface);
 	stroke-width: 2;
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
@@ -73,6 +75,14 @@
 }
 .hit:active {
 	cursor: grabbing;
+}
+@media (hover: hover) {
+	.hit:hover + .handle {
+		transform: scale(1.15);
+	}
+}
+.hit:active + .handle {
+	transform: scale(1.2);
 }
 .hit:focus-visible + .handle,
 .hit:focus-visible + .edgeHandle {
@@ -125,7 +135,7 @@
 	height: 34px;
 	padding: 0 14px;
 	border-radius: 999px;
-	border: 1px solid var(--line);
+	border: 1px solid var(--line-control);
 	background: var(--surface);
 	color: var(--text-2);
 	font-size: 14px;
@@ -139,7 +149,10 @@
 	color: var(--on-accent);
 }
 .chip:disabled {
-	opacity: 0.5;
+	background: var(--surface-2);
+	border-color: var(--line);
+	color: var(--text-3);
+	cursor: default;
 }
 :global(html.desktop) .chip {
 	height: 28px;

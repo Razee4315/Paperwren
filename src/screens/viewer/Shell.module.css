@@ -125,7 +125,8 @@
 	gap: 4px;
 	flex-shrink: 0;
 	height: 40px;
-	padding: 0 4px 0 8px;
+	padding-block: 0;
+	padding-inline: 8px 4px;
 	border-bottom: 1px solid var(--line);
 }
 .sideHead > button {
@@ -153,8 +154,10 @@
 	width: 32px;
 	padding: 0;
 }
-.sideTab:hover {
-	color: var(--text);
+@media (hover: hover) {
+	.sideTab:hover {
+		color: var(--text);
+	}
 }
 .sideTab[aria-selected="true"] {
 	background: var(--accent-soft);
@@ -181,9 +184,11 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.sideItem:hover {
-	background: var(--surface-2);
-	color: var(--text);
+@media (hover: hover) {
+	.sideItem:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
 }
 /* The same list in a sheet on a phone: rows a thumb can hit. */
 .listItem {
@@ -197,8 +202,10 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.listItem:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.listItem:hover {
+		background: var(--surface-2);
+	}
 }
 .sideEmpty {
 	padding: 16px 8px;
@@ -227,6 +234,9 @@
 	transform: scaleX(0);
 	transform-origin: left center;
 	pointer-events: none;
+}
+:global(html[dir="rtl"]) .progress {
+	transform-origin: right center;
 }
 /* Zoom level, shown only while a gesture is changing it. */
 .hud {
@@ -302,9 +312,8 @@
 /* ---------- A phone held sideways ----------
  * Height is what a sideways phone lacks: the top bar is a desktop's
  * height, and the bottom bar is a rail at the inline end (the left in
- * Arabic and Urdu) with its controls in a column. The rail keeps its
- * column even while it floats, so the document never changes width;
- * it slides aside instead of down. --rail tells Shell.tsx the bottom
+ * Arabic and Urdu) with its controls in a column. A floating rail
+ * slides over the document. --rail tells Shell.tsx the bottom
  * bar takes no room at the foot. */
 @media (orientation: landscape) and (max-height: 500px) {
 	:global(html:not(.desktop)) .shell {
@@ -336,15 +345,22 @@
 	}
 	:global(html:not(.desktop)) .shell > .hiddenBottom {
 		margin-bottom: 0;
-		margin-inline-end: -120px;
+		margin-inline-end: calc(-1 * (64px + var(--safe-right)));
 	}
-	/* Floating, the rail stays in its column (the top bar lies over its
-	 * head, so its controls start under it) and moves by transform. */
+	:global(html[dir="rtl"]:not(.desktop)) .shell > .hiddenBottom {
+		margin-inline-end: calc(-1 * (64px + var(--safe-left)));
+	}
+	:global(html:not(.desktop)) .shell[data-floating] > .body {
+		grid-column: 1 / -1;
+	}
 	:global(html:not(.desktop)) .shell[data-floating] > .bottom {
-		position: relative;
+		position: absolute;
+		grid-area: auto;
 		left: auto;
 		right: auto;
-		bottom: auto;
+		inset-inline-end: 0;
+		top: 0;
+		bottom: 0;
 		/* Under the top bar, whose end it would otherwise cover. */
 		z-index: 9;
 		padding-top: var(--bars-top, 0px);
@@ -358,13 +374,19 @@
 	:global(html[dir="rtl"]:not(.desktop)) .shell[data-floating] > .hiddenBottom {
 		transform: translateX(-100%);
 	}
-	/* In full screen the document has the whole width, and the rail
-	 * comes back over its edge for a tap. */
-	:global(html:not(.desktop)) .shell[data-floating][data-immersed] > .bottom {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		inset-inline-end: 0;
+	/* The document keeps its width. Only the scrubber clears the rail. */
+	:global(html:not(.desktop)) .shell[data-floating] .scrub {
+		inset-inline-end: max(var(--safe-right), var(--scrub-end, 0px));
+	}
+	:global(html[dir="rtl"]:not(.desktop)) .shell[data-floating] .scrub {
+		direction: rtl;
+		inset-inline-end: max(var(--safe-left), var(--scrub-end, 0px));
+	}
+	:global(html:not(.desktop))
+		.shell[data-floating]
+		> .top:not([inert])
+		~ .body {
+		--scrub-end: var(--rail-width, 0px);
 	}
 	/* The controls, one under another: the zoom first, then the page,
 	 * then the rest. More than the height holds scroll. Auto margins
@@ -433,6 +455,10 @@
 	padding: 0 calc(4px + var(--safe-right)) 0 calc(12px + var(--safe-left));
 	border-top: 1px solid var(--line);
 }
+:global(html[dir="rtl"]) .find {
+	padding-left: calc(4px + var(--safe-left));
+	padding-right: calc(12px + var(--safe-right));
+}
 .find input {
 	flex: 1;
 	min-width: 0;
@@ -480,15 +506,18 @@ button.findCount {
 /* A switch in the find bar: match case, whole words. */
 .findOption {
 	flex-shrink: 0;
-	height: 28px;
+	min-width: 44px;
+	height: 44px;
 	padding: 0 8px;
 	border-radius: var(--r-s);
 	font-size: 12px;
 	font-weight: 800;
 	color: var(--text-3);
 }
-.findOption:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.findOption:hover {
+		background: var(--surface-2);
+	}
 }
 .findOption[aria-pressed="true"] {
 	background: var(--accent-soft);
@@ -504,10 +533,15 @@ button.findCount {
 	inset-inline-end: 16px;
 	width: min(460px, calc(100vw - 32px));
 	height: 44px;
-	padding: 0 4px 0 6px;
+	padding-block: 0;
+	padding-inline: 6px 4px;
 	border: 1px solid var(--line-control);
 	border-radius: var(--r-m);
 	background: var(--surface);
+}
+:global(html.desktop) .findOption {
+	min-width: 0;
+	height: 28px;
 }
 :global(html.desktop) .find input {
 	height: 30px;
@@ -670,9 +704,6 @@ button.findCount {
 	width: 40px;
 	height: 40px;
 }
-.zoom > button:hover:not(:disabled) {
-	background: var(--surface-3);
-}
 .zoomValue {
 	min-width: 76px;
 	height: 40px;
@@ -685,8 +716,13 @@ button.findCount {
 	color: var(--text);
 	transition: color var(--t-fast) var(--ease);
 }
-.zoomValue:hover {
-	color: var(--accent);
+@media (hover: hover) {
+	.zoom > button:hover:not(:disabled) {
+		background: var(--surface-3);
+	}
+	.zoomValue:hover {
+		color: var(--accent);
+	}
 }
 /* The label and every label it may show share one cell: the widest
  * sets the width, only the one in use is seen. */
@@ -855,8 +891,10 @@ button.findCount {
 	font-variant-numeric: tabular-nums;
 	color: var(--text-2);
 }
-.speechRate:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.speechRate:hover {
+		background: var(--surface-2);
+	}
 }
 
 /* Dim the screen: a shade over the document, never the system's own

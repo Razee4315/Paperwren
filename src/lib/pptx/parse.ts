@@ -855,6 +855,8 @@ function readPaths(custGeom: Element | null, box: Box): GeomPath[] {
 	return out;
 }
 
+const MAX_TREE_DEPTH = 64;
+
 interface Context {
 	pkg: Pkg;
 	pal: Palette;
@@ -869,6 +871,10 @@ interface Context {
 	layoutPart?: string;
 	masterPart?: string;
 	themePart?: string;
+	/** Parts currently on the diagram recursion stack, to stop cycles. */
+	visited: Set<string>;
+	/** Current nesting depth across groups, diagrams, and AlternateContent. */
+	depth: number;
 	/** Group transform: child space -> slide space. */
 	map: (b: Box) => Box;
 }
@@ -1266,6 +1272,7 @@ function readDiagram(
 	ctx: Context,
 	out: SlideElement[],
 ): boolean {
+	if (ctx.depth >= MAX_TREE_DEPTH) return false;
 	const model = ctx.rels.get(relId(kid(data, "relIds"), "dm") ?? "");
 	const modelDoc = model && !model.external ? ctx.pkg.xml(model.target) : null;
 	const named = attrOf(
@@ -1278,29 +1285,36 @@ function readDiagram(
 	const rel =
 		(named ? ctx.rels.get(named) : undefined) ??
 		(drawings.length === 1 ? drawings[0] : undefined);
-	if (!rel || rel.external) return false;
+	if (!rel || rel.external || ctx.visited.has(rel.target)) return false;
 	const tree = kid(ctx.pkg.xml(rel.target)?.documentElement, "spTree");
 	if (!tree) return false;
 	const before = out.length;
 	const parent = ctx.map;
-	readTree(
-		tree,
-		{
-			...ctx,
-			part: rel.target,
-			rels: ctx.pkg.rels(rel.target),
-			layoutTree: null,
-			masterTree: null,
-			// The drawing's coordinates start at the frame's corner.
-			map: (b) => parent({ ...b, x: box.x + b.x, y: box.y + b.y }),
-		},
-		out,
-		false,
-	);
+	ctx.visited.add(rel.target);
+	try {
+		readTree(
+			tree,
+			{
+				...ctx,
+				part: rel.target,
+				rels: ctx.pkg.rels(rel.target),
+				layoutTree: null,
+				masterTree: null,
+				depth: ctx.depth + 1,
+				// The drawing's coordinates start at the frame's corner.
+				map: (b) => parent({ ...b, x: box.x + b.x, y: box.y + b.y }),
+			},
+			out,
+			false,
+		);
+	} finally {
+		ctx.visited.delete(rel.target);
+	}
 	return out.length > before;
 }
 
 function readFrame(frame: Element, ctx: Context, out: SlideElement[]) {
+	if (ctx.depth >= MAX_TREE_DEPTH) return;
 	const box = readXfrm(kid(frame, "xfrm"));
 	if (!box) return;
 	const data = path(frame, "graphic", "graphicData");
@@ -1401,6 +1415,7 @@ function readTree(
 	out: SlideElement[],
 	inheritOnly: boolean,
 ) {
+	if (!tree || ctx.depth >= MAX_TREE_DEPTH) return;
 	for (const el of kids(tree)) {
 		switch (el.localName) {
 			case "sp":
@@ -1419,7 +1434,7 @@ function readTree(
 				const chOff = kid(xfrm, "chOff");
 				const chExt = kid(xfrm, "chExt");
 				if (!outer || !chOff || !chExt) {
-					readTree(el, ctx, out, inheritOnly);
+					readTree(el, { ...ctx, depth: ctx.depth + 1 }, out, inheritOnly);
 					break;
 				}
 				const cx = px(attrOf(chOff, "x"));
@@ -1431,6 +1446,7 @@ function readTree(
 					el,
 					{
 						...ctx,
+						depth: ctx.depth + 1,
 						map: (b) =>
 							parent({
 								...b,
@@ -1470,7 +1486,8 @@ function readTree(
 					);
 				});
 				const content = choice ?? kid(el, "Fallback");
-				if (content) readTree(content, ctx, out, inheritOnly);
+				if (content)
+					readTree(content, { ...ctx, depth: ctx.depth + 1 }, out, inheritOnly);
 				break;
 			}
 		}
@@ -1655,6 +1672,8 @@ function* readDeck(bytes: Uint8Array): Generator<undefined, Presentation> {
 			...base,
 			part: p,
 			rels: r,
+			visited: new Set(p ? [p] : []),
+			depth: 0,
 		});
 
 		const elements: SlideElement[] = [];

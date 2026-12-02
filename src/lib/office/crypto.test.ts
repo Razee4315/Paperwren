@@ -1,6 +1,6 @@
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import { isEncryptedPackage, sniffFormat } from "../sniff";
 import { decryptPackage } from "./crypto";
@@ -18,10 +18,20 @@ function lookup(bytes: Uint8Array) {
 }
 
 describe("password-protected Office files", () => {
+	const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, "crypto");
 	beforeAll(() => {
 		// jsdom has no WebCrypto of its own; browsers and workers do.
-		if (!globalThis.crypto?.subtle)
-			Object.defineProperty(globalThis, "crypto", { value: webcrypto });
+		if (!globalThis.crypto?.subtle) {
+			Object.defineProperty(globalThis, "crypto", {
+				value: webcrypto,
+				configurable: true,
+			});
+		}
+	});
+	afterAll(() => {
+		if (originalCrypto) {
+			Object.defineProperty(globalThis, "crypto", originalCrypto);
+		}
 	});
 
 	const cases: Array<[string, string, string]> = [
@@ -51,20 +61,81 @@ describe("password-protected Office files", () => {
 				plain.endsWith("xlsx") ? "xlsx" : "docx",
 			);
 		},
-		30_000,
+		60_000,
 	);
 
 	// Each try derives a key from the password (100 000 rounds of
-	// SHA-512): slow while the whole suite runs at once.
+	// SHA-512): run one wrong password per test with generous timeout so
+	// parallel CI runs do not flake.
 	it.each(cases)(
 		"%s: a wrong password is refused",
 		async (_, locked) => {
 			const streams = lookup(read(`viewer-regressions/${locked}`));
 			await expect(decryptPackage(streams, "Wren")).rejects.toThrow("password");
+		},
+		60_000,
+	);
+
+	it.each(cases)(
+		"%s: an empty password is refused",
+		async (_, locked) => {
+			const streams = lookup(read(`viewer-regressions/${locked}`));
 			await expect(decryptPackage(streams, "")).rejects.toThrow("password");
 		},
-		30_000,
+		60_000,
 	);
+
+	it("rejects out-of-range agile parameters and truncated standard headers", async () => {
+		const agileInfo = (attrs: string) => {
+			const xml = new TextEncoder().encode(
+				`<encryption><keyData saltValue="AAAAAAAAAAAAAAAAAAAAAA==" cipherAlgorithm="AES" cipherChaining="ChainingModeCBC" hashAlgorithm="SHA512" blockSize="16" keyBits="256" hashSize="64"/><keyEncryptors><keyEncryptor><encryptedKey saltValue="AAAAAAAAAAAAAAAAAAAAAA==" cipherAlgorithm="AES" cipherChaining="ChainingModeCBC" hashAlgorithm="SHA512" ${attrs}/></keyEncryptor></keyEncryptors></encryption>`,
+			);
+			const info = new Uint8Array(8 + xml.length);
+			info.set([4, 0, 4, 0, 0, 0, 0, 0]);
+			info.set(xml, 8);
+			return (name: string) =>
+				name === "EncryptionInfo" ? info : new Uint8Array(32);
+		};
+		await expect(
+			decryptPackage(
+				agileInfo('blockSize="32" keyBits="256" hashSize="64" spinCount="100"'),
+				"x",
+			),
+		).rejects.toThrow("corrupt: block size");
+		await expect(
+			decryptPackage(
+				agileInfo('blockSize="16" keyBits="512" hashSize="64" spinCount="100"'),
+				"x",
+			),
+		).rejects.toThrow("corrupt: key bits");
+		await expect(
+			decryptPackage(
+				agileInfo('blockSize="16" keyBits="256" hashSize="12" spinCount="100"'),
+				"x",
+			),
+		).rejects.toThrow("corrupt: hash size");
+		await expect(
+			decryptPackage(
+				agileInfo(
+					'blockSize="16" keyBits="256" hashSize="64" spinCount="1000001"',
+				),
+				"x",
+			),
+		).rejects.toThrow("corrupt: spin count");
+
+		// Truncated standard header (version 3.2, claims headerSize 1000).
+		const stdInfo = new Uint8Array(16);
+		const view = new DataView(stdInfo.buffer);
+		view.setUint16(0, 3, true);
+		view.setUint16(2, 2, true);
+		view.setUint32(8, 1000, true);
+		await expect(
+			decryptPackage(
+				(name) => (name === "EncryptionInfo" ? stdInfo : new Uint8Array(32)),
+				"x",
+			),
+		).rejects.toThrow("corrupt: header size");
+	});
 
 	it("says so when the scheme is one it does not read", async () => {
 		// Extensible encryption: version 4.3.

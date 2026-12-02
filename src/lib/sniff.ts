@@ -31,14 +31,54 @@ function isoPicture(bytes: Uint8Array): string | null {
 	return null;
 }
 
-/** An SVG drawing: XML text whose first element is <svg>. */
+function skipWs(text: string, start: number): number {
+	let i = start;
+	while (i < text.length) {
+		const c = text.charCodeAt(i);
+		if (c === 32 || c === 9 || c === 10 || c === 13 || c === 12) i++;
+		else break;
+	}
+	return i;
+}
+
+function skipComments(text: string, start: number): number {
+	let i = skipWs(text, start);
+	while (text.startsWith("<!--", i)) {
+		const end = text.indexOf("-->", i + 4);
+		if (end < 0) return -1;
+		i = skipWs(text, end + 3);
+	}
+	return i;
+}
+
+/** An SVG drawing: XML text whose first element is <svg>. Forward-only
+ * linear scan so repeated comments cannot trigger regex backtracking. */
 function isSvg(bytes: Uint8Array): boolean {
 	const head = new TextDecoder("utf-8")
 		.decode(bytes.subarray(0, 2048))
 		.replace(/^\uFEFF/, "");
-	return /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE\s+svg[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(
-		head,
-	);
+	let i = skipWs(head, 0);
+	if (head.slice(i, i + 5).toLowerCase() === "<?xml") {
+		const end = head.indexOf(">", i + 5);
+		if (end < 0) return false;
+		i = end + 1;
+	}
+	i = skipComments(head, i);
+	if (i < 0) return false;
+	if (head.slice(i, i + 9).toUpperCase() === "<!DOCTYPE") {
+		const after = skipWs(head, i + 9);
+		if (after > i + 9 && head.slice(after, after + 3).toLowerCase() === "svg") {
+			const nextCh = head[after + 3];
+			if (!nextCh || /[\s>[\]]/.test(nextCh)) {
+				const end = head.indexOf(">", after + 3);
+				if (end < 0) return false;
+				i = end + 1;
+			}
+		}
+	}
+	i = skipComments(head, i);
+	if (i < 0) return false;
+	return /^<svg[\s>]/i.test(head.slice(i, i + 5));
 }
 
 /** A picture's type from its first bytes, or null. */

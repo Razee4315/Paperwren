@@ -1,4 +1,4 @@
-import { locale, msg, t } from "@/lib/i18n";
+import { formatDate, locale, msg, t } from "@/lib/i18n";
 import { inkFromPhoto, inkRgb, readPhoto } from "@/lib/inkFromPhoto";
 import {
 	type Signature,
@@ -11,6 +11,7 @@ import { Check, ImageUp } from "lucide-react";
 import {
 	type CSSProperties,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -147,9 +148,10 @@ export function StampPad({
 	const [oneInk, setOneInk] = useState(false);
 	const [keep, setKeep] = useState(true);
 
+	const tabsId = useId();
 	const presets = [t("APPROVED"), t("PAID"), t("RECEIVED"), t("CONFIDENTIAL")];
 	const date = withDate
-		? new Date().toLocaleDateString(locale(), { dateStyle: "medium" })
+		? formatDate(new Date(), { dateStyle: "medium" })
 		: null;
 	const made = useMemo(
 		() => (words.trim() ? drawStamp(words, date, ink, shape) : null),
@@ -237,11 +239,13 @@ export function StampPad({
 			open
 			wide
 			title={t("Your stamp")}
-			onClose={onClose}
+			onClose={() => {
+				if (!busy) onClose();
+			}}
 			testId="stamp-pad"
 			actions={
 				<>
-					<Button variant="ghost" onClick={onClose}>
+					<Button variant="ghost" disabled={busy} onClick={onClose}>
 						{t("Cancel")}
 					</Button>
 					<Button
@@ -258,6 +262,8 @@ export function StampPad({
 			<div
 				className={s.ways}
 				role="tablist"
+				data-roving-tabs=""
+				aria-label={t("How")}
 				style={{ "--n": 2, "--i": way === "make" ? 0 : 1 } as CSSProperties}
 			>
 				{(
@@ -268,9 +274,11 @@ export function StampPad({
 				).map(([value, label]) => (
 					<button
 						key={value}
+						id={`${tabsId}-tab-${value}`}
 						type="button"
 						role="tab"
 						aria-selected={way === value}
+						aria-controls={`${tabsId}-panel`}
 						className={s.way}
 						onClick={() => setWay(value)}
 						data-testid={`stamp-${value}`}
@@ -299,7 +307,12 @@ export function StampPad({
 			</div>
 
 			{way === "make" ? (
-				<div className={s.stampMake}>
+				<div
+					id={`${tabsId}-panel`}
+					role="tabpanel"
+					aria-labelledby={`${tabsId}-tab-make`}
+					className={s.stampMake}
+				>
 					<input
 						className={s.field}
 						value={words}
@@ -310,7 +323,11 @@ export function StampPad({
 						dir="auto"
 						data-testid="stamp-text"
 					/>
-					<div className={s.presets}>
+					<div
+						className={s.presets}
+						role="toolbar"
+						aria-label={t("Stamp text")}
+					>
 						{presets.map((word) => (
 							<button
 								key={word}
@@ -324,7 +341,7 @@ export function StampPad({
 						))}
 					</div>
 					<div className={s.stampOptions}>
-						<div className={s.inkChoices}>
+						<div className={s.inkChoices} role="toolbar" aria-label={t("Ink")}>
 							{INKS.map(([colour, label]) => (
 								<button
 									key={colour}
@@ -341,7 +358,11 @@ export function StampPad({
 								</button>
 							))}
 						</div>
-						<fieldset className={s.shapes}>
+						<fieldset
+							className={s.shapes}
+							role="toolbar"
+							aria-label={t("Shape")}
+						>
 							<legend className="visually-hidden">{t("Shape")}</legend>
 							{(
 								[
@@ -374,7 +395,12 @@ export function StampPad({
 					</label>
 				</div>
 			) : (
-				<div className={s.photo}>
+				<div
+					id={`${tabsId}-panel`}
+					role="tabpanel"
+					aria-labelledby={`${tabsId}-tab-upload`}
+					className={s.photo}
+				>
 					{opaque && (
 						<label className={s.keep}>
 							<input

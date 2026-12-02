@@ -24,6 +24,8 @@ export interface PdfStreamSource {
 	/** The same bytes `fileSample` in docMarks.ts takes of the whole
 	 * file, so the marks of a document keep their key. */
 	readSample(): Promise<Uint8Array>;
+	/** Release any native descriptor kept open for range reads. */
+	close?(): void;
 }
 
 /** A PDF larger than this is streamed: its first page shows before the
@@ -43,16 +45,12 @@ const RUST_PIECE = 4 * 1024 * 1024;
  * synchronous, so each piece is kept short. */
 const BRIDGE_PIECE = 1024 * 1024;
 
-/** MainActivity's range reads (after 1.8.1). */
-interface RangeBridge {
-	readRange?(target: string, offset: number, length: number): string | null;
-	fileSize?(target: string): number;
-}
+type AndroidExtras = NonNullable<Window["__paperwrenAndroidExtras"]>;
+type RangeBridge = Required<Pick<AndroidExtras, "readRange" | "fileSize">> &
+	Pick<AndroidExtras, "closeRange">;
 
-const bridge = (): RangeBridge | undefined =>
-	typeof window === "undefined"
-		? undefined
-		: (window.__paperwrenAndroidExtras as unknown as RangeBridge | undefined);
+const bridge = (): AndroidExtras | undefined =>
+	typeof window === "undefined" ? undefined : window.__paperwrenAndroidExtras;
 
 /** Whether this file can be read a piece at a time here. */
 export function canStream(reopen: Reopen): boolean {
@@ -81,6 +79,7 @@ type Reader = {
 	read(offset: number, length: number): Promise<Uint8Array>;
 	/** Synchronous reads give the page a turn between pieces. */
 	yields: boolean;
+	close?(): void;
 };
 
 let coreApi: Promise<typeof import("@tauri-apps/api/core")> | null = null;
@@ -106,7 +105,7 @@ async function rustReader(path: string): Promise<Reader> {
 	};
 }
 
-function bridgeReader(uri: string, b: Required<RangeBridge>): Reader {
+function bridgeReader(uri: string, b: RangeBridge): Reader {
 	const size = b.fileSize(uri);
 	if (!(size >= 0)) throw new Error("size unknown");
 	return {
@@ -117,6 +116,13 @@ function bridgeReader(uri: string, b: Required<RangeBridge>): Reader {
 			const text = b.readRange(uri, offset, length);
 			if (text == null) throw new Error("unreadable");
 			return fromBase64(text);
+		},
+		close() {
+			try {
+				b.closeRange?.(uri);
+			} catch {
+				// Older shells may not expose closeRange.
+			}
 		},
 	};
 }
@@ -131,7 +137,11 @@ export async function streamSource(
 	if (reopen.kind === "uri") {
 		const b = bridge();
 		if (!b?.readRange || !b.fileSize) return null;
-		reader = bridgeReader(reopen.uri, b as Required<RangeBridge>);
+		reader = bridgeReader(reopen.uri, {
+			readRange: b.readRange.bind(b),
+			fileSize: b.fileSize.bind(b),
+			closeRange: b.closeRange?.bind(b),
+		});
 	} else if (reopen.kind === "path" || reopen.kind === "managed") {
 		reader = await rustReader(reopen.path);
 	} else return null;
@@ -182,7 +192,7 @@ export async function streamSource(
 		return out;
 	};
 
-	return { size, readRange, readSample };
+	return { size, readRange, readSample, close: reader.close };
 }
 
 /** What `getDocument` is given for a streamed PDF. */
@@ -225,7 +235,9 @@ export function createRangeTransport(
 		}
 
 		abort() {
+			if (this.ended) return;
 			this.ended = true;
+			source.close?.();
 		}
 	}
 	return new Transport(source.size, null);

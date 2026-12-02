@@ -43,11 +43,9 @@ mod save;
 mod store;
 mod trace;
 
-#[cfg(desktop)]
-use std::path::Path;
-use std::path::PathBuf;
-use std::sync::Mutex;
-use std::time::SystemTime;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 use tauri::Manager;
@@ -61,6 +59,218 @@ const IMPORTS_MAX_BYTES: u64 = 250 * 1024 * 1024;
 /// few 64 KiB pieces at a time; a bound here means no request can make
 /// the app hold a large file whole.
 const RANGE_MAX_BYTES: u32 = 4 * 1024 * 1024;
+
+/// Maximum open file handles kept for repeated `read_file_range` chunks.
+const RANGE_CACHE_CAP: usize = 8;
+
+/// Idle time after which a cached `read_file_range` handle is evicted.
+const RANGE_CACHE_IDLE: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct FileStamp {
+    len: u64,
+    modified: Option<SystemTime>,
+    #[cfg(unix)]
+    id: (u64, u64),
+}
+
+impl FileStamp {
+    fn from_meta(meta: &std::fs::Metadata) -> Self {
+        #[cfg(unix)]
+        let id = {
+            use std::os::unix::fs::MetadataExt;
+            (meta.dev(), meta.ino())
+        };
+        Self {
+            len: meta.len(),
+            modified: meta.modified().ok(),
+            #[cfg(unix)]
+            id,
+        }
+    }
+}
+
+struct RangeEntry {
+    raw_path: String,
+    canonical: PathBuf,
+    stamp: FileStamp,
+    file: Arc<std::fs::File>,
+    last_used: Instant,
+}
+
+/// Small bounded LRU cache of validated open files for `read_file_range`.
+/// Repeated 256 KiB chunks reuse the open handle with positional reads
+/// instead of re-canonicalizing and re-opening the file on every chunk.
+struct RangeCache(Mutex<Vec<RangeEntry>>);
+
+impl RangeCache {
+    fn new() -> Self {
+        Self(Mutex::new(Vec::new()))
+    }
+
+    fn invalidate_path(&self, path: &Path) {
+        let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        entries.retain(|e| e.canonical != path && Path::new(&e.raw_path) != path);
+    }
+
+    fn invalidate_all(&self) {
+        let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        entries.clear();
+    }
+
+    fn read_range<F>(
+        &self,
+        path: &str,
+        offset: u64,
+        length: u64,
+        resolve: F,
+    ) -> AppResult<Vec<u8>>
+    where
+        F: FnOnce(&str) -> AppResult<PathBuf>,
+    {
+        self.read_range_at(path, offset, length, Instant::now(), resolve)
+    }
+
+    fn read_range_at<F>(
+        &self,
+        path: &str,
+        offset: u64,
+        length: u64,
+        now: Instant,
+        resolve: F,
+    ) -> AppResult<Vec<u8>>
+    where
+        F: FnOnce(&str) -> AppResult<PathBuf>,
+    {
+        // Fast path: reuse an already-validated handle when the path still
+        // refers to a non-symlink file with the exact same size and mtime
+        // (and device/inode on Unix).
+        let hit = {
+            let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            prune_idle(&mut entries, now);
+            entries
+                .iter()
+                .find(|e| e.raw_path == path)
+                .map(|e| (Arc::clone(&e.file), e.canonical.clone(), e.stamp))
+        };
+        if let Some((file, canonical, stamp)) = hit {
+            let still_same = std::fs::symlink_metadata(path).ok().is_some_and(|m| {
+                !m.file_type().is_symlink() && m.is_file() && FileStamp::from_meta(&m) == stamp
+            });
+            if still_same {
+                {
+                    let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(entry) = entries.iter_mut().find(|e| e.raw_path == path) {
+                        entry.last_used = now;
+                    }
+                }
+                if let Ok(bytes) = read_range_from_file(&file, stamp.len, offset, length) {
+                    return Ok(bytes);
+                }
+            }
+            self.invalidate_path(&canonical);
+        }
+
+        // Cache miss or stale metadata: resolve and validate through `resolve`.
+        let canonical = resolve(path)?;
+        let expected_stamp = FileStamp::from_meta(&std::fs::metadata(&canonical)?);
+
+        // Another spelling of the same canonical file may already be cached.
+        let by_canonical = {
+            let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            prune_idle(&mut entries, now);
+            if let Some(entry) = entries
+                .iter_mut()
+                .find(|e| e.canonical == canonical && e.stamp == expected_stamp)
+            {
+                entry.last_used = now;
+                Some(Arc::clone(&entry.file))
+            } else {
+                None
+            }
+        };
+        if let Some(file) = by_canonical {
+            if let Ok(bytes) = read_range_from_file(&file, expected_stamp.len, offset, length) {
+                return Ok(bytes);
+            }
+            self.invalidate_path(&canonical);
+        }
+
+        let file = Arc::new(std::fs::File::open(&canonical)?);
+        let stamp = FileStamp::from_meta(&file.metadata()?);
+        {
+            let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            prune_idle(&mut entries, now);
+            entries.retain(|e| e.raw_path != path && e.canonical != canonical);
+            if entries.len() >= RANGE_CACHE_CAP {
+                if let Some((oldest, _)) = entries
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, e)| e.last_used)
+                {
+                    entries.swap_remove(oldest);
+                }
+            }
+            entries.push(RangeEntry {
+                raw_path: path.to_owned(),
+                canonical: canonical.clone(),
+                stamp,
+                file: Arc::clone(&file),
+                last_used: now,
+            });
+        }
+        match read_range_from_file(&file, stamp.len, offset, length) {
+            Ok(bytes) => Ok(bytes),
+            Err(err) => {
+                self.invalidate_path(&canonical);
+                Err(err.into())
+            }
+        }
+    }
+}
+
+fn prune_idle(entries: &mut Vec<RangeEntry>, now: Instant) {
+    entries.retain(|e| now.saturating_duration_since(e.last_used) <= RANGE_CACHE_IDLE);
+}
+
+fn read_positional(file: &std::fs::File, offset: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileExt;
+        file.seek_read(buf, offset)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileExt;
+        file.read_at(buf, offset)
+    }
+}
+
+/// Read up to `length` bytes from `file` starting at `offset`, clamping
+/// the initial allocation to the bytes actually remaining in the file.
+fn read_range_from_file(
+    file: &std::fs::File,
+    file_len: u64,
+    offset: u64,
+    length: u64,
+) -> std::io::Result<Vec<u8>> {
+    let want = file_len.saturating_sub(offset).min(length) as usize;
+    if want == 0 {
+        return Ok(Vec::new());
+    }
+    let mut buf = vec![0u8; want];
+    let mut filled = 0;
+    while filled < want {
+        match read_positional(file, offset + filled as u64, &mut buf[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    buf.truncate(filled);
+    Ok(buf)
+}
 
 /// The largest copy `save_as` writes. What the app makes (a filled-in
 /// form, pages put together) is far smaller; the bound keeps a page from
@@ -158,13 +368,21 @@ async fn imports_stats(app: tauri::AppHandle) -> AppResult<imports::Stats> {
 #[tauri::command]
 async fn imports_clear(app: tauri::AppHandle) -> AppResult<()> {
     let root = imports_dir(&app)?;
-    blocking(move || imports::clear(&root)).await
+    blocking(move || {
+        app.state::<RangeCache>().invalidate_all();
+        imports::clear(&root)
+    })
+    .await
 }
 
 #[tauri::command]
 async fn imports_remove(app: tauri::AppHandle, paths: Vec<String>) -> AppResult<u64> {
     let root = imports_dir(&app)?;
-    blocking(move || Ok(imports::remove(&root, &paths))).await
+    blocking(move || {
+        app.state::<RangeCache>().invalidate_all();
+        Ok(imports::remove(&root, &paths))
+    })
+    .await
 }
 
 /// `keep` lists the managed copies still referenced by recents,
@@ -176,6 +394,7 @@ async fn imports_prune(
 ) -> AppResult<imports::PruneReport> {
     let root = imports_dir(&app)?;
     blocking(move || {
+        app.state::<RangeCache>().invalidate_all();
         Ok(imports::prune(
             &root,
             &keep,
@@ -233,14 +452,27 @@ fn private_dirs(app: &tauri::AppHandle) -> &'static Private {
 }
 
 /// `dir` once links are resolved, or, while it is not made yet, its
-/// parent's resolved form with its name: a folder made later still
-/// compares the same.
+/// deepest existing ancestor's resolved form with the remaining
+/// components appended: a path that does not exist yet still compares
+/// against canonicalized private folders.
 #[cfg(desktop)]
-fn resolved(dir: &Path) -> Option<PathBuf> {
-    dir.canonicalize().ok().or_else(|| {
-        let parent = dir.parent()?.canonicalize().ok()?;
-        Some(parent.join(dir.file_name()?))
-    })
+fn resolved(path: &Path) -> Option<PathBuf> {
+    if let Ok(real) = path.canonicalize() {
+        return Some(real);
+    }
+    let mut tail = Vec::new();
+    let mut cur = path;
+    while let Some(name) = cur.file_name() {
+        tail.push(name.to_os_string());
+        cur = cur.parent()?;
+        if let Ok(mut real) = cur.canonicalize() {
+            for part in tail.into_iter().rev() {
+                real.push(part);
+            }
+            return Some(real);
+        }
+    }
+    None
 }
 
 /// Whether the resolved path `real` is one of the app's own files (or
@@ -303,8 +535,15 @@ async fn list_folder(
                     "not a path on this computer",
                 ));
             }
-            not_private(&app, &root.canonicalize()?, false)?;
-            folder::list(&root, &extensions, limits)
+            let real = root.canonicalize()?;
+            if !open::on_this_computer(&real) {
+                return Err(AppError::new(
+                    error::ErrorKind::Path,
+                    "not a path on this computer",
+                ));
+            }
+            not_private(&app, &real, false)?;
+            folder::list(&root, &extensions, limits, &private_dirs(&app).dirs)
         })
         .await
     }
@@ -343,9 +582,9 @@ fn readable(app: &tauri::AppHandle, path: &str) -> AppResult<PathBuf> {
 
 /// Up to `length` bytes of a document from `offset`, as raw bytes (no
 /// JSON). Fewer at the end of the file, none past it. pdf.js reads a
-/// large PDF this way: the pages it draws, and little else. The path is
-/// checked off the async workers too: resolving it is a call to the
-/// disk, made once for each piece.
+/// large PDF this way: the pages it draws, and little else. Repeated
+/// chunks reuse a bounded open-file LRU cache (`RangeCache`) with
+/// positional reads off the async workers.
 #[tauri::command]
 async fn read_file_range(
     app: tauri::AppHandle,
@@ -355,13 +594,8 @@ async fn read_file_range(
 ) -> AppResult<tauri::ipc::Response> {
     let length = u64::from(length.min(RANGE_MAX_BYTES));
     let bytes = blocking(move || {
-        use std::io::{Read, Seek, SeekFrom};
-        let target = readable(&app, &path)?;
-        let mut file = std::fs::File::open(&target)?;
-        file.seek(SeekFrom::Start(offset))?;
-        let mut buf = Vec::with_capacity(length as usize);
-        file.take(length).read_to_end(&mut buf)?;
-        Ok(buf)
+        app.state::<RangeCache>()
+            .read_range(&path, offset, length, |p| readable(&app, p))
     })
     .await?;
     Ok(tauri::ipc::Response::new(bytes))
@@ -440,7 +674,8 @@ fn opened(app: &tauri::AppHandle, urls: &[tauri::Url]) {
 
 /// Open a document in the system's default app for its type. The
 /// checks touch the disk, so they run off the async workers with the
-/// hand-off itself.
+/// hand-off itself. Passes the canonicalized path (`found.real`, with
+/// Windows's verbatim prefix stripped for `explorer.exe`).
 #[tauri::command]
 async fn open_external(app: tauri::AppHandle, path: String) -> AppResult<()> {
     #[cfg(desktop)]
@@ -448,7 +683,8 @@ async fn open_external(app: tauri::AppHandle, path: String) -> AppResult<()> {
         blocking(move || {
             let found = open::checked_for_hand_off(&path)?;
             not_private(&app, &found.real, true)?;
-            Ok(open::open_with_default(&found.path)?)
+            let target = open::shell_path(&found.real);
+            Ok(open::open_with_default(&target)?)
         })
         .await
     }
@@ -467,7 +703,8 @@ async fn reveal_in_folder(app: tauri::AppHandle, path: String) -> AppResult<()> 
         blocking(move || {
             let found = open::checked(&path)?;
             not_private(&app, &found.real, true)?;
-            Ok(open::reveal(&found.path)?)
+            let target = open::shell_path(&found.real);
+            Ok(open::reveal(&target)?)
         })
         .await
     }
@@ -491,6 +728,7 @@ async fn rename_file(app: tauri::AppHandle, path: String, name: String) -> AppRe
             if let Some(folder) = found.path.parent() {
                 not_private(&app, &folder.canonicalize()?, false)?;
             }
+            app.state::<RangeCache>().invalidate_path(&found.real);
             let to = save::rename(&path, &name)?;
             to.to_str()
                 .map(str::to_owned)
@@ -529,14 +767,10 @@ fn percent_decoded(text: &str) -> Option<String> {
 /// `x-name` header. Returns the path, or None when the reader cancels.
 ///
 /// The body is lent to the command by the IPC layer (`Request` holds
-/// only a reference) and cannot be moved out of it, while work sent to
-/// another thread must own what it uses. So the dialog runs off the
-/// async workers (it waits for the reader), and the bytes are written
-/// from the lent body on this task once a place is picked: a 300 MB
-/// copy used to be cloned whole, held twice, before the dialog even
-/// opened. The write holds one async worker for as long as the disk
-/// takes; the others go on answering. It goes to a file beside the
-/// chosen one first, then takes its name (save::write_copy).
+/// only a reference). Both the dialog and the disk write run off the
+/// async workers via `blocking(...)`; the bytes are copied only once a
+/// valid, non-open, non-private destination has been chosen, so cancels
+/// and rejected picks never allocate a second copy.
 #[tauri::command]
 async fn save_as(
     app: tauri::AppHandle,
@@ -576,6 +810,7 @@ async fn save_as(
         if let Some(ext) = save::extension_of(&name) {
             dialog = dialog.add_filter(ext.to_uppercase(), &[ext.as_str()]);
         }
+        let check_app = app.clone();
         let picked = blocking(move || {
             let Some(picked) = dialog.blocking_save_file() else {
                 return Ok(None);
@@ -583,6 +818,14 @@ async fn save_as(
             let path = picked
                 .into_path()
                 .map_err(|e| AppError::new(error::ErrorKind::Path, e.to_string()))?;
+            if let Some(real) = resolved(&path) {
+                not_private(&check_app, &real, false)?;
+            } else {
+                not_private(&check_app, &path, false)?;
+            }
+            if let Some(parent) = path.parent().and_then(resolved) {
+                not_private(&check_app, &parent, false)?;
+            }
             // The opened file is never changed: the reader is told, and
             // asked again.
             if save::is_open(&path, &open) {
@@ -597,7 +840,13 @@ async fn save_as(
         let Some(path) = picked else {
             return Ok(None);
         };
-        save::write_copy(&path, bytes)?;
+        let owned = bytes.to_vec();
+        let write_path = path.clone();
+        blocking(move || {
+            save::write_copy(&write_path, &owned)?;
+            Ok(())
+        })
+        .await?;
         Ok(path.to_str().map(str::to_owned))
     }
     #[cfg(not(desktop))]
@@ -605,6 +854,31 @@ async fn save_as(
         let _ = (app, request);
         Err(desktop_only())
     }
+}
+
+/// Native WebView navigation allowlist: only the app's own origins are
+/// permitted in release builds, plus `localhost` / `127.0.0.1` in debug
+/// builds for the Vite dev server.
+fn navigation_allowed(url: &tauri::Url) -> bool {
+    navigation_allowed_for(url, cfg!(debug_assertions))
+}
+
+fn navigation_allowed_for(url: &tauri::Url, debug: bool) -> bool {
+    if !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    match (url.scheme(), url.host_str()) {
+        ("tauri", Some("localhost")) if url.port().is_none() => true,
+        ("http" | "https", Some("tauri.localhost")) if url.port().is_none() => true,
+        ("http" | "https", Some("localhost" | "127.0.0.1")) if debug => true,
+        _ => false,
+    }
+}
+
+fn navigation_guard<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("navigation-guard")
+        .on_navigation(|_webview, url| navigation_allowed(url))
+        .build()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -617,6 +891,7 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(second_launch));
     let builder = builder
+        .plugin(navigation_guard())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init());
     // Updates on a computer only, and only checked when the reader
@@ -627,6 +902,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init());
     builder
         .manage(Waiting::at_launch())
+        .manage(RangeCache::new())
         // The windows of the configuration exist by the time this runs.
         // On a computer the window starts hidden: it is put back where it
         // was left, then shown (placement.rs).
@@ -651,7 +927,7 @@ pub fn run() {
                             tauri::WindowEvent::Resized(size) => {
                                 // Frameless Windows windows (`decorations: false`) report
                                 // their iconic strip size (e.g. 159x27) instead of 0x0 on
-                                // minimize, both well below the 360x480 minimum window size.
+                                // minimize, both well below the 320x480 minimum window size.
                                 let minimized = size.width <= 300
                                     && size.height <= 100
                                     && wv.is_minimized().unwrap_or(false);
@@ -772,6 +1048,137 @@ mod tests {
         fs::create_dir_all(root.join("app.cache")).unwrap();
         fs::write(root.join("app.cache/x.json"), b"x").unwrap();
         assert!(is_private(&real("app.cache/x.json"), &private, true));
+        // A not-yet-created save target inside a private folder still resolves as private.
+        let planned = resolved(&root.join("app.data/store/new/file.pdf")).unwrap();
+        assert!(is_private(&planned, &private, false));
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn navigation_allowlist_restricts_origins() {
+        use super::navigation_allowed_for;
+        let url = |s: &str| tauri::Url::parse(s).unwrap();
+
+        for always_ok in [
+            "tauri://localhost/index.html",
+            "http://tauri.localhost/",
+            "https://tauri.localhost/viewer",
+        ] {
+            assert!(navigation_allowed_for(&url(always_ok), false), "{always_ok}");
+            assert!(navigation_allowed_for(&url(always_ok), true), "{always_ok}");
+        }
+
+        for debug_only in [
+            "http://localhost:1420/",
+            "https://localhost:1420/",
+            "http://127.0.0.1:1420/index.html",
+        ] {
+            assert!(!navigation_allowed_for(&url(debug_only), false), "{debug_only}");
+            assert!(navigation_allowed_for(&url(debug_only), true), "{debug_only}");
+        }
+
+        for never_ok in [
+            "https://example.com/",
+            "http://tauri.localhost.evil.com/",
+            "http://localhost.evil.com/",
+            "http://tauri.localhost:8080/",
+            "http://user@tauri.localhost/",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+        ] {
+            assert!(!navigation_allowed_for(&url(never_ok), false), "{never_ok}");
+            assert!(!navigation_allowed_for(&url(never_ok), true), "{never_ok}");
+        }
+    }
+
+    #[test]
+    fn range_cache_reads_reuses_invalidates_and_evicts() {
+        use super::{read_range_from_file, RangeCache, RANGE_CACHE_CAP, RANGE_CACHE_IDLE};
+        use std::fs;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::{Duration, Instant};
+
+        let dir = std::env::temp_dir().join(format!("paperwren-range-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let sample = dir.join("doc.pdf");
+        fs::write(&sample, b"0123456789abcdef").unwrap();
+
+        // Allocation is clamped to remaining bytes rather than the 4 MiB request cap.
+        let file = fs::File::open(&sample).unwrap();
+        let clamped = read_range_from_file(&file, 16, 10, 4 * 1024 * 1024).unwrap();
+        assert_eq!(clamped, b"abcdef");
+        assert!(clamped.capacity() <= 6);
+        let past_eof = read_range_from_file(&file, 32, 1024, 1024).unwrap();
+        assert!(past_eof.is_empty());
+        drop(file);
+
+        let cache = RangeCache::new();
+        let resolves = AtomicUsize::new(0);
+        let path_str = sample.to_str().unwrap();
+        let t0 = Instant::now();
+
+        let chunk1 = cache
+            .read_range_at(path_str, 0, 4, t0, |p| {
+                resolves.fetch_add(1, Ordering::Relaxed);
+                Ok(std::path::PathBuf::from(p).canonicalize()?)
+            })
+            .unwrap();
+        assert_eq!(chunk1, b"0123");
+        assert_eq!(resolves.load(Ordering::Relaxed), 1);
+
+        // Second chunk hits the open-file cache without re-resolving.
+        let chunk2 = cache
+            .read_range_at(path_str, 4, 4, t0 + Duration::from_secs(1), |p| {
+                resolves.fetch_add(1, Ordering::Relaxed);
+                Ok(std::path::PathBuf::from(p).canonicalize()?)
+            })
+            .unwrap();
+        assert_eq!(chunk2, b"4567");
+        assert_eq!(resolves.load(Ordering::Relaxed), 1);
+
+        // File change (different size) invalidates the cached handle and reads new bytes.
+        fs::write(&sample, b"ABCDEFGHIJKLMNOPQRST").unwrap();
+        let updated = cache
+            .read_range_at(path_str, 0, 5, t0 + Duration::from_secs(2), |p| {
+                resolves.fetch_add(1, Ordering::Relaxed);
+                Ok(std::path::PathBuf::from(p).canonicalize()?)
+            })
+            .unwrap();
+        assert_eq!(updated, b"ABCDE");
+        assert_eq!(resolves.load(Ordering::Relaxed), 2);
+
+        // Idle expiry evicts the entry once idle time exceeds RANGE_CACHE_IDLE.
+        let after_idle = t0 + Duration::from_secs(2) + RANGE_CACHE_IDLE + Duration::from_secs(1);
+        let _ = cache
+            .read_range_at(path_str, 0, 2, after_idle, |p| {
+                resolves.fetch_add(1, Ordering::Relaxed);
+                Ok(std::path::PathBuf::from(p).canonicalize()?)
+            })
+            .unwrap();
+        assert_eq!(resolves.load(Ordering::Relaxed), 3);
+
+        // LRU cap keeps at most RANGE_CACHE_CAP entries open.
+        for i in 0..(RANGE_CACHE_CAP + 4) {
+            let p = dir.join(format!("f{i}.pdf"));
+            fs::write(&p, format!("file-{i}")).unwrap();
+            let got = cache
+                .read_range_at(
+                    p.to_str().unwrap(),
+                    0,
+                    16,
+                    after_idle + Duration::from_millis(i as u64 + 1),
+                    |s| Ok(std::path::PathBuf::from(s).canonicalize()?),
+                )
+                .unwrap();
+            assert_eq!(got, format!("file-{i}").as_bytes());
+        }
+        assert_eq!(cache.0.lock().unwrap().len(), RANGE_CACHE_CAP);
+
+        cache.invalidate_all();
+        assert_eq!(cache.0.lock().unwrap().len(), 0);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

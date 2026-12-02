@@ -2,6 +2,7 @@ import { backend } from "@/lib/backend";
 import { splitName } from "@/lib/fileName";
 import { formatFromName } from "@/lib/formats";
 import { t, uiDir } from "@/lib/i18n";
+import { afterQuiet } from "@/lib/settle";
 import type { OpenRequest } from "@/lib/types";
 import { Sheet, SheetDivider, SheetItem, formatColor, toast } from "@/ui";
 import { Columns2, FolderOpen, Plus, X } from "lucide-react";
@@ -147,18 +148,20 @@ export function TabStrip({
 			el.scrollLeft += event.deltaY * unit * (rtl ? -1 : 1);
 		};
 		el.addEventListener("wheel", wheel, { passive: false });
-		const resize = new ResizeObserver(() => {
+		const revealActive = afterQuiet(() => {
 			el.querySelector<HTMLElement>(
 				'[aria-selected="true"]',
 			)?.parentElement?.scrollIntoView({
 				block: "nearest",
 				inline: "nearest",
 			});
-		});
+		}, 150);
+		const resize = new ResizeObserver(revealActive);
 		resize.observe(el);
 		return () => {
 			el.removeEventListener("wheel", wheel);
 			resize.disconnect();
+			revealActive.cancel();
 		};
 	}, [rtl]);
 	const [drag, setDrag] = useState<{
@@ -299,6 +302,7 @@ export function TabStrip({
 								type="button"
 								role="tab"
 								aria-selected={on}
+								aria-keyshortcuts="Delete"
 								tabIndex={on || (current === null && i === 0) ? 0 : -1}
 								onFocus={() => {
 									focused.current = tab.key;
@@ -341,9 +345,9 @@ export function TabStrip({
 								type="button"
 								className={s.close}
 								tabIndex={-1}
+								aria-hidden="true"
 								data-tauri-drag-region="false"
-								aria-label={t("Close {name}", { name: tab.request.name })}
-								title={t("Close")}
+								title={t("Close {name}", { name: tab.request.name })}
 								onClick={() => onClose(tab)}
 								data-testid="tab-close"
 							>

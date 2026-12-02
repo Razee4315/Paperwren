@@ -123,7 +123,7 @@
 	max-width: 100%;
 	max-height: 100%;
 	background: #fff;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+	box-shadow: var(--shadow-2);
 }
 .pageOpen[data-state="failed"] {
 	border-color: var(--danger);
@@ -389,7 +389,7 @@
 	overflow: visible;
 }
 .mask {
-	fill: rgba(18, 18, 16, 0.5);
+	fill: var(--scrim);
 	fill-rule: evenodd;
 	transition: fill var(--t-med) var(--ease);
 }
@@ -404,16 +404,18 @@
 	stroke: var(--danger);
 }
 .handle {
-	fill: #fff;
+	fill: var(--surface);
 	stroke: var(--accent);
 	stroke-width: 3;
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
-	transition: r var(--t-fast) var(--ease);
+	transform-box: fill-box;
+	transform-origin: center;
+	transition: transform var(--t-fast) var(--ease);
 }
 .edgeHandle {
 	fill: var(--accent);
-	stroke: #fff;
+	stroke: var(--surface);
 	stroke-width: 2;
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
@@ -425,6 +427,14 @@
 }
 .hit:active {
 	cursor: grabbing;
+}
+@media (hover: hover) {
+	.hit:hover + .handle {
+		transform: scale(1.15);
+	}
+}
+.hit:active + .handle {
+	transform: scale(1.2);
 }
 .hit:focus-visible + .handle,
 .hit:focus-visible + .edgeHandle {
@@ -448,7 +458,7 @@
 	overflow: hidden;
 	border: 3px solid var(--surface);
 	border-radius: 50%;
-	background: #000;
+	background: var(--canvas);
 	box-shadow: 0 0 0 1px var(--line-strong);
 	pointer-events: none;
 }
@@ -651,7 +661,6 @@
 }
 
 .pageOpen:active,
-.add:active,
 .look:active {
 	outline: 2px solid var(--line-control);
 	outline-offset: -2px;

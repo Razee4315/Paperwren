@@ -143,21 +143,23 @@ export function DimSheet({
 			onClose={onClose}
 			testId="dim-sheet"
 		>
-			<label className={s.dimField} dir={uiDir()}>
-				<span>{t("{n}% darker", { n: percent })}</span>
-				<input
-					type="range"
-					min={0}
-					max={100}
-					step={5}
-					value={percent}
-					onChange={(e) =>
-						update("dim", (Number(e.target.value) / 100) * MAX_DIM)
-					}
-					aria-label={t("Dim the screen")}
-					data-testid="dim-range"
-				/>
-			</label>
+			{open && (
+				<label className={s.dimField} dir={uiDir()}>
+					<span>{t("{n}% darker", { n: percent })}</span>
+					<input
+						type="range"
+						min={0}
+						max={100}
+						step={5}
+						value={percent}
+						onChange={(e) =>
+							update("dim", (Number(e.target.value) / 100) * MAX_DIM)
+						}
+						aria-label={t("Dim the screen")}
+						data-testid="dim-range"
+					/>
+				</label>
+			)}
 		</Sheet>
 	);
 }

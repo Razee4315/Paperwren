@@ -562,3 +562,88 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** `documentOptions` sets `maxImageSize: -1` and `canvasMaxAreaInBytes: 64 * 1024 * 1024` on phones so pdf.js's worker downscales oversized images via `ImageResizer` instead of deleting them; `FillPage` caps backing canvases to 4 MP / 4096 px on mobile; and `RANGE_CHUNK` is 256 KiB.
 - **Visible change:** yes — large camera-photo or JPG-to-PDF documents render their image layer in both viewer and Fill & sign on phones.
 - **Confirm on:** Vite dev server in headless Chromium and Android 14 phone (open 1–25 MB JPG-to-PDF files in viewer and Fill & sign).
+
+---
+
+## Comprehensive audit remediation (`audit/full-remediation`, 2026-12-02)
+
+### Rust backend security, capabilities, and range I/O (`WS1`)
+
+- **Before:** `save::write_copy` could fall back to truncating `std::fs::write` over an existing file when atomic staging failed; `rename` did not block Unicode Bidi controls, trailing-space/dot reserved names, or swaps into web/macro extensions; `open::checked` checked `on_this_computer` only before `canonicalize()`; `save_as` did not check `not_private` or offload writes to `blocking(...)`; `read_file_range` re-opened and seeked the file on every chunk; `folder::list` did not skip private subdirs or bound wide directory queues; `imports::remove` did not verify intermediate symlinks; Windows `store::set` did not retry transient antivirus/indexer locks; `desktop.json` lacked explicit `fs:scope` denies for `$APPDATA/store/**`; no native WebView `on_navigation` allowlist existed.
+- **Now:** `write_copy` never truncates an existing destination on staging failure; `rename` blocks Bidi controls, trimmed reserved names, and active/web/macro extension swaps and uses atomic `hard_link` + `remove_file` on Unix; `open::checked` and `list_folder` re-check `on_this_computer` post-canonicalize and pass canonicalized shell paths; `navigation-guard` enforces an origin allowlist; `save_as` validates `not_private` and runs off the main thread; `read_file_range` uses an 8-entry LRU `RangeCache` with positional reads (`seek_read`/`read_at`) and metadata/mutation invalidation; `folder::list` skips private subdirs and bounds queues; `imports::remove` checks every path component via `symlink_metadata`; `store::set` retries transient Windows locks; `desktop.json` denies `$APPDATA/store` and `$APPDATA/store/**`.
+- **Visible change:** no for normal flows; unsafe renames and writes into private app storage are refused, and streamed PDF range reads avoid per-chunk open/close overhead.
+- **Confirm on:** Windows release (CI build), Linux/macOS CI Rust unit tests and clippy.
+
+### Android shell security, ANR fixes, lifecycle, and bridge parity (`WS2`)
+
+- **Before:** `incomingAllowed` could be bypassed via `@` authority prefixing, and bridge `content://` sinks did not all re-check it; `renameDocument` lacked full desktop rename hardening; `filePrintAdapter.onWrite` and `folderPicker` ran blocking I/O on the main thread; `fromApp()` used a 500 ms `CountDownLatch` per bridge call; `scanExecutor` was single-threaded; `saveChunk` failures could leak temp files; pending picker/save tokens were lost on Activity recreation or hung when displaced; `savePicker` did not guard open URIs or report real `keepAccess` persistence; 8 MIME types were missing from `withExtension`; unknown provider sizes reported `0L` instead of `-1L`; whole-file reads had no byte cap for unknown-size providers.
+- **Now:** `incomingAllowed` rejects `@` authorities and is enforced on every `content://` sink; `renameDocument` mirrors `save.rs` rules; `onWrite` and `folderPicker` run on a bounded `ioExecutor` with cancellation and `try/finally` cleanup; `fromApp()` caches verified app URL with coalesced async refresh; `abortSave`/`saveAbort` cleans partial temp files; picker/save state persists across `onSaveInstanceState`; displaced tokens settle cleanly; `saveFinish` refuses open URIs and returns truthful `persisted`; `withExtension` covers all `MIME_TYPES` (verified by `install-android.mjs check`); unknown size returns `-1L` and whole-file reads cap at 250 MiB; `pdfRange.ts` uses typed bridge declarations and releases descriptors via `closeRange`.
+- **Visible change:** smoother Android printing/saves/scans, truthful persistence for saved copies, and no lost picker state on Activity recreation.
+- **Confirm on:** Android CI APK on a real phone (print cancel, save copy, rename, open-with, large unknown-size provider, folder scan).
+
+### Untrusted document parsers, DOCX sanitization, and worker hardening (`WS3`)
+
+- **Before:** `docx-preview` left `renderAltChunks` enabled and CSS sanitization did not strip CSS comments first or block CSS Nesting escapes, `@font-face`/`@property`/`@layer`/`@scope`/`@import`, or `position: fixed/sticky`; `sniff.ts`, `vcard.ts`, `sheetStyles.ts`, and `markdownMath.ts` had quadratic or ReDoS scanning paths; `safeZip` lacked compression-ratio and post-inflate checks; TIFF/legacy Office/ODF/PPTX/EPUB/GLB/XML/EXIF lacked strict structural caps or off-thread worker decoding; `TextView` parsed >1M Markdown before slicing and parsed JSON twice; `LinkGuard` missed namespaced `xlink:href`.
+- **Now:** `DocxView`/`docxRender` disable `renderAltChunks`, strip dangerous DOM/attributes and unsafe CSS constructs, and isolate `.docx-wrapper` layout; linear scanners replace regex/quadratic loops in `sniff`, `vcard`, `sheetStyles`, and `markdownMath`; `safeZip` enforces byte/ratio/entry limits; TIFF decoding moves to `tiffWorker.ts`; XML/EPUB/GLB/EXIF/Office parsers enforce depth and count limits; `TextView` slices before Markdown parse and parses JSON once; `LinkGuard` handles XLink namespaces.
+- **Visible change:** no for valid files; malformed or hostile files fail cleanly instead of hanging or escaping layout.
+- **Confirm on:** CI unit tests (`vitest`), Windows release (open DOCX, EPUB, TIFF, Markdown, JSON, SVG, Office files).
+
+### State safety, ErrorBoundaries, leave guards, recents, and overlays (`WS4`)
+
+- **Before:** no React `ErrorBoundary` wrapped the app or screens/tabs; `askLeave` lacked re-entrancy protection and several desktop navigation/drop/shortcut paths could bypass leave guards; `F11` ran before `ownsKeys()`; `storedValue.ts` and `recents.tsx` could treat read failures as empty stores and overwrite saved data or prune managed copies; desktop still ran obsolete multi-window `SHARED` store polling; undo-held paths were not protected during `housekeep` and `forgetThumb` ran prematurely; `ocrStore`/`docMarks`/`notes`/`fileStore` could race or swallow write/quota failures; `ToastHost` could re-queue an acted toast; `Settings` Undo did not restore OCR reads; `ShortcutList`/`WhatsNew` loaded eagerly inside `Settings`.
+- **Now:** scoped keyed `ErrorBoundary` components wrap `main.tsx` and each screen/tab; `askLeave` guards re-entrancy and covers desktop screen/tab switches, `Ctrl+O`, drops, and reloads; `F11` respects `ownsKeys()`; `storedValue` and `recents` distinguish read failures from missing keys and keep failed loads retryable without pruning; obsolete desktop `SHARED` mode is disabled; `housekeep` protects undo-held paths and defers thumb release to toast expiry; `ocrStore` supports `restoreReads` on Undo; `notes`/`ocrStore`/`docMarks`/`fileStore` serialize writes and handle IndexedDB quota eviction; `ToastHost` clears the current toast before invoking `action.run()`; `useModalFocus` filters hidden elements and falls back cleanly; `ShortcutList` and `WhatsNew` load lazily; `Home`/`FolderList`/`NotesScreen`/`RenameDialog`/`TabStrip` fix ARIA structure, in-flight guards, and memoized row dates.
+- **Visible change:** yes — unexpected screen/chunk crashes show a recovery screen instead of a blank window; unsaved work prompts across all desktop close/replace/drop paths; Settings Undo restores OCR reads too.
+- **Confirm on:** CI unit tests and Playwright E2E, Windows release (open multiple tabs, leave guard on Fill & Sign / Mark Up, Settings clear & Undo, Home search/sort, Rename busy state).
+
+### Viewers & tools performance, reliability, and accessibility (`WS5`)
+
+- **Before:** `PdfView` and `SheetView` had avoidable scroll/observer allocations and missed `onBroken` wiring on several viewers; `ToolsScreen` eagerly imported `pdfTools`/`pdfCompress`/`pdfLossless`/`fflate`; `FillSign` and `MarkUp` duplicated `FillPage`, lacked first-page priority loading and saving-time close locks, and had keyboard-placement gaps; `scanic` ML/edge detection ran on the main thread; `Shell` hardcoded `"Ctrl+D"` in empty bookmarks copy and lacked a keyboard restore button when bars are hidden; `FileChanged` registered one `onFocusChanged` listener per mounted tab.
+- **Now:** `PdfPageCanvas` shares `FillPage` across `FillSign` and `MarkUp` with first-page priority loading, saving-time close locks, keyboard placement, and settled `ResizeObserver`; `ToolsScreen` dynamically imports heavy PDF tool libraries; `detectWorker.ts` moves `scanic` detection off the main thread and releases the detector on unmount; `Shell` uses `hintFor("bookmark")`, `data-roving-tabs` + tabpanel semantics, rAF progress throttling, and an Escape/button restore path for hidden bars; `FileChanged` shares one module-level `onFocusChanged` listener and stops polling once `changed === true`; `ViewerScreen` wires `onBroken` and keyboard split-pane focus sync.
+- **Visible change:** smoother Tools opening and Scan edge detection; keyboard-accessible hidden-bar restore and Mark Up / Fill & Sign placement.
+- **Confirm on:** CI unit tests and Playwright E2E, Windows release (PDF viewer, Tools hub, Fill & Sign, Mark Up, Scan, XLSX, Slides, side-by-side split view).
+
+### CSS tokens, contrast, forced-colors, motion, RTL, CI, and website (`WS6`)
+
+- **Before:** `index.html` blocked zoom (`maximum-scale=1, user-scalable=no`); `KeyboardGroups` did not observe dynamically mounted groups; `errors.ts` hardcoded English curly quotes and capitalized `"This file"` mid-sentence; several controls used `--line` instead of 3:1 `--line-control`, dimmed disabled buttons with `opacity`, missed `forced-colors` rules or `--safe-right`, or used physical left/right layout in RTL; `.pdfViewer.removePageBorders .page` broke spread centering (#20); workflows used older GitHub Actions majors and skipped `cargo clippy` and Windows/macOS Rust unit tests.
+- **Now:** viewport allows magnification; `KeyboardGroups` observes `childList`/`subtree`; `errors.ts` uses separate localized named and unnamed templates across all 8 locales; CSS enforces `--line-control`, non-opacity disabled states, complete `forced-colors` rules, token colors, transform-only SVG animations, `--safe-right`, logical RTL properties, and centered PDF spreads; workflows upgrade to Node 24-safe Action majors (`checkout@v7`, `setup-node@v7`, `setup-java@v6`, `cache@v6`, `upload-artifact@v7`, `download-artifact@v8`, `upload-pages-artifact@v5`, `deploy-pages@v5`), run `cargo clippy --all-targets -- -D warnings`, run Windows/macOS Rust lib tests, reuse `frontend-dist` in Playwright, and gate `release.yml` behind a `verify` job; website FAQ and platform listings reflect zero-copy Android and macOS/Linux support.
+- **Visible change:** yes — zoomable UI, cleaner disabled states and forced-colors contrast, properly centered PDF two-page spreads, proper RTL alignment, and localized error quotes.
+- **Confirm on:** CI (`ci.yml`, `validate.yml`), Windows release (all 5 themes, RTL Arabic/Urdu, Windows High Contrast, PDF two-page spread).
+
+---
+
+## Android viewer reliability and layout (`#106`)
+
+### Heavy scanned PDF memory bounds and worker hygiene (`#106`)
+
+- **Before:** on phones, `documentOptions` allowed up to 64 MiB RGBA (16 MP) per decoded image, `PdfView` allowed 4 MP (16 MiB) per canvas and relied on pdf.js's 10-page cache (`DEFAULT_CACHE_SIZE`), `pdfEngine` could keep an idle spare PDF worker, and the scan-offer check could inspect a page while it was still rendering. Scrolling multi-page camera-scanned PDFs (such as 30+ page CamScanner scans) could stall on spinners and exceed Android WebView's renderer memory limit, triggering `onRenderProcessGone` restarts.
+- **Now:** mobile `canvasMaxAreaInBytes` is 16 MiB (4 MP RGBA), mobile `MAX_CANVAS` is 2 MP (8 MiB), `startSpare()` is desktop-only, `PdfView` trims distant cached page views beyond visible ±1 (or ±2 in spread mode) on phones and cleans up `pdfPage` decoded bitmaps right after `pagerendered`, and the scan-offer inspection waits for `pagerendered`. Desktop and PDF rewrite tools stay unchanged.
+- **Visible change:** yes — multi-page scanned PDFs stay responsive while scrolling and avoid WebView renderer restarts on phones.
+- **Confirm on:** Android phone (scroll rapidly through a 30+ page CamScanner scan; confirm pages render cleanly without stuck spinners or restarts) and CI (`pdfEngine.test.ts`, Playwright `#104` >16 MP photo test).
+
+### Duplicate scrollbars on Android (`#106`)
+
+- **Before:** `MainActivity.kt` left Android WebView's native scrollbars enabled and `global.css` hid scrollbars on `html.touch *` without `html.touch`, allowing a native scrollbar to appear beside `<Scrubber>`.
+- **Now:** `MainActivity.kt` disables `isVerticalScrollBarEnabled` and `isHorizontalScrollBarEnabled` in `onWebViewCreate`, and `global.css` hides scrollbars on `html.touch` as well as `html.touch *`.
+- **Visible change:** yes — only Paperwren's scrubber appears while scrolling documents on Android.
+- **Confirm on:** Android phone (scroll PDF, DOCX, and PPTX documents; confirm no second scrollbar appears along the edge).
+
+### Landscape floating rail and display cutout (`#106`)
+
+- **Before:** in landscape phone mode (`max-height: 500px`), `.shell[data-floating] > .bottom` stayed `position: relative` in the second CSS Grid column and hid with `transform: translateX(100%)`, leaving a permanent empty dark column (`~44px` + `--safe-right`) clipping the right edge of the document even when zoomed. `MainActivity.kt` also left `layoutInDisplayCutoutMode` at the system default.
+- **Now:** `.shell[data-floating] > .body` spans the full width (`grid-column: 1 / -1`) and `.bottom` overlays at `inset-inline-end: 0` with `--rail-width` clearing only the scrubber while the rail is shown. `MainActivity.kt` sets `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` on Android 11+ (and `SHORT_EDGES` on Android 9–10).
+- **Visible change:** yes — landscape documents use the full screen width with no dark strip on the right, in both LTR and RTL.
+- **Confirm on:** Vite dev server (checked at 844 × 390 LTR/RTL and 201% zoom with simulated cutout) and Android phone with punch-hole camera cutout in landscape.
+
+### Full-screen status bar persistence (`#106`)
+
+- **Before:** `MainActivity.kt` only re-hid system bars in `onWindowFocusChanged`, and `Shell.tsx` only called `immersive(true, false)` once when entering full screen. Rotating the phone, tapping to hide bars again, or transient system-bar reveals could leave Android's status bar stuck over the page.
+- **Now:** `MainActivity.kt` reapplies `applySystemBars()` on restored `onCreate`, `onResume`, `onConfigurationChanged`, and `onWindowFocusChanged`, exposes `refreshImmersive()` on `__paperwrenAndroidExtras` (called by `Shell.tsx` when `fullHere && barsHidden` or on resize/orientation change), and runs a 4 s recovery check in `watchInsets` if transient bars stick. Normal scroll-driven bar auto-hide remains app-chrome-only to avoid inset jumps during scrolling.
+- **Visible change:** yes — full-screen reading keeps Android's status and navigation bars hidden across rotation and taps.
+- **Confirm on:** Android phone (Samsung One UI / Android 15: enter Full screen, rotate portrait <-> landscape, pinch-zoom, and tap to show/hide bars).
+
+### Page retention across orientation changes in PDF, PPTX, and DOCX (`#106`)
+
+- **Before:** `SlidesView.tsx` and `DocxView.tsx` did not save or restore the active slide, page, or scroll ratio across `ResizeObserver` scale changes. In `PdfView.tsx`, incidental `pointerdown`/`touchstart` events while turning a phone cancelled resize-settle and overwrote `steady` with a clamped page-1 position, and multi-step Android resizes after pinch-zoom could lose the page.
+- **Now:** `PdfView.tsx` locks `resizeAnchor` early on window/orientation change, extends settle to 350 ms, accumulates width changes, uses non-negative resize offsets with a `currentPageNumber` fallback, syncs post-pinch settle, and cancels only on deliberate scroll/navigation (wheel, nav keys, >24 px drag, jumps). `SlidesView.tsx` and `DocxView.tsx` capture the steady slide/page + within-element fraction (or scroll ratio in DOCX reading view) immediately on resize, ignore clamped mid-rotation scroll events, and restore synchronously on scale commit plus a 350 ms settle check.
+- **Visible change:** yes — rotating between portrait and landscape (including after zooming) keeps the current page/slide across PDF, PPTX, and DOCX.
+- **Confirm on:** Vite dev server (checked in headless browser) and Android phone (PDF, PPTX, and DOCX at page 4+: portrait -> landscape -> zoom -> portrait).

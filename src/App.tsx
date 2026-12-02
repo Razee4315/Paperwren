@@ -58,9 +58,11 @@ import {
 	SheetItem,
 	ToastHost,
 	WindowControls,
+	modalOpen,
 	ownsKeys,
 	toast,
 } from "@/ui";
+import { ErrorBoundary } from "@/ui/ErrorBoundary";
 import { Copy, Search, TextSelect } from "lucide-react";
 import {
 	type ComponentProps,
@@ -297,12 +299,8 @@ declare global {
  * is then not reopened, to open over it a moment later. */
 function arriving(): boolean {
 	if ((window.__paperwrenFiles?.length ?? 0) > 0) return true;
-	// Added after 1.8.1; backend.ts types the bridge as it was.
-	const extras = window.__paperwrenAndroidExtras as unknown as
-		| { incoming?: () => boolean }
-		| undefined;
 	try {
-		return !!extras?.incoming?.();
+		return !!window.__paperwrenAndroidExtras?.incoming?.();
 	} catch {
 		return false;
 	}
@@ -369,13 +367,53 @@ function Root() {
 	/** Where the halves meet, kept so that each has room. */
 	const ratio = split ? Number(shownRatio) : 0.5;
 
-	const show = useCallback(
+	const screensRef = useRef(screens);
+	screensRef.current = screens;
+	const shownKey = useRef<number | null>(current);
+	shownKey.current = current;
+
+	/** Non-viewer screens above Home (Tools, Notes, Settings) that reset()
+	 * would unmount, so their leave guards must be asked first. */
+	const nonViewerScopes = useCallback(() => {
+		const scopes: string[] = [];
+		screensRef.current.forEach((screen, i) => {
+			if (i > 0 && screen.kind !== "viewer") {
+				scopes.push(screenScope(screen, i));
+			}
+		});
+		return scopes;
+	}, []);
+
+	const showNow = useCallback(
 		(tab: Tab) => {
 			used.current = [...used.current.filter((k) => k !== tab.key), tab.key];
 			leaving.current = true;
 			reset([{ kind: "viewer", request: tab.request, key: tab.key }]);
 		},
 		[reset],
+	);
+	/** A tab whose work would be lost asks first, on show. */
+	const showScope = useCallback(
+		(scope: string) => {
+			const tab = tabsRef.current.find((one) => docScope(one.key) === scope);
+			if (tab && tab.key !== shownKey.current) showNow(tab);
+		},
+		[showNow],
+	);
+	const show = useCallback(
+		(tab: Tab) => {
+			const scopes = nonViewerScopes();
+			if (
+				modalOpen() &&
+				shownKey.current !== null &&
+				shownKey.current !== tab.key
+			) {
+				scopes.push(docScope(shownKey.current));
+			}
+			if (scopes.length) askLeave(scopes, () => showNow(tab), showScope);
+			else showNow(tab);
+		},
+		[nonViewerScopes, showNow, showScope],
 	);
 	/** Take the tab of `key` away, asking nothing (see closeTab). */
 	const dropTab = useCallback(
@@ -406,32 +444,42 @@ function Root() {
 				.reverse()
 				.map((k) => rest.find((tab) => tab.key === k))
 				.find(Boolean);
-			if (next) show(next);
+			if (next) showNow(next);
 			else {
 				leaving.current = true;
 				reset([]);
 			}
 		},
-		[show, reset],
-	);
-	/** A tab whose work would be lost asks first, on show. */
-	const showScope = useCallback(
-		(scope: string) => {
-			const tab = tabsRef.current.find((one) => docScope(one.key) === scope);
-			if (tab && tab.key !== shownKey.current) show(tab);
-		},
-		[show],
+		[showNow, reset],
 	);
 	/** Close the tab of `key` (its X, Ctrl+W, the close arrow), once what
 	 * it would lose has been asked about. */
 	const closeTab = useCallback(
-		(key: number) => askLeave([docScope(key)], () => dropTab(key), showScope),
-		[dropTab, showScope],
+		(key: number) => {
+			const scopes = [docScope(key)];
+			if (
+				screensRef.current.some(
+					(screen) => screen.kind === "viewer" && screen.key === key,
+				)
+			) {
+				scopes.push(...nonViewerScopes());
+			}
+			askLeave(scopes, () => dropTab(key), showScope);
+		},
+		[dropTab, nonViewerScopes, showScope],
 	);
 	const goHome = useCallback(() => {
-		leaving.current = true;
-		reset([]);
-	}, [reset]);
+		const scopes = nonViewerScopes();
+		if (modalOpen() && shownKey.current !== null) {
+			scopes.push(docScope(shownKey.current));
+		}
+		const leave = () => {
+			leaving.current = true;
+			reset([]);
+		};
+		if (scopes.length) askLeave(scopes, leave, showScope);
+		else leave();
+	}, [nonViewerScopes, reset, showScope]);
 	/** Put the tab of `key` at index `to` in the row. */
 	const moveTabTo = useCallback((key: number, to: number) => {
 		const list = tabsRef.current;
@@ -455,25 +503,32 @@ function Root() {
 			const gone = list.filter((_, i) =>
 				which === "others" ? i !== at : i > at,
 			);
+			const scopes = gone.map((tab) => docScope(tab.key));
+			if (
+				gone.some((tab) =>
+					screensRef.current.some(
+						(screen) => screen.kind === "viewer" && screen.key === tab.key,
+					),
+				)
+			) {
+				scopes.push(...nonViewerScopes());
+			}
 			askLeave(
-				gone.map((tab) => docScope(tab.key)),
+				scopes,
 				() => {
-					if (gone.some((tab) => tab.key === shownKey.current)) show(keep);
+					if (gone.some((tab) => tab.key === shownKey.current)) showNow(keep);
 					for (const tab of gone) dropTab(tab.key);
 				},
 				showScope,
 			);
 		},
-		[show, dropTab, showScope],
+		[showNow, dropTab, nonViewerScopes, showScope],
 	);
 
-	const open = useCallback(
-		(request: OpenRequest) => {
-			if (!isDesktop) {
-				push({ kind: "viewer", request, key: nextKey.current++ });
-				return;
-			}
-			// A document already open is shown again, not opened twice.
+	/** Register a document as a desktop tab without switching to it yet. */
+	const addDesktopTab = useCallback(
+		(request: OpenRequest, background = false): Tab => {
+			// A document already open is reused, not opened twice.
 			const already = tabsRef.current.find(
 				(tab) => tab.request.id === request.id,
 			);
@@ -481,35 +536,75 @@ function Root() {
 			if (!already) {
 				tabsRef.current = [...tabsRef.current, tab];
 				setTabs(tabsRef.current);
+				if (background) {
+					const currentKey = shownKey.current;
+					const rest = used.current.filter(
+						(k) => k !== tab.key && k !== currentKey,
+					);
+					used.current =
+						currentKey !== null
+							? [...rest, tab.key, currentKey]
+							: [...rest, tab.key];
+				}
 			}
-			// Picked to open beside the one on show: the two side by side.
-			const left = besideOf.current;
-			besideOf.current = null;
-			if (left !== null && left !== tab.key)
-				setSplit({ left, right: tab.key, ratio: 0.5 });
+			if (!background) {
+				// Picked to open beside the one on show: the two side by side.
+				const left = besideOf.current;
+				besideOf.current = null;
+				if (left !== null && left !== tab.key)
+					setSplit({ left, right: tab.key, ratio: 0.5 });
+			}
+			return tab;
+		},
+		[],
+	);
+
+	const open = useCallback(
+		(request: OpenRequest) => {
+			if (!isDesktop) {
+				const at = screensRef.current.length - 1;
+				const currentTop = screensRef.current[at];
+				// On mobile, pushing a viewer unmounts the viewer underneath.
+				if (currentTop?.kind === "viewer") {
+					askLeave([screenScope(currentTop, at)], () =>
+						push({ kind: "viewer", request, key: nextKey.current++ }),
+					);
+				} else {
+					push({ kind: "viewer", request, key: nextKey.current++ });
+				}
+				return;
+			}
+			const tab = addDesktopTab(request, false);
 			show(tab);
 		},
-		[push, show],
+		[push, addDesktopTab, show],
 	);
 	const replaceTab = useCallback(
 		(key: number, request: OpenRequest) => {
-			const fresh = { key: nextKey.current++, request };
-			tabsRef.current = tabsRef.current.map((tab) =>
-				tab.key === key ? fresh : tab,
+			const scopes = [docScope(key), ...nonViewerScopes()];
+			askLeave(
+				scopes,
+				() => {
+					const fresh = { key: nextKey.current++, request };
+					tabsRef.current = tabsRef.current.map((tab) =>
+						tab.key === key ? fresh : tab,
+					);
+					setTabs(tabsRef.current);
+					used.current = used.current.filter((k) => k !== key);
+					// In its half, if it had one.
+					setSplit((pair) =>
+						pair?.left === key
+							? { ...pair, left: fresh.key }
+							: pair?.right === key
+								? { ...pair, right: fresh.key }
+								: pair,
+					);
+					showNow(fresh);
+				},
+				showScope,
 			);
-			setTabs(tabsRef.current);
-			used.current = used.current.filter((k) => k !== key);
-			// In its half, if it had one.
-			setSplit((pair) =>
-				pair?.left === key
-					? { ...pair, left: fresh.key }
-					: pair?.right === key
-						? { ...pair, right: fresh.key }
-						: pair,
-			);
-			show(fresh);
 		},
-		[show],
+		[nonViewerScopes, showNow, showScope],
 	);
 	/** A file renamed from Home while a tab has it: the tab reads it from
 	 * where it is now, under its new name, and stays where it was. */
@@ -543,9 +638,6 @@ function Root() {
 		if (was !== null && !stillOpen) dropTab(was);
 	}, [current, screens, dropTab]);
 
-	const screensRef = useRef(screens);
-	screensRef.current = screens;
-
 	const pick = useCallback(
 		async (replacing?: RecentEntry) => {
 			if (picking.current) return;
@@ -577,19 +669,25 @@ function Root() {
 		!!split &&
 		top?.kind === "viewer" &&
 		(current === split.left || current === split.right);
+	// Read tabs and current through refs so switching tabs does not churn
+	// closed FileMenus inside kept tabs.
 	const sideBySide = useMemo<SideBySide>(
 		() => ({
 			on: twoShown,
 			room: isDesktop && room,
-			others: tabs.filter((tab) => tab.key !== current),
+			get others() {
+				return tabsRef.current.filter((tab) => tab.key !== shownKey.current);
+			},
 			beside: (tab) => {
-				if (current === null || tab.key === current) return;
-				setSplit({ left: current, right: tab.key, ratio: 0.5 });
+				const at = shownKey.current;
+				if (at === null || tab.key === at) return;
+				setSplit({ left: at, right: tab.key, ratio: 0.5 });
 				show(tab);
 			},
 			pickBeside: () => {
-				if (current === null) return;
-				besideOf.current = current;
+				const at = shownKey.current;
+				if (at === null) return;
+				besideOf.current = at;
 				void pick();
 			},
 			swap: () =>
@@ -603,7 +701,7 @@ function Root() {
 				),
 			leave: () => setSplit(null),
 		}),
-		[twoShown, room, tabs, current, show, pick],
+		[twoShown, room, show, pick],
 	);
 	const halfOf = (tab: Tab): Pane["side"] =>
 		twoShown && split
@@ -733,15 +831,25 @@ function Root() {
 		[onLeave, close],
 	);
 
-	// Desktop: files handed to the window open straight away, a tab
-	// each.
+	// Desktop: files handed to the window open a tab each. While a modal
+	// tool (Fill & sign, Mark up) is active, add them in the background so
+	// the modal is never disrupted or silently unmounted.
 	const openGiven = useCallback(
 		(requests: OpenRequest[]) => {
 			if (!requests.length) return;
 			finishWelcome();
-			for (const request of requests) open(request);
+			if (!isDesktop) {
+				for (const request of requests) open(request);
+				return;
+			}
+			const inBackground = modalOpen();
+			let last: Tab | null = null;
+			for (const request of requests) {
+				last = addDesktopTab(request, inBackground);
+			}
+			if (last && !inBackground) show(last);
 		},
-		[open, finishWelcome],
+		[open, addDesktopTab, show, finishWelcome],
 	);
 
 	// The document the app was started with (double-click, "Open with
@@ -765,11 +873,25 @@ function Root() {
 	// for Ctrl on a Mac). Unhandled browser keys are caught at window,
 	// after the document and its viewers have heard them.
 	const deep = screens.length > 1;
-	const shownKey = useRef(current);
-	shownKey.current = current;
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
+			// A field recording a new shortcut owns every key.
+			if ((e.target as Element | null)?.closest?.("[data-records-keys]"))
+				return;
 			const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+			if (isTauri && mod && ["=", "+", "-", "_", "0"].includes(e.key)) {
+				// The webview's own zoom would scale the whole app. Zoom
+				// belongs to the document: a viewer hears these keys itself
+				// (viewer/hooks.ts), and nothing else may act on them.
+				e.preventDefault();
+				return;
+			}
+			if (!ownsKeys()) {
+				// Keep the browser's own Open/Close from firing under a modal.
+				if (matches(e, "open") || (matches(e, "close") && deep))
+					e.preventDefault();
+				return;
+			}
 			if (isDesktop && isFullscreenKey(e)) {
 				e.preventDefault();
 				toggleFullscreen();
@@ -780,17 +902,14 @@ function Root() {
 				e.key === "," &&
 				!whoHas("Ctrl+,", settings.shortcuts)
 			) {
-				if (!ownsKeys()) return;
 				e.preventDefault();
 				if (!screensRef.current.some((s) => s.kind === "settings"))
 					push({ kind: "settings" });
 			} else if (matches(e, "open")) {
 				e.preventDefault();
-				// Not under a dialog or a tool: the keys are theirs.
-				if (ownsKeys()) pick();
+				pick();
 			} else if (matches(e, "close") && deep) {
 				e.preventDefault();
-				if (!ownsKeys()) return;
 				if (shownKey.current !== null) closeTab(shownKey.current);
 				else close();
 			} else if (
@@ -798,8 +917,7 @@ function Root() {
 				e.ctrlKey &&
 				!e.altKey &&
 				(e.key === "Tab" || /^[1-9]$/.test(e.key)) &&
-				tabsRef.current.length > 1 &&
-				ownsKeys()
+				tabsRef.current.length > 1
 			) {
 				// Ctrl+Tab and Ctrl+Shift+Tab step through the tabs; Ctrl+1 to
 				// Ctrl+8 go to one, Ctrl+9 to the last.
@@ -819,8 +937,7 @@ function Root() {
 				e.shiftKey &&
 				!e.altKey &&
 				(e.key === "PageUp" || e.key === "PageDown") &&
-				shownKey.current !== null &&
-				ownsKeys()
+				shownKey.current !== null
 			) {
 				// Ctrl+Shift+Page Up and Down move the tab on show one place
 				// back or on in the row, as in a browser.
@@ -834,20 +951,13 @@ function Root() {
 				!e.ctrlKey &&
 				e.key === "ArrowLeft" &&
 				deep &&
-				ownsKeys() &&
 				// On a Mac ⌥← in a field moves the caret a word back.
 				!(isMac && (e.target as Element | null)?.closest?.("input, textarea"))
 			) {
 				// Alt+Left goes back, as in a browser.
 				e.preventDefault();
 				back();
-			} else if (isTauri && mod && ["=", "+", "-", "_", "0"].includes(e.key)) {
-				// The webview's own zoom would scale the whole app. Zoom
-				// belongs to the document: a viewer hears these keys itself
-				// (viewer/hooks.ts), and nothing else may act on them.
-				e.preventDefault();
 			} else if (matches(e, "find") && !(e.ctrlKey && e.metaKey)) {
-				if (!ownsKeys()) return;
 				if (!deep) {
 					e.preventDefault();
 					document
@@ -983,7 +1093,20 @@ function Root() {
 	// the webview's own menu acts on the app, not the document (its
 	// "Print" prints the app). Fields keep their menu; selected text gets
 	// a small one of ours.
-	const [picked, setPicked] = useState<string | null>(null);
+	const [picked, setPicked] = useState<{
+		text: string;
+		paneKey: number | null;
+	} | null>(null);
+	const focusPane = useCallback(
+		(key: number | null) => {
+			if (key === null || key === shownKey.current) return false;
+			const tab = tabsRef.current.find((one) => one.key === key);
+			if (!tab) return false;
+			show(tab);
+			return true;
+		},
+		[show],
+	);
 	useEffect(() => {
 		if (!isDesktop) return;
 		const onMenu = (e: MouseEvent) => {
@@ -992,18 +1115,39 @@ function Root() {
 			if ((e.target as Element | null)?.closest?.("input, textarea")) return;
 			e.preventDefault();
 			const text = window.getSelection()?.toString().trim();
-			if (text) setPicked(text);
+			if (!text) return;
+			const side = (e.target as Element | null)?.closest?.<HTMLElement>(
+				"[data-pane]",
+			)?.dataset.pane;
+			const pair = splitRef.current;
+			const paneKey =
+				side === "left"
+					? (pair?.left ?? null)
+					: side === "right"
+						? (pair?.right ?? null)
+						: null;
+			focusPane(paneKey);
+			setPicked({ text, paneKey });
 		};
 		window.addEventListener("contextmenu", onMenu);
 		return () => window.removeEventListener("contextmenu", onMenu);
-	}, []);
+	}, [focusPane]);
 	const copyPicked = () => {
-		const text = picked ?? "";
+		const text = picked?.text ?? "";
 		setPicked(null);
 		navigator.clipboard
 			?.writeText(text)
 			.then(() => toast(t("Copied")))
 			.catch(() => toast(t("Couldn't copy")));
+	};
+	const dispatchForPicked = (event: Event) => {
+		const paneKey = picked?.paneKey ?? null;
+		setPicked(null);
+		if (focusPane(paneKey)) {
+			requestAnimationFrame(() => window.dispatchEvent(event));
+		} else {
+			window.dispatchEvent(event);
+		}
 	};
 	const kept = keptTabs(tabs, used.current);
 	// A tab with work it would lose stays drawn, however many are opened
@@ -1073,8 +1217,14 @@ function Root() {
 				}
 				close();
 			},
-			replace: (_key, request) =>
-				replace({ kind: "viewer", request, key: nextKey.current++ }),
+			replace: (_key, request) => {
+				const at = screensRef.current.length - 1;
+				const currentTop = screensRef.current[at];
+				askLeave([screenScope(currentTop, at)], () => {
+					if (screensRef.current[at] === currentTop)
+						replace({ kind: "viewer", request, key: nextKey.current++ });
+				});
+			},
 			open,
 			tools: openTools,
 			locate: (_key, id) => {
@@ -1106,28 +1256,36 @@ function Root() {
 			{screens.map((screen, i) => {
 				const atTop = i === screens.length - 1;
 				if (screen.kind === "settings")
-					return <SettingsScreen key="settings" />;
+					return (
+						<ErrorBoundary key="settings" resetKey="settings" onClose={close}>
+							<SettingsScreen />
+						</ErrorBoundary>
+					);
 				// What a screen would lose is asked about when it goes.
 				const scope = screenScope(screen, i);
 				if (screen.kind === "notes")
 					return (
-						<LeaveScope.Provider key="notes" value={scope}>
-							<Suspense fallback={<ScreenLoading />}>
-								<NotesScreen />
-							</Suspense>
-						</LeaveScope.Provider>
+						<ErrorBoundary key="notes" resetKey={scope} onClose={close}>
+							<LeaveScope.Provider value={scope}>
+								<Suspense fallback={<ScreenLoading />}>
+									<NotesScreen />
+								</Suspense>
+							</LeaveScope.Provider>
+						</ErrorBoundary>
 					);
 				if (screen.kind === "tools")
 					return (
-						<LeaveScope.Provider key={`tools-${i}`} value={scope}>
-							<Suspense fallback={<ScreenLoading />}>
-								<ToolsScreen
-									start={screen.tool as ToolId | undefined}
-									file={screen.file}
-									onOpen={open}
-								/>
-							</Suspense>
-						</LeaveScope.Provider>
+						<ErrorBoundary key={`tools-${i}`} resetKey={scope} onClose={close}>
+							<LeaveScope.Provider value={scope}>
+								<Suspense fallback={<ScreenLoading />}>
+									<ToolsScreen
+										start={screen.tool as ToolId | undefined}
+										file={screen.file}
+										onOpen={open}
+									/>
+								</Suspense>
+							</LeaveScope.Provider>
+						</ErrorBoundary>
 					);
 				// A document under another one (several shared at once, a file
 				// dropped while reading) is not kept in memory: Back opens it
@@ -1135,24 +1293,28 @@ function Root() {
 				// below instead.
 				if (isDesktop || screen.kind !== "viewer" || !atTop) return null;
 				return (
-					<Suspense
+					<ErrorBoundary
 						key={screen.key}
-						fallback={<OpeningView name={screen.request.name} />}
+						resetKey={screen.key}
+						onClose={() => stackCalls.close(screen.key)}
+						closeLabel={t("Close")}
 					>
-						<DocView
-							docKey={screen.key}
-							request={screen.request}
-							active={atTop}
-							tabbed={false}
-							visible
-							side={null}
-							ratio={0.5}
-							narrow={false}
-							calls={stackCalls}
-							lang={lang}
-							keys={settings.shortcuts}
-						/>
-					</Suspense>
+						<Suspense fallback={<OpeningView name={screen.request.name} />}>
+							<DocView
+								docKey={screen.key}
+								request={screen.request}
+								active={atTop}
+								tabbed={false}
+								visible
+								side={null}
+								ratio={0.5}
+								narrow={false}
+								calls={stackCalls}
+								lang={lang}
+								keys={settings.shortcuts}
+							/>
+						</Suspense>
+					</ErrorBoundary>
 				);
 			})}
 			<SideBySideContext.Provider value={sideBySide}>
@@ -1168,80 +1330,94 @@ function Root() {
 						.map((tab) => {
 							const half = halfOf(tab);
 							const shown = tab.key === current && top?.kind === "viewer";
+							const visible = half !== null || shown;
 							return (
-								<Suspense
+								<ErrorBoundary
 									key={tab.key}
-									fallback={
-										tab.key === current ? (
-											<OpeningView name={tab.request.name} />
-										) : null
-									}
+									resetKey={tab.key}
+									hidden={!visible}
+									onClose={() => dropTab(tab.key)}
+									closeLabel={t("Close")}
 								>
-									<DocView
-										docKey={tab.key}
-										request={tab.request}
-										// Under Settings, or behind another tab: kept, not shown.
-										// Side by side, the half on show has the keyboard.
-										active={shown}
-										tabbed
-										visible={half !== null || shown}
-										side={half}
-										ratio={ratio}
-										narrow={
-											half === "left"
-												? narrowLeft
-												: half === "right" && narrowRight
+									<Suspense
+										fallback={
+											tab.key === current ? (
+												<OpeningView name={tab.request.name} />
+											) : null
 										}
-										calls={tabCalls}
-										lang={lang}
-										keys={settings.shortcuts}
-									/>
-								</Suspense>
+									>
+										<DocView
+											docKey={tab.key}
+											request={tab.request}
+											// Under Settings, or behind another tab: kept, not shown.
+											// Side by side, the half on show has the keyboard.
+											active={shown}
+											tabbed
+											visible={visible}
+											side={half}
+											ratio={ratio}
+											narrow={
+												half === "left"
+													? narrowLeft
+													: half === "right" && narrowRight
+											}
+											calls={tabCalls}
+											lang={lang}
+											keys={settings.shortcuts}
+										/>
+									</Suspense>
+								</ErrorBoundary>
 							);
 						})}
 			</SideBySideContext.Provider>
 			{twoShown && split && (
-				<Suspense fallback={null}>
-					<SplitDivider
-						ratio={ratio}
-						onRatio={(next) =>
-							setSplit(
-								(pair) =>
-									pair && {
-										...pair,
-										ratio: clampRatio(next, window.innerWidth),
-									},
-							)
-						}
-					/>
-				</Suspense>
+				<ErrorBoundary fallback={null} resetKey={split}>
+					<Suspense fallback={null}>
+						<SplitDivider
+							ratio={ratio}
+							onRatio={(next) =>
+								setSplit(
+									(pair) =>
+										pair && {
+											...pair,
+											ratio: clampRatio(next, window.innerWidth),
+										},
+								)
+							}
+						/>
+					</Suspense>
+				</ErrorBoundary>
 			)}
 			{stripShown && (
-				<Suspense fallback={null}>
-					<TabStrip
-						tabs={tabs}
-						current={current}
-						beside={
-							twoShown && split
-								? current === split.left
-									? split.right
-									: split.left
-								: null
-						}
-						onShow={show}
-						onClose={(tab) => closeTab(tab.key)}
-						onHome={goHome}
-						onMove={(tab, to) => moveTabTo(tab.key, to)}
-						onCloseOthers={(tab) => closeAround(tab, "others")}
-						onCloseAfter={(tab) => closeAround(tab, "after")}
-						onBeside={sideBySide.room ? sideBySide.beside : undefined}
-					/>
-				</Suspense>
+				<ErrorBoundary fallback={null}>
+					<Suspense fallback={null}>
+						<TabStrip
+							tabs={tabs}
+							current={current}
+							beside={
+								twoShown && split
+									? current === split.left
+										? split.right
+										: split.left
+									: null
+							}
+							onShow={show}
+							onClose={(tab) => closeTab(tab.key)}
+							onHome={goHome}
+							onMove={(tab, to) => moveTabTo(tab.key, to)}
+							onCloseOthers={(tab) => closeAround(tab, "others")}
+							onCloseAfter={(tab) => closeAround(tab, "after")}
+							onBeside={sideBySide.room ? sideBySide.beside : undefined}
+						/>
+					</Suspense>
+				</ErrorBoundary>
 			)}
 			{welcome && (
-				<Suspense fallback={null}>
-					<Onboarding onDone={finishWelcome} />
-				</Suspense>
+				<ErrorBoundary fallback={null} resetKey={welcome}>
+					<Suspense fallback={null}>
+						<Onboarding onDone={finishWelcome} />
+					</Suspense>
+				</ErrorBoundary>
 			)}
 			{dropping && <DropHint />}
 			<Sheet
@@ -1250,49 +1426,51 @@ function Root() {
 				onClose={() => setPicked(null)}
 				testId="selection-menu"
 			>
-				<SheetItem
-					icon={<Copy size={20} />}
-					shortcut="Ctrl+C"
-					onClick={copyPicked}
-					testId="selection-copy"
-				>
-					{t("Copy")}
-				</SheetItem>
-				{deep && (
+				{picked !== null && (
 					<>
 						<SheetItem
-							icon={<TextSelect size={20} />}
-							shortcut="Ctrl+A"
-							onClick={() => {
-								setPicked(null);
-								window.dispatchEvent(new Event(SELECT_ALL_EVENT));
-							}}
+							icon={<Copy size={20} />}
+							shortcut="Ctrl+C"
+							onClick={copyPicked}
+							testId="selection-copy"
 						>
-							{t("Select all")}
+							{t("Copy")}
 						</SheetItem>
-						<SheetItem
-							icon={<Search size={20} />}
-							onClick={() => {
-								// One line of it, and not a whole page of it.
-								const text = (picked ?? "").split(/\r?\n/)[0].slice(0, 120);
-								setPicked(null);
-								window.dispatchEvent(
-									new CustomEvent(FIND_EVENT, { detail: text }),
-								);
-							}}
-							testId="selection-find"
-						>
-							{t("Find this text")}
-						</SheetItem>
+						{deep && (
+							<>
+								<SheetItem
+									icon={<TextSelect size={20} />}
+									shortcut="Ctrl+A"
+									onClick={() => dispatchForPicked(new Event(SELECT_ALL_EVENT))}
+								>
+									{t("Select all")}
+								</SheetItem>
+								<SheetItem
+									icon={<Search size={20} />}
+									onClick={() => {
+										// One line of it, and not a whole page of it.
+										const text = picked.text.split(/\r?\n/)[0].slice(0, 120);
+										dispatchForPicked(
+											new CustomEvent(FIND_EVENT, { detail: text }),
+										);
+									}}
+									testId="selection-find"
+								>
+									{t("Find this text")}
+								</SheetItem>
+							</>
+						)}
 					</>
 				)}
 			</Sheet>
 			<LinkGuard />
 			<LeaveHost show={showScope} />
 			<ToastHost />
-			<Suspense fallback={null}>
-				<UpdateHost paused={welcome !== false} />
-			</Suspense>
+			<ErrorBoundary fallback={null}>
+				<Suspense fallback={null}>
+					<UpdateHost paused={welcome !== false} />
+				</Suspense>
+			</ErrorBoundary>
 			<WindowControls />
 		</>
 	);

@@ -27,8 +27,8 @@
 }
 @media (hover: hover) {
 	.controls .close:hover {
-		background: #c42b1c;
-		color: #fff;
+		background: var(--danger);
+		color: var(--on-accent);
 	}
 }
 .restore {
@@ -53,6 +53,7 @@
 	color: var(--text);
 }
 .controls .close:active {
-	background: #a32216;
-	color: #fff;
+	background: var(--danger);
+	background: color-mix(in srgb, var(--danger) 85%, var(--text));
+	color: var(--on-accent);
 }

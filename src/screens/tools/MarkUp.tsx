@@ -7,6 +7,7 @@ import {
 	newMarkId,
 } from "@/lib/docMarks";
 import { copyName } from "@/lib/fileName";
+import { fitWhenSettled } from "@/lib/fullscreen";
 import { t } from "@/lib/i18n";
 import { UNITS, lengthOf, measureLabel, scaleFrom } from "@/lib/measure";
 import {
@@ -61,7 +62,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CopyWarnings } from "./CopyWarnings";
-import { FillPage } from "./FillSign";
+import { FillPage } from "./PdfPageCanvas";
 import s from "./Tools.module.css";
 import { curve, markHit, pushPoint } from "./ink";
 
@@ -103,6 +104,7 @@ const MIN_LINE = 8;
 /** A new text box: how wide as a share of its page, and how large. */
 const TEXT_WIDTH = 0.4;
 const TEXT_SIZES = [10, 14, 20, 28];
+const EMPTY_ITEMS: Item[] = [];
 
 /**
  * Write on a PDF: a pen and a felt marker that go anywhere, highlight,
@@ -118,6 +120,7 @@ export function MarkUp({
 	password,
 	store,
 	start = "pen",
+	startPage = 0,
 	signed = false,
 	protection = null,
 	onClose,
@@ -130,16 +133,23 @@ export function MarkUp({
 	store: MarkStore;
 	/** The tool in hand to begin with. */
 	start?: MarkTool;
+	/** The page to open at, from 0. */
+	startPage?: number;
 	/** The file has a digital signature, which a copy will not keep. */
 	signed?: boolean;
 	/** What a copy will not keep of the file's password or limits. */
 	protection?: Protection | null;
 	onClose: () => void;
-	onSaved?: (saved: SavedFile) => void;
+	onSaved?: (saved: SavedFile, size?: number) => void;
 }) {
 	const items = store.list;
 	const marks = useRef(items);
 	marks.current = items;
+	const initial = useRef({
+		list: store.list,
+		note: store.note,
+		scales: store.scales,
+	});
 	const [tool, setTool] = useState<MarkTool>(start);
 	const [penColor, setPenColor] = useState(PEN_COLORS[0]);
 	const [markerColor, setMarkerColor] = useState(MARKER_COLORS[0]);
@@ -184,30 +194,73 @@ export function MarkUp({
 	}, []);
 
 	useEffect(() => {
-		let alive = true;
+		let live = true;
 		(async () => {
-			const out: Array<[number, number]> = [];
-			for (let n = 1; n <= doc.numPages; n++) {
-				const page = await doc.getPage(n);
+			const count = doc.numPages;
+			if (count <= 0) {
+				if (live) setSizes([]);
+				return;
+			}
+			const first = Math.max(0, Math.min(count - 1, startPage));
+			const firstPage = await doc.getPage(first + 1);
+			if (!live) return;
+			const firstView = whole(firstPage, () =>
+				firstPage.getViewport({ scale: 1 }),
+			);
+			const firstSize: [number, number] = [firstView.width, firstView.height];
+			const out: Array<[number, number]> = Array.from(
+				{ length: count },
+				() => firstSize,
+			);
+			setSizes(out);
+			let changed = false;
+			let batch = 0;
+			for (let p = 0; p < count; p++) {
+				if (!live) return;
+				if (p === first) continue;
+				const page = await doc.getPage(p + 1);
+				if (!live) return;
 				// The whole page, whatever the reader has cropped on screen.
 				const view = whole(page, () => page.getViewport({ scale: 1 }));
-				out.push([view.width, view.height]);
+				if (view.width !== firstSize[0] || view.height !== firstSize[1]) {
+					out[p] = [view.width, view.height];
+					changed = true;
+				}
+				if (++batch >= 32 && changed) {
+					batch = 0;
+					changed = false;
+					setSizes([...out]);
+				}
 			}
-			if (alive) setSizes(out);
+			if (live && changed) setSizes([...out]);
 		})().catch(() => {});
 		return () => {
-			alive = false;
+			live = false;
 		};
-	}, [doc]);
+	}, [doc, startPage]);
+
+	const placed = useRef(false);
+	useEffect(() => {
+		if (placed.current || !sizes.length || !width) return;
+		placed.current = true;
+		if (startPage > 0)
+			scroller.current
+				?.querySelector(`[data-page="${startPage}"]`)
+				?.scrollIntoView({ block: "start" });
+	}, [sizes, width, startPage]);
 
 	useLayoutEffect(() => {
 		const el = scroller.current;
 		if (!el) return;
-		const fit = () => setWidth(Math.min(900, el.clientWidth - 24));
-		fit();
-		const ro = new ResizeObserver(fit);
+		const measure = () => setWidth(Math.min(900, el.clientWidth - 24));
+		measure();
+		const fit = fitWhenSettled(measure);
+		const ro = new ResizeObserver(fit.run);
 		ro.observe(el);
-		return () => ro.disconnect();
+		return () => {
+			fit.stop();
+			ro.disconnect();
+		};
 	}, []);
 
 	const readLines = (page: number) => {
@@ -226,12 +279,19 @@ export function MarkUp({
 		return found;
 	};
 
-	// Only a file with a password loses what is not saved as a copy.
-	const atRisk = !store.persist && items.length > 0;
+	// Only a file with a password loses what is not saved as a copy;
+	// an unfinished area polygon is also lost on close.
+	const atRisk =
+		(!store.persist &&
+			(items.length > 0 ||
+				store.note.trim().length > 0 ||
+				Object.keys(store.scales).length > 0)) ||
+		corners !== null;
 	/** Where Discard goes: this editor's own close, or a close of the
 	 * whole document asked about here (state/leave). */
 	const leaveTo = useRef(onClose);
 	const close = useCallback(() => {
+		if (savingRef.current) return;
 		leaveTo.current = onClose;
 		if (atRisk) setLeaving(true);
 		else onClose();
@@ -270,6 +330,7 @@ export function MarkUp({
 	// --- the pointers on the pages ---
 	const touches = useRef(new Map<number, [number, number]>());
 	const stroke = useRef<Live | null>(null);
+	const activeRect = useRef<DOMRect | null>(null);
 	const frame = useRef(0);
 	const showLive = () => {
 		if (frame.current) return;
@@ -281,11 +342,20 @@ export function MarkUp({
 	};
 	useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
-	/** Where the pointer is on a page, as fractions of it. */
-	const place = (e: PointerEvent, page: number): [number, number] | null => {
-		const el = scroller.current?.querySelector(`[data-page="${page}"]`);
-		if (!el) return null;
-		const r = el.getBoundingClientRect();
+	/** Where the pointer is on a page, as fractions of it. Uses the page
+	 * rect cached on pointerdown to avoid layout thrash per coalesced event. */
+	const place = (
+		e: PointerEvent,
+		page: number,
+		cached?: DOMRect | null,
+	): [number, number] | null => {
+		const r =
+			cached ??
+			activeRect.current ??
+			scroller.current
+				?.querySelector(`[data-page="${page}"]`)
+				?.getBoundingClientRect();
+		if (!r || !r.width || !r.height) return null;
 		return [
 			Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
 			Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
@@ -312,6 +382,7 @@ export function MarkUp({
 			// not a stroke.
 			if (touches.current.size > 1) {
 				stroke.current = null;
+				activeRect.current = null;
 				setLive(null);
 				return;
 			}
@@ -319,7 +390,8 @@ export function MarkUp({
 		const sheet = (e.target as Element).closest<HTMLElement>("[data-page]");
 		if (!sheet) return;
 		const page = Number(sheet.dataset.page);
-		const at = place(e.nativeEvent, page);
+		const rect = sheet.getBoundingClientRect();
+		const at = place(e.nativeEvent, page, rect);
 		if (!at) return;
 		e.preventDefault();
 		scroller.current?.setPointerCapture(e.pointerId);
@@ -327,6 +399,7 @@ export function MarkUp({
 			setWriting({ kind: tool, page, x: at[0], y: at[1], text: "" });
 			return;
 		}
+		activeRect.current = rect;
 		if (tool === "erase") {
 			stroke.current = { kind: "ink", page, points: [] };
 			eraseAt(page, at[0], at[1]);
@@ -405,6 +478,7 @@ export function MarkUp({
 		touches.current.delete(e.pointerId);
 		const now = stroke.current;
 		stroke.current = null;
+		activeRect.current = null;
 		setLive(null);
 		if (!now || tool === "erase") return;
 		if (now.kind === "line") {
@@ -478,6 +552,7 @@ export function MarkUp({
 	const onCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
 		touches.current.delete(e.pointerId);
 		stroke.current = null;
+		activeRect.current = null;
 		setLive(null);
 	};
 
@@ -556,11 +631,24 @@ export function MarkUp({
 		setSettingScale(false);
 	};
 
-	const labelFor = (item: Item) => {
-		if (item.kind !== "measure") return undefined;
-		const [pw, ph] = sizes[item.page] ?? [600, 800];
-		return measureLabel(item, pw, ph, store.scales[item.page]);
-	};
+	const labelFor = useCallback(
+		(item: Item) => {
+			if (item.kind !== "measure") return undefined;
+			const [pw, ph] = sizes[item.page] ?? [600, 800];
+			return measureLabel(item, pw, ph, store.scales[item.page]);
+		},
+		[sizes, store.scales],
+	);
+	const openNote = useCallback((note: NoteItem) => {
+		setWriting({
+			id: note.id,
+			kind: note.kind,
+			page: note.page,
+			x: note.x,
+			y: note.y,
+			text: note.text,
+		});
+	}, []);
 
 	const save = async () => {
 		if (savingRef.current) return;
@@ -592,7 +680,7 @@ export function MarkUp({
 				return;
 			}
 			setSaving(null);
-			onSaved?.(saved);
+			onSaved?.(saved, bytes.byteLength);
 			onClose();
 		} catch (err) {
 			if (!alive.current) return;
@@ -676,7 +764,12 @@ export function MarkUp({
 			data-testid="mark-up"
 		>
 			<header className={s.fillBar} data-tauri-drag-region="deep">
-				<IconButton label={t("Close")} onClick={close} data-testid="mark-close">
+				<IconButton
+					label={t("Close")}
+					onClick={close}
+					disabled={saving === "busy"}
+					data-testid="mark-close"
+				>
 					<ArrowLeft size={22} className="pw-flip" />
 				</IconButton>
 				<div className={s.fillTitle} title={name}>
@@ -705,7 +798,11 @@ export function MarkUp({
 				))}
 			</div>
 			<div className={s.fillActions} data-testid="mark-actions">
-				<div className={`${s.zoom} ${s.markZoom}`}>
+				<div
+					className={`${s.zoom} ${s.markZoom}`}
+					role="toolbar"
+					aria-label={t("Tools")}
+				>
 					<IconButton
 						label={t("Undo")}
 						disabled={!store.canUndo}
@@ -747,7 +844,11 @@ export function MarkUp({
 				>
 					{t("Save a copy")}
 				</Button>
-				<Button onClick={close} data-testid="mark-done">
+				<Button
+					onClick={close}
+					disabled={saving === "busy"}
+					data-testid="mark-done"
+				>
 					{t("Done")}
 				</Button>
 			</div>
@@ -790,7 +891,7 @@ export function MarkUp({
 				)}
 				{tool === "measure" && (
 					<div className={s.measureRow}>
-						<div className={s.segment}>
+						<div className={s.segment} role="toolbar" aria-label={t("Measure")}>
 							<button
 								type="button"
 								aria-pressed={measuring === "line"}
@@ -837,7 +938,7 @@ export function MarkUp({
 					</div>
 				)}
 				{tool === "text" && (
-					<div className={s.segment}>
+					<div className={s.segment} role="toolbar" aria-label={t("Size")}>
 						{TEXT_SIZES.map((size, i) => (
 							<button
 								key={size}
@@ -891,26 +992,22 @@ export function MarkUp({
 						page={page}
 						width={pageWidth}
 						height={(pageWidth * ph) / pw}
-						placing={false}
+						placing={tool === "note" || tool === "text"}
+						label={t("Page {n}: place it here", { n: page + 1 })}
 						onTap={() => {}}
+						onKeyPlace={(u, v) => {
+							if (tool === "note" || tool === "text")
+								setWriting({ kind: tool, page, x: u, y: v, text: "" });
+						}}
 					>
 						<Marks
 							page={page}
 							pw={pw}
 							ph={ph}
-							items={byPage.get(page)}
+							items={byPage.get(page) ?? EMPTY_ITEMS}
 							canOpen={tool === "move"}
 							labelOf={labelFor}
-							onOpen={(note) =>
-								setWriting({
-									id: note.id,
-									kind: note.kind,
-									page,
-									x: note.x,
-									y: note.y,
-									text: note.text,
-								})
-							}
+							onOpen={openNote}
 						/>
 						{corners?.page === page && (
 							<svg
@@ -1096,7 +1193,15 @@ export function MarkUp({
 								variant="danger"
 								onClick={() => {
 									setLeaving(false);
-									store.set([]);
+									setCorners(null);
+									if (!store.persist) {
+										if (store.list !== initial.current.list)
+											store.set(initial.current.list);
+										if (store.note !== initial.current.note)
+											store.setNote(initial.current.note);
+										if (store.scales !== initial.current.scales)
+											store.setScales(initial.current.scales);
+									}
 									leaveTo.current();
 								}}
 								data-testid="mark-discard"
@@ -1165,7 +1270,12 @@ const Marks = memo(function Marks({
 							className={canOpen ? s.markNote : undefined}
 							data-testid="mark-text"
 							onClick={() => canOpen && onOpen(item)}
-							onKeyDown={(e) => e.key === "Enter" && canOpen && onOpen(item)}
+							onKeyDown={(e) => {
+								if ((e.key === "Enter" || e.key === " ") && canOpen) {
+									e.preventDefault();
+									onOpen(item);
+								}
+							}}
 						>
 							<rect
 								x={item.x * pw}
@@ -1197,7 +1307,12 @@ const Marks = memo(function Marks({
 							className={canOpen ? s.markNote : undefined}
 							data-testid="mark-note-pin"
 							onClick={() => canOpen && onOpen(item)}
-							onKeyDown={(e) => e.key === "Enter" && canOpen && onOpen(item)}
+							onKeyDown={(e) => {
+								if ((e.key === "Enter" || e.key === " ") && canOpen) {
+									e.preventDefault();
+									onOpen(item);
+								}
+							}}
 						>
 							<rect
 								x={item.x * pw - NOTE_SIZE / 2}

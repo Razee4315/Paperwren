@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { CELL_STRIDE, cellCoords, cellKey } from "@/lib/cellPack";
+import { describe, expect, it, vi } from "vitest";
 import {
 	type Sheet,
 	arrange,
@@ -11,6 +12,7 @@ import {
 	rangeStats,
 	rangeText,
 	styleCss,
+	textWidth,
 	toNumber,
 } from "./sheetHelpers";
 
@@ -215,5 +217,51 @@ describe("arrange", () => {
 		expect(none.rows).toBe(1);
 		expect(none.cells.size).toBe(0);
 		expect(arrange(people, { filter: { col: 0, text: "  " } })).toBe(people);
+	});
+});
+
+describe("cellCoords", () => {
+	it("round-trips packed cell keys using CELL_STRIDE", () => {
+		expect(CELL_STRIDE).toBe(1024);
+		for (const [r, c] of [
+			[0, 0],
+			[1, 5],
+			[42, 499],
+			[50_000, 123],
+		]) {
+			const k = cellKey(r, c);
+			expect(cellCoords(k)).toEqual({ r, c });
+		}
+	});
+});
+
+describe("textWidth cache", () => {
+	it("caches per font and evicts cleanly past 8,000 entries", () => {
+		const measureText = vi.fn((text: string) => ({ width: text.length * 8 }));
+		const fakeCtx = { font: "", measureText };
+		const spy = vi
+			.spyOn(HTMLCanvasElement.prototype, "getContext")
+			.mockReturnValue(fakeCtx as unknown as CanvasRenderingContext2D);
+		try {
+			const w1 = textWidth("hello", false, "TestSans", 13);
+			const w2 = textWidth("hello", false, "TestSans", 13);
+			expect(w1).toBe(40);
+			expect(w2).toBe(40);
+			const callsAfterHit = measureText.mock.calls.length;
+			// Same text in bold uses a distinct font bucket.
+			textWidth("hello", true, "TestSans", 13);
+			expect(measureText.mock.calls.length).toBe(callsAfterHit + 1);
+
+			// Fill past the 8,000-entry eviction threshold.
+			for (let i = 0; i < 8005; i++) {
+				textWidth(`evict-probe-${i}`, false, "TestSans", 13);
+			}
+			const beforeRecheck = measureText.mock.calls.length;
+			// Earlier entry was evicted and must be re-measured.
+			expect(textWidth("hello", false, "TestSans", 13)).toBe(40);
+			expect(measureText.mock.calls.length).toBe(beforeRecheck + 1);
+		} finally {
+			spy.mockRestore();
+		}
 	});
 });

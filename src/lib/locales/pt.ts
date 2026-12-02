@@ -42,27 +42,15 @@ export const pt: Table = {
 	Image: "Imagem",
 	"Couldn't open the file picker":
 		"Não foi possível abrir o seletor de arquivos",
-	"This file": "Este arquivo",
 	"File not found": "Arquivo não encontrado",
-	"{file} has been moved or deleted. Choose it again to update this recent.":
-		"{file} foi movido ou excluído. Escolha-o novamente para atualizar este arquivo recente.",
 	"Access expired": "Acesso expirado",
-	"Paperwren no longer has access to {file}. Choose it again to restore access.":
-		"O Paperwren não tem mais acesso a {file}. Escolha-o novamente para restaurar o acesso.",
 	"Couldn't read the file": "Não foi possível ler o arquivo",
-	"{file} could not be read. The app that provided it may be unavailable.":
-		"Não foi possível ler {file}. O aplicativo que o forneceu pode estar indisponível.",
 	"Empty file": "Arquivo vazio",
-	"{file} contains no data.": "{file} não contém dados.",
 	"File is damaged": "O arquivo está danificado",
-	"{file} looks damaged or incomplete. Try downloading it again.":
-		"{file} parece danificado ou incompleto. Tente baixá-lo novamente.",
 	"Unsupported file": "Arquivo não compatível",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"O Paperwren abre arquivos PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown e de texto, além de quadrinhos, imagens e código-fonte.",
 	"Can't unlock this file": "Não é possível desbloquear este arquivo",
-	"{file} is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"{file} está protegido de um jeito que o Paperwren não consegue abrir (um certificado ou gerenciamento de direitos, não uma senha).",
 	"Couldn't show this file": "Não foi possível mostrar este arquivo",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"“{name}” contém algo que o Paperwren não consegue desenhar. O arquivo em si não foi alterado.",
@@ -489,7 +477,6 @@ export const pt: Table = {
 	Split: "Dividir",
 	"Take out": "Retirar",
 	"Tap pages to select them": "Toque nas páginas para selecioná-las",
-	"The document has {n} pages": "O documento tem {n} páginas",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"As páginas que você indicar são salvas, nessa ordem, como um novo PDF.",
 	"The pictures are saved together in a ZIP file.":
@@ -687,8 +674,6 @@ export const pt: Table = {
 	Bookmarks: "Marcadores",
 	"Remove bookmark": "Remover marcador",
 	"Bookmark added": "Marcador adicionado",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"Ainda não há marcadores. Adicione um pelo menu ou com Ctrl+D.",
 	"No bookmarks yet. Add one from the menu.":
 		"Ainda não há marcadores. Adicione um pelo menu.",
 	"{n}% through": "Em {n}%",
@@ -1232,9 +1217,6 @@ export const pt: Table = {
 		"O mecanismo web deste celular está desatualizado. Atualize o Android System WebView (Huawei WebView em celulares Huawei) e tente novamente.",
 	"Place another": "Colocar outra",
 	"File in use": "Arquivo em uso",
-	"{file} is open in another app that won't share it. Close it there, then try again.":
-		"{file} está aberto em outro aplicativo que não o compartilha. Feche-o lá e tente novamente.",
-	"{file} could not be read.": "Não foi possível ler {file}.",
 	"Unavailable · click to locate": "Indisponível · clique para localizar",
 	"Nothing to crop on these pages": "Nada para cortar nestas páginas",
 	"Crop by hand": "Cortar à mão",
@@ -1364,4 +1346,42 @@ export const pt: Table = {
 		"Sem resultados. Tente outras palavras ou desative as opções de pesquisa.",
 	"Hide highlights": "Ocultar destaques",
 	"Show highlights": "Mostrar destaques",
+	"“{name}” has been moved or deleted. Choose it again to update this recent.":
+		"“{name}” foi movido ou excluído. Escolha-o novamente para atualizar este arquivo recente.",
+	"This file has been moved or deleted. Choose it again to update this recent.":
+		"Este arquivo foi movido ou excluído. Escolha-o novamente para atualizar este arquivo recente.",
+	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
+		"O Paperwren não tem mais acesso a “{name}”. Escolha-o novamente para restaurar o acesso.",
+	"Paperwren no longer has access to this file. Choose it again to restore access.":
+		"O Paperwren não tem mais acesso a este arquivo. Escolha-o novamente para restaurar o acesso.",
+	"“{name}” is open in another app that won't share it. Close it there, then try again.":
+		"“{name}” está aberto em outro aplicativo que não o compartilha. Feche-o lá e tente novamente.",
+	"This file is open in another app that won't share it. Close it there, then try again.":
+		"Este arquivo está aberto em outro aplicativo que não o compartilha. Feche-o lá e tente novamente.",
+	"“{name}” could not be read.": "Não foi possível ler “{name}”.",
+	"This file could not be read.": "Não foi possível ler este arquivo.",
+	"“{name}” could not be read. The app that provided it may be unavailable.":
+		"Não foi possível ler “{name}”. O aplicativo que o forneceu pode estar indisponível.",
+	"This file could not be read. The app that provided it may be unavailable.":
+		"Não foi possível ler este arquivo. O aplicativo que o forneceu pode estar indisponível.",
+	"“{name}” contains no data.": "“{name}” não contém dados.",
+	"This file contains no data.": "Este arquivo não contém dados.",
+	"“{name}” looks damaged or incomplete. Try downloading it again.":
+		"“{name}” parece danificado ou incompleto. Tente baixá-lo novamente.",
+	"This file looks damaged or incomplete. Try downloading it again.":
+		"Este arquivo parece danificado ou incompleto. Tente baixá-lo novamente.",
+	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"“{name}” está protegido de um jeito que o Paperwren não consegue abrir (um certificado ou gerenciamento de direitos, não uma senha).",
+	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"Este arquivo está protegido de um jeito que o Paperwren não consegue abrir (um certificado ou gerenciamento de direitos, não uma senha).",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"Ainda não há marcadores. Adicione um pelo menu ou com {key}.",
+	"Show bars": "Mostrar barras",
+	"Side panel": "Painel lateral",
+	"Something went wrong": "Algo deu errado",
+	"Your files are untouched.": "Seus arquivos não foram alterados.",
+	"The document has {n} pages": {
+		one: "O documento tem {n} página",
+		other: "O documento tem {n} páginas",
+	},
 };

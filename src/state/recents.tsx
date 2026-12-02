@@ -1,5 +1,4 @@
 import { backend, managedRelPath, onDocumentKept } from "@/lib/backend";
-import { isDesktop, isTauri } from "@/lib/env";
 import { isOpaqueName } from "@/lib/formats";
 import { openDocuments, openManagedPaths, watchOpen } from "@/lib/openFiles";
 import {
@@ -75,18 +74,6 @@ interface RecentsActions {
 	rename: (id: string, name: string, reopen: Reopen) => string;
 }
 
-/** How long the copies of a list cleared with no Undo on this screen
- * (recents turned off in another window) outlive it. A change made here
- * keeps them for as long as its Undo message is up instead (settle). */
-const UNDO_MS = 6000;
-
-/** On a desktop every document opened from the file manager is its own
- * window of the app, and they all keep one list. A window that wrote
- * the list as it remembered it would erase what the others had added,
- * so there a change is made to the list as it is in the store now. (A
- * phone runs one copy of the app; its list is written as it stands.) */
-const SHARED = isTauri && isDesktop;
-
 const RecentsContext = createContext<RecentsApi | null>(null);
 /** What never changes: the actions, and the stores behind the narrow
  * readers. Nobody is drawn again through it. */
@@ -104,15 +91,28 @@ const POSITION_IDLE = 5000;
  * the next time. Taken off once the list with them is written. */
 const UNSAVED_KEY = "paperwren.positions-unsaved";
 
-function unsavedRaw(): Record<string, unknown> {
+/** In-memory mirror of UNSAVED_KEY so setPosition never JSON.parses
+ * localStorage on every scroll/page change. */
+let unsavedCache: Record<string, Position> | null = null;
+
+function loadUnsavedCache(): Record<string, Position> {
+	if (unsavedCache) return unsavedCache;
+	const map: Record<string, Position> = {};
 	try {
 		const raw = JSON.parse(localStorage.getItem(UNSAVED_KEY) ?? "{}");
-		return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+		if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+			for (const [id, value] of Object.entries(raw)) {
+				const position = cleanPosition(value);
+				if (position) map[id] = position;
+			}
+		}
 	} catch {
-		return {};
+		// Ignore malformed or unavailable storage.
 	}
+	unsavedCache = map;
+	return map;
 }
-function writeUnsaved(all: Record<string, unknown>) {
+function writeUnsaved(all: Record<string, Position>) {
 	try {
 		if (Object.keys(all).length)
 			localStorage.setItem(UNSAVED_KEY, JSON.stringify(all));
@@ -122,21 +122,27 @@ function writeUnsaved(all: Record<string, unknown>) {
 	}
 }
 function noteUnsaved(id: string, position: Position) {
-	writeUnsaved({ ...unsavedRaw(), [id]: position });
-}
-function forgetUnsaved(moves: Map<string, Position>) {
-	const all = unsavedRaw();
-	for (const [id, position] of moves)
-		if (JSON.stringify(all[id]) === JSON.stringify(position)) delete all[id];
+	const all = loadUnsavedCache();
+	all[id] = position;
 	writeUnsaved(all);
 }
-function readUnsaved(): Array<[string, Position]> {
-	const out: Array<[string, Position]> = [];
-	for (const [id, value] of Object.entries(unsavedRaw())) {
-		const position = cleanPosition(value);
-		if (position) out.push([id, position]);
+function forgetUnsaved(moves: Map<string, Position>) {
+	const all = loadUnsavedCache();
+	let changed = false;
+	for (const [id, position] of moves) {
+		if (
+			all[id] &&
+			(all[id] === position ||
+				JSON.stringify(all[id]) === JSON.stringify(position))
+		) {
+			delete all[id];
+			changed = true;
+		}
 	}
-	return out;
+	if (changed) writeUnsaved(all);
+}
+function readUnsaved(): Array<[string, Position]> {
+	return Object.entries(loadUnsavedCache());
 }
 
 /** How long after a change housekeeping runs (copies over the cap,
@@ -173,16 +179,33 @@ function managedPaths(entries: RecentEntry[]): string[] {
 		.filter((p): p is string => !!p);
 }
 
-async function load(): Promise<RecentEntry[]> {
-	const stored = await backend.storeGet(STORAGE_KEYS.recents).catch(() => null);
-	if (stored) return normalizeRecents(stored);
-	const legacy = await backend
-		.storeGet(STORAGE_KEYS.legacyRecents)
-		.catch(() => null);
-	if (!legacy) return [];
-	const migrated = migrateLegacyRecents(legacy);
-	backend.storeSet(STORAGE_KEYS.recents, migrated).catch(() => {});
-	return migrated;
+/** Managed copies that housekeeping must keep: open documents first (so the
+ * size cap evicts them last), then current recents, then undo-held lists. */
+export function protectedManagedPaths(
+	open: string[],
+	entries: RecentEntry[],
+	heldLists: Iterable<RecentEntry[]>,
+): string[] {
+	const held: string[] = [];
+	for (const list of heldLists) held.push(...managedPaths(list));
+	return [...open, ...managedPaths(entries), ...held];
+}
+
+export async function loadRecents(): Promise<{
+	ok: boolean;
+	entries: RecentEntry[];
+}> {
+	try {
+		const stored = await backend.storeGet(STORAGE_KEYS.recents);
+		if (stored != null) return { ok: true, entries: normalizeRecents(stored) };
+		const legacy = await backend.storeGet(STORAGE_KEYS.legacyRecents);
+		if (legacy == null) return { ok: true, entries: [] };
+		const migrated = migrateLegacyRecents(legacy);
+		backend.storeSet(STORAGE_KEYS.recents, migrated).catch(() => {});
+		return { ok: true, entries: migrated };
+	} catch {
+		return { ok: false, entries: [] };
+	}
 }
 
 export function RecentsProvider({ children }: { children: ReactNode }) {
@@ -215,34 +238,8 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		[stores],
 	);
 
-	const writing = useRef<Promise<unknown>>(Promise.resolve());
 	/** The last change written out (or failed to be). */
 	const saved = useRef<Promise<boolean>>(Promise.resolve(true));
-	/** Changes made here so far: a read of the store begun before one of
-	 * them is older than what is shown. */
-	const changes = useRef(0);
-
-	// Coming back to this window, show what the other windows did since.
-	useEffect(() => {
-		if (!SHARED || !ready) return;
-		const refresh = () => {
-			const before = changes.current;
-			writing.current = writing.current
-				.then(() => backend.storeGet(STORAGE_KEYS.recents))
-				.then((stored) => {
-					// A change made here meanwhile is written after this read,
-					// onto the list as it is then: this one would hide it, so a
-					// read after that write is shown instead.
-					if (changes.current !== before) return refresh();
-					const there = stored ? normalizeRecents(stored) : [];
-					if (JSON.stringify(there) !== JSON.stringify(current.current))
-						apply(there);
-				})
-				.catch(() => {});
-		};
-		window.addEventListener("focus", refresh);
-		return () => window.removeEventListener("focus", refresh);
-	}, [ready, apply]);
 
 	/** Copies an undoable change took out, kept until its Undo is gone:
 	 * by the list it returned. */
@@ -255,29 +252,14 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		Array<[(prev: RecentEntry[]) => RecentEntry[], boolean]>
 	>([]);
 
-	/** Write the change `fn` made. One that fails is said, with Try
-	 * again; the list shown keeps it. */
-	const persist = useCallback(function persist(
-		fn: (prev: RecentEntry[]) => RecentEntry[],
-	) {
-		let done: Promise<unknown>;
-		if (SHARED) {
-			// One after another, so two changes never read the same list.
-			done = writing.current
-				.then(() => backend.storeGet(STORAGE_KEYS.recents))
-				.then((stored) => {
-					const there = stored ? normalizeRecents(stored) : [];
-					const merged = fn(there);
-					return merged === there
-						? undefined
-						: backend.storeSet(STORAGE_KEYS.recents, merged);
-				});
-			writing.current = done.catch(() => {});
-		} else done = backend.storeSet(STORAGE_KEYS.recents, current.current);
+	/** Write the current list. One that fails is said, with Try again;
+	 * the list shown keeps it. */
+	const persist = useCallback(function persist() {
+		const done = backend.storeSet(STORAGE_KEYS.recents, current.current);
 		saved.current = done.then(
 			() => true,
 			() => {
-				storeFailed(() => persist(fn));
+				storeFailed(() => persist());
 				return false;
 			},
 		);
@@ -297,9 +279,8 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			}
 			const next = fn(prev);
 			if (next === prev) return prev;
-			changes.current++;
 			apply(next);
-			persist(fn);
+			persist();
 			// A picked document the list now names is held over restarts
 			// (so it can still be opened and renamed); one it no longer names
 			// is let go, with its copy and its picture.
@@ -307,18 +288,21 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 				void backend.keepDocument(uri);
 			const release = () => {
 				const now = current.current;
-				// A copy still open in a tab or a tool stays; housekeeping
-				// deletes it once it is closed.
-				const kept = new Set([...managedPaths(now), ...openManagedPaths()]);
+				// A copy still open in a tab or a tool, or held for another Undo,
+				// stays; housekeeping deletes it once it is closed and settled.
+				const kept = new Set(
+					protectedManagedPaths(openManagedPaths(), now, held.current.keys()),
+				);
 				const dropped = managedPaths(prev).filter((p) => !kept.has(p));
 				if (dropped.length) backend.importsRemove(dropped).catch(() => {});
 				// An open document keeps being readable this run: giving back
 				// access over restarts leaves the access of the pick.
-				for (const uri of originsChanged(prev, now).released)
+				const retained = [...now, ...[...held.current.keys()].flat()];
+				for (const uri of originsChanged(prev, retained).released)
 					backend.releaseDocument(uri);
 				// Pictures of entries that left, the limit's too; a renamed
 				// one's picture moves to its new id instead (rename).
-				const ids = new Set(now.map((e) => e.id));
+				const ids = new Set(retained.map((e) => e.id));
 				for (const e of prev)
 					if (!ids.has(e.id) && !renaming.current.has(e.id)) forgetThumb(e.id);
 			};
@@ -329,22 +313,6 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		[apply, persist, stores],
 	);
 
-	useEffect(() => {
-		let alive = true;
-		load().then((list) => {
-			if (!alive) return;
-			apply(list);
-			stores.ready.set(true);
-			// What was asked for meanwhile (a document read before the list
-			// came), now onto the list as stored.
-			const asked = early.current.splice(0);
-			for (const [fn, undoable] of asked) commit(fn, undoable);
-		});
-		return () => {
-			alive = false;
-		};
-	}, [apply, commit, stores]);
-
 	// Housekeeping: copies nothing names or has open go, and the size cap
 	// evicts the least wanted named ones (the list's oldest; open ones
 	// last), which then show as unavailable. Access taken at a pick that
@@ -352,6 +320,36 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 	// settled; on a phone also a few seconds after each opening or
 	// closing, as the app stays alive for days.
 	const alive = useRef(true);
+	const loading = useRef(false);
+	const loadInitial = useCallback(
+		function loadInitial() {
+			if (stores.ready.get() || loading.current) return;
+			loading.current = true;
+			void loadRecents()
+				.then((res) => {
+					loading.current = false;
+					if (!alive.current || stores.ready.get()) return;
+					if (!res.ok) {
+						// Do not open the ready gate or run housekeeping on read failure:
+						// an empty list would prune real managed copies on disk.
+						storeFailed(() => loadInitial());
+						return;
+					}
+					apply(res.entries);
+					stores.ready.set(true);
+					// What was asked for meanwhile (a document read before the list
+					// came), now onto the list as stored.
+					const asked = early.current.splice(0);
+					for (const [fn, undoable] of asked) commit(fn, undoable);
+				})
+				.catch(() => {
+					loading.current = false;
+					if (alive.current && !stores.ready.get())
+						storeFailed(() => loadInitial());
+				});
+		},
+		[apply, commit, stores],
+	);
 	const housekeeper = useRef({ timer: 0, busy: false, again: false });
 	const schedule = useRef<(delay?: number) => void>(() => {});
 	const settleGrants = useCallback(async () => {
@@ -360,9 +358,10 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		const pending = pickedGrants.value.get();
 		if (!Object.keys(pending).length) return;
 		const open = openDocuments();
+		const retained = [...current.current, ...[...held.current.keys()].flat()];
 		const { release, settled } = strayGrants(
 			pending,
-			current.current,
+			retained,
 			open,
 			Date.now(),
 			STARTED,
@@ -390,20 +389,34 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		}
 		state.busy = true;
 		try {
-			// What is open first: the cap evicts it last.
+			// What is open first: the cap evicts it last. Undo-held lists stay
+			// protected so Undo never restores a copy that was already pruned.
 			const evicted = await backend
-				.importsPrune([...openManagedPaths(), ...managedPaths(current.current)])
+				.importsPrune(
+					protectedManagedPaths(
+						openManagedPaths(),
+						current.current,
+						held.current.keys(),
+					),
+				)
 				.catch(() => []);
 			if (alive.current && evicted.length) {
 				const gone = new Set(evicted);
-				apply(
-					current.current.map((e) =>
-						e.reopen.kind === "managed" &&
-						gone.has(managedRelPath(e.reopen.path) ?? "")
-							? { ...e, unavailable: true }
-							: e,
-					),
-				);
+				commit((prev) => {
+					let changed = false;
+					const next = prev.map((e) => {
+						if (
+							e.reopen.kind === "managed" &&
+							!e.unavailable &&
+							gone.has(managedRelPath(e.reopen.path) ?? "")
+						) {
+							changed = true;
+							return { ...e, unavailable: true };
+						}
+						return e;
+					});
+					return changed ? next : prev;
+				});
 			}
 			await settleGrants().catch(() => {});
 		} finally {
@@ -413,7 +426,7 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 				schedule.current();
 			}
 		}
-	}, [apply, settleGrants]);
+	}, [commit, settleGrants]);
 	schedule.current = (delay = HOUSEKEEP_MS) => {
 		const state = housekeeper.current;
 		if (!stores.ready.get() || !onPhone()) return;
@@ -422,11 +435,12 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 	};
 	useEffect(() => {
 		alive.current = true;
+		loadInitial();
 		return () => {
 			alive.current = false;
 			window.clearTimeout(housekeeper.current.timer);
 		};
-	}, []);
+	}, [loadInitial]);
 	// A document or a tool closed: its copy and access may go now.
 	useEffect(() => watchOpen(() => schedule.current()), []);
 
@@ -475,19 +489,14 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		return () => window.clearTimeout(timer);
 	}, [ready, commit]);
 
-	// Turning recents off clears them (and, once the chance to undo has
-	// passed, their managed copies). Settings clears them itself, with an
-	// Undo; this is for a change heard from another window.
+	// If any recents remain while keepRecents is off, clear them now.
+	// Settings clears them itself with Undo and settles via the toast's
+	// onExpire, so by the time keepRecents flips off here the list is
+	// already empty and its Undo copies stay held until settled.
 	useEffect(() => {
 		if (!settingsReady || !ready || settings.keepRecents) return;
-		const before = commit((prev) => (prev.length ? [] : prev), true);
-		const timer = window.setTimeout(() => {
-			const release = held.current.get(before);
-			held.current.delete(before);
-			release?.();
-			schedule.current(0);
-		}, UNDO_MS);
-		return () => window.clearTimeout(timer);
+		commit((prev) => (prev.length ? [] : prev));
+		schedule.current(0);
 	}, [settingsReady, ready, settings.keepRecents, commit]);
 
 	const record = useCallback<RecentsApi["record"]>(
@@ -592,24 +601,18 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		[commit],
 	);
 	const remove = useCallback<RecentsApi["remove"]>(
-		(id) => {
-			forgetThumb(id);
-			return commit(
+		(id) =>
+			commit(
 				(prev) =>
 					prev.some((e) => e.id === id)
 						? prev.filter((e) => e.id !== id)
 						: prev,
 				true,
-			);
-		},
+			),
 		[commit],
 	);
 	const clear = useCallback(
-		() =>
-			commit((prev) => {
-				for (const entry of prev) forgetThumb(entry.id);
-				return prev.length ? [] : prev;
-			}, true),
+		() => commit((prev) => (prev.length ? [] : prev), true),
 		[commit],
 	);
 	const restore = useCallback<RecentsApi["restore"]>(
@@ -648,6 +651,7 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			if (position && now !== id) {
 				pending.current.delete(id);
 				pending.current.set(now, position);
+				forgetUnsaved(new Map([[id, position]]));
 				noteUnsaved(now, position);
 			}
 			return now;

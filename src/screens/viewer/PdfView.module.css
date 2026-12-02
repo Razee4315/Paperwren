@@ -47,8 +47,19 @@
 	padding: 0 0 24px;
 }
 .container :global(.pdfViewer.removePageBorders .page) {
-	margin: 0 auto 6px;
 	box-shadow: var(--shadow-2);
+}
+.container :global(.pdfViewer.removePageBorders > .page) {
+	margin: 0 auto 6px;
+}
+.container :global(.pdfViewer.removePageBorders > .spread) {
+	display: flex;
+	justify-content: center;
+	gap: 6px;
+	margin: 0 auto 6px;
+}
+.container :global(.pdfViewer.removePageBorders > .spread > .page) {
+	margin: 0;
 }
 /* Pages in a row: a swipe settles on the next page, centred. */
 .snap {
@@ -119,8 +130,10 @@
 	font-weight: 600;
 	animation: pw-fade-in var(--t-med) var(--ease);
 }
-.trail:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.trail:hover {
+		background: var(--surface-2);
+	}
 }
 /* A scan offers to be read. */
 .scanOffer {
@@ -135,7 +148,8 @@
 	align-items: center;
 	gap: 8px;
 	max-width: calc(100% - 24px);
-	padding: 4px 4px 4px 12px;
+	padding-block: 4px;
+	padding-inline: 12px 4px;
 	border-radius: 14px;
 	border: 1px solid var(--line-strong);
 	background: var(--surface);
@@ -159,13 +173,15 @@
 	min-height: 44px;
 	padding: 10px 12px;
 	border-radius: var(--r-s);
-	text-align: left;
+	text-align: start;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.outline:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.outline:hover {
+		background: var(--surface-2);
+	}
 }
 /* The pages sheet: every page as a small picture. */
 .thumbs {
@@ -194,8 +210,10 @@
 	border-radius: 2px;
 	box-shadow: 0 0 0 1px var(--line-strong);
 }
-.thumb:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.thumb:hover {
+		background: var(--surface-2);
+	}
 }
 .thumb[aria-current="page"] {
 	background: var(--accent-soft);
@@ -328,8 +346,10 @@ button.extra[aria-pressed="false"] {
 	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18);
 	transition: transform var(--t-fast) var(--ease);
 }
-.barSwatch:hover {
-	transform: scale(1.14);
+@media (hover: hover) {
+	.barSwatch:hover {
+		transform: scale(1.14);
+	}
 }
 .barSwatch[aria-pressed="true"] {
 	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18), 0 0 0 2px var(--surface), 0 0 0
@@ -359,10 +379,12 @@ button.extra[aria-pressed="false"] {
 	width: 20px;
 	height: 20px;
 }
-:global(html.desktop) .barSwatch:hover {
-	transform: none;
-	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18), 0 0 0 2px var(--surface), 0 0 0
-		3px var(--line-strong);
+@media (hover: hover) {
+	:global(html.desktop) .barSwatch:hover {
+		transform: none;
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18), 0 0 0 2px var(--surface), 0 0
+			0 3px var(--line-strong);
+	}
 }
 :global(html.desktop) .floatBar > button {
 	width: 32px;
@@ -503,8 +525,10 @@ button.extra[aria-pressed="false"] {
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 4;
 }
-.markQuote:hover span {
-	color: var(--accent);
+@media (hover: hover) {
+	.markQuote:hover span {
+		color: var(--accent);
+	}
 }
 .markNote {
 	background: transparent;
@@ -516,9 +540,13 @@ button.extra[aria-pressed="false"] {
 	inset-inline-end: 2px;
 	color: var(--text-3);
 }
-.markCard:hover .markDelete,
 .markDelete:focus-visible {
 	color: var(--text);
+}
+@media (hover: hover) {
+	.markCard:hover .markDelete {
+		color: var(--text);
+	}
 }
 .marksEmpty {
 	display: flex;
@@ -583,8 +611,10 @@ button.extra[aria-pressed="false"] {
 	line-height: 1.4;
 	color: var(--text-2);
 }
-.findHit:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.findHit:hover {
+		background: var(--surface-2);
+	}
 }
 .findHit strong {
 	display: flex;

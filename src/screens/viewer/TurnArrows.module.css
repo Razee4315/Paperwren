@@ -14,7 +14,7 @@
 	height: 44px;
 	margin-top: -22px;
 	border-radius: 999px;
-	border: 1px solid var(--line-strong);
+	border: 1px solid var(--line-control);
 	background: var(--surface);
 	color: var(--text);
 	opacity: 0;
@@ -22,21 +22,28 @@
 		var(--ease);
 }
 .prev {
-	left: 16px;
+	inset-inline-start: 16px;
 }
 .next {
-	right: 16px;
+	inset-inline-end: 16px;
+}
+:global(html[dir="rtl"]) .arrow svg {
+	transform: scaleX(-1);
 }
 .arrows[data-on] .arrow {
 	opacity: 1;
 	pointer-events: auto;
 	cursor: pointer;
 }
-.arrows[data-on] .arrow:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.arrows[data-on] .arrow:hover:not(:disabled) {
+		background: var(--surface-2);
+	}
 }
 .arrows[data-on] .arrow:disabled {
-	opacity: 0.35;
+	background: var(--surface-2);
+	border-color: var(--line);
+	color: var(--text-3);
 	cursor: default;
 }
 .arrow:focus-visible {

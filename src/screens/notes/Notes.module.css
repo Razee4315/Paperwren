@@ -15,8 +15,9 @@
 	align-items: center;
 	gap: 4px;
 	min-height: calc(64px + var(--safe-top, 0px));
-	padding: calc(8px + var(--safe-top, 0px)) calc(8px + var(--bar-controls, 0px))
-		4px calc(4px + var(--safe-left, 0px) + var(--bar-lights, 0px));
+	padding: calc(8px + var(--safe-top, 0px))
+		calc(8px + var(--safe-right, 0px) + var(--bar-controls, 0px)) 4px
+		calc(4px + var(--safe-left, 0px) + var(--bar-lights, 0px));
 }
 .title {
 	flex: 1;
@@ -46,7 +47,7 @@
 	margin-bottom: 8px;
 	padding: 0 12px;
 	min-height: 44px;
-	border: 1px solid var(--line);
+	border: 1px solid var(--line-control);
 	border-radius: var(--r-m);
 	background: var(--surface);
 	color: var(--text-2);
@@ -127,8 +128,11 @@
 	padding: 12px 18px;
 	border-radius: var(--r-m);
 	background: var(--accent);
-	color: var(--on-accent, #fff);
+	color: var(--on-accent);
 	font-weight: 750;
+}
+:global(html[dir="rtl"]) .add {
+	inset-inline-end: calc(20px + var(--safe-left, 0px));
 }
 .noteTitle {
 	flex: 1;
@@ -157,8 +161,8 @@
 	align-items: center;
 	justify-content: center;
 	flex-shrink: 0;
-	width: 40px;
-	height: 40px;
+	width: 44px;
+	height: 44px;
 	border-radius: var(--r-m);
 	color: var(--text-2);
 }
@@ -172,12 +176,18 @@
 	background: currentColor;
 }
 .swatch {
+	position: relative;
 	flex-shrink: 0;
 	width: 28px;
 	height: 28px;
 	border: 2px solid var(--surface);
 	border-radius: 50%;
-	outline: 1px solid var(--line);
+	outline: 1px solid var(--line-control);
+}
+.swatch::after {
+	content: "";
+	position: absolute;
+	inset: -8px;
 }
 .swatch[aria-pressed="true"] {
 	outline: 2px solid var(--accent);
@@ -191,22 +201,26 @@
 }
 @media (max-width: 520px) {
 	.tools {
-		gap: 2px;
-		padding-inline: calc(6px + var(--safe-left, 0px))
-			calc(6px + var(--safe-right, 0px));
+		gap: 4px;
+		padding-left: calc(6px + var(--safe-left, 0px));
+		padding-right: calc(6px + var(--safe-right, 0px));
 	}
 	.tool {
-		width: 32px;
+		width: 44px;
+		height: 44px;
 	}
 	.swatch {
 		width: 24px;
 		height: 24px;
 	}
+	.swatch::after {
+		inset: -10px;
+	}
 	.done {
-		width: 40px;
-		min-width: 40px;
-		height: 40px;
-		min-height: 40px;
+		width: 44px;
+		min-width: 44px;
+		height: 44px;
+		min-height: 44px;
 		padding: 0;
 	}
 	.done span {
@@ -273,14 +287,21 @@
 /* Desktop: a window's screens change in place, with a short fade; a
  * phone's slide reads as the window shaking. */
 :global(html.desktop) .screen {
-	animation: none;
+	animation: pw-fade-in var(--t-fast) var(--ease);
+}
+:global(html.desktop) .tool {
+	width: 36px;
+	height: 36px;
+}
+:global(html.desktop) .swatch::after {
+	inset: 0;
 }
 :global(html.desktop) .add {
-	padding: 8px 14px 8px 11px;
+	padding-block: 8px;
+	padding-inline: 11px 14px;
 	gap: 6px;
 	font-size: 13px;
 	font-weight: 700;
-	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
 }
 :global(html.desktop) .add svg {
 	width: 16px;

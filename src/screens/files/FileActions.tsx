@@ -2,6 +2,7 @@ import { type FileRef, backend, formatBytes } from "@/lib/backend";
 import { formatLabel, kindLabel, kindOf, mimeOf } from "@/lib/formats";
 import { t } from "@/lib/i18n";
 import { withFeedback } from "@/lib/taskFeedback";
+import type { OpenRequest } from "@/lib/types";
 import { announceSaved } from "@/screens/tools/saved";
 import { Button, Dialog, SheetItem, SheetTile, toast } from "@/ui";
 import { AppWindow, Download, FolderOpen, Share2 } from "lucide-react";
@@ -74,14 +75,17 @@ export function FileDetails({
 
 /** A copy of the file as it is, saved as a new file where the reader
  * picks (the file itself is never touched). */
-async function saveCopyOf(file: FileRef) {
+async function saveCopyOf(
+	file: FileRef,
+	onOpen?: (request: OpenRequest) => void,
+) {
 	const bytes = new Uint8Array(await backend.read(file.reopen));
 	const saved = await backend.saveFile(
 		file.name,
 		bytes,
 		mimeOf(file.format, file.name),
 	);
-	if (saved) announceSaved(saved, undefined, bytes.length);
+	if (saved) announceSaved(saved, onOpen, bytes.length);
 }
 
 type ItemProps = {
@@ -101,12 +105,15 @@ const TileItem = (props: ItemProps) => <SheetTile {...props} />;
 export function HandOffItems({
 	file,
 	onDone,
+	onOpen,
 	testPrefix,
 	tiles = false,
 }: {
 	file: FileRef;
 	/** Runs as soon as one is chosen (close the menu). */
 	onDone: () => void;
+	/** Open the saved copy when the reader taps Open in the toast. */
+	onOpen?: (request: OpenRequest) => void;
 	testPrefix: string;
 	/** As tiles (inside `SheetTiles`) rather than rows. */
 	tiles?: boolean;
@@ -137,7 +144,9 @@ export function HandOffItems({
 			{can.saveCopy && (
 				<Item
 					icon={<Download size={20} />}
-					onClick={() => run(() => saveCopyOf(file), t("Couldn't save a copy"))}
+					onClick={() =>
+						run(() => saveCopyOf(file, onOpen), t("Couldn't save a copy"))
+					}
 					testId={`${testPrefix}-save-copy`}
 				>
 					{t("Save a copy")}

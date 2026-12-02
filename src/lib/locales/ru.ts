@@ -41,27 +41,15 @@ export const ru: Table = {
 	"Embedded object": "Встроенный объект",
 	Image: "Изображение",
 	"Couldn't open the file picker": "Не удалось открыть выбор файла",
-	"This file": "Этот файл",
 	"File not found": "Файл не найден",
-	"{file} has been moved or deleted. Choose it again to update this recent.":
-		"{file} перемещён или удалён. Выберите его снова, чтобы обновить эту запись в недавних.",
 	"Access expired": "Доступ истёк",
-	"Paperwren no longer has access to {file}. Choose it again to restore access.":
-		"{file}: у Paperwren больше нет доступа. Выберите файл снова, чтобы восстановить доступ.",
 	"Couldn't read the file": "Не удалось прочитать файл",
-	"{file} could not be read. The app that provided it may be unavailable.":
-		"Не удалось прочитать {file}. Возможно, приложение, предоставившее файл, недоступно.",
 	"Empty file": "Пустой файл",
-	"{file} contains no data.": "{file} не содержит данных.",
 	"File is damaged": "Файл повреждён",
-	"{file} looks damaged or incomplete. Try downloading it again.":
-		"Похоже, {file} повреждён или неполон. Попробуйте скачать его снова.",
 	"Unsupported file": "Неподдерживаемый файл",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"Paperwren открывает файлы PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown и текстовые файлы, а также комиксы, изображения и исходный код.",
 	"Can't unlock this file": "Не удаётся разблокировать этот файл",
-	"{file} is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"{file} защищён способом, который Paperwren не может открыть (сертификатом или управлением правами, а не паролем).",
 	"Couldn't show this file": "Не удалось показать этот файл",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"«{name}» содержит то, что Paperwren не может отобразить. Сам файл не изменён.",
@@ -496,7 +484,6 @@ export const ru: Table = {
 	Split: "Разделить",
 	"Take out": "Убрать",
 	"Tap pages to select them": "Коснитесь страниц, чтобы выбрать их",
-	"The document has {n} pages": "В документе страниц: {n}",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"Указанные вами страницы сохраняются в этом порядке как новый PDF.",
 	"The pictures are saved together in a ZIP file.":
@@ -696,8 +683,6 @@ export const ru: Table = {
 	Bookmarks: "Закладки",
 	"Remove bookmark": "Удалить закладку",
 	"Bookmark added": "Закладка добавлена",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"Закладок пока нет. Добавьте её через меню или нажмите Ctrl+D.",
 	"No bookmarks yet. Add one from the menu.":
 		"Закладок пока нет. Добавьте её через меню.",
 	"{n}% through": "Пройдено {n}%",
@@ -1260,9 +1245,6 @@ export const ru: Table = {
 		"Веб-движок этого телефона устарел. Обновите Android System WebView (Huawei WebView на телефонах Huawei) и попробуйте снова.",
 	"Place another": "Поставить ещё",
 	"File in use": "Файл занят",
-	"{file} is open in another app that won't share it. Close it there, then try again.":
-		"{file} открыт в другом приложении, которое не даёт к нему доступа. Закройте его там и попробуйте снова.",
-	"{file} could not be read.": "Не удалось прочитать {file}.",
 	"Unavailable · click to locate": "Недоступен · нажмите, чтобы найти",
 	"Nothing to crop on these pages": "На этих страницах нечего обрезать",
 	"Crop by hand": "Обрезать вручную",
@@ -1392,4 +1374,44 @@ export const ru: Table = {
 		"Нет результатов. Попробуйте другие слова или отключите параметры поиска.",
 	"Hide highlights": "Скрыть выделения",
 	"Show highlights": "Показать выделения",
+	"“{name}” has been moved or deleted. Choose it again to update this recent.":
+		"«{name}» перемещён или удалён. Выберите его снова, чтобы обновить эту запись в недавних.",
+	"This file has been moved or deleted. Choose it again to update this recent.":
+		"Этот файл перемещён или удалён. Выберите его снова, чтобы обновить эту запись в недавних.",
+	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
+		"У Paperwren больше нет доступа к «{name}». Выберите файл снова, чтобы восстановить доступ.",
+	"Paperwren no longer has access to this file. Choose it again to restore access.":
+		"У Paperwren больше нет доступа к этому файлу. Выберите файл снова, чтобы восстановить доступ.",
+	"“{name}” is open in another app that won't share it. Close it there, then try again.":
+		"«{name}» открыт в другом приложении, которое не даёт к нему доступа. Закройте его там и попробуйте снова.",
+	"This file is open in another app that won't share it. Close it there, then try again.":
+		"Этот файл открыт в другом приложении, которое не даёт к нему доступа. Закройте его там и попробуйте снова.",
+	"“{name}” could not be read.": "Не удалось прочитать «{name}».",
+	"This file could not be read.": "Не удалось прочитать этот файл.",
+	"“{name}” could not be read. The app that provided it may be unavailable.":
+		"Не удалось прочитать «{name}». Возможно, приложение, предоставившее файл, недоступно.",
+	"This file could not be read. The app that provided it may be unavailable.":
+		"Не удалось прочитать этот файл. Возможно, приложение, предоставившее файл, недоступно.",
+	"“{name}” contains no data.": "«{name}» не содержит данных.",
+	"This file contains no data.": "Этот файл не содержит данных.",
+	"“{name}” looks damaged or incomplete. Try downloading it again.":
+		"Похоже, «{name}» повреждён или неполон. Попробуйте скачать его снова.",
+	"This file looks damaged or incomplete. Try downloading it again.":
+		"Похоже, этот файл повреждён или неполон. Попробуйте скачать его снова.",
+	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"«{name}» защищён способом, который Paperwren не может открыть (сертификатом или управлением правами, а не паролем).",
+	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"Этот файл защищён способом, который Paperwren не может открыть (сертификатом или управлением правами, а не паролем).",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"Закладок пока нет. Добавьте её через меню или нажмите {key}.",
+	"Show bars": "Показать панели",
+	"Side panel": "Боковая панель",
+	"Something went wrong": "Что-то пошло не так",
+	"Your files are untouched.": "Ваши файлы не затронуты.",
+	"The document has {n} pages": {
+		one: "В документе {n} страница",
+		few: "В документе {n} страницы",
+		many: "В документе {n} страниц",
+		other: "В документе страниц: {n}",
+	},
 };

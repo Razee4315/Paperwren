@@ -5,7 +5,7 @@
  */
 
 import { formatBytes } from "@/lib/backend";
-import { locale, msg, t } from "@/lib/i18n";
+import { formatNumber, locale, msg, t } from "@/lib/i18n";
 import { Spinner } from "@/ui";
 import { Eye, EyeOff, File as FileIcon } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -280,7 +280,15 @@ export function pageSize(width: number, height: number): string {
 	// Paper is measured in inches in the United States.
 	const inches = /-US$/i.test(locale() ?? navigator.language ?? "");
 	const size = inches
-		? `${(width / 72).toFixed(1)} × ${(height / 72).toFixed(1)} in`
-		: `${Math.round((width / 72) * 25.4)} × ${Math.round((height / 72) * 25.4)} mm`;
+		? `${formatNumber(width / 72, {
+				minimumFractionDigits: 1,
+				maximumFractionDigits: 1,
+			})} × ${formatNumber(height / 72, {
+				minimumFractionDigits: 1,
+				maximumFractionDigits: 1,
+			})} in`
+		: `${formatNumber(Math.round((width / 72) * 25.4))} × ${formatNumber(
+				Math.round((height / 72) * 25.4),
+			)} mm`;
 	return named ? `${size} (${named})` : size;
 }

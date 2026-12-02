@@ -40,15 +40,42 @@ export function KeyboardGroups() {
 			if (parent) sync(parent);
 			for (const group of node.querySelectorAll(groups)) sync(group);
 		};
+		const queue = (node: Node, seen: Set<Element>) => {
+			if (!(node instanceof Element)) return;
+			const parent = node.closest(groups);
+			if (parent) seen.add(parent);
+			if (node.childElementCount > 0) {
+				for (const group of node.querySelectorAll(groups)) seen.add(group);
+			}
+		};
 		refresh(document.body);
-		// Only selection and disabled changes are watched. Watching added
-		// nodes would run on every page and text layer the viewers draw;
-		// a group that mounts later is set up when focus first enters it.
+		// Watch selection, disabled state and mounted groups so roving
+		// tabIndex is ready before focus enters a newly mounted toolbar,
+		// radiogroup or tablist. Leaf additions skip subtree queries.
 		const observer = new MutationObserver((records) => {
-			for (const record of records) refresh(record.target);
+			const seen = new Set<Element>();
+			for (const record of records) {
+				if (record.type === "attributes") {
+					if (record.target instanceof Element) {
+						const parent = record.target.closest(groups);
+						if (parent) seen.add(parent);
+					}
+					continue;
+				}
+				for (const node of record.addedNodes) queue(node, seen);
+				if (
+					record.removedNodes.length > 0 &&
+					record.target instanceof Element
+				) {
+					const parent = record.target.closest(groups);
+					if (parent) seen.add(parent);
+				}
+			}
+			for (const group of seen) sync(group);
 		});
 		observer.observe(document.body, {
 			subtree: true,
+			childList: true,
 			attributes: true,
 			attributeFilter: ["aria-checked", "aria-selected", "disabled"],
 		});

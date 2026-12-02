@@ -25,31 +25,32 @@ pictures. No command or path access is added.
 
 | Before in `capabilities/desktop.json` | After | Use (file:line) |
 | --- | --- | --- |
-| `core:default` | `core:event:allow-listen`, `core:event:allow-unlisten` | `src/lib/backend.ts:1077` open-file handoff; `src/lib/backend.ts:974` native drop listeners; `src/lib/windowState.ts:106` resize/move subscriptions; `src/lib/fullscreen.ts:336` fullscreen follow; `src/ui/WindowControls.tsx:40` resize subscription; `src/screens/viewer/FileChanged.tsx:114` focus-change listener. SDK event helpers use these commands for subscription and cleanup. |
+| `core:default` | `core:event:allow-listen`, `core:event:allow-unlisten` | `src/lib/backend.ts:1153` open-file handoff; `src/lib/backend.ts:1049` native drop listeners; `src/lib/windowState.ts:106-107` resize/move subscriptions; `src/lib/fullscreen.ts:341` fullscreen follow; `src/ui/WindowControls.tsx:53` resize subscription; `src/screens/viewer/FileChanged.tsx:115` focus-change listener; `src/lib/closeGuard.ts:21` `onCloseRequested` unsaved-work guard. SDK event helpers use these commands for subscription and cleanup. |
 | `core:default` | `core:window:allow-inner-size`, `core:window:allow-outer-position` | `src/lib/windowState.ts:65` and `:66`, persist normal window bounds. |
-| `core:default` | `core:window:allow-is-fullscreen`, `core:window:allow-is-minimized`, `core:window:allow-is-maximized` | `src/lib/windowState.ts:92`, `:91`, `:95`; `src/lib/fullscreen.ts:59` and `:327`; `src/ui/WindowControls.tsx:36`. |
-| `core:default` | `core:window:allow-internal-toggle-maximize` | Double-click a `data-tauri-drag-region`, e.g. `src/screens/home/Home.tsx:331`, `src/screens/TabStrip.tsx:256`, `src/screens/viewer/Shell.tsx:1014`. Injected Tauri 2.12.5 `src/window/scripts/drag.js:103,124` uses this distinct command. |
-| `core:default` | `core:menu:allow-new` | `src/lib/macMenu.ts:60` predefined items, `:63` menu items, `:72` submenus, `:155` menu. SDK constructors use `plugin:menu\|new`, including inline item arrays; they do not call append/insert. |
+| `core:default` | `core:window:allow-is-fullscreen`, `core:window:allow-is-minimized`, `core:window:allow-is-maximized` | `src/lib/windowState.ts:92`, `:91`, `:95`; `src/lib/fullscreen.ts:61`, `:64`, `:70`, `:330`; `src/ui/WindowControls.tsx:46`. |
+| `core:default` | `core:window:allow-internal-toggle-maximize` | Double-click a `data-tauri-drag-region`, e.g. `src/screens/home/Home.tsx:455`, `src/screens/TabStrip.tsx:256`, `src/screens/viewer/Shell.tsx:1044`. Injected Tauri 2.12 `src/window/scripts/drag.js:103,124` uses this distinct command. |
+| `core:default` | `core:menu:allow-new` | `src/lib/macMenu.ts:60` predefined items, `:63` menu items, `:72` submenus, `:135` menu. SDK constructors use `plugin:menu\|new`, including inline item arrays; they do not call append/insert. |
 | `core:default` | `core:menu:allow-set-enabled` | `src/lib/macMenu.ts:145`, document-dependent menu state. |
 | `core:default` | `core:menu:allow-set-as-app-menu` | `src/lib/macMenu.ts:156`. |
 | `core:default` | `core:menu:allow-set-as-windows-menu-for-nsapp` | `src/lib/macMenu.ts:157`. |
 | `core:default` | `core:resources:allow-close` | `src/lib/macMenu.ts:155,161`, menu replacement/obsolete menu cleanup through SDK `Resource.close()`. |
-| `core:window:allow-set-title` | unchanged | `src/lib/backend.ts:936`, document title. |
-| `core:window:allow-minimize` | unchanged | `src/ui/WindowControls.tsx:62` via dispatcher at `:13`. |
-| `core:window:allow-toggle-maximize` | unchanged | `src/ui/WindowControls.tsx:71` via dispatcher at `:13`; maximize AND restore button. |
-| `core:window:allow-close` | unchanged | `src/ui/WindowControls.tsx:85`; `src/lib/macMenu.ts:50` closes window when Cmd+W has no document to close. |
+| `core:window:allow-set-title` | unchanged | `src/lib/backend.ts:1009`, document title. |
+| `core:window:allow-minimize` | unchanged | `src/ui/WindowControls.tsx:77` via dispatcher at `:20`. |
+| `core:window:allow-toggle-maximize` | unchanged | `src/ui/WindowControls.tsx:86` via dispatcher at `:20`; maximize AND restore button. |
+| `core:window:allow-close` | unchanged | `src/ui/WindowControls.tsx:100`; `src/lib/macMenu.ts:50` closes window when Cmd+W has no document to close. |
+| `core:default` | `core:window:allow-destroy` | `src/lib/closeGuard.ts:24`, closes the window after the reader confirms Discard in the `onCloseRequested` (`:21`) unsaved-work guard. |
 | `core:window:allow-start-dragging` | unchanged | Same drag regions above; Tauri's injected drag helper `drag.js:103`. |
-| `core:window:allow-maximize`, `core:window:allow-set-size`, `core:window:allow-set-position` | removed | Restoration now directly calls Rust window methods in `src-tauri/src/placement.rs:118`. No frontend maximize/unmaximize/setSize/setPosition calls remain. Native menu Zoom is a predefined native action, not window IPC. |
-| `core:window:allow-set-fullscreen` | unchanged | `src/lib/fullscreen.ts:59,62`, reading and slideshow fullscreen. |
-| `core:window:allow-set-background-color` | unchanged | `src/lib/windowBackground.ts:47`, Windows theme changes. |
+| `core:window:allow-maximize`, `core:window:allow-set-size`, `core:window:allow-set-position` | removed | Restoration now directly calls Rust window methods in `src-tauri/src/placement.rs:131`. No frontend maximize/unmaximize/setSize/setPosition calls remain. Native menu Zoom is a predefined native action, not window IPC. |
+| `core:window:allow-set-fullscreen` | unchanged | `src/lib/fullscreen.ts:61,64`, reading and slideshow fullscreen. |
+| `core:window:allow-set-background-color` | unchanged | `src/lib/windowBackground.ts:67`, Windows theme changes. |
 | `core:webview:allow-print` | unchanged | `src/lib/print.ts:145`, `window.print()`; Tauri's macOS `src/webview/scripts/print.js:6` invokes the command. |
-| `dialog:allow-open` | unchanged | `src/lib/backend.ts:943,957,1012`, document/picture/multiple-file/folder picker. |
+| `dialog:allow-open` | unchanged | `src/lib/backend.ts:1017,1032,1087`, document/picture/multiple-file/folder picker. |
 | `updater:default` | `updater:allow-check`, `updater:allow-download-and-install` | `src/lib/updates.ts:50,92`. SDK `downloadAndInstall` invokes the combined command directly; separate download/install are unused. |
 | `process:allow-restart` | unchanged | `src/lib/updates.ts:80`, relaunch after installing. |
-| scoped `fs:default` | scoped `fs:allow-read-file` with identical explicit allow paths | `src/lib/backend.ts:1255`, document bytes. Removes mkdir and unused read/open/seek/watch/etc. commands plus implicit grants to app directories. |
-| `fs:default` nested deny rules | `fs:deny-webview-data-linux`, `fs:deny-webview-data-windows` | Security invariants, retained verbatim from `deny-default`; protect Linux WebKit data and Windows EBWebView data. These are scope-only denies, not command grants. |
-| scoped `fs:allow-stat` | unchanged, same paths | `src/lib/backend.ts:923,1266`, file size and modification date. |
-| scoped `fs:allow-read-dir` | unchanged, same paths | `src/lib/backend.ts:1098`, adjacent-picture navigation. Folder browsing primarily uses the custom `list_folder` command. |
+| scoped `fs:default` | scoped `fs:allow-read-file` with identical explicit allow paths | `src/lib/backend.ts:1336`, document bytes. Removes mkdir and unused read/open/seek/watch/etc. commands plus implicit grants to app directories. |
+| `fs:default` nested deny rules | `fs:deny-webview-data-linux`, `fs:deny-webview-data-windows`, scoped `fs:scope` deny (`$APPDATA/store`, `$APPDATA/store/**`) | Security invariants: protect Linux WebKit data, Windows EBWebView data, and the app's private JSON store (`$APPDATA/store/**`). These are scope-only denies, not command grants. |
+| scoped `fs:allow-stat` | unchanged, same paths | `src/lib/backend.ts:996,1347`, file size and modification date. |
+| scoped `fs:allow-read-dir` | unchanged, same paths | `src/lib/backend.ts:1179`, adjacent-picture navigation. Folder browsing primarily uses the custom `list_folder` command. |
 
 All other command grants inherited through `core:default` are removed, including
 path, app, image, tray and unused window/webview/menu/event commands. Neither
@@ -62,9 +63,9 @@ handler and require no added capability.
 
 | Before in `capabilities/mobile.json` | After | Use (file:line) |
 | --- | --- | --- |
-| `core:default` | `core:event:allow-listen`, `core:event:allow-unlisten` | `src/lib/backend.ts:1077,1080,1086` non-Android fallback handoff and cleanup; native drop helper at `:974`. Kept conservatively: Android normally takes the intent bridge and skips the open-file listener, but the same capability covers iOS and fallback branches. |
-| `dialog:allow-open` | unchanged | `src/lib/backend.ts:943,957,1012`, fallback system pickers when the Android bridge is unavailable, also iOS. |
-| scoped `fs:default` | scoped `fs:allow-read-file` | `src/lib/backend.ts:1286`; explicit paths are `content://**`, `$APPDATA/imports/**`, `$APPDATA/imports/*`, `$APPDATA/files/imports/**`, `$APPDATA/files/imports/*`. Implicit default access to other app directories and mkdir/read helpers is removed. See "Android managed copies" below for the `files/` paths. |
+| `core:default` | `core:event:allow-listen`, `core:event:allow-unlisten` | `src/lib/backend.ts:1153,1156,1168` non-Android fallback handoff and cleanup; native drop helper at `:1049`. Kept conservatively: Android normally takes the intent bridge and skips the open-file listener, but the same capability covers iOS and fallback branches. |
+| `dialog:allow-open` | unchanged | `src/lib/backend.ts:1017,1032,1087`, fallback system pickers when the Android bridge is unavailable, also iOS. |
+| scoped `fs:default` | scoped `fs:allow-read-file` | `src/lib/backend.ts:1336`; explicit paths are `content://**`, `$APPDATA/imports/**`, `$APPDATA/imports/*`, `$APPDATA/files/imports/**`, `$APPDATA/files/imports/*`. Implicit default access to other app directories and mkdir/read helpers is removed. See "Android managed copies" below for the `files/` paths. |
 | `fs:default` nested deny rules | `fs:deny-webview-data-linux`, `fs:deny-webview-data-windows` | Preserve inherited denies exactly; platform restrictions make them inert on Android/iOS. |
 
 ### Android managed copies
@@ -81,13 +82,13 @@ with" and older picks would fail to open. `$APPDATA/files/imports/**` and
 `$APPDATA/files/imports/*` are added. `$APPDATA/imports/**` stays for older
 layouts and iOS. No other app-private folder is readable.
 
-The read is `readFile` at `src/lib/backend.ts:1286`. Check on a phone with a
+The read is `readFile` at `src/lib/backend.ts:1336`. Check on a phone with a
 CI build: open a PDF from another app (WhatsApp, Gmail), close the app,
 reopen it from Recent files, and check logcat for a denied fs scope.
 
 Since this change, a file picked with "Open file" is opened where it is, as a
 `content://` document, when Android lets the app keep access to it
-(`keepDocument`, `src/lib/backend.ts:923`). That read uses the existing
+(`keepDocument`, `src/lib/backend.ts:866`). That read uses the existing
 `content://**` scope. No permission is added.
 
 All other inherited core grants are removed. No updater/process plugins are
@@ -104,31 +105,34 @@ keeps all app handlers when no app manifest exists. No build.rs change is needed
 
 | Registered command | Frontend call |
 | --- | --- |
-| `store_get`, `store_set` | `src/lib/backend.ts:1271,1272` |
-| `imports_stats`, `imports_clear`, `imports_remove`, `imports_prune` | `src/lib/backend.ts:1273,1274,1276,1279` |
-| `list_folder` | `src/lib/backend.ts:856` |
-| `read_file_range`, `file_size` | `src/lib/pdfRange.ts:84,90` |
-| `launch_files` | `src/lib/backend.ts:1062` |
-| `open_external`, `reveal_in_folder` | `src/lib/backend.ts:1165,1168` |
-| `rename_file`, `save_as` | `src/lib/backend.ts:1210,1195` |
+| `store_get`, `store_set` | `src/lib/backend.ts:1352,1353` |
+| `imports_stats`, `imports_clear`, `imports_remove`, `imports_prune` | `src/lib/backend.ts:1354,1355,1357,1360` |
+| `list_folder` | `src/lib/backend.ts:913` |
+| `read_file_range`, `file_size` | `src/lib/pdfRange.ts:97,91` |
+| `launch_files` | `src/lib/backend.ts:1137` |
+| `open_external`, `reveal_in_folder` | `src/lib/backend.ts:1246,1249` |
+| `rename_file`, `save_as` | `src/lib/backend.ts:1291,1276` |
 | `trace_enabled`, `trace_mark` | `src/lib/trace.ts:22,40` |
 
-Rust registers dialog/fs and, on desktop, single-instance/updater/process at
-`src-tauri/src/lib.rs:361-370`. Single-instance has no frontend commands.
-`save_as` uses `app.dialog().file().blocking_save_file()` (`lib.rs:322,327`),
+Rust registers dialog/fs, the navigation guard, and (on desktop)
+single-instance/updater/process at `src-tauri/src/lib.rs:878-889`.
+Single-instance and `navigation-guard` have no frontend commands.
+`save_as` uses `app.dialog().file().blocking_save_file()` (`lib.rs:802`),
 so frontend `dialog:allow-save` is unnecessary. Rust uses ordinary filesystem
 operations for storage/imports/folder/save, not plugin-fs IPC. `hand_over`
-(`lib.rs:198`) emits from Rust and directly unminimizes/shows/focuses the window;
-no frontend emit/unminimize/show/focus grants are needed. `placement.rs:92-181`
+(`lib.rs:628`) emits from Rust and directly unminimizes/shows/focuses the window;
+no frontend emit/unminimize/show/focus grants are needed. `placement.rs:94-207`
 directly reads monitors/theme, sets position/size/background, centers/maximizes
 and shows the window. Pruning IPC wrappers does not remove these Rust APIs.
 
 ## Validation and release gate
 
-Permission expansion against the installed ACL manifest gives **117 -> 28**
-allowed plugin/core commands for desktop and **100 -> 4** for mobile (excluding
-the unchanged app handlers). Each resulting command set is a subset of its
-original; explicit file allow scopes and inherited deny scopes are preserved.
+Permission expansion against the installed ACL manifest gives **117 -> 29**
+allowed plugin/core commands for desktop (28 from the initial pruning plus
+`core:window:allow-destroy` for the `onCloseRequested` unsaved-work guard) and
+**100 -> 4** for mobile (excluding the unchanged app handlers). Each resulting
+command set is a subset of its original; explicit file allow scopes and
+inherited deny scopes (plus the explicit `$APPDATA/store/**` deny) are preserved.
 These are command counts, not binary measurements.
 
 Passed one `cargo check --manifest-path src-tauri/Cargo.toml` with

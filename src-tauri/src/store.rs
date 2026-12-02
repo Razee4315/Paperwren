@@ -104,10 +104,42 @@ pub fn set(dir: &Path, key: &str, value: &Value) -> AppResult<()> {
         let _ = fs::remove_file(&tmp.0);
         return Err(err.into());
     }
-    fs::rename(&tmp.0, &path).map_err(|err| {
+    rename_replacing(&tmp.0, &path).map_err(|err| {
         let _ = fs::remove_file(&tmp.0);
         AppError::from(err)
     })
+}
+
+/// On Windows, antivirus or a concurrent reader can briefly hold a handle
+/// on the target file, causing `fs::rename` to fail with `PermissionDenied`
+/// or `ERROR_ACCESS_DENIED` (5) / `ERROR_SHARING_VIOLATION` (32). Retry a
+/// few times with short backoff before failing.
+fn rename_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        const BACKOFF_MS: [u64; 3] = [15, 30, 60];
+        let mut attempt = 0;
+        loop {
+            match fs::rename(from, to) {
+                Ok(()) => return Ok(()),
+                Err(err) if attempt < BACKOFF_MS.len() && is_transient_windows_lock(&err) => {
+                    std::thread::sleep(std::time::Duration::from_millis(BACKOFF_MS[attempt]));
+                    attempt += 1;
+                }
+                Err(err) => return Err(err),
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        fs::rename(from, to)
+    }
+}
+
+#[cfg(any(windows, test))]
+fn is_transient_windows_lock(err: &std::io::Error) -> bool {
+    err.kind() == std::io::ErrorKind::PermissionDenied
+        || matches!(err.raw_os_error(), Some(5 | 32))
 }
 
 /// A temp file whose name is unique per process, key and call.
@@ -229,5 +261,19 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("settings.json"), b"{not json").unwrap();
         assert_eq!(get(&dir, "settings").unwrap_err().kind, ErrorKind::Corrupt);
+    }
+
+    #[test]
+    fn recognises_transient_windows_lock_errors() {
+        assert!(is_transient_windows_lock(&std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "denied",
+        )));
+        assert!(is_transient_windows_lock(&std::io::Error::from_raw_os_error(5)));
+        assert!(is_transient_windows_lock(&std::io::Error::from_raw_os_error(32)));
+        assert!(!is_transient_windows_lock(&std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "missing",
+        )));
     }
 }

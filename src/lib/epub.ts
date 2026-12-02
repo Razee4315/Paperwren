@@ -41,6 +41,8 @@ export class EpubError extends Error {
 
 const utf8 = new TextDecoder("utf-8");
 const XHTML = "application/xhtml+xml";
+const MAX_EPUB_BYTES = 128 * 1024 * 1024;
+const MAX_TOC_DEPTH = 32;
 /** Font obfuscation (IDPF, Adobe): it hides fonts, which are not used
  * here, and is not a lock on the text. */
 const FONT_MANGLING = [
@@ -122,7 +124,9 @@ function chapterDocument(source: string): Document {
 export function parseEpub(bytes: Uint8Array): EpubBook {
 	let entries: Record<string, Uint8Array>;
 	try {
-		entries = guardedUnzip(bytes);
+		entries = guardedUnzip(bytes, {
+			limits: { maxBytes: MAX_EPUB_BYTES, maxEntryBytes: MAX_EPUB_BYTES },
+		});
 	} catch {
 		throw new EpubError("corrupt");
 	}
@@ -226,6 +230,7 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
 			const bytes = entries[path];
 			if (!bytes) continue;
 			img.setAttribute("data-pw-src", path);
+			img.setAttribute("loading", "lazy");
 			if (!book.images.has(path))
 				book.images.set(path, {
 					bytes,
@@ -311,7 +316,13 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
 
 type Target = (from: string, href: string) => string | null;
 
-function readNavList(list: Element, from: string, target: Target): TocEntry[] {
+function readNavList(
+	list: Element,
+	from: string,
+	target: Target,
+	depth = 0,
+): TocEntry[] {
+	if (depth >= MAX_TOC_DEPTH) return [];
 	const out: TocEntry[] = [];
 	for (const li of list.children) {
 		if (li.localName !== "li") continue;
@@ -321,7 +332,7 @@ function readNavList(list: Element, from: string, target: Target): TocEntry[] {
 		const label = link?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 		const href = link?.getAttribute("href");
 		const nested = [...li.children].find((c) => c.localName === "ol");
-		const items = nested ? readNavList(nested, from, target) : [];
+		const items = nested ? readNavList(nested, from, target, depth + 1) : [];
 		const to = href ? target(from, href) : (items[0]?.target ?? null);
 		if (label && to) out.push({ label, target: to, items });
 	}
@@ -332,7 +343,9 @@ function readNavPoints(
 	parent: Element,
 	from: string,
 	target: Target,
+	depth = 0,
 ): TocEntry[] {
+	if (depth >= MAX_TOC_DEPTH) return [];
 	const out: TocEntry[] = [];
 	for (const point of parent.children) {
 		if (point.localName !== "navPoint") continue;
@@ -342,7 +355,7 @@ function readNavPoints(
 			.find((c) => c.localName === "content")
 			?.getAttribute("src");
 		const to = src ? target(from, src) : null;
-		const items = readNavPoints(point, from, target);
+		const items = readNavPoints(point, from, target, depth + 1);
 		if (label && to) out.push({ label, target: to, items });
 	}
 	return out;

@@ -228,10 +228,29 @@ const TRAIL_MAX = 50;
 const TRAIL_HINT_MS = 8000;
 /** The largest bitmap a page is drawn into before pdf.js stretches a
  * smaller one. A desktop has the memory for sharp pages at high zoom.
- * A phone is held to 4 MP (16 MB a page), still more than a 1080 x
- * 2400 screen shows: at 16 MP, a few pages of a scan drawn at once
- * took the WebView's memory and the app ended (#94). */
-const MAX_CANVAS = isDesktop ? 2 ** 25 : 2 ** 22;
+ * A phone is held to 2 MP (8 MB a page), which covers native fit-width
+ * pixels on a 1080–1170 px wide phone screen while halving canvas + GPU
+ * texture pressure on multi-page camera scans (#94, #106). */
+const MAX_CANVAS = isDesktop ? 2 ** 25 : 2 ** 21;
+/** Quiet window after the last resize/orientation step before releasing
+ * the resize anchor: covers Android multi-step rotation + inset updates. */
+const SETTLE_RESIZE_MS = 350;
+/** Finger drag distance inside the PDF scroller that counts as a deliberate
+ * scroll cancelling resize-settle (incidental grip/tap while turning does not). */
+const CANCEL_DRAG_PX = 24;
+/** Keys that intentionally move the reader's position during resize-settle. */
+const RESIZE_CANCEL_KEYS = new Set([
+	"ArrowUp",
+	"ArrowDown",
+	"ArrowLeft",
+	"ArrowRight",
+	"PageUp",
+	"PageDown",
+	"Home",
+	"End",
+	" ",
+	"Spacebar",
+]);
 /** A PDF larger than this is not read back whole after it opens to look
  * for a digital signature: that waits until a tool that changes it is
  * opened. Reading it back held a second copy of the file (#97). */
@@ -261,7 +280,22 @@ interface DrawnPage {
 	pdfPage?: PDFPageProxy;
 	viewport: ReturnType<PDFPageProxy["getViewport"]>;
 	renderingState: number;
+	destroy?: () => void;
 }
+
+/** Internal pdf.js viewer helpers used on phones to keep active page
+ * memory bounded without corrupting the rendering queue (#106). */
+interface MobileCacheViewer {
+	getCachedPageViews?: () => Set<DrawnPage>;
+	_getVisiblePages?: () => {
+		first?: { id: number };
+		last?: { id: number };
+		ids: Set<number>;
+	};
+}
+
+/** Reader position held across a viewport/orientation resize burst. */
+type ResizeAnchor = { page: number; spot: Spot };
 
 /** Which pages a print job takes. */
 type PrintChoice = { from: number; to: number };
@@ -285,6 +319,31 @@ function pdfDate(raw: unknown): string | null {
 		dateStyle: "medium",
 		timeStyle: "short",
 	});
+}
+
+/** Current page number for the side panel's Pages tab, so the side-tabs
+ * array stays stable across page turns while PdfThumbs tracks the page. */
+const CurrentPageContext = createContext(1);
+
+function SidePdfThumbs({
+	doc,
+	rotation,
+	onPick,
+}: {
+	doc: PDFDocumentProxy;
+	rotation: number;
+	onPick: (page: number) => void;
+}) {
+	const current = useContext(CurrentPageContext);
+	return (
+		<PdfThumbs
+			doc={doc}
+			current={current}
+			rotation={rotation}
+			onPick={onPick}
+			follow
+		/>
+	);
 }
 
 /** Live find query and options for the side panel's Results tab, so the
@@ -442,8 +501,13 @@ export default function PdfView({
 	// whichever way the document goes (the close arrow, Back, Ctrl+W, the
 	// tab's X, the window): `leaving` is where Discard goes.
 	const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
-	useLeaveGuard(!marks.persist && marks.ready && marks.list.length > 0, (go) =>
-		setLeaving({ go }),
+	useLeaveGuard(
+		!marks.persist &&
+			marks.ready &&
+			(marks.list.length > 0 ||
+				marks.note.trim().length > 0 ||
+				Object.keys(marks.scales).length > 0),
+		(go) => setLeaving({ go }),
 	);
 	const [marksOpen, setMarksOpen] = useState(false);
 	const [marksVisible, setMarksVisible] = useState(true);
@@ -516,10 +580,11 @@ export default function PdfView({
 	/** Where the reader was while the viewer size held steady, plus
 	 * lock/anchor state across multi-step resizes (such as Android
 	 * landscape -> portrait rotation followed by bar/inset updates). */
-	const steady = useRef<Spot | null>(null);
+	const steady = useRef<ResizeAnchor | null>(null);
 	const resizing = useRef(false);
-	const resizeAnchor = useRef<Spot | null>(null);
+	const resizeAnchor = useRef<ResizeAnchor | null>(null);
 	const lastSize = useRef({ w: 0, h: 0 });
+	const lastWinSize = useRef({ w: 0, h: 0 });
 	const cancelResize = useRef(() => {});
 	const trail = useRef<{ back: Spot[]; forward: Spot[] }>({
 		back: [],
@@ -601,6 +666,7 @@ export default function PdfView({
 					if (!alive) return;
 					setFault(err);
 					setStatus("error");
+					brokenRef.current?.();
 				};
 				task = pdfjs.getDocument(
 					stream
@@ -632,15 +698,20 @@ export default function PdfView({
 					if (!alive) return;
 					let scan: Promise<boolean> | undefined;
 					signatureScan.current = () => {
-						scan ??= drawn.then(async () => {
-							if (!alive) return false;
-							// The worker owns the original bytes now. Read them back only
-							// after a page is visible, then search in bounded slices.
-							const bytes = await pdf.getData();
-							const found = await digitallySignedSliced(bytes, () => !alive);
-							if (alive) setSigned(found);
-							return found;
-						});
+						scan ??= drawn
+							.then(async () => {
+								if (!alive) return false;
+								// The worker owns the original bytes now. Read them back only
+								// after a page is visible, then search in bounded slices.
+								const bytes = await pdf.getData();
+								const found = await digitallySignedSliced(bytes, () => !alive);
+								if (alive) setSigned(found);
+								return found;
+							})
+							.catch((err) => {
+								scan = undefined;
+								throw err;
+							});
 						return scan;
 					};
 					// Scan on demand when a page asks for a signature or a tool
@@ -787,291 +858,372 @@ export default function PdfView({
 		if (!doc || !container.current || !viewerEl.current) return;
 		let cancelled = false;
 		let cleanup = () => {};
-		loadEngine().then(({ pdfjs, viewer }) => {
-			if (cancelled || !container.current || !viewerEl.current) return;
-			const eventBus = new viewer.EventBus();
-			const linkService = new viewer.PDFLinkService({
-				eventBus,
-				externalLinkTarget: viewer.LinkTarget.BLANK,
-				externalLinkRel: "noopener noreferrer nofollow",
-			});
-			const findController: PDFFindController = new viewer.PDFFindController({
-				eventBus,
-				linkService,
-			});
-			finder.current = findController;
-			// Ends the viewer's watch on the scroller (its scroll listener and
-			// resize observer) when the document closes.
-			const ended = new AbortController();
-			const v = new viewer.PDFViewer({
-				container: container.current,
-				viewer: viewerEl.current,
-				// (pdf.js reads it; its types leave it out.)
-				...({ abortSignal: ended.signal } as object),
-				eventBus,
-				linkService,
-				findController,
-				// Pages run edge to edge: fit width means the width of the
-				// screen, with nothing spent on side margins.
-				removePageBorders: true,
-				maxCanvasPixels: MAX_CANVAS,
-				annotationMode: ANNOTATIONS_SHOWN,
-				// The icon of a note left on a page.
-				imageResourcesPath: pdfAsset("images"),
-			});
-			linkService.setViewer(v);
-			pdfViewer.current = v;
-			bus.current = eventBus;
-			links.current = linkService;
-
-			// Following a link (or a contents entry) remembers where it was
-			// followed from: Back returns there, as in a browser.
-			const history = {
-				pushCurrentPosition() {
-					const spot = here.current;
-					if (!spot) return;
-					const { back } = trail.current;
-					trail.current = {
-						back: [...back, spot].slice(-TRAIL_MAX),
-						forward: [],
-					};
-					setSteps({ back: trail.current.back.length, forward: 0 });
-					setTrailHint(true);
-				},
-				push() {},
-				pushPage() {},
-				back: () => stepRef.current(-1),
-				forward: () => stepRef.current(1),
-			};
-			linkService.setHistory(history as unknown as PDFHistory);
-
-			eventBus.on("pagesinit", () => {
-				// Layers the file lets a reader show or hide.
-				v.optionalContentConfigPromise
-					?.then((config) => {
-						if (cancelled) return;
-						layerConfig.current = config as unknown as LayerConfig;
-						setLayers(readLayers(layerConfig.current));
-					})
-					.catch(() => {});
-				const saved = positionRef.current;
-				const again = relaidAt.current;
-				relaidAt.current = null;
-				v.scrollMode = scrollMode(flowRef.current, spreadRef.current);
-				if (spreadRef.current)
-					v.spreadMode = coverRef.current ? SPREAD_EVEN : SPREAD_ODD;
-				if (again) {
-					v.pagesRotation = again.rotation;
-					v.currentScaleValue = again.scale;
-					v.currentPageNumber = again.page;
-				} else if (saved?.kind === "pdf" && rememberRef.current) {
-					v.pagesRotation = saved.rotation;
-					const numeric = /^[\d.]+$/.test(saved.scale);
-					v.currentScaleValue = numeric
-						? String(Number(saved.scale) / 100)
-						: saved.scale;
-					v.scrollPageIntoView({
-						pageNumber: Math.min(saved.page, doc.numPages),
-						destArray: [null, { name: "XYZ" }, saved.left, saved.top, null],
-						allowNegativeOffset: true,
-					});
-				} else {
-					const jumped = v.currentPageNumber;
-					// Pages turned are read a whole page at a time.
-					v.currentScaleValue = turnsPages(flowRef.current)
-						? "page-fit"
-						: defaultZoom.current;
-					if (jumped > 1 && jumped <= v.pagesCount)
-						v.currentPageNumber = jumped;
-				}
-				setRotation(v.pagesRotation);
-			});
-			// The pictures of each page are read once, the first time it is
-			// drawn on coloured paper.
-			const pictures = new Map<number, Promise<Box[]>>();
-			boxesOf.current = (view: DrawnPage) => {
-				const page = view.pdfPage;
-				if (!page) return Promise.resolve([]);
-				let boxes = pictures.get(view.id);
-				if (!boxes) {
-					boxes = findPictures(page, pdfjs.OPS).catch(() => []);
-					pictures.set(view.id, boxes);
-				}
-				return boxes;
-			};
-			keepPictures.current = (view: DrawnPage) => {
-				const page = view.pdfPage;
-				if (!tintedRef.current || !page) return;
-				boxesOf.current(view).then((found) => {
-					if (!cancelled && view.div.isConnected)
-						placePictures(page, view.div, found, view.viewport.rotation);
+		loadEngine()
+			.then(({ pdfjs, viewer }) => {
+				if (cancelled || !container.current || !viewerEl.current) return;
+				const eventBus = new viewer.EventBus();
+				const linkService = new viewer.PDFLinkService({
+					eventBus,
+					externalLinkTarget: viewer.LinkTarget.BLANK,
+					externalLinkRel: "noopener noreferrer nofollow",
 				});
-			};
-			// pdf.js clears a page's own layers before it draws it again.
-			eventBus.on("pagerender", (e: { source: DrawnPage }) =>
-				paintPage.current(e.source),
-			);
-			eventBus.on("pagerendered", (e: { source: DrawnPage }) => {
-				firstDraw.current?.();
-				firstDraw.current = null;
-				keepPictures.current(e.source);
-				paintPage.current(e.source);
-			});
-			eventBus.on(
-				"pagechanging",
-				(e: { pageNumber: number; pageLabel?: string | null }) => {
-					setPage(e.pageNumber);
-					setPageLabel(e.pageLabel ?? null);
-				},
-			);
-			eventBus.on("rotationchanging", (e: { pagesRotation: number }) =>
-				setRotation(e.pagesRotation),
-			);
-			eventBus.on(
-				"scalechanging",
-				(e: { scale: number; presetValue?: string }) => {
-					// "Automatic" is fit width until that passes 125%.
-					const fitsWidth =
-						e.presetValue === "page-width" ||
-						(e.presetValue === "auto" &&
-							Math.abs(e.scale - fitWidthRef.current()) < 0.01);
-					setScale(e.scale);
-					setPresetName(fitsWidth ? "page-width" : (e.presetValue ?? ""));
-					setScaleLabel(
-						fitsWidth
-							? t("Fit width")
-							: e.presetValue === "page-fit"
-								? t("Whole page")
-								: `${Math.round(e.scale * 100)}%`,
-					);
-				},
-			);
-			let saveTimer = 0;
-			eventBus.on(
-				"updateviewarea",
-				(e: {
-					location?: {
-						pageNumber: number;
-						scale: number | string;
-						top: number;
-						left: number;
-						rotation: number;
-					};
-				}) => {
-					const loc = e.location;
-					if (loc) {
-						here.current = {
-							page: loc.pageNumber,
-							top: loc.top,
-							left: loc.left,
+				const findController: PDFFindController = new viewer.PDFFindController({
+					eventBus,
+					linkService,
+				});
+				finder.current = findController;
+				// Ends the viewer's watch on the scroller (its scroll listener and
+				// resize observer) when the document closes.
+				const ended = new AbortController();
+				const v = new viewer.PDFViewer({
+					container: container.current,
+					viewer: viewerEl.current,
+					// (pdf.js reads it; its types leave it out.)
+					...({ abortSignal: ended.signal } as object),
+					eventBus,
+					linkService,
+					findController,
+					// Pages run edge to edge: fit width means the width of the
+					// screen, with nothing spent on side margins.
+					removePageBorders: true,
+					maxCanvasPixels: MAX_CANVAS,
+					annotationMode: ANNOTATIONS_SHOWN,
+					// The icon of a note left on a page.
+					imageResourcesPath: pdfAsset("images"),
+				});
+				linkService.setViewer(v);
+				pdfViewer.current = v;
+				bus.current = eventBus;
+				links.current = linkService;
+
+				// Following a link (or a contents entry) remembers where it was
+				// followed from: Back returns there, as in a browser.
+				const history = {
+					pushCurrentPosition() {
+						const spot = here.current;
+						if (!spot) return;
+						const { back } = trail.current;
+						trail.current = {
+							back: [...back, spot].slice(-TRAIL_MAX),
+							forward: [],
 						};
-						// Not while the container is changing size or settling: a scroll
-						// the layout clamped before refit is not where the reader was.
+						setSteps({ back: trail.current.back.length, forward: 0 });
+						setTrailHint(true);
+					},
+					push() {},
+					pushPage() {},
+					back: () => stepRef.current(-1),
+					forward: () => stepRef.current(1),
+				};
+				linkService.setHistory(history as unknown as PDFHistory);
+
+				eventBus.on("pagesinit", () => {
+					// Layers the file lets a reader show or hide.
+					v.optionalContentConfigPromise
+						?.then((config) => {
+							if (cancelled) return;
+							layerConfig.current = config as unknown as LayerConfig;
+							setLayers(readLayers(layerConfig.current));
+						})
+						.catch(() => {});
+					const saved = positionRef.current;
+					const again = relaidAt.current;
+					relaidAt.current = null;
+					v.scrollMode = scrollMode(flowRef.current, spreadRef.current);
+					if (spreadRef.current)
+						v.spreadMode = coverRef.current ? SPREAD_EVEN : SPREAD_ODD;
+					if (again) {
+						v.pagesRotation = again.rotation;
+						v.currentScaleValue = again.scale;
+						v.currentPageNumber = again.page;
+					} else if (saved?.kind === "pdf" && rememberRef.current) {
+						v.pagesRotation = saved.rotation;
+						const numeric = /^[\d.]+$/.test(saved.scale);
+						v.currentScaleValue = numeric
+							? String(Number(saved.scale) / 100)
+							: saved.scale;
+						v.scrollPageIntoView({
+							pageNumber: Math.min(saved.page, doc.numPages),
+							destArray: [null, { name: "XYZ" }, saved.left, saved.top, null],
+							allowNegativeOffset: true,
+						});
+					} else {
+						const jumped = v.currentPageNumber;
+						// Pages turned are read a whole page at a time.
+						v.currentScaleValue = turnsPages(flowRef.current)
+							? "page-fit"
+							: defaultZoom.current;
+						if (jumped > 1 && jumped <= v.pagesCount)
+							v.currentPageNumber = jumped;
+					}
+					setRotation(v.pagesRotation);
+				});
+				// The pictures of each page are read once, the first time it is
+				// drawn on coloured paper.
+				const pictures = new Map<number, Promise<Box[]>>();
+				boxesOf.current = (view: DrawnPage) => {
+					const page = view.pdfPage;
+					if (!page) return Promise.resolve([]);
+					let boxes = pictures.get(view.id);
+					if (!boxes) {
+						boxes = findPictures(page, pdfjs.OPS).catch(() => []);
+						pictures.set(view.id, boxes);
+					}
+					return boxes;
+				};
+				keepPictures.current = (view: DrawnPage) => {
+					const page = view.pdfPage;
+					if (!tintedRef.current || !page) return;
+					boxesOf
+						.current(view)
+						.then((found) => {
+							if (!cancelled && view.div.isConnected)
+								placePictures(page, view.div, found, view.viewport.rotation);
+						})
+						.catch(() => {})
+						.finally(() => {
+							if (!isDesktop && !cancelled) page.cleanup();
+						});
+				};
+				// On phones, pdf.js's default 10-page cache holds up to 10 full
+				// canvases and decoded bitmaps at once, exhausting Android WebView
+				// memory and clogging the worker with offscreen renders during fast
+				// scrolling (#106). Keep visible pages plus a tight neighbor window
+				// matching pdf.js's pre-render horizon, and release distant pages.
+				const trimMobilePages = () => {
+					if (isDesktop || resizing.current) return;
+					const ext = v as unknown as MobileCacheViewer;
+					const cached = ext.getCachedPageViews?.();
+					if (!cached || cached.size === 0) return;
+					const cur = v.currentPageNumber;
+					const margin = v.spreadMode !== SPREAD_NONE ? 2 : 1;
+					let hasCandidate = false;
+					for (const view of cached) {
 						if (
-							!resizing.current &&
-							container.current?.clientWidth === lastSize.current.w &&
-							container.current?.clientHeight === lastSize.current.h
+							view.renderingState !== UNDRAWN &&
+							(view.id < cur - margin || view.id > cur + margin)
 						) {
-							steady.current = here.current;
+							hasCandidate = true;
+							break;
 						}
 					}
-					if (!loc || !rememberRef.current || resizing.current) return;
-					window.clearTimeout(saveTimer);
-					saveTimer = window.setTimeout(() => {
-						const pos: Position = {
-							kind: "pdf",
-							page: loc.pageNumber,
-							scale: String(loc.scale),
-							top: loc.top,
-							left: loc.left,
-							rotation: loc.rotation,
-							...(spreadRef.current ? { spread: true } : {}),
-							...(spreadRef.current && coverRef.current ? { cover: true } : {}),
-							...(cropRef.current ? { crop: cropRef.current } : {}),
-							pages: doc.numPages,
-						};
-						positionRef.current = pos;
-						onPositionRef.current(pos);
-					}, 400);
-				},
-			);
-			eventBus.on(
-				"updatefindmatchescount",
-				(e: { matchesCount: { current: number; total: number } }) =>
-					setFind((f) => ({
-						...f,
-						total: e.matchesCount.total,
-						current: e.matchesCount.current - 1,
-						busy: false,
-					})),
-			);
-			eventBus.on(
-				"updatefindcontrolstate",
-				(e: {
-					state: number;
-					matchesCount: { current: number; total: number };
-				}) =>
-					setFind((f) => ({
-						...f,
-						busy: e.state === 3, // FindState.PENDING
-						total: e.matchesCount?.total ?? f.total,
-						current: (e.matchesCount?.current ?? f.current + 1) - 1,
-					})),
-			);
-
-			relayout.current = (scale) => {
-				pictures.clear();
-				relaidAt.current = {
-					page: v.currentPageNumber,
-					scale: scale ?? v.currentScaleValue,
-					rotation: v.pagesRotation,
+					if (!hasCandidate) return;
+					const visible = ext._getVisiblePages?.();
+					const visibleIds = visible?.ids;
+					if (!visibleIds || visibleIds.size === 0) return;
+					const first = visible.first?.id ?? cur;
+					const last = visible.last?.id ?? cur;
+					const minKeep = first - margin;
+					const maxKeep = last + margin;
+					for (const view of cached) {
+						if (view.renderingState === UNDRAWN) continue;
+						if (visibleIds.has(view.id)) continue;
+						if (view.id >= minKeep && view.id <= maxKeep) continue;
+						view.destroy?.();
+					}
 				};
-				v.setDocument(doc);
-			};
-			const show = () => {
-				v.setDocument(doc);
-				linkService.setDocument(doc);
-			};
-			doc
-				.getPage(1)
-				.then((first) => !cancelled && setCropAvailable(canCrop(first)))
-				.catch(() => {});
-			// A document read with its margins cropped opens that way.
-			if (cropRef.current)
-				cropPages(doc, cropRef.current)
-					.then(({ stop }) => {
-						if (cancelled) return stop();
-						cropStop.current = stop;
-						show();
+				const isSizeSteady = () =>
+					!resizing.current &&
+					container.current?.clientWidth === lastSize.current.w &&
+					container.current?.clientHeight === lastSize.current.h &&
+					window.innerWidth === lastWinSize.current.w &&
+					window.innerHeight === lastWinSize.current.h;
+				// pdf.js clears a page's own layers before it draws it again.
+				eventBus.on("pagerender", (e: { source: DrawnPage }) => {
+					paintPage.current(e.source);
+					trimMobilePages();
+				});
+				eventBus.on(
+					"pagerendered",
+					(e: { source: DrawnPage; cssTransform?: boolean }) => {
+						firstDraw.current?.();
+						firstDraw.current = null;
+						if (tintedRef.current) {
+							keepPictures.current(e.source);
+						} else if (!isDesktop && !e.cssTransform) {
+							// Canvas is painted; release worker-transferred decoded bitmaps
+							// right away instead of holding them alongside the canvas (#106).
+							e.source.pdfPage?.cleanup();
+						}
+						paintPage.current(e.source);
+						trimMobilePages();
+					},
+				);
+				eventBus.on(
+					"pagechanging",
+					(e: { pageNumber: number; pageLabel?: string | null }) => {
+						setPage(e.pageNumber);
+						setPageLabel(e.pageLabel ?? null);
+						if (isSizeSteady() && steady.current?.page !== e.pageNumber) {
+							steady.current = {
+								page: e.pageNumber,
+								spot: {
+									page: e.pageNumber,
+									top: Number.NaN,
+									left: Number.NaN,
+								},
+							};
+						}
+					},
+				);
+				eventBus.on("rotationchanging", (e: { pagesRotation: number }) =>
+					setRotation(e.pagesRotation),
+				);
+				eventBus.on(
+					"scalechanging",
+					(e: { scale: number; presetValue?: string }) => {
+						// "Automatic" is fit width until that passes 125%.
+						const fitsWidth =
+							e.presetValue === "page-width" ||
+							(e.presetValue === "auto" &&
+								Math.abs(e.scale - fitWidthRef.current()) < 0.01);
+						setScale(e.scale);
+						setPresetName(fitsWidth ? "page-width" : (e.presetValue ?? ""));
+						setScaleLabel(
+							fitsWidth
+								? t("Fit width")
+								: e.presetValue === "page-fit"
+									? t("Whole page")
+									: `${Math.round(e.scale * 100)}%`,
+						);
+					},
+				);
+				let saveTimer = 0;
+				eventBus.on(
+					"updateviewarea",
+					(e: {
+						location?: {
+							pageNumber: number;
+							scale: number | string;
+							top: number;
+							left: number;
+							rotation: number;
+						};
+					}) => {
+						const loc = e.location;
+						const sizeSteady = isSizeSteady();
+						if (loc) {
+							here.current = {
+								page: loc.pageNumber,
+								top: loc.top,
+								left: loc.left,
+							};
+							// Not while the container or window is changing size or settling:
+							// a scroll the layout clamped or reset before refit is not where
+							// the reader was.
+							if (sizeSteady) {
+								steady.current = {
+									page: v.currentPageNumber,
+									spot: here.current,
+								};
+							}
+						}
+						trimMobilePages();
+						if (!loc || !rememberRef.current || !sizeSteady) return;
+						window.clearTimeout(saveTimer);
+						saveTimer = window.setTimeout(() => {
+							const pos: Position = {
+								kind: "pdf",
+								page: loc.pageNumber,
+								scale: String(loc.scale),
+								top: loc.top,
+								left: loc.left,
+								rotation: loc.rotation,
+								...(spreadRef.current ? { spread: true } : {}),
+								...(spreadRef.current && coverRef.current
+									? { cover: true }
+									: {}),
+								...(cropRef.current ? { crop: cropRef.current } : {}),
+								pages: doc.numPages,
+							};
+							positionRef.current = pos;
+							onPositionRef.current(pos);
+						}, 400);
+					},
+				);
+				eventBus.on(
+					"updatefindmatchescount",
+					(e: { matchesCount: { current: number; total: number } }) =>
+						setFind((f) => ({
+							...f,
+							total: e.matchesCount.total,
+							current: e.matchesCount.current - 1,
+							busy: false,
+						})),
+				);
+				eventBus.on(
+					"updatefindcontrolstate",
+					(e: {
+						state: number;
+						matchesCount: { current: number; total: number };
+					}) =>
+						setFind((f) => ({
+							...f,
+							busy: e.state === 3, // FindState.PENDING
+							total: e.matchesCount?.total ?? f.total,
+							current: (e.matchesCount?.current ?? f.current + 1) - 1,
+						})),
+				);
+
+				relayout.current = (scale) => {
+					pictures.clear();
+					relaidAt.current = {
+						page: v.currentPageNumber,
+						scale: scale ?? v.currentScaleValue,
+						rotation: v.pagesRotation,
+					};
+					v.setDocument(doc);
+				};
+				const show = () => {
+					v.setDocument(doc);
+					linkService.setDocument(doc);
+				};
+				doc
+					.getPage(1)
+					.then((first) => !cancelled && setCropAvailable(canCrop(first)))
+					.catch(() => {});
+				// A document read with its margins cropped opens that way.
+				if (cropRef.current)
+					cropPages(doc, cropRef.current)
+						.then(({ stop }) => {
+							if (cancelled) return stop();
+							cropStop.current = stop;
+							show();
+						})
+						.catch(show);
+				else show();
+				// A document that numbers its own pages ("iv", "A-3") is read by
+				// those numbers.
+				doc
+					.getPageLabels()
+					.then((labels) => {
+						if (cancelled || !labels) return;
+						v.setPageLabels(labels);
+						setPageLabel(v.currentPageLabel);
 					})
-					.catch(show);
-			else show();
-			// A document that numbers its own pages ("iv", "A-3") is read by
-			// those numbers.
-			doc
-				.getPageLabels()
-				.then((labels) => {
-					if (cancelled || !labels) return;
-					v.setPageLabels(labels);
-					setPageLabel(v.currentPageLabel);
-				})
-				.catch(() => {});
-			cleanup = () => {
-				window.clearTimeout(saveTimer);
-				v.cleanup();
-				// Letting go of the document is what takes the viewer's own
-				// listeners off the page: its "copy" listener on `document`, and
-				// each text layer's entry in pdf.js's list of them (TextLayerBuilder
-				// keeps one for the whole app). Without it those kept every
-				// closed document's pages, thousands of elements, for the rest of
-				// the run.
-				v.setDocument(null as unknown as PDFDocumentProxy);
-				linkService.setDocument(null);
-				ended.abort();
-				cropStop.current?.();
-				cropStop.current = null;
-			};
-		});
+					.catch(() => {});
+				cleanup = () => {
+					window.clearTimeout(saveTimer);
+					v.cleanup();
+					// Letting go of the document is what takes the viewer's own
+					// listeners off the page: its "copy" listener on `document`, and
+					// each text layer's entry in pdf.js's list of them (TextLayerBuilder
+					// keeps one for the whole app). Without it those kept every
+					// closed document's pages, thousands of elements, for the rest of
+					// the run.
+					v.setDocument(null as unknown as PDFDocumentProxy);
+					linkService.setDocument(null);
+					ended.abort();
+					cropStop.current?.();
+					cropStop.current = null;
+				};
+			})
+			.catch((err) => {
+				if (cancelled) return;
+				setFault(err);
+				setStatus("error");
+				brokenRef.current?.();
+			});
 		return () => {
 			cancelled = true;
 			cleanup();
@@ -1111,6 +1263,7 @@ export default function PdfView({
 		zoom: 1,
 		get: () => pdfViewer.current?.currentScale ?? 1,
 		commit,
+		onSettle: () => pdfViewer.current?.update(),
 		hud,
 		min: MIN_SCALE,
 		max: MAX_SCALE,
@@ -1229,26 +1382,33 @@ export default function PdfView({
 		cropRef.current = next;
 		setCrop(next);
 		if (next) {
-			const { stop, trimmed } = await cropPages(doc, next);
-			if (!trimmed) {
-				// Say so, rather than show the switch on and the pages as
-				// they were.
-				stop();
+			try {
+				const { stop, trimmed } = await cropPages(doc, next);
+				if (!trimmed) {
+					// Say so, rather than show the switch on and the pages as
+					// they were.
+					stop();
+					cropRef.current = null;
+					setCrop(null);
+					toast(t("Nothing to crop on these pages"), {
+						label: t("Crop by hand"),
+						run: () => setCropping(true),
+					});
+					return;
+				}
+				cropStop.current = stop;
+			} catch {
 				cropRef.current = null;
 				setCrop(null);
-				toast(t("Nothing to crop on these pages"), {
-					label: t("Crop by hand"),
-					run: () => setCropping(true),
-				});
 				return;
 			}
-			cropStop.current = stop;
 		}
 		// The point of cropping is a page that fills the screen.
 		relayout.current(turnsPages(flowRef.current) ? "page-fit" : "page-width");
 	};
-	const toggleCrop = () =>
-		applyCrop(cropOn(cropRef.current) ? null : { auto: true });
+	const toggleCrop = () => {
+		void applyCrop(cropOn(cropRef.current) ? null : { auto: true });
+	};
 	const toggleCover = () => {
 		const v = pdfViewer.current;
 		if (!v) return;
@@ -1292,14 +1452,24 @@ export default function PdfView({
 	}, [flow]);
 
 	// Whether the page on show fits the screen (then a swipe snaps to
-	// the next one).
-	const measureFit = useCallback(() => {
+	// the next one). Skip layout reads on page turns when the page
+	// width and spread mode have not changed.
+	const lastPageDim = useRef<{ w: number; spread: number } | null>(null);
+	const measureFit = useCallback((force = true) => {
 		const v = pdfViewer.current;
 		const box = container.current;
 		const view = v?.getPageView(v.currentPageNumber - 1) as
 			| { width: number }
 			| undefined;
 		if (!v || !box || !view?.width) return;
+		if (
+			!force &&
+			lastPageDim.current &&
+			lastPageDim.current.w === view.width &&
+			lastPageDim.current.spread === v.spreadMode
+		)
+			return;
+		lastPageDim.current = { w: view.width, spread: v.spreadMode };
 		const across = v.spreadMode === SPREAD_NONE ? 1 : 2;
 		setFits(view.width * across <= box.clientWidth + 2);
 	}, []);
@@ -1308,9 +1478,15 @@ export default function PdfView({
 	 * Down stop there, so a page is not left part way down the screen. */
 	const pageTops = () => {
 		const box = container.current;
-		if (!box) return [];
+		const v = pdfViewer.current;
+		if (!box || !v) return [];
+		const cur = Math.max(0, v.currentPageNumber - 1);
+		const from = Math.max(0, cur - 6);
+		const to = Math.min(v.pagesCount - 1, cur + 6);
 		const tops: number[] = [];
-		for (const page of box.querySelectorAll<HTMLElement>(".page")) {
+		for (let i = from; i <= to; i++) {
+			const page = (v.getPageView(i) as DrawnPage | undefined)?.div;
+			if (!page) continue;
 			// From the layout, not the screen: a zoom that is still gliding
 			// into place moves the pages on screen, not where they are.
 			let top = 0;
@@ -1507,23 +1683,27 @@ export default function PdfView({
 		// When the pages on screen are drawn and the reader is reading:
 		// it is never worth slowing the first page down for.
 		const timer = window.setTimeout(async () => {
-			await new Promise<void>((done) =>
-				window.requestIdleCallback
-					? window.requestIdleCallback(() => done(), { timeout: 3000 })
-					: done(),
-			);
-			if (!live || (await loadThumb(thumbFor)) || !live) return;
-			const first = await doc.getPage(1);
-			const { bytes } = await drawPage(first, {
-				dpi: 32,
-				type: "image/jpeg",
-				viewportOf: (params) => whole(first, () => first.getViewport(params)),
-			});
-			let text = "";
-			const step = 0x8000;
-			for (let at = 0; at < bytes.length; at += step)
-				text += String.fromCharCode(...bytes.subarray(at, at + step));
-			if (live) saveThumb(thumbFor, `data:image/jpeg;base64,${btoa(text)}`);
+			try {
+				await new Promise<void>((done) =>
+					window.requestIdleCallback
+						? window.requestIdleCallback(() => done(), { timeout: 3000 })
+						: done(),
+				);
+				if (!live || (await loadThumb(thumbFor)) || !live) return;
+				const first = await doc.getPage(1);
+				const { bytes } = await drawPage(first, {
+					dpi: 32,
+					type: "image/jpeg",
+					viewportOf: (params) => whole(first, () => first.getViewport(params)),
+				});
+				let text = "";
+				const step = 0x8000;
+				for (let at = 0; at < bytes.length; at += step)
+					text += String.fromCharCode(...bytes.subarray(at, at + step));
+				if (live) saveThumb(thumbFor, `data:image/jpeg;base64,${btoa(text)}`);
+			} catch {
+				// Best-effort thumbnail; skip silently on close or render error.
+			}
 		}, 1500);
 		return () => {
 			live = false;
@@ -1541,15 +1721,22 @@ export default function PdfView({
 	useEffect(() => {
 		if (!doc || status !== "ready") return;
 		let live = true;
-		const timer = window.setTimeout(async () => {
+		let timer = 0;
+		const run = async () => {
 			try {
 				const proxy = await doc.getPage(page);
 				const { items } = await proxy.getTextContent();
+				if (!live) return;
 				const words = items as Array<{ str?: string }>;
 				let next: "scan" | "sign" | null = null;
 				if (!scanRefused && !hasOwnText(words)) {
 					const { pdfjs } = await loadEngine();
-					if (await looksScanned(proxy, pdfjs.OPS)) next = "scan";
+					try {
+						if (await looksScanned(proxy, pdfjs.OPS)) next = "scan";
+					} finally {
+						// Release the extra OPLIST decode on phones right away (#106).
+						if (!isDesktop) proxy.cleanup();
+					}
 				}
 				if (!next && rights.fill && signedRef.current !== true) {
 					const notes = (await proxy.getAnnotations()) as Array<{
@@ -1575,10 +1762,39 @@ export default function PdfView({
 			} catch {
 				if (live) setOffer(null);
 			}
-		}, 500);
+		};
+		const schedule = () => {
+			window.clearTimeout(timer);
+			timer = window.setTimeout(() => void run(), 500);
+		};
+		// Wait until the page has finished drawing before inspecting its
+		// operator list, so scan detection never competes with active page
+		// rendering in the PDF worker on slow phones (#106).
+		const view = pdfViewer.current?.getPageView(page - 1) as
+			| DrawnPage
+			| undefined;
+		let waitBus: EventBus | null = null;
+		let onRendered:
+			| ((e: { pageNumber?: number; source?: DrawnPage }) => void)
+			| null = null;
+		if (!view || view.renderingState === RENDERED) {
+			schedule();
+		} else if (bus.current) {
+			waitBus = bus.current;
+			onRendered = (e) => {
+				if ((e.pageNumber ?? e.source?.id) !== page) return;
+				if (onRendered) waitBus?.off("pagerendered", onRendered);
+				onRendered = null;
+				if (live) schedule();
+			};
+			waitBus.on("pagerendered", onRendered);
+		} else {
+			schedule();
+		}
 		return () => {
 			live = false;
 			window.clearTimeout(timer);
+			if (waitBus && onRendered) waitBus.off("pagerendered", onRendered);
 		};
 	}, [doc, status, page, rights.fill, scanRefused]);
 
@@ -1753,8 +1969,12 @@ export default function PdfView({
 	};
 
 	/** A new PDF with what the reader has marked; the file stays as it is. */
+	const savingMarks = useRef(false);
+	const [marksSaving, setMarksSaving] = useState(false);
 	const saveWithMarks = async () => {
-		if (!doc) return;
+		if (!doc || savingMarks.current) return;
+		savingMarks.current = true;
+		setMarksSaving(true);
 		const list = marks.list;
 		try {
 			const pictures: Array<TextPicture | undefined> = [];
@@ -1778,9 +1998,12 @@ export default function PdfView({
 				bytes,
 				"application/pdf",
 			);
-			if (saved) announceSaved(saved, file?.openOver);
+			if (saved) announceSaved(saved, file?.openOver, bytes.byteLength);
 		} catch {
 			toast(t("Couldn't save a copy"));
+		} finally {
+			savingMarks.current = false;
+			setMarksSaving(false);
 		}
 	};
 
@@ -1788,7 +2011,7 @@ export default function PdfView({
 	// read back whole): a second press meanwhile does not save twice.
 	const askingSave = useRef(false);
 	const askSaveMarks = async () => {
-		if (askingSave.current) return;
+		if (askingSave.current || savingMarks.current) return;
 		askingSave.current = true;
 		const scan = signatureScan.current;
 		try {
@@ -1832,29 +2055,99 @@ export default function PdfView({
 		let width = el.clientWidth;
 		let height = el.clientHeight;
 		lastSize.current = { w: width, h: height };
+		lastWinSize.current = { w: window.innerWidth, h: window.innerHeight };
 		let frame = 0;
 		let settleTimer = 0;
-		const restoreSpot = (v: PDFViewer, spot: Spot) => {
-			if (spot.page < 1 || spot.page > v.pagesCount) return;
-			if (v.scrollMode === SCROLL_ONE || v.currentScaleValue === "page-fit") {
-				v.currentPageNumber = spot.page;
-			} else {
+		let pendingWidthChange = false;
+		let touchOrigin: { x: number; y: number } | null = null;
+		const captureAnchor = (v: PDFViewer): ResizeAnchor => {
+			if (steady.current) return steady.current;
+			if (here.current) {
+				return { page: v.currentPageNumber, spot: here.current };
+			}
+			return {
+				page: v.currentPageNumber,
+				spot: {
+					page: v.currentPageNumber,
+					top: Number.NaN,
+					left: Number.NaN,
+				},
+			};
+		};
+		const restoreSpot = (v: PDFViewer, anchor: ResizeAnchor) => {
+			if (anchor.page < 1 || anchor.page > v.pagesCount) return;
+			const { spot } = anchor;
+			const useCoords =
+				spot.page === anchor.page &&
+				Number.isFinite(spot.left) &&
+				Number.isFinite(spot.top) &&
+				v.scrollMode !== SCROLL_ONE &&
+				v.currentScaleValue !== "page-fit";
+			if (useCoords) {
+				// Clamp negative offsets to the target page's top/left edge: after
+				// an orientation change or pinch-zoom-then-rotate, a stale negative
+				// offset from the wider/shorter viewport could overshoot onto an
+				// earlier page (#106).
 				v.scrollPageIntoView({
 					pageNumber: spot.page,
 					destArray: [null, { name: "XYZ" }, spot.left, spot.top, null],
-					allowNegativeOffset: true,
+					allowNegativeOffset: false,
 				});
+			} else {
+				v.currentPageNumber = anchor.page;
 			}
 			v.update();
+			if (v.currentPageNumber !== anchor.page) {
+				v.currentPageNumber = anchor.page;
+				v.update();
+			}
+		};
+		const finishSettle = () => {
+			settleTimer = 0;
+			const live = pdfViewer.current;
+			const held = resizeAnchor.current;
+			lastSize.current = { w: el.clientWidth, h: el.clientHeight };
+			lastWinSize.current = { w: window.innerWidth, h: window.innerHeight };
+			resizing.current = false;
+			resizeAnchor.current = null;
+			if (live && held && held.page <= live.pagesCount) {
+				if (live.currentPageNumber !== held.page) {
+					restoreSpot(live, held);
+				} else {
+					live.update();
+				}
+			} else if (live && here.current) {
+				steady.current = { page: live.currentPageNumber, spot: here.current };
+			}
+		};
+		const armSettle = () => {
+			window.clearTimeout(settleTimer);
+			settleTimer = window.setTimeout(finishSettle, SETTLE_RESIZE_MS);
 		};
 		const cancelSettle = () => {
 			if (!resizing.current) return;
+			cancelAnimationFrame(frame);
+			frame = 0;
 			window.clearTimeout(settleTimer);
+			settleTimer = 0;
+			pendingWidthChange = false;
+			touchOrigin = null;
+			lastSize.current = { w: el.clientWidth, h: el.clientHeight };
+			lastWinSize.current = { w: window.innerWidth, h: window.innerHeight };
 			resizing.current = false;
 			resizeAnchor.current = null;
-			if (here.current) steady.current = here.current;
 		};
 		cancelResize.current = cancelSettle;
+		const lockResize = () => {
+			const v = pdfViewer.current;
+			if (!v || !shownRef.current || !el.clientWidth || !el.clientHeight)
+				return;
+			if (!resizing.current) {
+				resizeAnchor.current = captureAnchor(v);
+				resizing.current = true;
+			}
+			armSettle();
+		};
 		const measure = () => {
 			// A tab not on show is laid out as if shown, and a window
 			// resized meanwhile would fit all its pages again for nothing:
@@ -1868,8 +2161,10 @@ export default function PdfView({
 			measureFit();
 			const widthChanged = el.clientWidth !== width;
 			const heightChanged = el.clientHeight !== height;
+			lastWinSize.current = { w: window.innerWidth, h: window.innerHeight };
 			if (!widthChanged && !heightChanged) return;
-			if (!pdfViewer.current) {
+			const vNow = pdfViewer.current;
+			if (!vNow || (width === 0 && height === 0)) {
 				width = el.clientWidth;
 				height = el.clientHeight;
 				lastSize.current = { w: width, h: height };
@@ -1878,15 +2173,19 @@ export default function PdfView({
 			// Capture the reader's position once before the first frame of a
 			// multi-step resize (e.g. orientation change + Android bar/insets).
 			if (!resizing.current) {
-				resizeAnchor.current = steady.current ?? here.current;
+				resizeAnchor.current = captureAnchor(vNow);
 				resizing.current = true;
 			}
+			if (widthChanged) pendingWidthChange = true;
 			width = el.clientWidth;
 			height = el.clientHeight;
 			lastSize.current = { w: width, h: height };
 			cancelAnimationFrame(frame);
 			window.clearTimeout(settleTimer);
 			frame = requestAnimationFrame(() => {
+				frame = 0;
+				const didWidthChange = pendingWidthChange;
+				pendingWidthChange = false;
 				const v = pdfViewer.current;
 				if (!v) return;
 				const anchor = resizeAnchor.current;
@@ -1894,7 +2193,7 @@ export default function PdfView({
 				if (
 					named &&
 					Number.isNaN(Number(named)) &&
-					(widthChanged ||
+					(didWidthChange ||
 						named === "page-fit" ||
 						named === "page-height" ||
 						named === "auto")
@@ -1904,21 +2203,7 @@ export default function PdfView({
 				if (anchor && anchor.page <= v.pagesCount) {
 					restoreSpot(v, anchor);
 				}
-				settleTimer = window.setTimeout(() => {
-					const live = pdfViewer.current;
-					const held = resizeAnchor.current;
-					resizing.current = false;
-					resizeAnchor.current = null;
-					if (live && held && held.page <= live.pagesCount) {
-						if (live.currentPageNumber !== held.page) {
-							restoreSpot(live, held);
-						} else {
-							live.update();
-						}
-					} else if (here.current) {
-						steady.current = here.current;
-					}
-				}, 250);
+				armSettle();
 			});
 		};
 		measure();
@@ -1928,23 +2213,83 @@ export default function PdfView({
 		const fit = fitWhenSettled(measure);
 		const ro = new ResizeObserver(fit.run);
 		ro.observe(el);
+		// Lock the anchor as soon as the window or orientation begins changing,
+		// before Blink's layout switch (e.g. landscape rail grid <-> portrait
+		// flex) can fire a reset scroll event ahead of ResizeObserver (#106).
+		const onWindowResize = () => {
+			if (
+				window.innerWidth === lastWinSize.current.w &&
+				window.innerHeight === lastWinSize.current.h
+			)
+				return;
+			lockResize();
+		};
+		const onOrientationChange = () => {
+			lockResize();
+			fit.run();
+		};
+		// Cancel resize-settle only on deliberate user scrolling/navigation,
+		// never on incidental pointerdown/touchstart while turning a phone.
+		const onWheel = () => {
+			if (resizing.current) cancelSettle();
+		};
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (resizing.current && RESIZE_CANCEL_KEYS.has(e.key)) cancelSettle();
+		};
+		const onTouchStart = (e: TouchEvent) => {
+			if (!resizing.current || e.touches.length !== 1) {
+				touchOrigin = null;
+				return;
+			}
+			touchOrigin = {
+				x: e.touches[0].clientX,
+				y: e.touches[0].clientY,
+			};
+		};
+		const onTouchMove = (e: TouchEvent) => {
+			if (!resizing.current || !touchOrigin || frame !== 0) return;
+			if (e.touches.length !== 1) {
+				touchOrigin = null;
+				return;
+			}
+			const dx = e.touches[0].clientX - touchOrigin.x;
+			const dy = e.touches[0].clientY - touchOrigin.y;
+			if (Math.hypot(dx, dy) > CANCEL_DRAG_PX) {
+				cancelSettle();
+			}
+		};
+		const onTouchEnd = () => {
+			touchOrigin = null;
+		};
 		const opts: AddEventListenerOptions = { capture: true, passive: true };
-		window.addEventListener("pointerdown", cancelSettle, opts);
-		window.addEventListener("touchstart", cancelSettle, opts);
-		window.addEventListener("wheel", cancelSettle, opts);
-		window.addEventListener("keydown", cancelSettle, opts);
-		window.addEventListener("click", cancelSettle, opts);
+		window.addEventListener("resize", onWindowResize, opts);
+		window.addEventListener("orientationchange", onOrientationChange, opts);
+		screen.orientation?.addEventListener?.("change", onOrientationChange);
+		el.addEventListener("wheel", onWheel, opts);
+		el.addEventListener("touchstart", onTouchStart, opts);
+		el.addEventListener("touchmove", onTouchMove, opts);
+		el.addEventListener("touchend", onTouchEnd, opts);
+		el.addEventListener("touchcancel", onTouchEnd, opts);
+		window.addEventListener("keydown", onKeyDown, opts);
 		return () => {
 			ro.disconnect();
 			fit.stop();
 			window.clearTimeout(settleTimer);
 			cancelAnimationFrame(frame);
 			cancelResize.current = () => {};
-			window.removeEventListener("pointerdown", cancelSettle, opts);
-			window.removeEventListener("touchstart", cancelSettle, opts);
-			window.removeEventListener("wheel", cancelSettle, opts);
-			window.removeEventListener("keydown", cancelSettle, opts);
-			window.removeEventListener("click", cancelSettle, opts);
+			window.removeEventListener("resize", onWindowResize, opts);
+			window.removeEventListener(
+				"orientationchange",
+				onOrientationChange,
+				opts,
+			);
+			screen.orientation?.removeEventListener?.("change", onOrientationChange);
+			el.removeEventListener("wheel", onWheel, opts);
+			el.removeEventListener("touchstart", onTouchStart, opts);
+			el.removeEventListener("touchmove", onTouchMove, opts);
+			el.removeEventListener("touchend", onTouchEnd, opts);
+			el.removeEventListener("touchcancel", onTouchEnd, opts);
+			window.removeEventListener("keydown", onKeyDown, opts);
 		};
 	}, [measureFit]);
 	useEffect(() => {
@@ -1979,9 +2324,9 @@ export default function PdfView({
 		released.current = false;
 		pdfViewer.current?.update();
 	}, [shown]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: measured again at each page and zoom
+	// biome-ignore lint/correctness/useExhaustiveDependencies: measured again when page dimensions or zoom change
 	useEffect(() => {
-		measureFit();
+		measureFit(false);
 	}, [page, scale, measureFit]);
 
 	// --- save the page on show as a picture of its own ---
@@ -2396,6 +2741,7 @@ export default function PdfView({
 				};
 			},
 			go: (p) => {
+				cancelResize.current();
 				const v = pdfViewer.current;
 				if (!v || p.kind !== "pdf") return;
 				v.scrollPageIntoView({
@@ -2467,8 +2813,10 @@ export default function PdfView({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the handlers only read refs and the viewer
 	const side = useMemo<SideTab[]>(() => {
 		if (!doc || status !== "ready") return [];
-		const pick = (dest: unknown) =>
-			links.current?.goToDestination(dest as string);
+		const pick = (dest: unknown) => {
+			cancelResize.current();
+			void links.current?.goToDestination(dest as string)?.catch(() => {});
+		};
 		return [
 			...(hasFindQuery && finder.current && bus.current
 				? [
@@ -2482,6 +2830,7 @@ export default function PdfView({
 									finder={finder.current}
 									bus={bus.current}
 									onPick={(n) => {
+										cancelResize.current();
 										const v = pdfViewer.current;
 										if (v) v.currentPageNumber = n;
 									}}
@@ -2495,15 +2844,14 @@ export default function PdfView({
 				label: t("Pages"),
 				icon: <LayoutGrid size={16} />,
 				content: (
-					<PdfThumbs
+					<SidePdfThumbs
 						doc={doc}
-						current={page}
 						rotation={rotation}
 						onPick={(n) => {
+							cancelResize.current();
 							const v = pdfViewer.current;
 							if (v) v.currentPageNumber = n;
 						}}
-						follow
 					/>
 				),
 			},
@@ -2530,6 +2878,7 @@ export default function PdfView({
 						label={pageName}
 						onShow={showMark}
 						onSaveCopy={askSaveMarks}
+						savingCopy={marksSaving}
 						marksVisible={marksVisible}
 						onToggleMarksVisible={toggleMarksVisible}
 					/>
@@ -2573,12 +2922,12 @@ export default function PdfView({
 	}, [
 		doc,
 		status,
-		page,
 		rotation,
 		outline,
 		attachments,
 		layers,
 		marks,
+		marksSaving,
 		marksVisible,
 		toggleMarksVisible,
 		name,
@@ -2658,481 +3007,505 @@ export default function PdfView({
 		) : undefined;
 
 	return (
-		<FindQueryContext.Provider value={findQueryValue}>
-			<Shell
-				name={name}
-				format={format}
-				onClose={onClose}
-				active={active}
-				hud={hud}
-				progressOf={container}
-				actions={actions}
-				pager={pager}
-				side={side}
-				sideFocus={sideFocus}
-				details={details}
-				onStep={turn}
-				bookmarks={
-					status === "ready" && !passwordRef.current && !passwordProtected
-						? places
-						: undefined
-				}
-				speech={speech}
-				turnPages={paged}
-				onEdge={paged ? (end) => goTo(end ? pages : 1) : undefined}
-				pageTops={paged ? undefined : pageTops}
-				progress={one ? (page - 1) / Math.max(1, pages - 1) : undefined}
-				onFind={status === "ready" ? openFind : undefined}
-				menu={status === "ready" ? pdfMenu : undefined}
-				onPrint={doc ? printPages : undefined}
-				paper
-				chromeHidden={chromeHidden && !findOpen}
-				find={
-					findOpen ? (
-						<FindBar
-							active={active}
-							state={find}
-							onQuery={(query) =>
-								setFind((f) => ({ ...f, query, busy: !!query }))
-							}
-							onStep={(dir) => runFind(find.query, true, dir === -1)}
-							onClose={closeFind}
-							options={{ matchCase, wholeWords }}
-							onOptions={(o) => {
-								setMatchCase(o.matchCase);
-								setWholeWords(o.wholeWords);
-							}}
-							onList={() => {
-								if (isDesktop) setSideFocus({ id: "results", at: Date.now() });
-								else setResultsOpen(true);
-							}}
-						/>
-					) : undefined
-				}
-			>
-				<div
-					ref={holdScroller}
-					className={`${s.container} ${across && fits ? s.snap : ""}`}
-					data-flow={paged ? flow : undefined}
-					data-one={one || (across && spread) ? "" : undefined}
-					data-marks-hidden={marksVisible ? undefined : ""}
-					data-testid="pdf-scroll"
-					tabIndex={-1}
-				>
-					<div ref={viewerEl} className="pdfViewer" />
-				</div>
-				<Scrubber
-					of={container}
-					label={`${page} / ${pages}`}
-					enabled={status === "ready" && !paged}
-				/>
-				{paged && isDesktop && status === "ready" && !markingUp && (
-					<TurnArrows of={container} page={page} pages={pages} onTurn={turn} />
-				)}
-				<PageViewSheet open={viewOpen} onClose={() => setViewOpen(false)} />
-				{steps.back > 0 && trailHint && (
-					<button
-						type="button"
-						className={s.trail}
-						onClick={() => step(-1)}
-						data-testid="pdf-trail"
-					>
-						<ArrowLeft size={16} className="pw-flip" />
-						{t("Back to page {n}", {
-							n: trail.current.back[trail.current.back.length - 1]?.page ?? 1,
-						})}
-					</button>
-				)}
-
-				{offer &&
-					!refused.includes(offer) &&
-					!findOpen &&
-					status === "ready" && (
-						<div className={s.scanOffer} data-testid={`${offer}-offer`}>
-							{offer === "scan" ? (
-								<ScanText size={18} aria-hidden="true" />
-							) : (
-								<Signature size={18} aria-hidden="true" />
-							)}
-							<span>
-								{offer === "scan"
-									? t("This page is a scan.")
-									: t("This page has a place to sign.")}
-							</span>
-							<Button
-								variant="secondary"
-								onClick={() => {
-									if (offer === "scan") setReadingText(true);
-									else {
-										setFillFrom(page - 1);
-										setFilling(true);
-									}
-								}}
-								data-testid={`${offer}-offer-go`}
-							>
-								{offer === "scan" ? t("Read its text") : t("Fill & sign")}
-							</Button>
-							<IconButton
-								label={t("Close")}
-								onClick={() => setRefused((list) => [...list, offer])}
-								data-testid={`${offer}-offer-close`}
-							>
-								<X size={16} />
-							</IconButton>
-						</div>
-					)}
-				{status === "ready" && marks.ready && (
-					<Marking
-						ref={marking}
-						container={scrollBox}
-						store={marks}
-						canMark={rights.mark}
-						active={active && !markingUp && !filling && !readingText}
-						spotOf={spotOf}
-						markAt={markAt}
-						pictureAt={pictureAt}
-						onFind={openFind}
-						onShowMarks={() => {
-							if (isDesktop) setSideFocus({ id: "highlights", at: Date.now() });
-							else setMarksOpen(true);
-						}}
-					/>
-				)}
-				{(status === "loading" || waitingForBytes) && (
-					<StateView>
-						<Spinner label={t("Opening PDF")} />
-					</StateView>
-				)}
-				{status === "error" && (
-					<StateView
-						icon={<ErrorArt />}
-						title={t("Can't open this PDF")}
-						action={<Button onClick={onClose}>{t("Close")}</Button>}
-						testId="pdf-error"
-					>
-						{explainFailure(
-							fault,
-							t("The file is damaged or isn't a valid PDF."),
-						)}
-					</StateView>
-				)}
-
-				{markingUp && doc && signed !== null && (
-					<Suspense fallback={null}>
-						<MarkUp
-							doc={doc}
-							name={name}
-							password={passwordRef.current}
-							store={marks}
-							start={markingUp}
-							signed={signed}
-							protection={protection}
-							onClose={() => setMarkingUp(null)}
-							onSaved={(saved) => announceSaved(saved, file?.openOver)}
-						/>
-					</Suspense>
-				)}
-
-				{readingText && textSource && (
-					<Suspense fallback={null}>
-						<ReadText
-							source={textSource}
-							docKey={markDoc?.persist ? markDoc.key : null}
-							start={page - 1}
-							onClose={() => setReadingText(false)}
-							onSaved={(saved) => announceSaved(saved, file?.openOver)}
-						/>
-					</Suspense>
-				)}
-
-				{filling && doc && signed !== null && (
-					<Suspense fallback={null}>
-						<FillSign
-							doc={doc}
-							name={name}
-							password={passwordRef.current}
-							canMark={rights.mark}
-							signed={signed}
-							protection={protection}
-							startPage={fillFrom}
-							onClose={() => setFilling(false)}
-							onSaved={(saved) => announceSaved(saved, file?.openOver)}
-						/>
-					</Suspense>
-				)}
-				<PasswordDialog
-					open={status === "password"}
+		<CurrentPageContext.Provider value={page}>
+			<FindQueryContext.Provider value={findQueryValue}>
+				<Shell
 					name={name}
-					wrong={passwordWrong}
-					onSubmit={(password) => {
-						setStatus("loading");
-						passwordRef.current = password;
-						unlock.current?.(password);
-					}}
-					onCancel={onClose}
-					testId="pdf"
-				/>
-
-				{cropping && doc && signed !== null && (
-					<Suspense fallback={null}>
-						<CropPages
-							doc={doc}
-							name={name}
-							password={passwordRef.current}
-							signed={signed}
-							protection={protection}
-							onSaved={(saved) => announceSaved(saved, file?.openOver)}
-							choice={crop}
+					format={format}
+					onClose={onClose}
+					active={active}
+					hud={hud}
+					progressOf={container}
+					actions={actions}
+					pager={pager}
+					side={side}
+					sideFocus={sideFocus}
+					details={details}
+					onStep={turn}
+					bookmarks={
+						status === "ready" && !passwordRef.current && !passwordProtected
+							? places
+							: undefined
+					}
+					speech={speech}
+					turnPages={paged}
+					onEdge={paged ? (end) => goTo(end ? pages : 1) : undefined}
+					pageTops={paged ? undefined : pageTops}
+					progress={one ? (page - 1) / Math.max(1, pages - 1) : undefined}
+					onFind={status === "ready" ? openFind : undefined}
+					menu={status === "ready" ? pdfMenu : undefined}
+					onPrint={doc ? printPages : undefined}
+					paper
+					chromeHidden={chromeHidden && !findOpen}
+					find={
+						findOpen ? (
+							<FindBar
+								active={active}
+								state={find}
+								onQuery={(query) =>
+									setFind((f) => ({ ...f, query, busy: !!query }))
+								}
+								onStep={(dir) => runFind(find.query, true, dir === -1)}
+								onClose={closeFind}
+								options={{ matchCase, wholeWords }}
+								onOptions={(o) => {
+									setMatchCase(o.matchCase);
+									setWholeWords(o.wholeWords);
+								}}
+								onList={() => {
+									if (isDesktop)
+										setSideFocus({ id: "results", at: Date.now() });
+									else setResultsOpen(true);
+								}}
+							/>
+						) : undefined
+					}
+				>
+					<div
+						ref={holdScroller}
+						className={`${s.container} ${across && fits ? s.snap : ""}`}
+						data-flow={paged ? flow : undefined}
+						data-one={one || (across && spread) ? "" : undefined}
+						data-marks-hidden={marksVisible ? undefined : ""}
+						data-testid="pdf-scroll"
+						tabIndex={-1}
+					>
+						<div ref={viewerEl} className="pdfViewer" />
+					</div>
+					<Scrubber
+						of={container}
+						label={`${page} / ${pages}`}
+						enabled={status === "ready" && !paged}
+					/>
+					{paged && isDesktop && status === "ready" && !markingUp && (
+						<TurnArrows
+							of={container}
 							page={page}
-							rotation={rotation}
-							onClose={() => setCropping(false)}
-							onDone={(next) => {
-								setCropping(false);
-								void applyCrop(next);
-							}}
+							pages={pages}
+							onTurn={turn}
 						/>
-					</Suspense>
-				)}
+					)}
+					<PageViewSheet open={viewOpen} onClose={() => setViewOpen(false)} />
+					{steps.back > 0 && trailHint && (
+						<button
+							type="button"
+							className={s.trail}
+							onClick={() => step(-1)}
+							data-testid="pdf-trail"
+						>
+							<ArrowLeft size={16} className="pw-flip" />
+							{t("Back to page {n}", {
+								n: trail.current.back[trail.current.back.length - 1]?.page ?? 1,
+							})}
+						</button>
+					)}
 
-				<Dialog
-					open={printAsk !== null}
-					title={t("Print")}
-					onClose={() => answerPrint(null)}
-					testId="print-range"
-					actions={
-						printAsk !== null ? (
-							<>
-								<Button variant="ghost" onClick={() => answerPrint(null)}>
-									{t("Cancel")}
-								</Button>
+					{offer &&
+						!refused.includes(offer) &&
+						!findOpen &&
+						status === "ready" && (
+							<div className={s.scanOffer} data-testid={`${offer}-offer`}>
+								{offer === "scan" ? (
+									<ScanText size={18} aria-hidden="true" />
+								) : (
+									<Signature size={18} aria-hidden="true" />
+								)}
+								<span>
+									{offer === "scan"
+										? t("This page is a scan.")
+										: t("This page has a place to sign.")}
+								</span>
 								<Button
 									variant="secondary"
-									onClick={() => answerPrint({ from: page, to: page })}
-									data-testid="print-current"
-								>
-									{t("This page")}
-								</Button>
-								<Button
-									onClick={() => answerPrint({ from: 1, to: pages })}
-									data-testid="print-all"
-								>
-									{tn(pages, "All {n} page", "All {n} pages")}
-								</Button>
-							</>
-						) : undefined
-					}
-				>
-					{printAsk !== null && (
-						<form
-							className={s.range}
-							onSubmit={(e) => {
-								e.preventDefault();
-								const typed = typedRange();
-								if (typed) answerPrint(typed);
-							}}
-						>
-							<span>{t("Pages")}</span>
-							<input
-								className={shellStyles.input}
-								type="number"
-								inputMode="numeric"
-								min={1}
-								max={pages}
-								value={range.from}
-								onChange={(e) =>
-									setRange((r) => ({ ...r, from: e.target.value }))
-								}
-								aria-label={t("First page to print")}
-								data-testid="print-from"
-							/>
-							<span>{t("to")}</span>
-							<input
-								className={shellStyles.input}
-								type="number"
-								inputMode="numeric"
-								min={1}
-								max={pages}
-								value={range.to}
-								onChange={(e) =>
-									setRange((r) => ({ ...r, to: e.target.value }))
-								}
-								aria-label={t("Last page to print")}
-								data-testid="print-to"
-							/>
-							<Button
-								type="submit"
-								variant="secondary"
-								disabled={!typedRange()}
-								data-testid="print-range-go"
-							>
-								{t("Print these")}
-							</Button>
-						</form>
-					)}
-				</Dialog>
-
-				<Dialog
-					open={leaving !== null}
-					title={t("Leave without saving?")}
-					onClose={() => setLeaving(null)}
-					alert
-					testId="reader-leave"
-					actions={
-						leaving !== null ? (
-							<>
-								<Button variant="ghost" onClick={() => setLeaving(null)}>
-									{t("Keep editing")}
-								</Button>
-								<Button
-									variant="danger"
 									onClick={() => {
-										setLeaving(null);
-										leaving?.go();
+										if (offer === "scan") setReadingText(true);
+										else {
+											setFillFrom(page - 1);
+											setFilling(true);
+										}
 									}}
+									data-testid={`${offer}-offer-go`}
 								>
-									{t("Discard")}
+									{offer === "scan" ? t("Read its text") : t("Fill & sign")}
 								</Button>
-							</>
-						) : undefined
-					}
-				>
-					{leaving !== null &&
-						t("What you added is lost unless you save a copy.")}
-				</Dialog>
-
-				<Dialog
-					open={askSigned}
-					title={t("Save a copy")}
-					onClose={() => setAskSigned(false)}
-					testId="signed-warning"
-					actions={
-						askSigned ? (
-							<>
-								<Button variant="ghost" onClick={() => setAskSigned(false)}>
-									{t("Cancel")}
-								</Button>
-								<Button
-									onClick={() => {
-										setAskSigned(false);
-										void saveWithMarks();
-									}}
+								<IconButton
+									label={t("Close")}
+									onClick={() => setRefused((list) => [...list, offer])}
+									data-testid={`${offer}-offer-close`}
 								>
-									{t("Save")}
-								</Button>
-							</>
-						) : undefined
-					}
-				>
-					{askSigned && (
-						<CopyWarnings signed={signed === true} protection={protection} />
-					)}
-				</Dialog>
-
-				<Sheet
-					open={resultsOpen}
-					title={t("All results")}
-					onClose={() => setResultsOpen(false)}
-					wide
-					testId="find-sheet"
-				>
-					{resultsOpen && doc && finder.current && bus.current && (
-						<FindResults
-							doc={doc}
-							finder={finder.current}
-							bus={bus.current}
-							query={find.query}
-							options={findOptions}
-							onPick={(n) => {
-								goTo(n);
-								setResultsOpen(false);
-							}}
-						/>
-					)}
-				</Sheet>
-
-				<Sheet
-					open={marksOpen}
-					title={t("Highlights and notes")}
-					onClose={() => setMarksOpen(false)}
-					wide
-					testId="marks-sheet"
-				>
-					{marksOpen && (
-						<MarksPanel
+									<X size={16} />
+								</IconButton>
+							</div>
+						)}
+					{status === "ready" && marks.ready && (
+						<Marking
+							ref={marking}
+							container={scrollBox}
 							store={marks}
-							name={name}
-							label={pageName}
-							onShow={showMark}
-							onSaveCopy={askSaveMarks}
-							marksVisible={marksVisible}
-							onToggleMarksVisible={toggleMarksVisible}
-						/>
-					)}
-				</Sheet>
-
-				<Sheet
-					open={thumbsOpen}
-					title={tn(pages, "{n} page", "{n} pages")}
-					onClose={() => setThumbsOpen(false)}
-					wide
-				>
-					{thumbsOpen && doc && (
-						<PdfThumbs
-							doc={doc}
-							current={page}
-							rotation={rotation}
-							onPick={(n) => {
-								goTo(n);
-								setThumbsOpen(false);
+							canMark={rights.mark}
+							active={active && !markingUp && !filling && !readingText}
+							spotOf={spotOf}
+							markAt={markAt}
+							pictureAt={pictureAt}
+							onFind={openFind}
+							onShowMarks={() => {
+								if (isDesktop)
+									setSideFocus({ id: "highlights", at: Date.now() });
+								else setMarksOpen(true);
 							}}
 						/>
 					)}
-				</Sheet>
+					{(status === "loading" || waitingForBytes) && (
+						<StateView>
+							<Spinner label={t("Opening PDF")} />
+						</StateView>
+					)}
+					{status === "error" && (
+						<StateView
+							icon={<ErrorArt />}
+							title={t("Can't open this PDF")}
+							action={<Button onClick={onClose}>{t("Close")}</Button>}
+							testId="pdf-error"
+						>
+							{explainFailure(
+								fault,
+								t("The file is damaged or isn't a valid PDF."),
+							)}
+						</StateView>
+					)}
 
-				<Sheet
-					open={outlineOpen}
-					title={t("Contents")}
-					onClose={() => setOutlineOpen(false)}
-					wide
-				>
-					{outlineOpen && (
-						<OutlineList
-							items={outline ?? []}
-							depth={0}
-							onPick={(dest) => {
-								cancelResize.current();
-								links.current?.goToDestination(dest as string);
-								setOutlineOpen(false);
-							}}
-						/>
+					{markingUp && doc && signed !== null && (
+						<Suspense fallback={null}>
+							<MarkUp
+								doc={doc}
+								name={name}
+								password={passwordRef.current}
+								store={marks}
+								start={markingUp}
+								startPage={page - 1}
+								signed={signed}
+								protection={protection}
+								onClose={() => setMarkingUp(null)}
+								onSaved={(saved, size) =>
+									announceSaved(saved, file?.openOver, size)
+								}
+							/>
+						</Suspense>
 					)}
-				</Sheet>
 
-				<Sheet
-					open={extra !== null}
-					title={
-						extra === "comments"
-							? t("Comments")
-							: extra === "attachments"
-								? t("Attachments")
-								: t("Layers")
-					}
-					onClose={() => setExtra(null)}
-					wide
-					testId="pdf-extra"
-				>
-					{extra === "comments" && doc && (
-						<Comments doc={doc} onPick={showComment} />
+					{readingText && textSource && (
+						<Suspense fallback={null}>
+							<ReadText
+								source={textSource}
+								docKey={markDoc?.persist ? markDoc.key : null}
+								start={page - 1}
+								onClose={() => setReadingText(false)}
+								onSaved={(saved, size) =>
+									announceSaved(saved, file?.openOver, size)
+								}
+							/>
+						</Suspense>
 					)}
-					{extra === "attachments" && (
-						<AttachmentList items={attachments} onOpen={openAttachment} />
+
+					{filling && doc && signed !== null && (
+						<Suspense fallback={null}>
+							<FillSign
+								doc={doc}
+								name={name}
+								password={passwordRef.current}
+								canMark={rights.mark}
+								signed={signed}
+								protection={protection}
+								startPage={fillFrom}
+								onClose={() => setFilling(false)}
+								onSaved={(saved, size) =>
+									announceSaved(saved, file?.openOver, size)
+								}
+							/>
+						</Suspense>
 					)}
-					{extra === "layers" && (
-						<LayerList items={layers} onToggle={toggleLayer} />
+					<PasswordDialog
+						open={status === "password"}
+						name={name}
+						wrong={passwordWrong}
+						onSubmit={(password) => {
+							setStatus("loading");
+							passwordRef.current = password;
+							unlock.current?.(password);
+						}}
+						onCancel={() => {
+							brokenRef.current?.();
+							onClose();
+						}}
+						testId="pdf"
+					/>
+
+					{cropping && doc && signed !== null && (
+						<Suspense fallback={null}>
+							<CropPages
+								doc={doc}
+								name={name}
+								password={passwordRef.current}
+								signed={signed}
+								protection={protection}
+								onSaved={(saved) => announceSaved(saved, file?.openOver)}
+								choice={crop}
+								page={page}
+								rotation={rotation}
+								onClose={() => setCropping(false)}
+								onDone={(next) => {
+									setCropping(false);
+									void applyCrop(next);
+								}}
+							/>
+						</Suspense>
 					)}
-				</Sheet>
-			</Shell>
-		</FindQueryContext.Provider>
+
+					<Dialog
+						open={printAsk !== null}
+						title={t("Print")}
+						onClose={() => answerPrint(null)}
+						testId="print-range"
+						actions={
+							printAsk !== null ? (
+								<>
+									<Button variant="ghost" onClick={() => answerPrint(null)}>
+										{t("Cancel")}
+									</Button>
+									<Button
+										variant="secondary"
+										onClick={() => answerPrint({ from: page, to: page })}
+										data-testid="print-current"
+									>
+										{t("This page")}
+									</Button>
+									<Button
+										onClick={() => answerPrint({ from: 1, to: pages })}
+										data-testid="print-all"
+									>
+										{tn(pages, "All {n} page", "All {n} pages")}
+									</Button>
+								</>
+							) : undefined
+						}
+					>
+						{printAsk !== null && (
+							<form
+								className={s.range}
+								onSubmit={(e) => {
+									e.preventDefault();
+									const typed = typedRange();
+									if (typed) answerPrint(typed);
+								}}
+							>
+								<span>{t("Pages")}</span>
+								<input
+									className={shellStyles.input}
+									type="number"
+									inputMode="numeric"
+									min={1}
+									max={pages}
+									value={range.from}
+									onChange={(e) =>
+										setRange((r) => ({ ...r, from: e.target.value }))
+									}
+									aria-label={t("First page to print")}
+									data-testid="print-from"
+								/>
+								<span>{t("to")}</span>
+								<input
+									className={shellStyles.input}
+									type="number"
+									inputMode="numeric"
+									min={1}
+									max={pages}
+									value={range.to}
+									onChange={(e) =>
+										setRange((r) => ({ ...r, to: e.target.value }))
+									}
+									aria-label={t("Last page to print")}
+									data-testid="print-to"
+								/>
+								<Button
+									type="submit"
+									variant="secondary"
+									disabled={!typedRange()}
+									data-testid="print-range-go"
+								>
+									{t("Print these")}
+								</Button>
+							</form>
+						)}
+					</Dialog>
+
+					<Dialog
+						open={leaving !== null}
+						title={t("Leave without saving?")}
+						onClose={() => setLeaving(null)}
+						alert
+						testId="reader-leave"
+						actions={
+							leaving !== null ? (
+								<>
+									<Button variant="ghost" onClick={() => setLeaving(null)}>
+										{t("Keep editing")}
+									</Button>
+									<Button
+										variant="danger"
+										onClick={() => {
+											setLeaving(null);
+											leaving?.go();
+										}}
+									>
+										{t("Discard")}
+									</Button>
+								</>
+							) : undefined
+						}
+					>
+						{leaving !== null &&
+							t("What you added is lost unless you save a copy.")}
+					</Dialog>
+
+					<Dialog
+						open={askSigned}
+						title={t("Save a copy")}
+						onClose={() => setAskSigned(false)}
+						testId="signed-warning"
+						actions={
+							askSigned ? (
+								<>
+									<Button variant="ghost" onClick={() => setAskSigned(false)}>
+										{t("Cancel")}
+									</Button>
+									<Button
+										disabled={marksSaving}
+										aria-busy={marksSaving}
+										onClick={() => {
+											setAskSigned(false);
+											void saveWithMarks();
+										}}
+									>
+										{t("Save")}
+									</Button>
+								</>
+							) : undefined
+						}
+					>
+						{askSigned && (
+							<CopyWarnings signed={signed === true} protection={protection} />
+						)}
+					</Dialog>
+
+					<Sheet
+						open={resultsOpen}
+						title={t("All results")}
+						onClose={() => setResultsOpen(false)}
+						wide
+						testId="find-sheet"
+					>
+						{resultsOpen && doc && finder.current && bus.current && (
+							<FindResults
+								doc={doc}
+								finder={finder.current}
+								bus={bus.current}
+								query={find.query}
+								options={findOptions}
+								onPick={(n) => {
+									goTo(n);
+									setResultsOpen(false);
+								}}
+							/>
+						)}
+					</Sheet>
+
+					<Sheet
+						open={marksOpen}
+						title={t("Highlights and notes")}
+						onClose={() => setMarksOpen(false)}
+						wide
+						testId="marks-sheet"
+					>
+						{marksOpen && (
+							<MarksPanel
+								store={marks}
+								name={name}
+								label={pageName}
+								onShow={showMark}
+								onSaveCopy={askSaveMarks}
+								savingCopy={marksSaving}
+								marksVisible={marksVisible}
+								onToggleMarksVisible={toggleMarksVisible}
+							/>
+						)}
+					</Sheet>
+
+					<Sheet
+						open={thumbsOpen}
+						title={tn(pages, "{n} page", "{n} pages")}
+						onClose={() => setThumbsOpen(false)}
+						wide
+					>
+						{thumbsOpen && doc && (
+							<PdfThumbs
+								doc={doc}
+								current={page}
+								rotation={rotation}
+								onPick={(n) => {
+									goTo(n);
+									setThumbsOpen(false);
+								}}
+							/>
+						)}
+					</Sheet>
+
+					<Sheet
+						open={outlineOpen}
+						title={t("Contents")}
+						onClose={() => setOutlineOpen(false)}
+						wide
+					>
+						{outlineOpen && (
+							<OutlineList
+								items={outline ?? []}
+								depth={0}
+								onPick={(dest) => {
+									cancelResize.current();
+									void links.current
+										?.goToDestination(dest as string)
+										?.catch(() => {});
+									setOutlineOpen(false);
+								}}
+							/>
+						)}
+					</Sheet>
+
+					<Sheet
+						open={extra !== null}
+						title={
+							extra === "comments"
+								? t("Comments")
+								: extra === "attachments"
+									? t("Attachments")
+									: t("Layers")
+						}
+						onClose={() => setExtra(null)}
+						wide
+						testId="pdf-extra"
+					>
+						{extra === "comments" && doc && (
+							<Comments doc={doc} onPick={showComment} />
+						)}
+						{extra === "attachments" && (
+							<AttachmentList items={attachments} onOpen={openAttachment} />
+						)}
+						{extra === "layers" && (
+							<LayerList items={layers} onToggle={toggleLayer} />
+						)}
+					</Sheet>
+				</Shell>
+			</FindQueryContext.Provider>
+		</CurrentPageContext.Provider>
 	);
 }
 

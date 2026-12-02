@@ -77,7 +77,13 @@ export function ReadAloud({
 			if (!voice) return;
 			const mine = ++run.current;
 			setPlaying(true);
-			let current = piece ?? (await next(mine));
+			let current: SpeechPiece | null;
+			try {
+				current = piece ?? (await next(mine));
+			} catch {
+				if (mine === run.current) finish();
+				return;
+			}
 			while (current && mine === run.current) {
 				now.current = current;
 				current.show?.();
@@ -95,7 +101,12 @@ export function ReadAloud({
 				}
 				if (mine !== run.current) return;
 				behind.current = [...behind.current, current].slice(-BEHIND);
-				current = await next(mine);
+				try {
+					current = await next(mine);
+				} catch {
+					if (mine === run.current) finish();
+					return;
+				}
 			}
 			if (mine === run.current && !current) {
 				// The end of the document.

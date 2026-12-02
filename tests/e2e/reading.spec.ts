@@ -875,6 +875,8 @@ test.describe("bookmarks on a desktop", () => {
 		await page.getByTestId("side-toggle").click();
 		await page.getByTestId("side-tab-bookmarks").click();
 		await expect(page.getByTestId("bookmark")).toHaveText(["Slide 2"]);
+		// Return focus from the roving tablist to the slide deck so Home jumps to slide 1.
+		await page.getByTestId("slides-scroll").click();
 		await page.keyboard.press("Home");
 		await page.getByTestId("bookmark").getByRole("button").first().click();
 		await expect(page.getByTestId("slide-page-field")).toHaveValue("2");

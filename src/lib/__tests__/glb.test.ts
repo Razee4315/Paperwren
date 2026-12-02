@@ -110,12 +110,43 @@ describe("readGlb", () => {
 		expect(
 			readGlb(withJson({ asset, images: [{ uri: "textures/a.png" }] })),
 		).toEqual(external);
-		// A picture written into the JSON itself asks for nothing.
+		// A raster picture written into the JSON itself asks for nothing.
 		expect(
 			readGlb(
 				withJson({ asset, images: [{ uri: "data:image/png;base64,AAAA" }] }),
 			).ok,
 		).toBe(true);
+		// Non-raster data URIs such as SVG are refused.
+		expect(
+			readGlb(
+				withJson({
+					asset,
+					images: [{ uri: "data:image/svg+xml;base64,PHN2Zz4=" }],
+				}),
+			),
+		).toEqual(external);
+	});
+
+	it("refuses models exceeding node, mesh, or vertex budgets", () => {
+		expect(
+			readGlb(
+				withJson({ asset, nodes: Array.from({ length: 4097 }, () => ({})) }),
+			),
+		).toEqual({ ok: false, reason: "tooLarge" });
+		expect(
+			readGlb(
+				withJson({ asset, meshes: Array.from({ length: 2049 }, () => ({})) }),
+			),
+		).toEqual({ ok: false, reason: "tooLarge" });
+		expect(
+			readGlb(
+				withJson({
+					asset,
+					accessors: [{ count: 20_000_001 }],
+					meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+				}),
+			),
+		).toEqual({ ok: false, reason: "tooLarge" });
 	});
 
 	it("refuses a size no phone could hold", () => {
