@@ -26,6 +26,7 @@ describe("pdfRange", () => {
 
 	function mockWindow(extras?: Record<string, unknown>, tauri = true) {
 		const fakeWindow = {
+			location: { search: "" },
 			...(tauri ? { __TAURI_INTERNALS__: {} } : {}),
 			...(extras ? { __paperwrenAndroidExtras: extras } : {}),
 			setTimeout: globalThis.setTimeout.bind(globalThis),

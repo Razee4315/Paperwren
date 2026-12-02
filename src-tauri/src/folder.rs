@@ -357,10 +357,11 @@ mod tests {
         touch(&root.join("Docs/report.pdf"), b"1");
 
         let found = list(&root, &exts(), ROOMY, &[private.canonicalize().unwrap()]).unwrap();
-        let names: Vec<(&str, &str)> = found
+        let mut names: Vec<(&str, &str)> = found
             .iter()
             .map(|f| (f.name.as_str(), f.folder.as_str()))
             .collect();
+        names.sort();
         assert_eq!(
             names,
             vec![
