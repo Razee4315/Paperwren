@@ -1344,4 +1344,8 @@ export const hi: Table = {
 		one: "दस्तावेज़ में {n} पृष्ठ है",
 		other: "दस्तावेज़ में {n} पृष्ठ हैं",
 	},
+	"Couldn't keep it on this device": "इसे इस डिवाइस पर रखा नहीं जा सका",
+	"Signature {n}": "हस्ताक्षर {n}",
+	"Initials {n}": "आद्याक्षर {n}",
+	"Stamp {n}": "मुहर {n}",
 };

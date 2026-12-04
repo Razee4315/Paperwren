@@ -1,11 +1,6 @@
 import { formatDate, locale, msg, t } from "@/lib/i18n";
 import { inkFromPhoto, inkRgb, readPhoto } from "@/lib/inkFromPhoto";
-import {
-	type Signature,
-	clearShare,
-	inkFromPicture,
-	keepStamp,
-} from "@/lib/signatures";
+import { type Signature, clearShare, inkFromPicture } from "@/lib/signatures";
 import { Button, Dialog, toast } from "@/ui";
 import { Check, ImageUp } from "lucide-react";
 import {
@@ -134,7 +129,8 @@ export function StampPad({
 	onDone,
 	onClose,
 }: {
-	onDone: (stamp: Signature) => void;
+	/** The stamp made, and whether to keep it on this device. */
+	onDone: (stamp: Signature, keep: boolean) => void;
 	onClose: () => void;
 }) {
 	const [way, setWay] = useState<Way>("make");
@@ -224,8 +220,7 @@ export function StampPad({
 				toast(t("No stamp was found in that picture"));
 				return;
 			}
-			if (keep) await keepStamp(stamp);
-			if (alive.current) onDone(stamp);
+			if (alive.current) onDone(stamp, keep);
 		} catch {
 			toast(t("Couldn't save a copy"));
 		} finally {

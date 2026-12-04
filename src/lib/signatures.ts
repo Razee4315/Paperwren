@@ -81,24 +81,25 @@ async function loadKept(key: KeptKey): Promise<Signature[]> {
 	return list.value.get();
 }
 
+/** Keep a new one, first. Returns the list as stored, which is what
+ * the chooser shows; rejects, keeping nothing, when it could not be
+ * written (the caller says so). */
 async function keep(key: KeptKey, picture: Signature): Promise<Signature[]> {
 	const list = kept[key];
-	await list.load();
-	list.edit((was) =>
+	await list.commit((was) =>
 		[picture, ...was.filter((s) => s.src !== picture.src)].slice(
 			0,
 			MAX_SIGNATURES,
 		),
 	);
-	await list.flush();
 	return list.value.get();
 }
 
+/** Forget one. Returns the list as stored; rejects, forgetting nothing,
+ * when that could not be written. */
 async function forget(key: KeptKey, id: string): Promise<Signature[]> {
 	const list = kept[key];
-	await list.load();
-	list.edit((was) => was.filter((s) => s.id !== id));
-	await list.flush();
+	await list.commit((was) => was.filter((s) => s.id !== id));
 	return list.value.get();
 }
 

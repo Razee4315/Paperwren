@@ -122,3 +122,22 @@ export function longPdf(count: number): string {
 	out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 	return out;
 }
+
+/** The signatures kept on this device, newest first. A new one is kept
+ * once its pad has closed, so this waits until there are at least
+ * `atLeast` of them. */
+export async function keptSignatures(
+	page: Page,
+	atLeast = 1,
+): Promise<
+	Array<{ id: string; src: string; w: number; h: number; initials?: boolean }>
+> {
+	const read = () =>
+		page.evaluate(() =>
+			JSON.parse(localStorage.getItem("paperwren.signatures_v1") ?? "[]"),
+		);
+	await expect
+		.poll(async () => (await read()).length)
+		.toBeGreaterThanOrEqual(atLeast);
+	return read();
+}

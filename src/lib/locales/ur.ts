@@ -1366,4 +1366,8 @@ export const ur: Table = {
 		one: "دستاویز میں {n} صفحہ ہے",
 		other: "دستاویز میں {n} صفحات ہیں",
 	},
+	"Couldn't keep it on this device": "اسے اس ڈیوائس پر محفوظ نہیں رکھا جا سکا",
+	"Signature {n}": "دستخط {n}",
+	"Initials {n}": "مخففات {n}",
+	"Stamp {n}": "مہر {n}",
 };

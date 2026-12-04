@@ -1408,4 +1408,8 @@ export const ar: Table = {
 		many: "يحتوي المستند على {n} صفحة",
 		other: "يحتوي المستند على {n} صفحة",
 	},
+	"Couldn't keep it on this device": "تعذّر الاحتفاظ به على هذا الجهاز",
+	"Signature {n}": "التوقيع {n}",
+	"Initials {n}": "الأحرف الأولى {n}",
+	"Stamp {n}": "ختم {n}",
 };

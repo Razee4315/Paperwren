@@ -1414,4 +1414,8 @@ export const ru: Table = {
 		many: "В документе {n} страниц",
 		other: "В документе страниц: {n}",
 	},
+	"Couldn't keep it on this device": "Не удалось сохранить на этом устройстве",
+	"Signature {n}": "Подпись {n}",
+	"Initials {n}": "Инициалы {n}",
+	"Stamp {n}": "Штамп {n}",
 };
