@@ -275,6 +275,14 @@ Contents: [start-up and window](#start-up-and-window), [memory and tabs](#memory
 - **Visible change:** yes.
 - **Confirm on:** each platform with a screen reader. Page fields that hand authored labels to `onGoText` keep that callback's parsing.
 
+### A copy of a signed PDF says it loses the signature (#91, `fix/signature-loss-warning`)
+
+- **Before:** only Fill & sign, Mark up, Crop and the viewer's "save with marks" said that a copy of a digitally signed PDF would not keep the signature. Remove a password, Add a password, Compress, Merge, Organize, Extract, Page numbers, Watermark and Read text's "Save a searchable PDF" said nothing, and each writes the whole file anew. Checked in the dev server: Remove a password on a signed, locked PDF saved a copy whose old `/ByteRange` no longer points at the signature, so the signature is broken there; the panel showed no warning.
+- **Now:** each of those tool panels looks at the picked PDFs for a signature (the same `/ByteRange` search as before, in 64 KiB slices, once per file) and, for each signed one, says "“name” has a digital signature. The copy won't keep it valid. The original file is unchanged." above the button, as the password note does. Merge names each signed file and drops the line when that file is taken out. Read text looks when "Save a searchable PDF" is pressed, with the bytes it reads for the copy anyway, and for a signed PDF asks first in a dialog with the existing warning and "A new PDF is made; the file you opened stays as it was." Cancel saves nothing. Pictures of pages say nothing (no PDF is written); Fill & sign and Mark up keep saying it in their own save dialogs.
+- **Visible change:** yes, a line in the panel, and a question before a searchable copy of a signed PDF.
+- **Checked in the dev server** (headless Chrome, desktop and phone width): every tool above with `fixtures/signed/signed.pdf`, Remove a password with `fixtures/signed/signed-locked.pdf` (password "wren"), Merge with one signed and one plain PDF, and Read text with a signed scan (Cancel, then Save).
+- **Confirm on:** a phone (the line wraps under the file list in each tool), and a large signed PDF (the scan yields between slices; the panel stays usable while it runs). Right-to-left languages: the file name inside the quoted sentence.
+
 ---
 
 ## Settings
