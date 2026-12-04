@@ -1414,4 +1414,9 @@ export const ru: Table = {
 		many: "В документе {n} страниц",
 		other: "В документе страниц: {n}",
 	},
+	"New window": "Новое окно",
+	"Open in new window": "Открыть в новом окне",
+	"Couldn't open a new window": "Не удалось открыть новое окно",
+	"Close the other Paperwren windows to install the update":
+		"Закройте другие окна Paperwren, чтобы установить обновление",
 };
