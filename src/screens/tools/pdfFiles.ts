@@ -21,22 +21,28 @@ export async function recodePicture(
 	const canvas = document.createElement("canvas");
 	canvas.width = width;
 	canvas.height = height;
-	const ctx = canvas.getContext("2d");
-	if (!ctx) return null;
-	ctx.imageSmoothingQuality = "high";
-	const source = picture.raw
-		? await rawBitmap(picture)
-		: await createImageBitmap(
-				new Blob([picture.bytes as BlobPart], { type: "image/jpeg" }),
-			);
-	ctx.drawImage(source, 0, 0, width, height);
-	source.close();
-	const blob = await new Promise<Blob | null>((done) =>
-		canvas.toBlob(done, "image/jpeg", quality),
-	);
-	return blob
-		? { bytes: new Uint8Array(await blob.arrayBuffer()), width, height }
-		: null;
+	let source: ImageBitmap | null = null;
+	try {
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return null;
+		ctx.imageSmoothingQuality = "high";
+		source = picture.raw
+			? await rawBitmap(picture)
+			: await createImageBitmap(
+					new Blob([picture.bytes as BlobPart], { type: "image/jpeg" }),
+				);
+		ctx.drawImage(source, 0, 0, width, height);
+		const blob = await new Promise<Blob | null>((done) =>
+			canvas.toBlob(done, "image/jpeg", quality),
+		);
+		return blob
+			? { bytes: new Uint8Array(await blob.arrayBuffer()), width, height }
+			: null;
+	} finally {
+		source?.close();
+		canvas.width = 0;
+		canvas.height = 0;
+	}
 }
 
 /**

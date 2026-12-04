@@ -49,15 +49,19 @@ type Result =
 	| { ok: false; reason: "drm" | "corrupt"; fault?: unknown };
 
 async function read(data: ArrayBuffer): Promise<Result> {
-	const { parseEpub, EpubError } = await import("@/lib/epub");
 	try {
-		return { ok: true, book: parseEpub(new Uint8Array(data)) };
+		const { parseEpub, EpubError } = await import("@/lib/epub");
+		try {
+			return { ok: true, book: parseEpub(new Uint8Array(data)) };
+		} catch (err) {
+			return {
+				ok: false,
+				reason: err instanceof EpubError ? err.reason : "corrupt",
+				fault: err,
+			};
+		}
 	} catch (err) {
-		return {
-			ok: false,
-			reason: err instanceof EpubError ? err.reason : "corrupt",
-			fault: err,
-		};
+		return { ok: false, reason: "corrupt", fault: err };
 	}
 }
 
@@ -107,7 +111,19 @@ function Contents({
 /** A book (EPUB): its chapters as one flowing text, its own contents to
  * jump by, the text size, paper and bookmarks of any document. */
 export default function EpubView(props: ViewerProps) {
-	const { data, name, format, position, onPosition, onClose, active } = props;
+	const {
+		data,
+		name,
+		format,
+		position,
+		onPosition,
+		onClose,
+		active,
+		onBroken,
+		passwordProtected,
+	} = props;
+	const brokenRef = useRef(onBroken);
+	brokenRef.current = onBroken;
 	const scroller = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const hud = useRef<HTMLDivElement>(null);
@@ -121,7 +137,18 @@ export default function EpubView(props: ViewerProps) {
 
 	useEffect(() => {
 		let alive = true;
-		read(data).then((r) => alive && setResult(r));
+		setResult(null);
+		read(data)
+			.then((r) => {
+				if (!alive) return;
+				setResult(r);
+				if (!r.ok) brokenRef.current?.();
+			})
+			.catch((err) => {
+				if (!alive) return;
+				setResult({ ok: false, reason: "corrupt", fault: err });
+				brokenRef.current?.();
+			});
 		return () => {
 			alive = false;
 		};
@@ -156,6 +183,7 @@ export default function EpubView(props: ViewerProps) {
 				);
 				urls.set(key, url);
 			}
+			img.loading = "lazy";
 			img.src = url;
 		}
 		return () => {
@@ -236,7 +264,7 @@ export default function EpubView(props: ViewerProps) {
 			progressOf={scroller}
 			side={side}
 			paper
-			bookmarks={book ? marks : undefined}
+			bookmarks={book && !passwordProtected ? marks : undefined}
 			speech={book ? speech : undefined}
 			details={details}
 			chromeHidden={chromeHidden && !find.open}
@@ -267,8 +295,17 @@ export default function EpubView(props: ViewerProps) {
 			onPrint={
 				book
 					? (root) => {
-							const clone = content.current?.cloneNode(true);
-							if (clone) root.appendChild(sheet(clone));
+							const clone = content.current?.cloneNode(true) as
+								| HTMLElement
+								| undefined;
+							if (!clone) return;
+							for (const sec of clone.querySelectorAll<HTMLElement>(
+								"section",
+							)) {
+								sec.style.contentVisibility = "";
+								sec.style.containIntrinsicSize = "";
+							}
+							root.appendChild(sheet(clone));
 						}
 					: undefined
 			}
@@ -334,6 +371,14 @@ export default function EpubView(props: ViewerProps) {
 										id={chapter.id}
 										dir={chapter.dir ?? "auto"}
 										className={d.chapter}
+										style={
+											sideways
+												? undefined
+												: {
+														contentVisibility: "auto",
+														containIntrinsicSize: "auto 800px",
+													}
+										}
 										// biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized with DOMPurify in lib/epub.ts
 										dangerouslySetInnerHTML={{ __html: chapter.html }}
 									/>
@@ -377,7 +422,7 @@ export default function EpubView(props: ViewerProps) {
 				onClose={() => setTocOpen(false)}
 				wide
 			>
-				{book && (
+				{tocOpen && book && (
 					<Contents
 						items={book.toc}
 						depth={0}

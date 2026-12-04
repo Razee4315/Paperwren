@@ -14,14 +14,19 @@ import { canSpeak } from "@/lib/speech";
 import type { PageColor, Position } from "@/lib/types";
 import { useBookmarks } from "@/state/bookmarks";
 import { useBackClose } from "@/state/navigation";
-import { useSettings } from "@/state/settings";
+import {
+	useSetting,
+	useSettingsOf,
+	useTheme,
+	useUpdateSetting,
+} from "@/state/settings";
 import {
 	IconButton,
 	Sheet,
 	SheetDivider,
 	SheetItem,
 	formatColor,
-	modalOpen,
+	ownsKeys,
 	toast,
 } from "@/ui";
 import {
@@ -45,20 +50,35 @@ import {
 import {
 	type ReactNode,
 	type RefObject,
+	Suspense,
+	createContext,
+	lazy,
+	useCallback,
 	useContext,
 	useEffect,
+	useId,
 	useLayoutEffect,
 	useRef,
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { ShortcutList } from "../settings/ShortcutList";
 import { FileMenu, ViewerFileContext } from "./FileMenu";
-import { ReadAloud } from "./ReadAloud";
 import { AutoScroll, DimSheet } from "./ReadingControls";
 import s from "./Shell.module.css";
 import { PaneContext, onShow } from "./pane";
 import type { SpeechSource } from "./speechSources";
+
+const ShortcutList = lazy(() =>
+	import("../settings/ShortcutList").then((m) => ({
+		default: m.ShortcutList,
+	})),
+);
+const ReadAloud = lazy(() =>
+	import("./ReadAloud").then((m) => ({ default: m.ReadAloud })),
+);
+
+/** Whether the enclosing Shell is the active viewer (default true standalone). */
+const ShellActiveContext = createContext(true);
 
 export { s as shellStyles };
 
@@ -103,7 +123,9 @@ function Progress({
 	useEffect(() => {
 		const el = of.current;
 		if (!el || given) return;
+		let frame = 0;
 		const update = () => {
+			frame = 0;
 			const sideways = across(el);
 			const range = sideways
 				? el.scrollWidth - el.clientWidth
@@ -112,9 +134,15 @@ function Progress({
 			const ratio = range > 1 ? Math.min(1, at / range) : 0;
 			if (bar.current) bar.current.style.transform = `scaleX(${ratio})`;
 		};
+		const onScroll = () => {
+			if (!frame) frame = requestAnimationFrame(update);
+		};
 		update();
-		el.addEventListener("scroll", update, { passive: true });
-		return () => el.removeEventListener("scroll", update);
+		el.addEventListener("scroll", onScroll, { passive: true });
+		return () => {
+			el.removeEventListener("scroll", onScroll);
+			if (frame) cancelAnimationFrame(frame);
+		};
 	}, [of, given]);
 	return <div ref={bar} className={s.progress} aria-hidden="true" />;
 }
@@ -128,8 +156,7 @@ export const PAGE_COLOR_NAMES: Record<PageColor, string> = {
 
 /** The paper the reader chose, as drawn: "original", "sepia" or "dark". */
 export function usePageColor() {
-	const { settings, theme } = useSettings();
-	return resolvePageColor(settings.pageColor, theme);
+	return resolvePageColor(useSetting("pageColor"), useTheme());
 }
 
 /** The choice of paper, from a viewer's menu. It is the same setting
@@ -139,7 +166,8 @@ function PageColorSheet({
 	open,
 	onClose,
 }: { open: boolean; onClose: () => void }) {
-	const { settings, update } = useSettings();
+	const pageColor = useSetting("pageColor");
+	const update = useUpdateSetting();
 	return (
 		<Sheet
 			open={open}
@@ -147,19 +175,20 @@ function PageColorSheet({
 			onClose={onClose}
 			testId="page-color-menu"
 		>
-			{PAGE_COLORS.map((value) => (
-				<SheetItem
-					key={value}
-					checked={settings.pageColor === value}
-					onClick={() => {
-						update("pageColor", value);
-						onClose();
-					}}
-					testId={`page-color-${value}`}
-				>
-					{t(PAGE_COLOR_NAMES[value])}
-				</SheetItem>
-			))}
+			{open &&
+				PAGE_COLORS.map((value) => (
+					<SheetItem
+						key={value}
+						checked={pageColor === value}
+						onClick={() => {
+							update("pageColor", value);
+							onClose();
+						}}
+						testId={`page-color-${value}`}
+					>
+						{t(PAGE_COLOR_NAMES[value])}
+					</SheetItem>
+				))}
 		</Sheet>
 	);
 }
@@ -188,11 +217,14 @@ function BookmarkList({
 	onRemove: (mark: Mark) => void;
 	compact?: boolean;
 }) {
+	const bookmarkKey = hintFor("bookmark");
 	if (!list.length)
 		return (
 			<p className={s.sideEmpty}>
-				{isDesktop
-					? t("No bookmarks yet. Add one from the menu, or with Ctrl+D.")
+				{isDesktop && bookmarkKey
+					? t("No bookmarks yet. Add one from the menu, or with {key}.", {
+							key: bookmarkKey,
+						})
 					: t("No bookmarks yet. Add one from the menu.")}
 			</p>
 		);
@@ -244,6 +276,7 @@ function SidePanel({
 	focus?: { id: string; at: number };
 	onClose: () => void;
 }) {
+	const panelId = useId();
 	const [id, setId] = useState(focus?.id ?? tabs[0]?.id);
 	useEffect(() => {
 		if (focus) setId(focus.id);
@@ -254,12 +287,19 @@ function SidePanel({
 	return (
 		<aside className={s.side} dir={uiDir()} data-testid="side-panel">
 			<div className={s.sideHead}>
-				<div className={s.sideTabs} role="tablist">
+				<div
+					className={s.sideTabs}
+					role="tablist"
+					data-roving-tabs=""
+					aria-label={t("Side panel")}
+				>
 					{tabs.map((x) => (
 						<button
 							type="button"
 							role="tab"
 							key={x.id}
+							id={`${panelId}-tab-${x.id}`}
+							aria-controls={`${panelId}-panel-${x.id}`}
 							aria-selected={x.id === tab.id}
 							className={`${s.sideTab} ${icons ? s.sideIcon : ""}`}
 							onClick={() => setId(x.id)}
@@ -275,7 +315,13 @@ function SidePanel({
 					<X size={16} />
 				</IconButton>
 			</div>
-			<div className={s.sideBody} key={tab.id}>
+			<div
+				className={s.sideBody}
+				key={tab.id}
+				role="tabpanel"
+				id={`${panelId}-panel-${tab.id}`}
+				aria-labelledby={`${panelId}-tab-${tab.id}`}
+			>
 				{tab.content}
 			</div>
 		</aside>
@@ -387,7 +433,7 @@ export function Shell({
 	/** The viewer's own entries in the "more" menu. */
 	menu?: (close: () => void) => ReactNode;
 	/** What the viewer knows about the document, for Details. */
-	details?: Array<[string, string]>;
+	details?: Array<[string, string]> | (() => Array<[string, string]>);
 	/** Lay the document out for paper; enables Print. */
 	onPrint?: (root: HTMLElement) => Promise<void> | void;
 	/** Where `useZoom` writes the level during a gesture. */
@@ -429,7 +475,14 @@ export function Shell({
 	/** The document's text, to be read aloud from the place on show. */
 	speech?: SpeechSource;
 }) {
-	const { settings, update } = useSettings();
+	const settings = useSettingsOf(
+		"dim",
+		"pageColor",
+		"readingBars",
+		"sidePanel",
+		"volumeKeys",
+	);
+	const update = useUpdateSetting();
 	const chromeHidden = chromeHiddenGiven ?? false;
 	const [colorOpen, setColorOpen] = useState(false);
 	const [keysOpen, setKeysOpen] = useState(false);
@@ -445,14 +498,14 @@ export function Shell({
 	useEffect(() => {
 		if (!active || !isDesktop) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (modalOpen() || e.defaultPrevented) return;
+			if (!ownsKeys() || e.defaultPrevented) return;
 			if (matches(e, "keys")) setKeysOpen(true);
 			else if (matches(e, "fullscreen")) fullscreen();
 			else return;
 			e.preventDefault();
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
 	}, [active]);
 	const paperColor = usePageColor();
 	const pageColor = paper ? paperColor : undefined;
@@ -487,12 +540,12 @@ export function Shell({
 	useEffect(() => {
 		if (!active || !fileId) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (modalOpen() || !matches(e, "bookmark")) return;
+			if (!ownsKeys() || !matches(e, "bookmark")) return;
 			e.preventDefault();
 			addRef.current();
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
 	}, [active, fileId]);
 
 	// --- read aloud ---
@@ -502,17 +555,20 @@ export function Shell({
 		if (!voiced) canSpeak(() => setVoiced(canSpeak()));
 	}, [voiced]);
 	const [reading, setReading] = useState(false);
+	useEffect(() => {
+		if (!active) setReading(false);
+	}, [active]);
 	const canRead = !!speech && voiced;
 	useEffect(() => {
 		if (!active || !canRead) return;
 		// Ctrl+Shift+U, as in Edge.
 		const onKey = (e: KeyboardEvent) => {
-			if (modalOpen() || !matches(e, "readAloud")) return;
+			if (!ownsKeys() || !matches(e, "readAloud")) return;
 			e.preventDefault();
 			setReading((r) => !r);
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
 	}, [active, canRead]);
 
 	// --- reading on a phone: dimmer, scrolling by itself, the volume
@@ -536,7 +592,7 @@ export function Shell({
 		if (!active || !settings.volumeKeys || !bridge?.volumeKeys) return;
 		bridge.volumeKeys(true);
 		window.__paperwrenVolumeKey = (dir) => {
-			if (!modalOpen()) turnPage.current(dir < 0 ? -1 : 1);
+			if (ownsKeys()) turnPage.current(dir < 0 ? -1 : 1);
 		};
 		return () => {
 			bridge.volumeKeys?.(false);
@@ -631,20 +687,15 @@ export function Shell({
 		const root = shell.current;
 		if (!root || !floating) return;
 		const room = () => {
-			// offsetHeight is the bar's size wherever its transform has it.
-			root.style.setProperty(
-				"--bars-top",
-				`${topBar.current?.offsetHeight ?? 0}px`,
-			);
-			// A phone held sideways has the bottom bar as a rail beside the
-			// document, in a column of its own: nothing to keep clear of at
-			// the foot (Shell.module.css, --rail).
+			// Sideways the scrubber clears the floating rail at the side.
 			const rail =
 				getComputedStyle(root).getPropertyValue("--rail").trim() === "1";
-			root.style.setProperty(
-				"--bars-bottom",
-				`${rail ? 0 : (footBar.current?.offsetHeight ?? 0)}px`,
-			);
+			const top = topBar.current?.offsetHeight ?? 0;
+			const bottom = rail ? 0 : (footBar.current?.offsetHeight ?? 0);
+			const width = rail ? (footBar.current?.offsetWidth ?? 0) : 0;
+			root.style.setProperty("--bars-top", `${top}px`);
+			root.style.setProperty("--bars-bottom", `${bottom}px`);
+			root.style.setProperty("--rail-width", `${width}px`);
 		};
 		room();
 		// The find bar opens inside the top one and makes it taller.
@@ -656,6 +707,7 @@ export function Shell({
 			watch?.disconnect();
 			root.style.removeProperty("--bars-top");
 			root.style.removeProperty("--bars-bottom");
+			root.style.removeProperty("--rail-width");
 		};
 	}, [floating, footed]);
 
@@ -775,15 +827,15 @@ export function Shell({
 	useEffect(() => {
 		if (!active || !isDesktop) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (modalOpen() || e.defaultPrevented || !matches(e, "goToPage")) return;
+			if (!ownsKeys() || e.defaultPrevented || !matches(e, "goToPage")) return;
 			const field =
 				shell.current?.querySelector<HTMLInputElement>("[data-page-field]");
 			if (!field) return;
 			e.preventDefault();
 			field.focus();
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
 	}, [active]);
 
 	// The keyboard scrolls the document from the moment it opens, without
@@ -799,7 +851,7 @@ export function Shell({
 	useEffect(() => {
 		if (!active) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (e.defaultPrevented || modalOpen()) return;
+			if (e.defaultPrevented || !ownsKeys()) return;
 			// The next or the previous page, by whatever keys the reader gave
 			// them (an arrow, or a Mac's ⌘] that a trackpad swipe sends).
 			const step = matches(e, "nextPage") ? 1 : matches(e, "prevPage") ? -1 : 0;
@@ -910,8 +962,8 @@ export function Shell({
 			} else return;
 			e.preventDefault();
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
 	}, [active, progressOf, pageKeys]);
 
 	const findRef = useRef(onFind);
@@ -921,7 +973,7 @@ export function Shell({
 		if (!active) return;
 		const onKey = (e: KeyboardEvent) => {
 			// ⌃⌘F is a Mac's full screen (App), not a ⌘F.
-			if (modalOpen() || (e.ctrlKey && e.metaKey)) return;
+			if (!ownsKeys() || (e.ctrlKey && e.metaKey)) return;
 			const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
 			const key = e.key.toLowerCase();
 			if (matches(e, "find")) {
@@ -951,11 +1003,11 @@ export function Shell({
 		const onSelectAll = () => {
 			if (main.current) window.getSelection()?.selectAllChildren(main.current);
 		};
-		window.addEventListener("keydown", onKey);
+		document.addEventListener("keydown", onKey);
 		window.addEventListener(FIND_EVENT, onAsk);
 		window.addEventListener(SELECT_ALL_EVENT, onSelectAll);
 		return () => {
-			window.removeEventListener("keydown", onKey);
+			document.removeEventListener("keydown", onKey);
 			window.removeEventListener(FIND_EVENT, onAsk);
 			window.removeEventListener(SELECT_ALL_EVENT, onSelectAll);
 		};
@@ -966,6 +1018,37 @@ export function Shell({
 		(immersed
 			? chromeHidden === fullFrom
 			: chromeHidden !== tapShows || autoHidden);
+	useEffect(() => {
+		if (!fullHere || !barsHidden) return;
+		const refresh = () => {
+			window.__paperwrenAndroidExtras?.refreshImmersive?.();
+		};
+		refresh();
+		window.addEventListener("resize", refresh);
+		const orientation = screen.orientation;
+		orientation?.addEventListener("change", refresh);
+		return () => {
+			window.removeEventListener("resize", refresh);
+			orientation?.removeEventListener("change", refresh);
+		};
+	}, [fullHere, barsHidden]);
+	const showBars = useCallback(() => {
+		if (immersed) setFullFrom(!chromeHiddenRef.current);
+		else {
+			setAutoHidden(false);
+			setTapShows(chromeHiddenRef.current);
+		}
+	}, [immersed]);
+	useEffect(() => {
+		if (!active || !barsHidden) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== "Escape" || e.defaultPrevented || !ownsKeys()) return;
+			e.preventDefault();
+			showBars();
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [active, barsHidden, showBars]);
 	const tabs = isDesktop
 		? [
 				...(side ?? []),
@@ -988,158 +1071,183 @@ export function Shell({
 					: []),
 			]
 		: [];
+	const shown = onShow(active, pane);
 	const sideOpen = settings.sidePanel && tabs.length > 0;
 
 	return (
-		<div
-			ref={shell}
-			className={s.shell}
-			data-testid="viewer"
-			data-floating={floating ? "" : undefined}
-			data-immersed={immersed ? "" : undefined}
-			// A tab not on show keeps its size, its place and its drawn
-			// pages: hidden, not taken out of the layout, so showing it
-			// again redraws nothing and replays no entrance (#84). Side by
-			// side, the half without the keyboard is still shown.
-			data-away={onShow(active, pane) ? undefined : ""}
-			{...inert(!onShow(active, pane))}
-		>
-			<header
-				ref={topBar}
-				className={`${s.top} ${barsHidden ? s.hiddenTop : ""} ${finding ? s.pinned : ""}`}
-				{...inert(barsHidden)}
+		<ShellActiveContext.Provider value={active}>
+			<div
+				ref={shell}
+				className={s.shell}
+				data-testid="viewer"
+				data-floating={floating ? "" : undefined}
+				data-immersed={immersed ? "" : undefined}
+				// A tab not on show keeps its size, its place and its drawn
+				// pages: hidden, not taken out of the layout, so showing it
+				// again redraws nothing and replays no entrance (#84). Side by
+				// side, the half without the keyboard is still shown.
+				data-away={shown ? undefined : ""}
+				{...inert(!shown)}
 			>
-				{/* The bar is the window's title bar where the app draws its own
-				 * frame: a press on it (not on a button) moves the window. */}
-				<div className={s.row} data-tauri-drag-region="deep">
-					<IconButton
-						label={t("Back")}
-						shortcut={hintFor("close")}
-						onClick={onClose}
-						data-testid="viewer-back"
+				{barsHidden && (
+					<button
+						type="button"
+						className="visually-hidden"
+						onClick={showBars}
+						data-testid="show-bars"
 					>
-						<ArrowLeft size={isDesktop ? 20 : 22} className="pw-flip" />
-					</IconButton>
-					<Title name={name} format={format} />
-					{isDesktop && pager && <div className={s.tools}>{pager}</div>}
-					{tabs.length > 0 && (
-						<IconButton
-							label={sideOpen ? t("Hide side panel") : t("Show side panel")}
-							active={sideOpen}
-							onClick={() => update("sidePanel", !settings.sidePanel)}
-							data-testid="side-toggle"
-						>
-							<PanelLeft size={18} className="pw-flip" />
-						</IconButton>
-					)}
-					{actions}
-					{isDesktop && !narrow && (
-						<IconButton
-							label={full ? t("Leave full screen") : t("Full screen")}
-							shortcut={hintFor("fullscreen")}
-							active={full}
-							onClick={fullscreen}
-							data-testid="viewer-fullscreen"
-						>
-							{full ? <Minimize size={18} /> : <Maximize size={18} />}
-						</IconButton>
-					)}
-					<FileMenu
-						extra={fileMenu}
-						details={details}
-						onPrint={onPrint}
-						active={active}
-						fullscreen={
-							isDesktop
-								? narrow
-									? { on: full, toggle: fullscreen }
-									: undefined
-								: canFull
-									? { on: immersed, toggle: togglePhoneFull }
-									: undefined
-						}
-					/>
-				</div>
-				{find}
-				{progressOf && <Progress of={progressOf} value={progress} />}
-			</header>
-			<div className={s.body} data-testid="viewer-body">
-				{sideOpen && (
-					<SidePanel
-						tabs={tabs}
-						focus={sideFocus}
-						onClose={() => update("sidePanel", false)}
-					/>
+						{t("Show bars")}
+					</button>
 				)}
-				<div
-					ref={main}
-					className={s.main}
-					dir="ltr"
-					data-page-color={pageColor}
-				>
-					{children}
-					{settings.dim > 0 && (
-						<div
-							className={s.dim}
-							style={{ opacity: settings.dim }}
-							aria-hidden="true"
-							data-testid="dim-layer"
-						/>
-					)}
-					{scrolling && progressOf && (
-						<AutoScroll of={progressOf} onClose={() => setScrolling(false)} />
-					)}
-					{reading && speech && (
-						<ReadAloud
-							source={speech}
-							active={active}
-							onClose={() => setReading(false)}
-						/>
-					)}
-					{hud && (
-						<div ref={hud} className={s.hud} dir={uiDir()} aria-hidden="true" />
-					)}
-				</div>
-			</div>
-			{paper && (
-				<PageColorSheet open={colorOpen} onClose={() => setColorOpen(false)} />
-			)}
-			<Sheet
-				open={keysOpen}
-				title={t("Keyboard shortcuts")}
-				onClose={() => setKeysOpen(false)}
-				wide
-				testId="keys-sheet"
-			>
-				<ShortcutList />
-			</Sheet>
-			<DimSheet open={dimOpen} onClose={() => setDimOpen(false)} />
-			{fileId && (
-				<Sheet
-					open={marksOpen}
-					title={t("Bookmarks")}
-					onClose={() => setMarksOpen(false)}
-					wide
-					testId="bookmark-list"
-				>
-					<BookmarkList
-						list={marks.list}
-						onPick={goMark}
-						onRemove={(mark) => marks.remove(mark.id)}
-					/>
-				</Sheet>
-			)}
-			{footed && (
-				<footer
-					ref={footBar}
-					className={`${s.bottom} ${barsHidden ? s.hiddenBottom : ""}`}
+				<header
+					ref={topBar}
+					className={`${s.top} ${barsHidden ? s.hiddenTop : ""} ${finding ? s.pinned : ""}`}
 					{...inert(barsHidden)}
 				>
-					{bottom}
-					{pager && !isDesktop && <div className={s.pager}>{pager}</div>}
-				</footer>
-			)}
-		</div>
+					{/* The bar is the window's title bar where the app draws its own
+					 * frame: a press on it (not on a button) moves the window. */}
+					<div className={s.row} data-tauri-drag-region="deep">
+						<IconButton
+							label={t("Back")}
+							shortcut={hintFor("close")}
+							onClick={onClose}
+							data-testid="viewer-back"
+						>
+							<ArrowLeft size={isDesktop ? 20 : 22} className="pw-flip" />
+						</IconButton>
+						<Title name={name} format={format} />
+						{isDesktop && pager && <div className={s.tools}>{pager}</div>}
+						{tabs.length > 0 && (
+							<IconButton
+								label={sideOpen ? t("Hide side panel") : t("Show side panel")}
+								active={sideOpen}
+								onClick={() => update("sidePanel", !settings.sidePanel)}
+								data-testid="side-toggle"
+							>
+								<PanelLeft size={18} className="pw-flip" />
+							</IconButton>
+						)}
+						{actions}
+						{isDesktop && !narrow && (
+							<IconButton
+								label={full ? t("Leave full screen") : t("Full screen")}
+								shortcut={hintFor("fullscreen")}
+								active={full}
+								onClick={fullscreen}
+								data-testid="viewer-fullscreen"
+							>
+								{full ? <Minimize size={18} /> : <Maximize size={18} />}
+							</IconButton>
+						)}
+						<FileMenu
+							extra={fileMenu}
+							details={details}
+							onPrint={onPrint}
+							active={active}
+							fullscreen={
+								isDesktop
+									? narrow
+										? { on: full, toggle: fullscreen }
+										: undefined
+									: canFull
+										? { on: immersed, toggle: togglePhoneFull }
+										: undefined
+							}
+						/>
+					</div>
+					{find}
+					{progressOf && <Progress of={progressOf} value={progress} />}
+				</header>
+				<div className={s.body} data-testid="viewer-body">
+					{sideOpen && shown && (
+						<SidePanel
+							tabs={tabs}
+							focus={sideFocus}
+							onClose={() => update("sidePanel", false)}
+						/>
+					)}
+					<div
+						ref={main}
+						className={s.main}
+						dir="ltr"
+						data-page-color={pageColor}
+					>
+						{children}
+						{settings.dim > 0 && (
+							<div
+								className={s.dim}
+								style={{ opacity: settings.dim }}
+								aria-hidden="true"
+								data-testid="dim-layer"
+							/>
+						)}
+						{scrolling && progressOf && (
+							<AutoScroll of={progressOf} onClose={() => setScrolling(false)} />
+						)}
+						{reading && active && speech && (
+							<Suspense fallback={null}>
+								<ReadAloud
+									source={speech}
+									active={active}
+									onClose={() => setReading(false)}
+								/>
+							</Suspense>
+						)}
+						{hud && (
+							<div
+								ref={hud}
+								className={s.hud}
+								dir={uiDir()}
+								aria-hidden="true"
+							/>
+						)}
+					</div>
+				</div>
+				{paper && (
+					<PageColorSheet
+						open={colorOpen}
+						onClose={() => setColorOpen(false)}
+					/>
+				)}
+				<Sheet
+					open={keysOpen}
+					title={t("Keyboard shortcuts")}
+					onClose={() => setKeysOpen(false)}
+					wide
+					testId="keys-sheet"
+				>
+					<Suspense fallback={null}>{keysOpen && <ShortcutList />}</Suspense>
+				</Sheet>
+				<DimSheet open={dimOpen} onClose={() => setDimOpen(false)} />
+				{fileId && (
+					<Sheet
+						open={marksOpen}
+						title={t("Bookmarks")}
+						onClose={() => setMarksOpen(false)}
+						wide
+						testId="bookmark-list"
+					>
+						{marksOpen && (
+							<BookmarkList
+								list={marks.list}
+								onPick={goMark}
+								onRemove={(mark) => marks.remove(mark.id)}
+							/>
+						)}
+					</Sheet>
+				)}
+				{footed && (
+					<footer
+						ref={footBar}
+						className={`${s.bottom} ${barsHidden ? s.hiddenBottom : ""}`}
+						{...inert(barsHidden)}
+					>
+						{bottom}
+						{pager && !isDesktop && <div className={s.pager}>{pager}</div>}
+					</footer>
+				)}
+			</div>
+		</ShellActiveContext.Provider>
 	);
 }
 
@@ -1234,18 +1342,19 @@ export function ZoomControl({
 					onClose={() => setOpen(false)}
 					testId={`${testId}-zoom-menu`}
 				>
-					{presets?.map((preset) => (
-						<SheetItem
-							key={preset.label}
-							checked={preset.on}
-							onClick={() => {
-								setOpen(false);
-								preset.run();
-							}}
-						>
-							{preset.label}
-						</SheetItem>
-					))}
+					{open &&
+						presets?.map((preset) => (
+							<SheetItem
+								key={preset.label}
+								checked={preset.on}
+								onClick={() => {
+									setOpen(false);
+									preset.run();
+								}}
+							>
+								{preset.label}
+							</SheetItem>
+						))}
 				</Sheet>
 			)}
 		</div>
@@ -1267,6 +1376,7 @@ export function FindBar({
 	options,
 	onOptions,
 	onList,
+	active,
 }: {
 	state: FindState;
 	onQuery: (q: string) => void;
@@ -1277,9 +1387,15 @@ export function FindBar({
 	onOptions?: (options: FindOptions) => void;
 	/** Show every result together. */
 	onList?: () => void;
+	/** False while this viewer is behind another tab or screen. */
+	active?: boolean;
 }) {
+	const shellActive = useContext(ShellActiveContext);
+	const isActive = active ?? shellActive;
 	const input = useRef<HTMLInputElement>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: focus only when the bar first opens
 	useEffect(() => {
+		if (!isActive) return;
 		input.current?.focus();
 		input.current?.select();
 	}, []);
@@ -1292,8 +1408,9 @@ export function FindBar({
 	const closeRef = useRef(onClose);
 	closeRef.current = onClose;
 	useEffect(() => {
+		if (!isActive) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (modalOpen() || e.defaultPrevented) return;
+			if (!ownsKeys() || e.defaultPrevented) return;
 			if (e.ctrlKey && e.metaKey) return;
 			const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
 			const key = e.key.toLowerCase();
@@ -1306,9 +1423,9 @@ export function FindBar({
 			} else return;
 			e.preventDefault();
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, []);
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [isActive]);
 
 	const label = state.busy
 		? "…"
@@ -1327,6 +1444,8 @@ export function FindBar({
 			<input
 				ref={input}
 				type="search"
+				spellCheck={false}
+				autoComplete="off"
 				placeholder={t("Find in document")}
 				value={state.query}
 				onChange={(e) => onQuery(e.target.value)}
@@ -1336,12 +1455,26 @@ export function FindBar({
 				aria-label={t("Find in document")}
 				data-testid="find-input"
 			/>
-			{onList && state.total > 0 && !state.busy ? (
+			{onList ? (
 				<button
 					type="button"
 					className={s.findCount}
 					aria-live="polite"
-					aria-label={`${label}. ${t("All results")}`}
+					aria-label={
+						state.total > 0 && !state.busy
+							? `${label}. ${t("All results")}`
+							: undefined
+					}
+					disabled={!state.total || !!state.busy}
+					style={
+						!state.total || state.busy
+							? {
+									color: "var(--text-3)",
+									textDecoration: "none",
+									cursor: "default",
+								}
+							: undefined
+					}
 					onClick={onList}
 					data-testid="find-count"
 				>

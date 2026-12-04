@@ -1,5 +1,56 @@
 # What's new
 
+## 1.11.0
+
+- Android: heavy scanned PDFs (such as CamScanner files) stay responsive instead of stalling on spinners or restarting the app, with tighter mobile image, canvas, and active page-cache limits and immediate bitmap cleanup.
+- Android: fixed duplicate scrollbars on PDFs, removed the right-side dark bar in landscape across camera cutouts, and kept the system status bar hidden across rotation and taps in full screen.
+- Rotating between portrait and landscape (including after zooming) now holds your page or slide in PDF, PPTX, and DOCX.
+- Tools and scanning run smoother: PDF tool libraries load on demand, Scan edge detection and TIFF decoding run off the main thread, and Fill & sign and Mark up load the first page first and guard close while saving.
+- Stronger error recovery and unsaved-work protection: unexpected viewer crashes show a recovery screen instead of a blank window, every desktop close/switch/drop path prompts before losing unsaved work, and Settings Undo restores OCR reads too.
+- Harder security and file-parser checks across desktop and Android: stricter ZIP/Office/EPUB/XML/DOCX/SVG sanitization, non-blocking Android print and folder scans, atomic saves that never truncate open files, and tighter path and navigation guards.
+- Better accessibility and layout: pinch-zoomable interface, centered two-page PDF spreads, keyboard-accessible hidden-bar restore and tab strips, cleaner contrast and forced-colors states, and RTL polish.
+
+## 1.10.0
+
+- PDFs open faster, with document fingerprints computed off the main thread, signature scans deferred until a form field is present or a tool opens, and larger desktop range reads on streamed files.
+- Menus, dialogs, theme switches, tab switching, the side panel, and Settings respond with less stutter by skipping hidden tabs and covered screens from style and layout work and removing forced layout reads on open.
+- Scrolling the Home recents list and large spreadsheets runs smoother with GPU-composited Home scrolling, shared thumbnail observers, and stricter cell containment.
+- Desktop: minimizing the window on Windows now pauses background file checks and webview compositing, cutting minimized idle wakeups and CPU use, and window resize checks run once a drag settles.
+- Lower memory use when several documents are open together, with closed overlays and metadata computed only on demand.
+- Updated Tauri, runtime libraries, and frontend build tooling (TypeScript 7, Vite 8, Vitest 5) with zero known npm vulnerabilities.
+- Android: files opened from other apps or the file picker now open in place without copying into app storage, temporary opens skip Recents and thumbnails, and rotating from landscape to portrait or switching page layout keeps your PDF page.
+- Android: large image-based PDFs downscale oversized pictures in the worker instead of rendering blank white pages in Viewer and Fill & sign, and mobile streamed reads use larger 256 KiB chunks.
+
+## 1.9.0
+
+- Large PDFs stream a piece at a time instead of loading whole into memory, fixing crashes on very large files and scanned picture PDFs and showing the first page sooner.
+- Hide or show highlights on the page from the Highlights panel while keeping your notes open beside the document.
+- Android: files chosen with Open file open directly without copying into app storage, managed copies are pruned during long sessions, and files opened from other apps stay out of Recents and return cleanly on Back.
+- Android: rotating from landscape to portrait keeps your page, duplicate scrollbars are hidden, and the edge scrubber ignores accidental touches while scrolling.
+- Desktop: the window opens already placed and coloured in your saved theme with no light flash, `Ctrl+,` (`Cmd+,` on macOS) opens Settings, and many open tabs scroll cleanly instead of clipping.
+- Every close path (tab X, `Ctrl+W`, Back, window close) asks before dropping unsaved edits, and failed saves or deletes keep your data and offer Try again.
+- Clicking a section in Settings highlights it straight away and keeps Updates and Privacy selected until you scroll by hand.
+- Memory and speed: closing a PDF releases all its pages, hidden tabs let go of drawn canvases while keeping your place, tools release offscreen pages and pictures as you go, and search and menus respond faster.
+- Accessibility: full Windows high-contrast (`forced-colors`) support, stronger borders and text contrast across all five themes, and arrow-key navigation across toolbars and tabs.
+- Security and privacy: stricter archive, link and file-path checks across desktop and Android, cleared password fields on close, and no saved bookmarks for password-protected files.
+
+## 1.8.0
+
+- Bars while reading, in Settings: Always, Auto-hide or Tap only. On a phone the bars slide over the page without a stutter.
+- Full screen on a phone, from the ⋮ menu. Held sideways, the controls move to a rail at the side and leave more room for the page.
+- One window on Windows and Linux: a file opened while Paperwren runs becomes a tab. Tabs can be dragged into another order, moved with Ctrl+Shift+Page Up and Page Down, and have a right-click menu. Switching tabs is instant.
+- Full screen on Windows goes in and out in one step, and Linux shows the document's name once, in the window's title.
+- Merge PDFs and Pictures to PDF take many files in one pick, and Sort by name puts them in order.
+- Compress PDF can aim for a size: 200 KB, 500 KB, 1 MB, 2 MB or one you type. When the text alone is too big, it can turn the pages into pictures. Keep quality (lossless) makes a file smaller without changing its pictures.
+- Photos of a signature or stamp come out clean, in the ink's own colour, with Lighter and Darker, and Keep colours or One ink.
+- Crop pages can save a cropped copy, which opens cropped in other apps too.
+- Contact cards (.vcf) open as a list of contacts, and 3D models (.glb) open to be turned and zoomed.
+- Android: Back on a file another app opened goes back to that app, and PDFs made from phone photos no longer show turned pages.
+- Rename on a phone renames the file itself where Android allows it, and says so when only the name in Paperwren changes. A rename that fails says why.
+- A copy of a password-protected PDF says it will open without the password, and PDFs that only limit copying or changes now work in the tools.
+- On a computer, a saved copy can no longer go over a file you have open.
+- Two quick presses of Esc or Back are no longer lost.
+
 ## 1.7.0
 
 - Two documents side by side on a computer: ⋮ → Side by side. Click a half to work in it, drag the line between them, or swap sides.

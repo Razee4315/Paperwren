@@ -6,7 +6,7 @@
 	--text-3: #666;
 	--line: #ddd;
 	--line-strong: #bbb;
-	color: #222;
+	color: var(--text);
 	color-scheme: light;
 	position: absolute;
 	inset: 0;
@@ -90,6 +90,7 @@
 	font-size: 12px;
 	font-weight: 600;
 	user-select: none;
+	contain: layout style paint;
 }
 .colHead {
 	top: 0;
@@ -116,7 +117,15 @@
 	cursor: col-resize;
 	touch-action: none;
 }
-.resizer:hover::after,
+@media (hover: hover) {
+	.resizer:hover::after {
+		content: "";
+		position: absolute;
+		inset: 3px 6px;
+		border-radius: 2px;
+		background: var(--accent);
+	}
+}
 .resizer:active::after {
 	content: "";
 	position: absolute;
@@ -139,6 +148,7 @@
 	border-bottom: 1px solid var(--line);
 	color: var(--text);
 	background: var(--surface);
+	contain: strict;
 }
 /* Preserve authored ink on the sheet's white canvas in every app theme. */
 .ink {
@@ -210,7 +220,7 @@
 	position: absolute;
 	z-index: 1;
 	pointer-events: none;
-	background: #fff;
+	background: var(--surface);
 	box-shadow: 0 0 0 1px var(--line-strong);
 }
 .object img,
@@ -239,6 +249,10 @@
 	font-size: 13px;
 	color: var(--text);
 }
+:global(html[dir="rtl"]) .arranged {
+	padding-left: calc(4px + var(--safe-left));
+	padding-right: calc(12px + var(--safe-right));
+}
 /* A sheet the file draws without gridlines. Authored borders are drawn
  * as inset shadows, so they stay. */
 .gridless .cell {
@@ -251,6 +265,10 @@
 	min-height: 48px;
 	padding: 4px calc(4px + var(--safe-right)) 4px calc(12px + var(--safe-left));
 	border-bottom: 1px solid var(--line);
+}
+:global(html[dir="rtl"]) .detail {
+	padding-left: calc(4px + var(--safe-left));
+	padding-right: calc(12px + var(--safe-right));
 }
 .addr {
 	flex-shrink: 0;
@@ -454,5 +472,33 @@
 	height: 100%;
 	padding: 12px;
 	text-align: center;
-	color: #595959;
+	color: var(--text-3);
+}
+
+@media (forced-colors: active) {
+	.scroller {
+		--surface: Canvas;
+		--surface-2: Canvas;
+		--text: CanvasText;
+		--text-3: CanvasText;
+		--line: GrayText;
+		--line-strong: ButtonText;
+		color: CanvasText;
+		color-scheme: normal;
+	}
+	.hot {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+	}
+	.selected {
+		border-color: Highlight;
+		background: transparent;
+		outline: 1px solid CanvasText;
+	}
+	.grip {
+		forced-color-adjust: none;
+		background: Highlight;
+		border-color: Canvas;
+	}
 }

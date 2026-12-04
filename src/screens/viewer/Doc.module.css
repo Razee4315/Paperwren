@@ -52,6 +52,8 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
+	isolation: isolate;
+	contain: layout style;
 }
 /* Reading view: the text flows to the screen. The page's own margins
  * and width belong to its paper, not to a phone. */

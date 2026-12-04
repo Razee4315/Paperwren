@@ -185,11 +185,19 @@ function agileParams(attrs: Map<string, string>): AgileParams {
 		throw unsupported(need("cipherChaining"));
 	const hash = HASHES[need("hashAlgorithm").replace("-", "").toUpperCase()];
 	if (!hash) throw unsupported(need("hashAlgorithm"));
+	const blockSize = Number(need("blockSize"));
+	const keyBits = Number(need("keyBits"));
+	const hashSize = Number(need("hashSize"));
+	if (blockSize !== 16) throw new Error("corrupt: block size");
+	if (keyBits !== 128 && keyBits !== 192 && keyBits !== 256)
+		throw new Error("corrupt: key bits");
+	if (hashSize !== 20 && hashSize !== 32 && hashSize !== 48 && hashSize !== 64)
+		throw new Error("corrupt: hash size");
 	return {
 		saltValue: base64(need("saltValue")),
-		blockSize: Number(need("blockSize")),
-		keyBits: Number(need("keyBits")),
-		hashSize: Number(need("hashSize")),
+		blockSize,
+		keyBits,
+		hashSize,
 		hash,
 	};
 }
@@ -205,8 +213,8 @@ async function decryptAgile(
 	const data = agileParams(keyData);
 	const lock = agileParams(locked);
 	const spin = Number(locked.get("spinCount"));
-	// The format allows ten million rounds; nothing honest asks for more.
-	if (!Number.isInteger(spin) || spin < 0 || spin > 10_000_000)
+	// Cap password-hash iterations so a crafted file cannot stall the worker.
+	if (!Number.isInteger(spin) || spin < 0 || spin > 1_000_000)
 		throw new Error("corrupt: spin count");
 
 	// The password, hashed with the salt, then round after round.
@@ -278,24 +286,33 @@ async function decryptStandard(
 	pkg: Uint8Array,
 	password: string,
 ): Promise<Uint8Array> {
+	if (info.length < 12) throw new Error("corrupt: header");
 	const view = new DataView(info.buffer, info.byteOffset, info.byteLength);
 	const headerSize = view.getUint32(8, true);
 	const header = 12;
+	if (headerSize < 20 || header + headerSize > info.length)
+		throw new Error("corrupt: header size");
 	const algorithm = view.getUint32(header + 8, true);
 	const hashAlgorithm = view.getUint32(header + 12, true);
 	const keyBits = view.getUint32(header + 16, true) || AES_KEY_BITS[algorithm];
 	if (!AES_KEY_BITS[algorithm]) throw unsupported("not AES");
+	if (keyBits !== 128 && keyBits !== 192 && keyBits !== 256)
+		throw new Error("corrupt: key bits");
 	// 0x8004 is SHA-1; zero means "the default", which is SHA-1 too.
 	if (hashAlgorithm !== 0x8004 && hashAlgorithm !== 0)
 		throw unsupported("hash");
 	const verifier = header + headerSize;
+	if (verifier + 4 > info.length) throw new Error("corrupt: verifier");
 	const saltSize = view.getUint32(verifier, true);
+	if (saltSize > 64 || verifier + 56 + saltSize > info.length)
+		throw new Error("corrupt: verifier");
 	const salt = info.subarray(verifier + 4, verifier + 4 + saltSize);
 	const encryptedVerifier = info.subarray(
 		verifier + 4 + saltSize,
 		verifier + 20 + saltSize,
 	);
 	const hashSize = view.getUint32(verifier + 20 + saltSize, true);
+	if (hashSize !== 20 && hashSize !== 32) throw new Error("corrupt: hash size");
 	const encryptedHash = info.subarray(
 		verifier + 24 + saltSize,
 		verifier + 56 + saltSize,

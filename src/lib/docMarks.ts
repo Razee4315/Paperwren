@@ -84,13 +84,36 @@ export function fileSample(bytes: Uint8Array): Uint8Array {
 	return out;
 }
 
+function hexKey(digest: Uint8Array): string {
+	let hex = "";
+	for (const byte of digest.subarray(0, 16))
+		hex += byte.toString(16).padStart(2, "0");
+	return hex;
+}
+
 /** The key of a file's sample. Its letters are ones a store key may
  * have, and short enough to fit one. */
 export function contentKey(sample: Uint8Array): string {
-	let hex = "";
-	for (const byte of sha512(sample).subarray(0, 16))
-		hex += byte.toString(16).padStart(2, "0");
-	return hex;
+	return hexKey(sha512(sample));
+}
+
+/** Same key as `contentKey`, hashed off the main thread via WebCrypto
+ * when available (secure contexts such as Tauri and localhost). */
+export async function contentKeyAsync(sample: Uint8Array): Promise<string> {
+	const subtle = globalThis.crypto?.subtle;
+	if (subtle) {
+		try {
+			const view =
+				sample.buffer instanceof ArrayBuffer
+					? new Uint8Array(sample.buffer, sample.byteOffset, sample.byteLength)
+					: sample.slice();
+			const digest = await subtle.digest("SHA-512", view);
+			return hexKey(new Uint8Array(digest));
+		} catch {
+			// Fall back to the synchronous JS hash when WebCrypto is unavailable.
+		}
+	}
+	return contentKey(sample);
 }
 
 const isPoint = (p: unknown): p is [number, number] =>
@@ -244,12 +267,11 @@ export async function loadMarks(key: string): Promise<DocMarks | null> {
 let listing: Promise<unknown> = Promise.resolve();
 
 function changeList(edit: (list: DocSummary[]) => DocSummary[]) {
-	const next = listing
-		.then(async () => {
-			await backend.storeSet(LIST_KEY, edit(await loadMarkList()));
-		})
-		.catch(() => {});
-	listing = next;
+	const next = listing.then(async () => {
+		const current = validList(await backend.storeGet(LIST_KEY));
+		await backend.storeSet(LIST_KEY, edit(current));
+	});
+	listing = next.catch(() => {});
 	return next;
 }
 
@@ -265,7 +287,10 @@ export function watchMarks(
 	const list = watchers.get(key) ?? new Set();
 	watchers.set(key, list);
 	list.add(heard);
-	return () => list.delete(heard);
+	return () => {
+		list.delete(heard);
+		if (!list.size && watchers.get(key) === list) watchers.delete(key);
+	};
 }
 
 const announce = (key: string, from?: unknown) => {
@@ -275,18 +300,32 @@ const announce = (key: string, from?: unknown) => {
 /** Keep a document's record, or drop it once there is nothing in it.
  * `from` is who wrote it, and already knows. */
 export async function saveMarks(doc: DocMarks, from?: unknown): Promise<void> {
-	const empty =
-		!doc.marks.length &&
-		!doc.note.trim() &&
-		!Object.keys(doc.scales ?? {}).length;
-	await backend.storeSet(docKey(doc.key), empty ? null : doc);
-	await changeList((list) => {
-		const rest = list.filter((n) => n.key !== doc.key);
-		if (empty) return rest;
-		const { key, name, updatedAt } = doc;
-		return [{ key, name, updatedAt, count: doc.marks.length }, ...rest];
-	});
+	await backend.storeSet(docKey(doc.key), isEmpty(doc) ? null : doc);
+	await changeList((list) => listed(list, [doc]));
 	announce(doc.key, from);
+}
+
+const isEmpty = (doc: DocMarks) =>
+	!doc.marks.length &&
+	!doc.note.trim() &&
+	!Object.keys(doc.scales ?? {}).length;
+
+/** The list with `docs` written into it, in turn: the last written at
+ * the top, as one save after another would leave it, and an empty one
+ * taken off. */
+function listed(list: DocSummary[], docs: DocMarks[]): DocSummary[] {
+	const written = new Set(docs.map((doc) => doc.key));
+	const top: DocSummary[] = [];
+	const seen = new Set<string>();
+	for (let i = docs.length - 1; i >= 0; i--) {
+		const doc = docs[i];
+		if (seen.has(doc.key)) continue;
+		seen.add(doc.key);
+		if (isEmpty(doc)) continue;
+		const { key, name, updatedAt } = doc;
+		top.push({ key, name, updatedAt, count: doc.marks.length });
+	}
+	return [...top, ...list.filter((n) => !written.has(n.key))];
 }
 
 /** Every document's record: for a backup, and to undo clearing them. */
@@ -311,7 +350,10 @@ export async function clearAllMarks(): Promise<DocMarks[]> {
 /** Bring back records from a backup or an Undo. A document that is here
  * too keeps whichever copy was changed last. How many came in. */
 export async function restoreMarks(docs: unknown[]): Promise<number> {
-	let added = 0;
+	// Each record is written as it is read; the shared list once at the
+	// end, not once per document (a backup of hundreds rewrote it as
+	// many times).
+	const written: DocMarks[] = [];
 	for (const raw of docs) {
 		const key = (raw as { key?: unknown } | null)?.key;
 		if (typeof key !== "string" || !/^[0-9a-f]{32}$/.test(key)) continue;
@@ -319,10 +361,12 @@ export async function restoreMarks(docs: unknown[]): Promise<number> {
 		if (!doc) continue;
 		const here = await loadMarks(key);
 		if (here && here.updatedAt >= doc.updatedAt) continue;
-		await saveMarks(doc);
-		added++;
+		await backend.storeSet(docKey(key), isEmpty(doc) ? null : doc);
+		written.push(doc);
 	}
-	return added;
+	if (written.length) await changeList((list) => listed(list, written));
+	for (const doc of written) announce(doc.key);
+	return written.length;
 }
 
 /** How far down its page a mark starts. */

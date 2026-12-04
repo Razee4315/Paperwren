@@ -9,12 +9,14 @@
 	background: var(--canvas);
 	animation: pw-screen-in var(--t-med) var(--ease);
 }
-/* A tab behind another (or under Settings): laid out as if shown, so it
- * keeps its size, scroll and pages, but neither drawn nor reached. Its
- * entrance is left alone: changing it would play it again on show. */
+/* A tab behind another (or under Settings): its fixed box stays sized so
+ * scroll offsets and bitmaps are preserved and entrance does not replay,
+ * while content-visibility: hidden skips style, layout and paint work
+ * for its subtree until it returns. */
 .shell[data-away] {
 	visibility: hidden;
 	pointer-events: none;
+	content-visibility: hidden;
 }
 .top {
 	position: relative;
@@ -57,7 +59,7 @@
 	height: 28px;
 	padding: 0 6px;
 	border-radius: var(--r-s);
-	border: 1px solid var(--line);
+	border: 1px solid var(--line-control);
 	background: var(--surface-2);
 	color: var(--text);
 	font-weight: 750;
@@ -123,7 +125,8 @@
 	gap: 4px;
 	flex-shrink: 0;
 	height: 40px;
-	padding: 0 4px 0 8px;
+	padding-block: 0;
+	padding-inline: 8px 4px;
 	border-bottom: 1px solid var(--line);
 }
 .sideHead > button {
@@ -151,8 +154,10 @@
 	width: 32px;
 	padding: 0;
 }
-.sideTab:hover {
-	color: var(--text);
+@media (hover: hover) {
+	.sideTab:hover {
+		color: var(--text);
+	}
 }
 .sideTab[aria-selected="true"] {
 	background: var(--accent-soft);
@@ -179,9 +184,11 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.sideItem:hover {
-	background: var(--surface-2);
-	color: var(--text);
+@media (hover: hover) {
+	.sideItem:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
 }
 /* The same list in a sheet on a phone: rows a thumb can hit. */
 .listItem {
@@ -195,8 +202,10 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.listItem:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.listItem:hover {
+		background: var(--surface-2);
+	}
 }
 .sideEmpty {
 	padding: 16px 8px;
@@ -226,6 +235,9 @@
 	transform-origin: left center;
 	pointer-events: none;
 }
+:global(html[dir="rtl"]) .progress {
+	transform-origin: right center;
+}
 /* Zoom level, shown only while a gesture is changing it. */
 .hud {
 	position: absolute;
@@ -252,37 +264,6 @@
 	transition-duration: var(--t-fast);
 }
 /* The details dialog: label over value, long paths wrap. */
-.details {
-	display: grid;
-	gap: 12px;
-	text-align: start;
-}
-.details dt {
-	font-size: 12px;
-	font-weight: 700;
-	color: var(--text-3);
-}
-.details dd {
-	overflow-wrap: anywhere;
-	user-select: text;
-}
-/* A desktop's details are a two-column table: label, then value. */
-:global(html.desktop) .details > div {
-	display: grid;
-	grid-template-columns: 96px minmax(0, 1fr);
-	gap: 12px;
-	align-items: baseline;
-}
-:global(html.desktop) .details {
-	gap: 9px;
-}
-:global(html.desktop) .details dt {
-	font-weight: 600;
-}
-:global(html.desktop) .details dd {
-	color: var(--text);
-	font-size: 13.5px;
-}
 .hiddenTop {
 	margin-top: calc(-1 * (var(--bar-h) + var(--safe-top) + 1px));
 	opacity: 0;
@@ -331,9 +312,8 @@
 /* ---------- A phone held sideways ----------
  * Height is what a sideways phone lacks: the top bar is a desktop's
  * height, and the bottom bar is a rail at the inline end (the left in
- * Arabic and Urdu) with its controls in a column. The rail keeps its
- * column even while it floats, so the document never changes width;
- * it slides aside instead of down. --rail tells Shell.tsx the bottom
+ * Arabic and Urdu) with its controls in a column. A floating rail
+ * slides over the document. --rail tells Shell.tsx the bottom
  * bar takes no room at the foot. */
 @media (orientation: landscape) and (max-height: 500px) {
 	:global(html:not(.desktop)) .shell {
@@ -365,15 +345,22 @@
 	}
 	:global(html:not(.desktop)) .shell > .hiddenBottom {
 		margin-bottom: 0;
-		margin-inline-end: -120px;
+		margin-inline-end: calc(-1 * (64px + var(--safe-right)));
 	}
-	/* Floating, the rail stays in its column (the top bar lies over its
-	 * head, so its controls start under it) and moves by transform. */
+	:global(html[dir="rtl"]:not(.desktop)) .shell > .hiddenBottom {
+		margin-inline-end: calc(-1 * (64px + var(--safe-left)));
+	}
+	:global(html:not(.desktop)) .shell[data-floating] > .body {
+		grid-column: 1 / -1;
+	}
 	:global(html:not(.desktop)) .shell[data-floating] > .bottom {
-		position: relative;
+		position: absolute;
+		grid-area: auto;
 		left: auto;
 		right: auto;
-		bottom: auto;
+		inset-inline-end: 0;
+		top: 0;
+		bottom: 0;
 		/* Under the top bar, whose end it would otherwise cover. */
 		z-index: 9;
 		padding-top: var(--bars-top, 0px);
@@ -387,13 +374,19 @@
 	:global(html[dir="rtl"]:not(.desktop)) .shell[data-floating] > .hiddenBottom {
 		transform: translateX(-100%);
 	}
-	/* In full screen the document has the whole width, and the rail
-	 * comes back over its edge for a tap. */
-	:global(html:not(.desktop)) .shell[data-floating][data-immersed] > .bottom {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		inset-inline-end: 0;
+	/* The document keeps its width. Only the scrubber clears the rail. */
+	:global(html:not(.desktop)) .shell[data-floating] .scrub {
+		inset-inline-end: max(var(--safe-right), var(--scrub-end, 0px));
+	}
+	:global(html[dir="rtl"]:not(.desktop)) .shell[data-floating] .scrub {
+		direction: rtl;
+		inset-inline-end: max(var(--safe-left), var(--scrub-end, 0px));
+	}
+	:global(html:not(.desktop))
+		.shell[data-floating]
+		> .top:not([inert])
+		~ .body {
+		--scrub-end: var(--rail-width, 0px);
 	}
 	/* The controls, one under another: the zoom first, then the page,
 	 * then the rest. More than the height holds scroll. Auto margins
@@ -408,6 +401,7 @@
 		padding: 8px 4px;
 		overflow-y: auto;
 		overscroll-behavior: contain;
+		touch-action: pan-y;
 	}
 	:global(html:not(.desktop)) .bottom .zoom {
 		order: -1;
@@ -461,13 +455,17 @@
 	padding: 0 calc(4px + var(--safe-right)) 0 calc(12px + var(--safe-left));
 	border-top: 1px solid var(--line);
 }
+:global(html[dir="rtl"]) .find {
+	padding-left: calc(4px + var(--safe-left));
+	padding-right: calc(12px + var(--safe-right));
+}
 .find input {
 	flex: 1;
 	min-width: 0;
 	height: 38px;
 	padding: 0 12px;
 	border-radius: var(--r-m);
-	border: 1px solid var(--line);
+	border: 1px solid var(--line-control);
 	background: var(--surface-2);
 	outline: none;
 }
@@ -508,15 +506,18 @@ button.findCount {
 /* A switch in the find bar: match case, whole words. */
 .findOption {
 	flex-shrink: 0;
-	height: 28px;
+	min-width: 44px;
+	height: 44px;
 	padding: 0 8px;
 	border-radius: var(--r-s);
 	font-size: 12px;
 	font-weight: 800;
 	color: var(--text-3);
 }
-.findOption:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.findOption:hover {
+		background: var(--surface-2);
+	}
 }
 .findOption[aria-pressed="true"] {
 	background: var(--accent-soft);
@@ -532,10 +533,15 @@ button.findCount {
 	inset-inline-end: 16px;
 	width: min(460px, calc(100vw - 32px));
 	height: 44px;
-	padding: 0 4px 0 6px;
-	border: 1px solid var(--line-strong);
+	padding-block: 0;
+	padding-inline: 6px 4px;
+	border: 1px solid var(--line-control);
 	border-radius: var(--r-m);
 	background: var(--surface);
+}
+:global(html.desktop) .findOption {
+	min-width: 0;
+	height: 28px;
 }
 :global(html.desktop) .find input {
 	height: 30px;
@@ -600,16 +606,16 @@ button.findCount {
 	background: var(--canvas);
 	opacity: 0;
 	pointer-events: none;
-	transition: opacity 120ms var(--ease);
+	transition: opacity var(--t-fast) var(--ease);
 }
 :global(html[data-fs-veil]) .body::after {
 	opacity: 1;
-	transition-duration: 80ms;
+	transition-duration: var(--t-instant);
 }
 :global(html[data-fs-bars]) .top:not(.pinned),
 :global(html[data-fs-bars]) .bottom {
 	opacity: 0;
-	transition-duration: 80ms;
+	transition-duration: var(--t-instant);
 }
 
 .pager {
@@ -637,7 +643,7 @@ button.findCount {
 	height: 46px;
 	padding: 0 14px;
 	border-radius: var(--r-m);
-	border: 1px solid var(--line-strong);
+	border: 1px solid var(--line-control);
 	background: var(--surface-2);
 	outline: none;
 }
@@ -698,9 +704,6 @@ button.findCount {
 	width: 40px;
 	height: 40px;
 }
-.zoom > button:hover:not(:disabled) {
-	background: var(--surface-3);
-}
 .zoomValue {
 	min-width: 76px;
 	height: 40px;
@@ -713,8 +716,13 @@ button.findCount {
 	color: var(--text);
 	transition: color var(--t-fast) var(--ease);
 }
-.zoomValue:hover {
-	color: var(--accent);
+@media (hover: hover) {
+	.zoom > button:hover:not(:disabled) {
+		background: var(--surface-3);
+	}
+	.zoomValue:hover {
+		color: var(--accent);
+	}
 }
 /* The label and every label it may show share one cell: the widest
  * sets the width, only the one in use is seen. */
@@ -755,15 +763,15 @@ button.findCount {
 	animation: pw-fade-in var(--t-med) var(--ease);
 }
 
-/* The scrubber: a handle on the right edge, for touch screens. */
+/* The scrubber: a compact handle on the inline-end edge, for touch screens. */
 .scrub {
 	display: none;
 	position: absolute;
 	top: calc(8px + var(--bars-top, 0px));
-	right: 0;
+	inset-inline-end: 0;
 	bottom: calc(8px + var(--bars-bottom, 0px));
 	z-index: 4;
-	width: 28px;
+	width: 22px;
 	pointer-events: none;
 	opacity: 0;
 	visibility: hidden;
@@ -784,10 +792,12 @@ button.findCount {
 .scrubKnob {
 	position: absolute;
 	top: 0;
-	right: 0;
-	width: 28px;
+	inset-inline-end: 0;
+	width: 22px;
 	height: 44px;
 	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
 }
 .scrub[data-on] .scrubKnob,
 .scrub[data-held] .scrubKnob {
@@ -797,23 +807,36 @@ button.findCount {
 	content: "";
 	position: absolute;
 	top: 0;
-	right: 3px;
+	inset-inline-end: 3px;
 	bottom: 0;
-	width: 8px;
+	width: 6px;
 	border-radius: 999px;
 	background: var(--text-3);
 	box-shadow: 0 0 0 1px var(--surface);
-	transition: width var(--t-fast) var(--ease), background var(--t-fast)
+	transform-origin: right;
+	transition: transform var(--t-fast) var(--ease), background var(--t-fast)
 		var(--ease);
 }
+:global([dir="rtl"]) .scrubKnob::before {
+	transform-origin: left;
+}
 .scrub[data-held] .scrubKnob::before {
-	width: 10px;
+	transform: scaleX(1.5);
 	background: var(--accent);
+}
+@media (forced-colors: active) {
+	.scrubKnob::before {
+		forced-color-adjust: none;
+		background: CanvasText;
+	}
+	.scrub[data-held] .scrubKnob::before {
+		background: Highlight;
+	}
 }
 .scrubLabel {
 	position: absolute;
 	top: 50%;
-	right: 34px;
+	inset-inline-end: 28px;
 	transform: translateY(-50%);
 	padding: 6px 12px;
 	border-radius: 999px;
@@ -855,9 +878,9 @@ button.findCount {
 	gap: 2px;
 	padding: 4px;
 	border-radius: 999px;
-	border: 1px solid var(--line-strong);
+	border: 1px solid var(--line-control);
 	background: var(--surface);
-	animation: pw-fade-in 160ms ease-out;
+	animation: pw-fade-in var(--t-med) var(--ease);
 }
 .speechRate {
 	min-width: 48px;
@@ -868,8 +891,10 @@ button.findCount {
 	font-variant-numeric: tabular-nums;
 	color: var(--text-2);
 }
-.speechRate:hover {
-	background: var(--surface-2);
+@media (hover: hover) {
+	.speechRate:hover {
+		background: var(--surface-2);
+	}
 }
 
 /* Dim the screen: a shade over the document, never the system's own
@@ -895,30 +920,23 @@ button.findCount {
 }
 
 /* Rename: the name to type, and its extension kept beside it. */
-.renameField {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-}
-.renameExt {
-	flex-shrink: 0;
-	color: var(--text-2);
-	font-weight: 650;
-}
-.renameError {
-	margin: 8px 0 0;
-	font-size: 13px;
-	color: var(--danger, #b0312c);
-}
-/* Only the app's name for the file changes: said before it is done. */
-.renameNote {
-	margin: 8px 0 0;
-	font-size: 13px;
-	color: var(--text-2);
-}
-
 /* Desktop: a window's screens change in place, with a short fade; a
  * phone's slide reads as the window shaking. */
 :global(html.desktop) .shell {
 	animation: pw-fade-in var(--t-fast) var(--ease);
+}
+
+.pageField {
+	position: relative;
+}
+.pageError {
+	position: absolute;
+	top: 100%;
+	inset-inline-start: 0;
+	z-index: 50;
+	padding: 8px;
+	background: var(--surface);
+	color: var(--danger);
+	border: 1px solid var(--line);
+	border-radius: var(--r-s);
 }

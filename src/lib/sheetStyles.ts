@@ -157,12 +157,20 @@ const attr = (tag: string, name: string): string | undefined =>
 const truthy = (tag: string | undefined) =>
 	tag !== undefined && !/\sval="(0|false)"/.test(tag);
 
+function safeCodePoint(n: number, fallback: string): string {
+	return Number.isInteger(n) && n >= 0 && n <= 0x10ffff
+		? String.fromCodePoint(n)
+		: fallback;
+}
+
 function decodeXml(text: string): string {
 	return text
-		.replace(/&#x([0-9a-f]+);/gi, (_, h) =>
-			String.fromCodePoint(Number.parseInt(h, 16)),
+		.replace(/&#x([0-9a-f]{1,8});/gi, (full, h: string) =>
+			safeCodePoint(Number.parseInt(h, 16), full),
 		)
-		.replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+		.replace(/&#(\d{1,10});/g, (full, d: string) =>
+			safeCodePoint(Number(d), full),
+		)
 		.replace(/&lt;/g, "<")
 		.replace(/&gt;/g, ">")
 		.replace(/&quot;/g, '"')
@@ -236,21 +244,82 @@ function readColor(
 	return `#${hex.toLowerCase()}`;
 }
 
-/** The children of <name>...</name>, one string per child element. */
-function section(xml: string, name: string, child: string): string[] {
-	const body = new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)</${name}>`).exec(
-		xml,
-	)?.[1];
-	if (!body) return [];
-	return (
-		body.match(
-			new RegExp(`<${child}\\b[^>]*?(?:/>|>[\\s\\S]*?</${child}>)`, "g"),
-		) ?? []
-	);
+const isTagBoundary = (ch: string | undefined) =>
+	ch === ">" ||
+	ch === "/" ||
+	ch === " " ||
+	ch === "\t" ||
+	ch === "\n" ||
+	ch === "\r";
+
+/** Find the inner body of the first `<name ...>...</name>` in linear time. */
+function tagBody(xml: string, name: string): string | undefined {
+	const open = `<${name}`;
+	const close = `</${name}>`;
+	for (
+		let pos = xml.indexOf(open);
+		pos !== -1;
+		pos = xml.indexOf(open, pos + open.length)
+	) {
+		if (!isTagBoundary(xml[pos + open.length])) continue;
+		const gt = xml.indexOf(">", pos + open.length);
+		if (gt < 0) return undefined;
+		if (xml[gt - 1] === "/") return "";
+		const end = xml.indexOf(close, gt + 1);
+		return end < 0 ? undefined : xml.slice(gt + 1, end);
+	}
+	return undefined;
 }
 
-const tagOf = (xml: string, name: string): string | undefined =>
-	new RegExp(`<${name}\\b[^>]*>`).exec(xml)?.[0];
+/** Collect `<tag .../>` and `<tag ...>...</tag>` elements in linear time,
+ * stopping immediately if an unclosed tag has no remaining closing tag. */
+function scanElements(xml: string, name: string, maxItems = 200_000): string[] {
+	const out: string[] = [];
+	const open = `<${name}`;
+	const close = `</${name}>`;
+	let pos = 0;
+	while (out.length < maxItems) {
+		const at = xml.indexOf(open, pos);
+		if (at < 0) break;
+		if (!isTagBoundary(xml[at + open.length])) {
+			pos = at + open.length;
+			continue;
+		}
+		const gt = xml.indexOf(">", at + open.length);
+		if (gt < 0) break;
+		if (xml[gt - 1] === "/") {
+			out.push(xml.slice(at, gt + 1));
+			pos = gt + 1;
+			continue;
+		}
+		const end = xml.indexOf(close, gt + 1);
+		if (end < 0) break;
+		out.push(xml.slice(at, end + close.length));
+		pos = end + close.length;
+	}
+	return out;
+}
+
+/** The children of <name>...</name>, one string per child element. */
+function section(xml: string, name: string, child: string): string[] {
+	const body = tagBody(xml, name);
+	if (!body) return [];
+	return scanElements(body, child);
+}
+
+const tagOf = (xml: string, name: string): string | undefined => {
+	const open = `<${name}`;
+	for (
+		let pos = xml.indexOf(open);
+		pos !== -1;
+		pos = xml.indexOf(open, pos + open.length)
+	) {
+		if (!isTagBoundary(xml[pos + open.length])) continue;
+		const gt = xml.indexOf(">", pos + open.length);
+		return gt < 0 ? undefined : xml.slice(pos, gt + 1);
+	}
+	return undefined;
+};
 
 function readTheme(xml: string | undefined): string[] {
 	if (!xml) return DEFAULT_THEME;
@@ -321,9 +390,7 @@ function readStyleTable(xml: string, theme: string[]): CellStyle[] {
 	const borders = section(xml, "borders", "border").map((border) => {
 		const side = (names: string[]): string | undefined => {
 			for (const name of names) {
-				const el = new RegExp(
-					`<${name}\\b[^>]*?(?:/>|>[\\s\\S]*?</${name}>)`,
-				).exec(border)?.[0];
+				const el = scanElements(border, name, 1)[0];
 				const line = el ? LINE[attr(el, "style") ?? ""] : undefined;
 				if (el && line)
 					return `${line} ${readColor(tagOf(el, "color"), theme) ?? "#000000"}`;
@@ -376,7 +443,7 @@ function readStyleTable(xml: string, theme: string[]): CellStyle[] {
  * solid fill keeps its colour in bgColor, unlike a cell style's. */
 function readDxfs(xml: string, theme: string[]): CondLook[] {
 	return section(xml, "dxfs", "dxf").map((dxf) => {
-		const font = /<font\b[\s\S]*?<\/font>/.exec(dxf)?.[0] ?? "";
+		const font = scanElements(dxf, "font", 1)[0] ?? "";
 		const pattern = tagOf(dxf, "patternFill");
 		const look: CondLook = {
 			color: readColor(tagOf(font, "color"), theme),
@@ -450,18 +517,13 @@ export function readConditional(
 	theme: string[],
 ): CondRule[] {
 	const rules: CondRule[] = [];
-	const blocks =
-		xml.match(
-			/<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g,
-		) ?? [];
+	const blocks = scanElements(xml, "conditionalFormatting", MAX_RULES * 4);
 	for (const block of blocks) {
 		const ranges = readBoxes(
 			attr(tagOf(block, "conditionalFormatting") ?? "", "sqref") ?? "",
 		);
 		if (!ranges.length) continue;
-		for (const rule of block.match(
-			/<cfRule\b[^>]*?(?:\/>|>[\s\S]*?<\/cfRule>)/g,
-		) ?? []) {
+		for (const rule of scanElements(block, "cfRule", MAX_RULES)) {
 			if (rules.length >= MAX_RULES) return rules;
 			const head = tagOf(rule, "cfRule") ?? "";
 			const type = attr(head, "type");
@@ -473,9 +535,9 @@ export function readConditional(
 			const look = dxfs[Number(attr(head, "dxfId") ?? -1)];
 			if (type === "cellIs" && look) {
 				const operator = attr(head, "operator") ?? "";
-				const values = (
-					rule.match(/<formula>([\s\S]*?)<\/formula>/g) ?? []
-				).map((f) => constant(f.replace(/<\/?formula>/g, "")));
+				const values = scanElements(rule, "formula", 8).map((f) =>
+					constant(f.replace(/<\/?formula[^>]*>/g, "")),
+				);
 				if (
 					COMPARE.has(operator) &&
 					values.length &&
@@ -499,8 +561,7 @@ export function readConditional(
 				if (text)
 					rules.push({ ...base, kind: "text", operator: type, text, look });
 			} else if (type === "colorScale") {
-				const scale =
-					/<colorScale\b[\s\S]*?<\/colorScale>/.exec(rule)?.[0] ?? "";
+				const scale = scanElements(rule, "colorScale", 1)[0] ?? "";
 				const points = scale.match(/<cfvo\b[^>]*>/g) ?? [];
 				const colors = scale.match(/<color\b[^>]*>/g) ?? [];
 				const stops = points.map((point, i) => ({
@@ -597,8 +658,7 @@ function readDrawing(
 	decode: (b: Uint8Array) => string,
 ): SheetAnchor[] {
 	const out: SheetAnchor[] = [];
-	const anchor =
-		/<(?:\w+:)?(twoCellAnchor|oneCellAnchor)\b[\s\S]*?<\/(?:\w+:)?\1>/g;
+	const openAnchor = /<(?:\w+:)?(twoCellAnchor|oneCellAnchor)\b/g;
 	const int = (block: string | undefined, name: string) =>
 		Number(
 			new RegExp(`<(?:\\w+:)?${name}>(-?\\d+)<`).exec(block ?? "")?.[1] ?? 0,
@@ -616,12 +676,21 @@ function readDrawing(
 					rowOff: int(body, "rowOff"),
 				};
 	};
+	let scanned = 0;
 	for (
-		let m = anchor.exec(xml);
-		m && out.length < MAX_ANCHORS;
-		m = anchor.exec(xml)
+		let m = openAnchor.exec(xml);
+		m && out.length < MAX_ANCHORS && scanned < MAX_ANCHORS * 4;
+		m = openAnchor.exec(xml)
 	) {
-		const block = m[0];
+		scanned++;
+		const openTag = m[0].slice(1);
+		const gt = xml.indexOf(">", m.index + m[0].length);
+		if (gt < 0) break;
+		const closeTag = `</${openTag}>`;
+		const end = xml.indexOf(closeTag, gt + 1);
+		if (end < 0) break;
+		const block = xml.slice(m.index, end + closeTag.length);
+		openAnchor.lastIndex = end + closeTag.length;
 		const from = point(block, "from");
 		if (!from) continue;
 		const ext = /<(?:\w+:)?ext\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(block);
@@ -705,19 +774,29 @@ export function readXlsxStyles(bytes: Uint8Array): WorkbookStyles | null {
 			return index;
 		};
 
-		const cellTag = /<c\s[^>]*>/g;
 		for (const [part, data] of Object.entries(sheetFiles)) {
 			const xml = decode(data);
 			const name = parts.get(part) ?? "";
 			const cells = new Map<string, number>();
 			if (visible.some(Boolean)) {
-				cellTag.lastIndex = 0;
-				for (let m = cellTag.exec(xml); m; m = cellTag.exec(xml)) {
-					const s = / s="(\d+)"/.exec(m[0]);
+				let pos = 0;
+				while (pos < xml.length) {
+					const at = xml.indexOf("<c", pos);
+					if (at < 0) break;
+					const ch = xml[at + 2];
+					if (ch !== " " && ch !== "\t" && ch !== "\n" && ch !== "\r") {
+						pos = at + 2;
+						continue;
+					}
+					const gt = xml.indexOf(">", at + 3);
+					if (gt < 0) break;
+					const tag = xml.slice(at, gt + 1);
+					pos = gt + 1;
+					const s = / s="(\d+)"/.exec(tag);
 					if (!s) continue;
 					const index = Number(s[1]);
 					if (!visible[index]) continue;
-					const r = / r="([A-Z]+\d+)"/.exec(m[0]);
+					const r = / r="([A-Z]+\d+)"/.exec(tag);
 					if (r) cells.set(r[1], index);
 				}
 			}

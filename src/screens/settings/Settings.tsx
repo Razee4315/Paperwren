@@ -2,13 +2,16 @@ import { backend, formatBytes } from "@/lib/backend";
 import { clearAllMarks, loadMarkList, restoreMarks } from "@/lib/docMarks";
 import { isDesktop, isTauri, isTouch, ownsFrame, sharesFrame } from "@/lib/env";
 import { LANGUAGES, type LanguageSetting, msg, t, tn } from "@/lib/i18n";
-import { clearReads, readCount } from "@/lib/ocrStore";
+import { scrollBehavior } from "@/lib/motion";
+import { clearReads, readCount, restoreReads } from "@/lib/ocrStore";
 import { PAGE_VIEWS } from "@/lib/pageViews";
 import {
-	SIGNATURES_KEY,
-	STAMPS_KEY,
+	forgetAllSignatures,
+	forgetAllStamps,
 	loadSignatures,
 	loadStamps,
+	restoreSignatures,
+	restoreStamps,
 } from "@/lib/signatures";
 import type {
 	PageColor,
@@ -23,7 +26,7 @@ import {
 	restoreBookmarks,
 	useBookmarkCount,
 } from "@/state/bookmarks";
-import { useNav } from "@/state/navigation";
+import { useNavActions } from "@/state/navigation";
 import { useRecents } from "@/state/recents";
 import { useSettings } from "@/state/settings";
 import {
@@ -33,7 +36,7 @@ import {
 	Sheet,
 	Switch,
 	ThemePicker,
-	modalOpen,
+	ownsKeys,
 	toast,
 } from "@/ui";
 import {
@@ -55,10 +58,15 @@ import {
 	ShieldCheck,
 } from "lucide-react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import s from "./Settings.module.css";
-import { ShortcutList } from "./ShortcutList";
-import { WhatsNew } from "./WhatsNew";
+
+const ShortcutList = lazy(() =>
+	import("./ShortcutList").then((m) => ({ default: m.ShortcutList })),
+);
+const WhatsNew = lazy(() =>
+	import("./WhatsNew").then((m) => ({ default: m.WhatsNew })),
+);
 
 const VERSION = import.meta.env.VITE_APP_VERSION ?? "dev";
 const CONTACT = "saqlainrazee@gmail.com";
@@ -229,12 +237,19 @@ function SectionList({
 }) {
 	const [current, setCurrent] = useState<SectionId>(sections[0].id);
 	const list = useRef<HTMLElement>(null);
+	const scrolledFor = useRef(current);
+	// A section chosen by clicking stays highlighted during smooth travel
+	// and at the foot of the page until the reader scrolls manually.
+	const pinned = useRef<SectionId | null>(null);
+	const scrolling = useRef(false);
+	const lockTimer = useRef(0);
 	useEffect(() => {
 		const box = scroller.current;
 		if (!box) return;
 		let frame = 0;
 		const read = () => {
 			frame = 0;
+			if (scrolling.current || pinned.current !== null) return;
 			const top = box.getBoundingClientRect().top;
 			const heads = [...box.querySelectorAll<HTMLElement>("h2[data-section]")];
 			// At the foot of the page the last one is being read, however
@@ -250,35 +265,108 @@ function SectionList({
 			if (on) setCurrent(on as SectionId);
 		};
 		const onScroll = () => {
+			if (scrolling.current || pinned.current !== null) return;
 			if (!frame) frame = requestAnimationFrame(read);
 		};
-		// The first section is the one on show; read the page once it is
-		// drawn, rather than making the browser lay it out early for this.
-		onScroll();
+		const onScrollEnd = () => {
+			window.clearTimeout(lockTimer.current);
+			scrolling.current = false;
+		};
+		const unlockManual = () => {
+			if (!scrolling.current && pinned.current === null) return;
+			window.clearTimeout(lockTimer.current);
+			scrolling.current = false;
+			pinned.current = null;
+		};
+		const onTouchStart = (e: TouchEvent) => {
+			if (list.current?.contains(e.target as Node)) return;
+			unlockManual();
+		};
+		const onPointerDown = (e: PointerEvent) => {
+			if (list.current?.contains(e.target as Node)) return;
+			// Dragging the scroller's scrollbar, touching, or middle-click scrolling.
+			if (e.target === box || e.pointerType === "touch" || e.button === 1) {
+				unlockManual();
+			}
+		};
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (!ownsKeys()) return;
+			if (
+				e.key !== "ArrowUp" &&
+				e.key !== "ArrowDown" &&
+				e.key !== "PageUp" &&
+				e.key !== "PageDown" &&
+				e.key !== "Home" &&
+				e.key !== "End" &&
+				e.key !== " "
+			) {
+				return;
+			}
+			const target = e.target as HTMLElement | null;
+			if (target?.closest("input, textarea, select")) return;
+			if (
+				e.key === " " &&
+				target?.closest(
+					"button, [role='button'], [role='switch'], [role='radio']",
+				)
+			) {
+				return;
+			}
+			unlockManual();
+		};
+		// The first section is the one on show when freshly mounted; only
+		// measure section headings once the reader scrolls, avoiding an early
+		// synchronous layout on mount.
 		box.addEventListener("scroll", onScroll, { passive: true });
+		box.addEventListener("scrollend", onScrollEnd);
+		box.addEventListener("wheel", unlockManual, { passive: true });
+		box.addEventListener("touchstart", onTouchStart, { passive: true });
+		box.addEventListener("pointerdown", onPointerDown, { passive: true });
+		window.addEventListener("keydown", onKeyDown);
 		return () => {
 			cancelAnimationFrame(frame);
+			window.clearTimeout(lockTimer.current);
 			box.removeEventListener("scroll", onScroll);
+			box.removeEventListener("scrollend", onScrollEnd);
+			box.removeEventListener("wheel", unlockManual);
+			box.removeEventListener("touchstart", onTouchStart);
+			box.removeEventListener("pointerdown", onPointerDown);
+			window.removeEventListener("keydown", onKeyDown);
 		};
 	}, [scroller]);
-	// The chip being read stays in view in the row.
+	// The chip being read stays in view in the row. Skip the initial mount
+	// (the first chip is already in view) so we don't force a layout before
+	// Settings paints.
 	useEffect(() => {
+		if (scrolledFor.current === current) return;
+		scrolledFor.current = current;
 		const row = list.current;
 		const chip = row?.querySelector<HTMLElement>(
 			`[data-testid="section-${current}"]`,
 		);
 		if (!row || !chip || row.scrollWidth <= row.clientWidth) return;
-		const left = chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2;
-		row.scrollTo({ left, behavior: "smooth" });
+		chip.scrollIntoView({
+			inline: "center",
+			block: "nearest",
+			behavior: scrollBehavior(),
+		});
 	}, [current]);
 	const go = (id: SectionId) => {
 		setCurrent(id);
-		const calm = window.matchMedia?.(
-			"(prefers-reduced-motion: reduce)",
-		).matches;
+		pinned.current = id;
+		window.clearTimeout(lockTimer.current);
+		const behavior = scrollBehavior();
+		if (behavior === "smooth") {
+			scrolling.current = true;
+			lockTimer.current = window.setTimeout(() => {
+				scrolling.current = false;
+			}, 800);
+		} else {
+			scrolling.current = false;
+		}
 		document.getElementById(`settings-${id}`)?.scrollIntoView({
 			block: "start",
-			behavior: calm ? "auto" : "smooth",
+			behavior,
 		});
 	};
 	return (
@@ -301,9 +389,9 @@ function SectionList({
 }
 
 export function SettingsScreen() {
-	const { back } = useNav();
+	const { back } = useNavActions();
 	const { settings, update } = useSettings();
-	const { entries, clear, restore, markUnavailable } = useRecents();
+	const { entries, clear, restore, settle, markUnavailable } = useRecents();
 	const [stored, setStored] = useState<{ bytes: number; files: number } | null>(
 		null,
 	);
@@ -311,16 +399,26 @@ export function SettingsScreen() {
 	const bookmarkCount = useBookmarkCount();
 	const [signatureCount, setSignatureCount] = useState(0);
 	const [markedCount, setMarkedCount] = useState(0);
+	const [stampCount, setStampCount] = useState(0);
 	const [newsOpen, setNewsOpen] = useState(false);
 	useEffect(() => {
-		Promise.all([loadMarkList(), readCount()]).then(([list, reads]) =>
-			setMarkedCount(Math.max(list.length, reads)),
-		);
-	}, []);
-	const [stampCount, setStampCount] = useState(0);
-	useEffect(() => {
-		loadSignatures().then((list) => setSignatureCount(list.length));
-		loadStamps().then((list) => setStampCount(list.length));
+		let alive = true;
+		Promise.all([
+			loadMarkList().catch(() => []),
+			readCount().catch(() => 0),
+			loadSignatures().catch(() => []),
+			loadStamps().catch(() => []),
+			backend.importsStats().catch(() => null),
+		]).then(([list, reads, sigs, stamps, stats]) => {
+			if (!alive) return;
+			setMarkedCount(Math.max(list.length, reads));
+			setSignatureCount(sigs.length);
+			setStampCount(stamps.length);
+			setStored(stats);
+		});
+		return () => {
+			alive = false;
+		};
 	}, []);
 	const [showLicenses, setShowLicenses] = useState(false);
 	const [keysOpen, setKeysOpen] = useState(false);
@@ -331,12 +429,12 @@ export function SettingsScreen() {
 	useEffect(() => {
 		if (!isDesktop) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key !== "Escape" || e.defaultPrevented || modalOpen()) return;
+			if (e.key !== "Escape" || e.defaultPrevented || !ownsKeys()) return;
 			e.preventDefault();
 			back();
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
 	}, [back]);
 	const sections: Array<{ id: SectionId; label: string; icon: ReactNode }> = [
 		{ id: "appearance", label: t("Appearance"), icon: <Palette size={16} /> },
@@ -365,21 +463,37 @@ export function SettingsScreen() {
 		{ id: "about", label: t("About"), icon: <Info size={16} /> },
 	];
 
+	const alive = useRef(true);
 	useEffect(() => {
-		backend
-			.importsStats()
-			.then(setStored)
-			.catch(() => setStored(null));
+		alive.current = true;
+		return () => {
+			alive.current = false;
+		};
 	}, []);
-
-	const clearCopies = async () => {
-		setConfirmCopies(false);
-		await backend.importsClear().catch(() => {});
-		for (const e of entries)
-			if (e.reopen.kind === "managed") markUnavailable(e.id);
-		setStored({ bytes: 0, files: 0 });
-		toast(t("Stored copies deleted"));
+	const clearing = useRef(false);
+	const [clearBusy, setClearBusy] = useState(false);
+	const savedAction = async (action: () => Promise<void>) => {
+		if (clearing.current) return;
+		clearing.current = true;
+		if (alive.current) setClearBusy(true);
+		try {
+			await action();
+		} catch {
+			toast(t("Couldn't change saved data"));
+		} finally {
+			clearing.current = false;
+			if (alive.current) setClearBusy(false);
+		}
 	};
+	const clearCopies = () =>
+		savedAction(async () => {
+			await backend.importsClear();
+			if (alive.current) setConfirmCopies(false);
+			for (const e of entries)
+				if (e.reopen.kind === "managed") markUnavailable(e.id);
+			if (alive.current) setStored({ bytes: 0, files: 0 });
+			toast(t("Stored copies deleted"));
+		});
 
 	return (
 		<div className={s.page} data-testid="settings">
@@ -592,6 +706,7 @@ export function SettingsScreen() {
 											update("keepRecents", true);
 											restore(previous);
 										},
+										onExpire: () => settle(previous),
 									});
 								}}
 								testId="keep-recents"
@@ -619,6 +734,7 @@ export function SettingsScreen() {
 									toast(t("Recents cleared"), {
 										label: t("Undo"),
 										run: () => restore(previous),
+										onExpire: () => settle(previous),
 									});
 								}}
 								data-testid="clear-recents"
@@ -626,9 +742,11 @@ export function SettingsScreen() {
 								<span className={s.actionText}>
 									{t("Clear recent files")}
 									<span className={s.hint}>
-										{t("{n} on this device. Your files are not touched.", {
-											n: entries.length,
-										})}
+										{tn(
+											entries.length,
+											"{n} on this device. Your files are not touched.",
+											"{n} on this device. Your files are not touched.",
+										)}
 									</span>
 								</span>
 							</button>
@@ -641,14 +759,20 @@ export function SettingsScreen() {
 							<button
 								type="button"
 								className={s.action}
-								disabled={bookmarkCount === 0}
-								onClick={async () => {
-									const previous = await clearBookmarks();
-									toast(t("Bookmarks deleted"), {
-										label: t("Undo"),
-										run: () => restoreBookmarks(previous),
-									});
-								}}
+								disabled={clearBusy || bookmarkCount === 0}
+								aria-busy={clearBusy || undefined}
+								onClick={() =>
+									savedAction(async () => {
+										const previous = await clearBookmarks();
+										toast(t("Bookmarks deleted"), {
+											label: t("Undo"),
+											run: () =>
+												savedAction(async () => {
+													await restoreBookmarks(previous);
+												}),
+										});
+									})
+								}
 								data-testid="clear-bookmarks"
 							>
 								<span className={s.actionText}>
@@ -665,19 +789,27 @@ export function SettingsScreen() {
 							<button
 								type="button"
 								className={s.action}
-								disabled={markedCount === 0}
-								onClick={async () => {
-									const previous = await clearAllMarks();
-									await clearReads();
-									setMarkedCount(0);
-									toast(t("Highlights deleted"), {
-										label: t("Undo"),
-										run: () =>
-											restoreMarks(previous).then((count) =>
-												setMarkedCount(count),
-											),
-									});
-								}}
+								disabled={clearBusy || markedCount === 0}
+								aria-busy={clearBusy || undefined}
+								onClick={() =>
+									savedAction(async () => {
+										const previous = await clearAllMarks();
+										const previousReads = await clearReads();
+										if (alive.current) setMarkedCount(0);
+										toast(t("Highlights deleted"), {
+											label: t("Undo"),
+											run: () =>
+												savedAction(async () => {
+													const [marksCount, readsCount] = await Promise.all([
+														restoreMarks(previous),
+														restoreReads(previousReads),
+													]);
+													if (alive.current)
+														setMarkedCount(Math.max(marksCount, readsCount));
+												}),
+										});
+									})
+								}
 								data-testid="clear-marks"
 							>
 								<span className={s.actionText}>
@@ -694,20 +826,22 @@ export function SettingsScreen() {
 							<button
 								type="button"
 								className={s.action}
-								disabled={signatureCount === 0}
-								onClick={async () => {
-									const kept = await loadSignatures();
-									await backend.storeSet(SIGNATURES_KEY, []).catch(() => {});
-									setSignatureCount(0);
-									toast(t("Signatures forgotten"), {
-										label: t("Undo"),
-										run: () =>
-											backend
-												.storeSet(SIGNATURES_KEY, kept)
-												.then(() => setSignatureCount(kept.length))
-												.catch(() => {}),
-									});
-								}}
+								disabled={clearBusy || signatureCount === 0}
+								aria-busy={clearBusy || undefined}
+								onClick={() =>
+									savedAction(async () => {
+										const kept = await forgetAllSignatures();
+										if (alive.current) setSignatureCount(0);
+										toast(t("Signatures forgotten"), {
+											label: t("Undo"),
+											run: () =>
+												savedAction(async () => {
+													await restoreSignatures(kept);
+													if (alive.current) setSignatureCount(kept.length);
+												}),
+										});
+									})
+								}
 								data-testid="clear-signatures"
 							>
 								<span className={s.actionText}>
@@ -724,20 +858,22 @@ export function SettingsScreen() {
 							<button
 								type="button"
 								className={s.action}
-								disabled={stampCount === 0}
-								onClick={async () => {
-									const kept = await loadStamps();
-									await backend.storeSet(STAMPS_KEY, []).catch(() => {});
-									setStampCount(0);
-									toast(t("Stamps forgotten"), {
-										label: t("Undo"),
-										run: () =>
-											backend
-												.storeSet(STAMPS_KEY, kept)
-												.then(() => setStampCount(kept.length))
-												.catch(() => {}),
-									});
-								}}
+								disabled={clearBusy || stampCount === 0}
+								aria-busy={clearBusy || undefined}
+								onClick={() =>
+									savedAction(async () => {
+										const kept = await forgetAllStamps();
+										if (alive.current) setStampCount(0);
+										toast(t("Stamps forgotten"), {
+											label: t("Undo"),
+											run: () =>
+												savedAction(async () => {
+													await restoreStamps(kept);
+													if (alive.current) setStampCount(kept.length);
+												}),
+										});
+									})
+								}
 								data-testid="clear-stamps"
 							>
 								<span className={s.actionText}>
@@ -750,7 +886,8 @@ export function SettingsScreen() {
 							<button
 								type="button"
 								className={s.action}
-								disabled={!stored || stored.files === 0}
+								disabled={clearBusy || !stored || stored.files === 0}
+								aria-busy={clearBusy || undefined}
 								onClick={() => setConfirmCopies(true)}
 							>
 								<span className={s.actionText}>
@@ -884,7 +1021,7 @@ export function SettingsScreen() {
 										{PRIVACY_POLICY}
 									</span>
 								</span>
-								<Copy size={18} aria-label={t("Copy link")} />
+								<Copy size={18} role="img" aria-label={t("Copy link")} />
 							</button>
 						</div>
 
@@ -892,7 +1029,15 @@ export function SettingsScreen() {
 							{t("About")}
 						</Group>
 						<div className={s.card}>
-							<div className={s.action}>
+							<div
+								style={{
+									display: "flex",
+									alignItems: "center",
+									gap: 12,
+									minHeight: isDesktop ? 46 : 56,
+									padding: isDesktop ? "8px 14px" : "10px 16px",
+								}}
+							>
 								<span className={s.actionText}>Paperwren</span>
 								<span className={s.version}>v{VERSION}</span>
 							</div>
@@ -911,9 +1056,15 @@ export function SettingsScreen() {
 							>
 								<span className={s.actionText}>
 									{t("Contact")}
-									<span className={s.hint}>{CONTACT}</span>
+									<span className={s.hint} dir="ltr">
+										{CONTACT}
+									</span>
 								</span>
-								<Copy size={18} aria-label={t("Copy email address")} />
+								<Copy
+									size={18}
+									role="img"
+									aria-label={t("Copy email address")}
+								/>
 							</button>
 							<button
 								type="button"
@@ -949,23 +1100,39 @@ export function SettingsScreen() {
 				open={confirmCopies}
 				alert
 				title={t("Delete stored copies?")}
-				onClose={() => setConfirmCopies(false)}
+				onClose={() => !clearing.current && setConfirmCopies(false)}
 				actions={
-					<>
-						<Button variant="ghost" onClick={() => setConfirmCopies(false)}>
-							{t("Cancel")}
-						</Button>
-						<Button variant="danger" onClick={clearCopies}>
-							{t("Delete")}
-						</Button>
-					</>
+					confirmCopies ? (
+						<>
+							<Button
+								variant="ghost"
+								disabled={clearBusy}
+								onClick={() => setConfirmCopies(false)}
+							>
+								{t("Cancel")}
+							</Button>
+							<Button
+								variant="danger"
+								onClick={clearCopies}
+								disabled={clearBusy}
+								aria-busy={clearBusy || undefined}
+							>
+								{t("Delete")}
+							</Button>
+						</>
+					) : undefined
 				}
 			>
-				{t(
-					"Files you open are kept as private copies so they can be reopened after the app is closed. Deleting them frees space; those recents will ask you to locate the file again.",
-				)}
+				{confirmCopies &&
+					t(
+						"Files you open are kept as private copies so they can be reopened after the app is closed. Deleting them frees space; those recents will ask you to locate the file again.",
+					)}
 			</Dialog>
-			<WhatsNew open={newsOpen} onClose={() => setNewsOpen(false)} />
+			{newsOpen && (
+				<Suspense fallback={null}>
+					<WhatsNew open onClose={() => setNewsOpen(false)} />
+				</Suspense>
+			)}
 			<Sheet
 				open={keysOpen}
 				title={t("Keyboard shortcuts")}
@@ -973,7 +1140,11 @@ export function SettingsScreen() {
 				wide
 				testId="shortcuts-sheet"
 			>
-				<ShortcutList editable />
+				{keysOpen && (
+					<Suspense fallback={null}>
+						<ShortcutList editable />
+					</Suspense>
+				)}
 			</Sheet>
 		</div>
 	);

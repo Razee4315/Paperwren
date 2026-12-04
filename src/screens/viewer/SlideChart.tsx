@@ -1,4 +1,4 @@
-import { t } from "@/lib/i18n";
+import { formatNumber, t } from "@/lib/i18n";
 import type { Chart } from "@/lib/pptx/parse";
 import { useId } from "react";
 
@@ -34,8 +34,8 @@ export function niceTicks(lo: number, hi: number, count = 5): number[] {
 
 const formatValue = (v: number, percent: boolean) =>
 	percent
-		? `${(v * 100).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`
-		: v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+		? `${formatNumber(v * 100, { maximumFractionDigits: 1 })}%`
+		: formatNumber(v, { maximumFractionDigits: 2 });
 
 interface Key {
 	label: string;

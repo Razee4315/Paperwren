@@ -7,7 +7,6 @@ import {
 	splitLines,
 } from "@/lib/highlight";
 import { t } from "@/lib/i18n";
-import { prettyJson } from "@/lib/json";
 import { jsonTree } from "@/lib/jsonTree";
 import { drawMaths, markdownFor } from "@/lib/markdownMath";
 import { sheet } from "@/lib/print";
@@ -15,7 +14,7 @@ import { hintFor } from "@/lib/shortcuts";
 import { ENCODINGS, decodeText } from "@/lib/text";
 import { textBlocks } from "@/lib/textBlocks";
 import { prettyXml } from "@/lib/xml";
-import { useSettings } from "@/state/settings";
+import { useSetting, useUpdateSetting } from "@/state/settings";
 import { Button, IconButton, Sheet, SheetItem } from "@/ui";
 import DOMPurify from "dompurify";
 import {
@@ -76,6 +75,83 @@ const BLOCKED_MIN = 150_000;
 /** Its line height, as Text.module.css sets it. */
 const LINE_PX = 14 * 1.6;
 
+/** Only classes produced by marked/markdownMath are kept on Markdown HTML. */
+const SAFE_MD_CLASS = /^(?:pw-math|language-[\w+-]+)$/;
+/** Tags forbidden in Markdown HTML; KaTeX runs after sanitization in
+ * drawMaths(), so untrusted <svg> and <math> from Markdown are dropped. */
+const FORBID_MD_TAGS = [
+	"style",
+	"script",
+	"iframe",
+	"form",
+	"object",
+	"embed",
+	"map",
+	"area",
+	"input",
+	"button",
+	"select",
+	"textarea",
+	"link",
+	"meta",
+	"base",
+	"audio",
+	"video",
+	"source",
+	"canvas",
+	"svg",
+	"math",
+];
+
+function sanitizeMarkdownHtml(raw: string): string {
+	DOMPurify.addHook("uponSanitizeAttribute", (_node, data) => {
+		if (data.attrName !== "class") return;
+		const kept = data.attrValue
+			.split(/\s+/)
+			.filter((name) => SAFE_MD_CLASS.test(name))
+			.join(" ");
+		if (kept) data.attrValue = kept;
+		else data.keepAttr = false;
+	});
+	try {
+		return DOMPurify.sanitize(raw, {
+			FORBID_TAGS: FORBID_MD_TAGS,
+			FORBID_ATTR: ["style", "id", "name"],
+		});
+	} finally {
+		DOMPurify.removeHook("uponSanitizeAttribute");
+	}
+}
+
+/** Format already-validated JSON text without calling JSON.parse() a second time. */
+function formatValidJson(source: string): string {
+	const tokens =
+		source.match(/"(?:\\[\s\S]|[^"\\])*"|[^\s{}\[\],:]+|[{}\[\],:]/g) ?? [];
+	const out: string[] = [];
+	let depth = 0;
+	const newline = () => out.push(`\n${"  ".repeat(Math.min(depth, 40))}`);
+	for (let i = 0; i < tokens.length; i++) {
+		const token = tokens[i];
+		if (token === "{" || token === "[") {
+			out.push(token);
+			if (tokens[i + 1] === (token === "{" ? "}" : "]")) out.push(tokens[++i]);
+			else {
+				depth++;
+				newline();
+			}
+		} else if (token === "}" || token === "]") {
+			depth--;
+			newline();
+			out.push(token);
+		} else if (token === ",") {
+			out.push(token);
+			newline();
+		} else if (token === ":") out.push(": ");
+		else out.push(token);
+	}
+	return out.join("");
+}
+
 export default function TextView({
 	data,
 	name,
@@ -84,8 +160,10 @@ export default function TextView({
 	onPosition,
 	onClose,
 	active,
+	passwordProtected,
 }: ViewerProps) {
-	const { settings, update } = useSettings();
+	const wrap = useSetting("wrapText");
+	const update = useUpdateSetting();
 	const scroller = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const hud = useRef<HTMLDivElement>(null);
@@ -93,32 +171,31 @@ export default function TextView({
 	const [chromeHidden, setChromeHidden] = useState(false);
 	const [encoding, setEncoding] = useState("auto");
 	const [encodingOpen, setEncodingOpen] = useState(false);
+	const raw = useMemo(() => decodeText(data, encoding), [data, encoding]);
+	const kind = extensionOf(name);
+	// JSON reads as a tree to fold, as browsers show it; or as text.
+	const [asTree, setAsTree] = useState(true);
+	// Parse JSON once directly from `raw`, then only pretty-print if shown as text.
+	const tree = useMemo(
+		() => (kind === "json" && raw.length <= PRETTY_MAX ? jsonTree(raw) : null),
+		[kind, raw],
+	);
+	const treeShown = asTree && tree !== null && tree !== "big" ? tree : null;
 	const text = useMemo(() => {
-		const raw = decodeText(data, encoding);
 		// JSON and XML usually arrive on one line, written for machines:
 		// lay them out for reading. Anything that does not parse is shown
 		// as it is.
-		const kind = extensionOf(name);
 		if (raw.length > PRETTY_MAX) return raw;
 		if (kind === "xml") return prettyXml(raw);
 		if (kind !== "json") return raw;
-		return prettyJson(raw);
-	}, [data, name, encoding]);
+		if (tree === null || treeShown !== null) return raw;
+		return formatValidJson(raw);
+	}, [raw, kind, tree, treeShown]);
 	const [all, setAll] = useState(text.length <= CHUNK);
 	const [zoom, commit] = useZoomLevel(position);
 	// Markdown can be read as it was written, too.
 	const [source, setSource] = useState(false);
 	const [numbered, setNumbered] = useState(false);
-	// JSON reads as a tree to fold, as browsers show it; or as text.
-	const [asTree, setAsTree] = useState(true);
-	const tree = useMemo(
-		() =>
-			extensionOf(name) === "json" && text.length <= PRETTY_MAX
-				? jsonTree(text)
-				: null,
-		[name, text],
-	);
-	const treeShown = asTree && tree !== null && tree !== "big" ? tree : null;
 	const [outlineOpen, setOutlineOpen] = useState(false);
 	const [headings, setHeadings] = useState<Heading[]>([]);
 	const find = useDomFind(content, scroller);
@@ -129,20 +206,16 @@ export default function TextView({
 		find.start(query);
 	};
 
+	// Apply the 1M-char preview slice BEFORE Markdown parsing and sanitization.
+	const shown = all ? text : text.slice(0, CHUNK);
 	const html = useMemo(() => {
 		if (format !== "md" || source) return null;
 		// File content is untrusted: sanitize before it reaches the DOM.
-		return DOMPurify.sanitize(
+		return sanitizeMarkdownHtml(
 			// Markdown as GitHub reads it, with maths in TeX.
-			markdownFor(text).parse(text, { async: false }) as string,
-			{
-				FORBID_TAGS: ["style", "script", "iframe", "form", "object", "embed"],
-				FORBID_ATTR: ["style"],
-			},
+			markdownFor(shown).parse(shown, { async: false }) as string,
 		);
-	}, [format, text, source]);
-
-	const shown = all ? text : text.slice(0, CHUNK);
+	}, [format, shown, source]);
 	// Source code, with its syntax coloured.
 	const language = useMemo(
 		() => (format === "md" || treeShown ? null : languageOf(name)),
@@ -188,7 +261,7 @@ export default function TextView({
 		paper: () => content.current?.firstElementChild as HTMLElement | null,
 		on: sideways && canTurn,
 		zoom,
-		relayout: `${html?.length}|${code?.length}|${lines?.length}|${shown.length}|${settings.wrapText}|${source}`,
+		relayout: `${html?.length}|${code?.length}|${lines?.length}|${shown.length}|${wrap}|${source}`,
 	});
 	const turnPage = paged.pages ? paged.turn : undefined;
 	// Plain text that is long, in blocks the browser may skip while they
@@ -202,9 +275,9 @@ export default function TextView({
 			code === null &&
 			!sideways &&
 			shown.length > BLOCKED_MIN
-				? textBlocks(shown, settings.wrapText)
+				? textBlocks(shown, wrap)
 				: null,
-		[html, treeShown, lines, code, sideways, shown, settings.wrapText],
+		[html, treeShown, lines, code, sideways, shown, wrap],
 	);
 	const tapTurn = useTapToTurn(scroller, turnPage);
 	const canNumber = useMemo(() => {
@@ -258,7 +331,6 @@ export default function TextView({
 		[html, headings],
 	);
 
-	const wrap = settings.wrapText;
 	// Text is drawn in the app's own colours; a page colour of its own
 	// lends it those of the theme that has it.
 	const paper = usePageColor();
@@ -272,7 +344,7 @@ export default function TextView({
 			progressOf={scroller}
 			paper
 			side={side}
-			bookmarks={marks}
+			bookmarks={passwordProtected ? undefined : marks}
 			speech={speech}
 			chromeHidden={chromeHidden && !find.open}
 			onFind={startFind}
@@ -535,31 +607,34 @@ export default function TextView({
 				onClose={() => setOutlineOpen(false)}
 				wide
 			>
-				<HeadingList
-					headings={headings}
-					onPick={(h) => {
-						setOutlineOpen(false);
-						goToHeading(h);
-					}}
-				/>
+				{outlineOpen && (
+					<HeadingList
+						headings={headings}
+						onPick={(h) => {
+							setOutlineOpen(false);
+							goToHeading(h);
+						}}
+					/>
+				)}
 			</Sheet>
 			<Sheet
 				open={encodingOpen}
 				title={t("Text encoding")}
 				onClose={() => setEncodingOpen(false)}
 			>
-				{ENCODINGS.map((value) => (
-					<SheetItem
-						key={value}
-						checked={encoding === value}
-						onClick={() => {
-							setEncoding(value);
-							setEncodingOpen(false);
-						}}
-					>
-						{value === "auto" ? t("Automatic") : value.toUpperCase()}
-					</SheetItem>
-				))}
+				{encodingOpen &&
+					ENCODINGS.map((value) => (
+						<SheetItem
+							key={value}
+							checked={encoding === value}
+							onClick={() => {
+								setEncoding(value);
+								setEncodingOpen(false);
+							}}
+						>
+							{value === "auto" ? t("Automatic") : value.toUpperCase()}
+						</SheetItem>
+					))}
 			</Sheet>
 		</Shell>
 	);

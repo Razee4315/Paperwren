@@ -35,10 +35,16 @@ export function LinkGuard() {
 
 	useEffect(() => {
 		const onClick = (e: MouseEvent) => {
-			const anchor = (e.target as Element | null)?.closest?.("a[href]");
+			// An SVG link (xlink:href, any namespace prefix) and an image map's area follow too.
+			const anchor = (e.target as Element | null)?.closest?.("a, area[href]");
 			if (!anchor) return;
+			const rawHref =
+				anchor.getAttribute("href") ??
+				anchor.getAttributeNS("http://www.w3.org/1999/xlink", "href") ??
+				anchor.getAttribute("xlink:href");
+			if (rawHref === null) return;
 			e.preventDefault();
-			const href = anchor.getAttribute("href")?.trim() ?? "";
+			const href = rawHref.trim();
 			if (href.startsWith("#")) scrollToAnchor(href);
 			else if (EXTERNAL.test(href)) setLink(href);
 		};

@@ -9,10 +9,9 @@ import { idForReopen } from "@/lib/recents";
 import { hintFor } from "@/lib/shortcuts";
 import { picturesAround } from "@/lib/siblings";
 import type { OpenRequest } from "@/lib/types";
-import { ReadText } from "@/screens/tools/ReadText";
 import { type ReadSource, pictureSource } from "@/screens/tools/readSource";
 import { announceSaved } from "@/screens/tools/saved";
-import { useSettings } from "@/state/settings";
+import { useSettingsOf } from "@/state/settings";
 import {
 	Button,
 	ErrorArt,
@@ -34,6 +33,9 @@ import {
 	ScanText,
 } from "lucide-react";
 import {
+	Suspense,
+	lazy,
+	useCallback,
 	useContext,
 	useEffect,
 	useLayoutEffect,
@@ -52,8 +54,13 @@ import {
 	shellStyles,
 } from "./Shell";
 import { useZoom, useZoomLevel } from "./hooks";
+import { PaneContext, onShow } from "./pane";
 import { pageFileName, savePicture } from "./savePicture";
 import type { ViewerProps } from "./types";
+
+const ReadText = lazy(() =>
+	import("@/screens/tools/ReadText").then((m) => ({ default: m.ReadText })),
+);
 
 const ZOOM_LEVELS = [25, 50, 100, 200, 400];
 /** A swipe this long, mostly sideways, turns to the next picture. */
@@ -105,8 +112,17 @@ export default function ImageView({
 	onPosition,
 	onClose,
 	active,
+	onBroken,
+	passwordProtected,
 }: ViewerProps) {
-	const { settings } = useSettings();
+	const brokenRef = useRef(onBroken);
+	brokenRef.current = onBroken;
+	const settings = useSettingsOf("rememberPosition", "tapToTurn");
+	const visible = onShow(active, useContext(PaneContext));
+	const visibleRef = useRef(visible);
+	visibleRef.current = visible;
+	const awayResized = useRef(false);
+	const remeasure = useRef(() => {});
 	const scroller = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const frame = useRef<HTMLDivElement>(null);
@@ -131,16 +147,24 @@ export default function ImageView({
 	useEffect(() => {
 		let alive = true;
 		setPictures(null);
+		setFailed(null);
+		setFault(null);
+		setUrl(null);
 		readPictures(data, format)
 			.then((found) => {
 				if (!alive) return;
-				if (!found.count) setFailed("damaged");
+				if (!found.count) {
+					setFailed("damaged");
+					brokenRef.current?.();
+					return;
+				}
 				setPictures(found);
 			})
 			.catch((err) => {
 				if (!alive) return;
 				setFault(err);
 				setFailed("damaged");
+				brokenRef.current?.();
 			});
 		return () => {
 			alive = false;
@@ -156,12 +180,48 @@ export default function ImageView({
 	// Made and revoked by the same effect, so a re-run never leaves the
 	// picture pointing at a revoked URL.
 	const [url, setUrl] = useState<string | null>(null);
-	const decoded = useRef(false);
+	const fallback = useRef<() => void>(() => {});
+	const [decoding, setDecoding] = useState(false);
 	useEffect(() => {
 		if (!pictures) return;
 		let alive = true;
 		let made: string | null = null;
-		decoded.current = false;
+		let decoded = false;
+		setDecoding(false);
+		fallback.current = async () => {
+			if (!alive) return;
+			if (decoded) {
+				setFailed("unshown");
+				brokenRef.current?.();
+				return;
+			}
+			decoded = true;
+			setDecoding(true);
+			try {
+				const blob = await pictures.page(shown);
+				if (!alive) return;
+				const jpeg = await systemDecode(
+					new Uint8Array(await blob.arrayBuffer()),
+				);
+				if (!alive) return;
+				if (!jpeg) {
+					setFailed("unshown");
+					brokenRef.current?.();
+					return;
+				}
+				if (made) URL.revokeObjectURL(made);
+				made = URL.createObjectURL(jpeg);
+				setUrl(made);
+			} catch (err) {
+				if (alive) {
+					setFault(err);
+					setFailed("unshown");
+					brokenRef.current?.();
+				}
+			} finally {
+				if (alive) setDecoding(false);
+			}
+		};
 		setNatural(null);
 		setFailed(null);
 		pictures
@@ -175,29 +235,13 @@ export default function ImageView({
 				if (!alive) return;
 				setFault(err);
 				setFailed("damaged");
+				brokenRef.current?.();
 			});
 		return () => {
 			alive = false;
 			if (made) URL.revokeObjectURL(made);
 		};
 	}, [pictures, shown]);
-
-	/** The webview cannot draw it (HEIC on Windows or Android): the
-	 * system may, as a JPEG. */
-	const [decoding, setDecoding] = useState(false);
-	const drawElsewhere = async () => {
-		if (decoded.current || !pictures) return setFailed("unshown");
-		decoded.current = true;
-		setDecoding(true);
-		try {
-			const blob = await pictures.page(shown);
-			const jpeg = await systemDecode(new Uint8Array(await blob.arrayBuffer()));
-			if (!jpeg) return setFailed("unshown");
-			setUrl(URL.createObjectURL(jpeg));
-		} finally {
-			setDecoding(false);
-		}
-	};
 
 	// The place among several, kept for next time.
 	const onPositionRef = useRef(onPosition);
@@ -222,8 +266,13 @@ export default function ImageView({
 		const el = scroller.current;
 		if (!el || !wide || !tall) return;
 		const measure = () => {
-			// A tab not on show has no size: nothing to fit to.
+			// A tab not on show has no size, or is kept behind another:
+			// refitting waits until it is shown.
 			if (!el.clientWidth || !el.clientHeight) return;
+			if (!visibleRef.current) {
+				awayResized.current = true;
+				return;
+			}
 			setFit(
 				Math.min(
 					1,
@@ -233,14 +282,27 @@ export default function ImageView({
 			);
 		};
 		measure();
+		remeasure.current = measure;
 		const fit = fitWhenSettled(measure);
-		const ro = new ResizeObserver(fit.run);
+		const ro = new ResizeObserver(() => {
+			if (!visibleRef.current) {
+				awayResized.current = true;
+				return;
+			}
+			fit.run();
+		});
 		ro.observe(el);
 		return () => {
 			ro.disconnect();
 			fit.stop();
+			remeasure.current = () => {};
 		};
 	}, [wide, tall]);
+	useLayoutEffect(() => {
+		if (!visible || !awayResized.current) return;
+		awayResized.current = false;
+		remeasure.current();
+	}, [visible]);
 
 	// --- several pictures: turned like pages ---
 	const goTo = (n: number) => {
@@ -347,8 +409,12 @@ export default function ImageView({
 	const stepRef = useRef(step);
 	stepRef.current = step;
 
-	// --- what the file says ---
-	const details = useMemo<Array<[string, string]>>(() => {
+	// --- what the file says (parsed lazily when Details is opened) ---
+	const exifCache = useRef<{
+		data: ArrayBuffer;
+		facts: ReturnType<typeof readExif>;
+	} | null>(null);
+	const details = useCallback((): Array<[string, string]> => {
 		const rows: Array<[string, string | undefined]> = [
 			[
 				t("Size in pixels"),
@@ -356,7 +422,13 @@ export default function ImageView({
 			],
 			[t("Pages"), several ? String(count) : undefined],
 		];
-		const facts = readExif(new Uint8Array(data));
+		let facts: ReturnType<typeof readExif>;
+		if (exifCache.current && exifCache.current.data === data) {
+			facts = exifCache.current.facts;
+		} else {
+			facts = readExif(new Uint8Array(data));
+			exifCache.current = { data, facts };
+		}
 		const taken = exifDate(facts.taken);
 		rows.push(
 			[t("Camera"), facts.camera],
@@ -406,7 +478,7 @@ export default function ImageView({
 			chromeHidden={chromeHidden}
 			onStep={several || stepping ? step : undefined}
 			details={details}
-			bookmarks={marks}
+			bookmarks={passwordProtected ? undefined : marks}
 			menu={
 				size
 					? (close) => (
@@ -565,19 +637,23 @@ export default function ImageView({
 								root.appendChild(page);
 								return page;
 							};
+							const release = (img: HTMLImageElement, src: string) => {
+								const revoke = () => URL.revokeObjectURL(src);
+								img.onload = revoke;
+								img.onerror = revoke;
+							};
 							if (several) {
 								for (let i = 0; i < count; i++) {
 									const src = URL.createObjectURL(await pictures.page(i));
-									add(src).onload = () => URL.revokeObjectURL(src);
+									release(add(src), src);
 								}
 								return;
 							}
 							const showing = picture.current;
 							if ((turn || flipX || flipY) && showing) {
 								const made = await posed(showing, pose);
-								add(made).onload = () => {
-									if (made !== url) URL.revokeObjectURL(made);
-								};
+								const img = add(made);
+								if (made !== url) release(img, made);
 							} else add(url);
 						}
 					: undefined
@@ -659,11 +735,13 @@ export default function ImageView({
 										h: e.currentTarget.naturalHeight,
 									})
 								}
-								onError={() =>
-									pictures?.type === "image/heic"
-										? drawElsewhere()
-										: setFailed("damaged")
-								}
+								onError={() => {
+									if (pictures?.type === "image/heic") fallback.current();
+									else {
+										setFailed("damaged");
+										brokenRef.current?.();
+									}
+								}}
 								data-testid="image"
 								data-turn={turn}
 								data-page={several ? shown + 1 : undefined}
@@ -702,11 +780,15 @@ export default function ImageView({
 				</span>
 			)}
 			{reading && (
-				<ReadText
-					source={reading}
-					onClose={() => setReading(null)}
-					onSaved={(saved) => announceSaved(saved, context?.openOver)}
-				/>
+				<Suspense fallback={null}>
+					<ReadText
+						source={reading}
+						onClose={() => setReading(null)}
+						onSaved={(saved, size) =>
+							announceSaved(saved, context?.openOver, size)
+						}
+					/>
+				</Suspense>
 			)}
 		</Shell>
 	);

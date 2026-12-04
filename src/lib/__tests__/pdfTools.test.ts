@@ -16,6 +16,7 @@ import {
 	addWatermark,
 	buildPdf,
 	compressPdf,
+	digitallySignedSliced,
 	fillAndSign,
 	imagesToPdf,
 	pageCount,
@@ -571,5 +572,33 @@ describe("addTextLayer", () => {
 		await expect(
 			addTextLayer(await blank(), [{ page: 0, words: [] }]),
 		).rejects.toThrow();
+	});
+});
+
+describe("digitallySignedSliced", () => {
+	const marker = new TextEncoder().encode("/ByteRange");
+
+	it("detects a signature marker crossing the 64 KiB chunk boundary", async () => {
+		const buf = new Uint8Array(130 * 1024);
+		// Place "/ByteRange" starting 4 bytes before the 64 KiB boundary.
+		buf.set(marker, 64 * 1024 - 4);
+		expect(await digitallySignedSliced(buf)).toBe(true);
+	});
+
+	it("returns false when no signature marker is present", async () => {
+		const buf = new Uint8Array(130 * 1024);
+		expect(await digitallySignedSliced(buf)).toBe(false);
+	});
+
+	it("stops early and returns false when cancelled mid-scan", async () => {
+		const buf = new Uint8Array(192 * 1024);
+		buf.set(marker, 150 * 1024);
+		let checks = 0;
+		const found = await digitallySignedSliced(buf, () => {
+			checks++;
+			return checks >= 2;
+		});
+		expect(found).toBe(false);
+		expect(checks).toBe(2);
 	});
 });

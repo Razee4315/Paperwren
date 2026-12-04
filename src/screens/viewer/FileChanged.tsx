@@ -1,4 +1,5 @@
 import { backend } from "@/lib/backend";
+import { isDesktop, isTauri } from "@/lib/env";
 import { t } from "@/lib/i18n";
 import type { Reopen } from "@/lib/types";
 import { Button, IconButton } from "@/ui";
@@ -8,6 +9,39 @@ import s from "./FileChanged.module.css";
 
 /** How often an open file is looked at while it is on show. */
 const LOOK_MS = 2000;
+
+let windowApi: Promise<typeof import("@tauri-apps/api/window")> | null = null;
+let nativeWindowFocused =
+	typeof document === "undefined" ? true : document.hasFocus();
+const focusListeners = new Set<(focused: boolean) => void>();
+let nativeFocusListening = false;
+
+/** Share one native onFocusChanged subscription across every tab. */
+function subscribeNativeFocus(listener: (focused: boolean) => void) {
+	focusListeners.add(listener);
+	if (isTauri && isDesktop && !nativeFocusListening) {
+		nativeFocusListening = true;
+		windowApi ??= import("@tauri-apps/api/window");
+		windowApi
+			.then(({ getCurrentWindow }) =>
+				getCurrentWindow().onFocusChanged(({ payload }) => {
+					nativeWindowFocused = payload;
+					for (const fn of focusListeners) fn(payload);
+				}),
+			)
+			.catch(() => {
+				nativeFocusListening = false;
+			});
+	}
+	return () => {
+		focusListeners.delete(listener);
+	};
+}
+
+function canWatch(reopen: Reopen): boolean {
+	if (reopen.kind === "path") return !window.__paperwrenAndroid;
+	return !isTauri && window.__paperwrenTestStamp !== undefined;
+}
 
 /**
  * Whether the file on show was changed by another app since it was
@@ -21,46 +55,109 @@ export function useFileChanged(
 	read: number,
 ): [changed: boolean, dismiss: () => void] {
 	const base = useRef<number | null>(null);
+	const generation = useRef(0);
 	const [changed, setChanged] = useState(false);
+	const watchable = canWatch(reopen);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new read sets a new base
 	useEffect(() => {
+		const mine = ++generation.current;
 		base.current = null;
 		setChanged(false);
-		backend.stamp(reopen).then((at) => {
-			base.current = at;
-		});
-	}, [reopen, read]);
-	useEffect(() => {
-		if (!watching) return;
-		let alive = true;
-		const look = () => {
-			if (document.visibilityState !== "visible" || base.current === null)
-				return;
-			backend.stamp(reopen).then((at) => {
-				if (
-					alive &&
-					at !== null &&
-					base.current !== null &&
-					at !== base.current
-				)
-					setChanged(true);
-			});
+		if (!watchable) return;
+		backend
+			.stamp(reopen)
+			.then((at) => {
+				if (mine === generation.current) base.current = at;
+			})
+			.catch(() => {});
+		return () => {
+			generation.current++;
 		};
-		const id = window.setInterval(look, LOOK_MS);
-		window.addEventListener("focus", look);
-		document.addEventListener("visibilitychange", look);
+	}, [reopen, read, watchable]);
+	useEffect(() => {
+		if (!watching || !watchable || changed) return;
+		let alive = true;
+		let id = 0;
+		let nativeFocused = nativeWindowFocused && document.hasFocus();
+		const look = () => {
+			if (
+				document.visibilityState !== "visible" ||
+				!nativeFocused ||
+				base.current === null
+			)
+				return;
+			const mine = generation.current;
+			backend
+				.stamp(reopen)
+				.then((at) => {
+					if (
+						alive &&
+						mine === generation.current &&
+						at !== null &&
+						base.current !== null &&
+						at !== base.current
+					)
+						setChanged(true);
+				})
+				.catch(() => {});
+		};
+		const stop = () => {
+			if (!id) return;
+			window.clearInterval(id);
+			id = 0;
+		};
+		const sync = (checkNow: boolean) => {
+			if (
+				document.visibilityState === "visible" &&
+				document.hasFocus() &&
+				nativeFocused
+			) {
+				if (checkNow) look();
+				if (!id) id = window.setInterval(look, LOOK_MS);
+			} else {
+				stop();
+			}
+		};
+		const onFocus = () => {
+			nativeWindowFocused = true;
+			nativeFocused = true;
+			sync(true);
+		};
+		const onBlur = () => {
+			nativeFocused = false;
+			stop();
+		};
+		const onVisibility = () => sync(true);
+		sync(false);
+		window.addEventListener("focus", onFocus);
+		window.addEventListener("blur", onBlur);
+		document.addEventListener("visibilitychange", onVisibility);
+		// Windows WebView2 can keep document.hasFocus() true after another app
+		// takes focus; follow the shared native window focus event as well.
+		const unlistenFocus = subscribeNativeFocus((focused) => {
+			if (!alive) return;
+			nativeFocused = focused;
+			if (focused) sync(true);
+			else stop();
+		});
 		return () => {
 			alive = false;
-			window.clearInterval(id);
-			window.removeEventListener("focus", look);
-			document.removeEventListener("visibilitychange", look);
+			stop();
+			unlistenFocus();
+			window.removeEventListener("focus", onFocus);
+			window.removeEventListener("blur", onBlur);
+			document.removeEventListener("visibilitychange", onVisibility);
 		};
-	}, [reopen, watching]);
+	}, [reopen, watching, watchable, changed]);
 	const dismiss = () => {
 		// Asked again only if it changes once more.
-		backend.stamp(reopen).then((at) => {
-			base.current = at;
-		});
+		const mine = ++generation.current;
+		backend
+			.stamp(reopen)
+			.then((at) => {
+				if (mine === generation.current) base.current = at;
+			})
+			.catch(() => {});
 		setChanged(false);
 	};
 	return [changed, dismiss];

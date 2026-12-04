@@ -5,6 +5,7 @@ import {
 	saveMarks,
 	watchMarks,
 } from "@/lib/docMarks";
+import { storeFailed } from "@/lib/storedValue";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** A step that can be undone: the marks as they were. */
@@ -53,14 +54,24 @@ export function useDocMarks(
 	const future = useRef<DocMark[][]>([]);
 	const current = useRef({ key, name, list, note, scales, persist });
 	const unsaved = useRef(false);
+	const saveGen = useRef(0);
+	const flushedGen = useRef(0);
+	const inFlight = useRef(0);
+	const pendingFollow = useRef(false);
+	const followRef = useRef<(() => void) | null>(null);
 	const timer = useRef(0);
+	/** What was kept has been read for the document now open: nothing is
+	 * written before, or it would go over what is stored. */
+	const loaded = useRef<string | null>(null);
 
-	const flush = useCallback(() => {
-		window.clearTimeout(timer.current);
-		if (!unsaved.current) return;
-		unsaved.current = false;
-		const doc = current.current;
+	/** Write `doc` down. One that cannot be is said, and stays unsaved
+	 * (here, while it is the one open) to be written with the next change
+	 * or Try again. */
+	const write = useCallback((doc: typeof current.current, gen?: number) => {
 		if (!doc.key || !doc.persist) return;
+		const sameDoc = current.current.key === doc.key;
+		if (sameDoc && gen !== undefined) flushedGen.current = gen;
+		inFlight.current++;
 		saveMarks(
 			{
 				key: doc.key,
@@ -71,15 +82,78 @@ export function useDocMarks(
 				updatedAt: Date.now(),
 			},
 			current,
-		).catch(() => {});
+		)
+			.then(
+				() => {
+					if (
+						current.current.key === doc.key &&
+						gen !== undefined &&
+						saveGen.current === gen
+					)
+						unsaved.current = false;
+				},
+				() => {
+					const retry = () => {
+						if (current.current.key === doc.key) {
+							unsaved.current = true;
+							flushedGen.current = -1;
+							flushRef.current();
+						} else write(doc);
+					};
+					if (current.current.key === doc.key) {
+						unsaved.current = true;
+						flushedGen.current = -1;
+					}
+					storeFailed(retry);
+				},
+			)
+			.finally(() => {
+				inFlight.current = Math.max(0, inFlight.current - 1);
+				if (
+					inFlight.current === 0 &&
+					!unsaved.current &&
+					pendingFollow.current
+				) {
+					pendingFollow.current = false;
+					followRef.current?.();
+				}
+			});
 	}, []);
 
+	const flush = useCallback(() => {
+		window.clearTimeout(timer.current);
+		if (!unsaved.current) return;
+		const doc = current.current;
+		if (loaded.current !== doc.key) return;
+		const gen = saveGen.current;
+		if (flushedGen.current === gen && inFlight.current > 0) return;
+		write(doc, gen);
+	}, [write]);
+	const flushRef = useRef(flush);
+	flushRef.current = flush;
+
 	// Another document: what is waiting to be written belongs to the last
-	// one, and goes under its key before this one's takes over.
-	if (current.current.key !== key) flush();
+	// one, and goes under its key (once drawn, below) before this one's
+	// takes over.
+	const outgoing = useRef<typeof current.current | null>(null);
+	if (current.current.key !== key) {
+		if (unsaved.current && loaded.current === current.current.key)
+			outgoing.current = current.current;
+		unsaved.current = false;
+		pendingFollow.current = false;
+		saveGen.current++;
+		flushedGen.current = 0;
+	}
 	current.current = { key, name, list, note, scales, persist };
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the document changes
+	useEffect(() => {
+		const doc = outgoing.current;
+		outgoing.current = null;
+		if (doc) write(doc);
+	}, [key, write]);
 
 	const changed = useCallback(() => {
+		saveGen.current++;
 		unsaved.current = true;
 		window.clearTimeout(timer.current);
 		timer.current = window.setTimeout(flush, SAVE_AFTER);
@@ -93,25 +167,45 @@ export function useDocMarks(
 		past.current = [];
 		future.current = [];
 		setSteps({ back: 0, forward: 0 });
+		loaded.current = null;
 		if (!key) return;
 		if (!persist) {
+			loaded.current = key;
 			setReady(true);
 			return;
 		}
 		let alive = true;
 		loadMarks(key).then((doc) => {
 			if (!alive) return;
-			if (doc) {
-				setList(doc.marks);
-				setNoteState(doc.note);
-				setScalesState(doc.scales ?? {});
-			}
+			// Marks made before what was kept came (a stroke as the editor
+			// opened) are added to it, and written with it.
+			const early = unsaved.current ? current.current : null;
+			const kept = doc?.marks ?? [];
+			const marks = early
+				? [
+						...kept,
+						...early.list.filter((m) => !kept.some((k) => k.id === m.id)),
+					]
+				: kept;
+			const text = early?.note || (doc?.note ?? "");
+			const sizes = { ...doc?.scales, ...early?.scales };
+			current.current = {
+				...current.current,
+				list: marks,
+				note: text,
+				scales: sizes,
+			};
+			setList(marks);
+			setNoteState(text);
+			setScalesState(sizes);
+			loaded.current = key;
 			setReady(true);
+			if (early) changed();
 		});
 		return () => {
 			alive = false;
 		};
-	}, [key, persist]);
+	}, [key, persist, changed]);
 
 	// Changed elsewhere (Mark up from the tools, another tab or window,
 	// Settings): what is shown here follows, or the next save here would
@@ -120,27 +214,40 @@ export function useDocMarks(
 		if (!key || !persist) return;
 		let alive = true;
 		const follow = () => {
-			if (unsaved.current) return;
-			loadMarks(key).then((doc) => {
-				if (!alive || unsaved.current) return;
-				const marks = doc?.marks ?? [];
-				const same =
-					JSON.stringify(marks) === JSON.stringify(current.current.list);
-				if (!same) {
-					past.current = [];
-					future.current = [];
-					setSteps({ back: 0, forward: 0 });
-					current.current.list = marks;
-					setList(marks);
-				}
-				const text = doc?.note ?? "";
-				current.current.note = text;
-				setNoteState(text);
-				const sizes = doc?.scales ?? {};
-				current.current.scales = sizes;
-				setScalesState(sizes);
-			});
+			if (unsaved.current || inFlight.current > 0) {
+				pendingFollow.current = true;
+				return;
+			}
+			const genAtStart = saveGen.current;
+			loadMarks(key)
+				.then((doc) => {
+					if (
+						!alive ||
+						unsaved.current ||
+						inFlight.current > 0 ||
+						saveGen.current !== genAtStart
+					)
+						return;
+					const marks = doc?.marks ?? [];
+					const same =
+						JSON.stringify(marks) === JSON.stringify(current.current.list);
+					if (!same) {
+						past.current = [];
+						future.current = [];
+						setSteps({ back: 0, forward: 0 });
+						current.current.list = marks;
+						setList(marks);
+					}
+					const text = doc?.note ?? "";
+					current.current.note = text;
+					setNoteState(text);
+					const sizes = doc?.scales ?? {};
+					current.current.scales = sizes;
+					setScalesState(sizes);
+				})
+				.catch(() => {});
 		};
+		followRef.current = follow;
 		const stop = watchMarks(key, (from) => {
 			if (from !== current) follow();
 		});
@@ -148,6 +255,7 @@ export function useDocMarks(
 		window.addEventListener("focus", follow);
 		return () => {
 			alive = false;
+			if (followRef.current === follow) followRef.current = null;
 			stop();
 			window.removeEventListener("focus", follow);
 		};

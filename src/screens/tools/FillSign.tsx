@@ -1,7 +1,8 @@
 import { type SavedFile, backend } from "@/lib/backend";
 import { isDesktop } from "@/lib/env";
 import { copyName } from "@/lib/fileName";
-import { locale, t } from "@/lib/i18n";
+import { fitWhenSettled } from "@/lib/fullscreen";
+import { formatDate, t } from "@/lib/i18n";
 import {
 	type FieldValue,
 	type Mark,
@@ -19,6 +20,7 @@ import {
 	loadStamps,
 	pngBytes,
 } from "@/lib/signatures";
+import { useLeaveGuard } from "@/state/leave";
 import { useBackClose } from "@/state/navigation";
 import {
 	Button,
@@ -61,17 +63,20 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { whole } from "../viewer/pdfCrop";
+import { CopyWarnings } from "./CopyWarnings";
 import {
 	type Chosen,
 	DigitalIdFlow,
 	PICTURE_SHARE,
 	signatureAppearance,
 } from "./DigitalId";
-import { CopyWarnings } from "./MarkUp";
+import { FillPage, type Press, isTap } from "./PdfPageCanvas";
 import { SignaturePad } from "./SignaturePad";
 import { StampPad } from "./StampPad";
 import s from "./Tools.module.css";
 import { blockerMessage, signatureCaption } from "./certificate";
+
+export { FillPage, isTap, type Press };
 
 /** `digital`: the place of a digital signature (a digital ID's), with
  * the picture it shows. */
@@ -169,93 +174,91 @@ interface Widget {
 	defaultAppearanceData?: { fontSize?: number };
 }
 
-/** pdf.js's `AnnotationMode.ENABLE_FORMS`: the page is drawn without the
- * form's fields, which are laid over it here instead. (pdf.js is loaded
- * later, on its own; only its types are imported here.) */
-const ENABLE_FORMS = 2;
-
-/** The fields of every page, and the pages with fields the file locks,
- * which are only seen as the file draws them. */
+/** The fields of every page, the pages with fields the file locks
+ * (only seen as the file draws them), and which pages have been scanned. */
 interface Form {
 	fields: Field[];
 	locked: Set<number>;
+	scanned: Set<number>;
 }
 
-/** The fields of every page, placed as shown. */
-async function readFields(doc: PDFDocumentProxy): Promise<Form> {
+/** Read one page's viewport size and editable form fields. */
+async function readPageForm(
+	doc: PDFDocumentProxy,
+	pageIndex: number,
+	budget: number,
+): Promise<{ size: [number, number]; fields: Field[]; locked: boolean }> {
+	const page = await doc.getPage(pageIndex + 1);
+	const view = whole(page, () => page.getViewport({ scale: 1 }));
+	const size: [number, number] = [view.width, view.height];
+	if (budget <= 0) return { size, fields: [], locked: false };
+	const widgets = (await page.getAnnotations({
+		intent: "display",
+	})) as Widget[];
 	const out: Field[] = [];
-	const locked = new Set<number>();
-	for (let n = 1; n <= doc.numPages && out.length < 2000; n++) {
-		const page = await doc.getPage(n);
-		const view = whole(page, () => page.getViewport({ scale: 1 }));
-		const widgets = (await page.getAnnotations({
-			intent: "display",
-		})) as Widget[];
-		for (const w of widgets) {
-			if (w.subtype !== "Widget") continue;
-			// Fields the file locks, or hides, are shown as it drew them: the
-			// page keeps its fields in the picture.
-			if (w.readOnly || w.pushButton || !w.fieldName) {
-				if (!w.hidden) locked.add(n - 1);
-				continue;
-			}
-			if (w.hidden) continue;
-			const [a, b, c, d] = view.convertToViewportRectangle(w.rect);
-			const box = {
-				page: n - 1,
-				x: Math.min(a, c) / view.width,
-				y: Math.min(b, d) / view.height,
-				w: Math.abs(c - a) / view.width,
-				h: Math.abs(d - b) / view.height,
-			};
-			if (box.w <= 0 || box.h <= 0) continue;
-			const pt = w.defaultAppearanceData?.fontSize ?? 0;
-			const base = {
-				...box,
-				name: w.fieldName,
-				size: pt > 0 ? pt / view.height : undefined,
-			};
-			if (w.fieldType === "Tx")
-				out.push({
-					...base,
-					kind: "text",
-					multiline: w.multiLine,
-					maxLength: w.maxLen || undefined,
-					initial: typeof w.fieldValue === "string" ? w.fieldValue : "",
-				});
-			else if (w.fieldType === "Btn" && w.checkBox)
-				out.push({
-					...base,
-					kind: "check",
-					on: w.exportValue ?? "Yes",
-					initial: !!w.fieldValue && w.fieldValue !== "Off",
-				});
-			else if (w.fieldType === "Btn" && w.radioButton)
-				out.push({
-					...base,
-					kind: "radio",
-					on: w.buttonValue ?? "",
-					initial: typeof w.fieldValue === "string" ? w.fieldValue : "",
-				});
-			else if (w.fieldType === "Ch")
-				out.push({
-					...base,
-					kind: "choice",
-					options: (w.options ?? []).map((o) => [
-						o.exportValue,
-						o.displayValue,
-					]),
-					initial: Array.isArray(w.fieldValue)
-						? String(w.fieldValue[0] ?? "")
-						: String(w.fieldValue ?? ""),
-				});
-			else if (w.fieldType === "Sig")
-				out.push({ ...base, kind: "signature", initial: "" });
-			// A kind not filled in here is left to the picture too.
-			else locked.add(n - 1);
+	let locked = false;
+	for (const w of widgets) {
+		if (w.subtype !== "Widget") continue;
+		// Fields the file locks, or hides, are shown as it drew them: the
+		// page keeps its fields in the picture.
+		if (w.readOnly || w.pushButton || !w.fieldName) {
+			if (!w.hidden) locked = true;
+			continue;
 		}
+		if (w.hidden) continue;
+		const [a, b, c, d] = view.convertToViewportRectangle(w.rect);
+		const box = {
+			page: pageIndex,
+			x: Math.min(a, c) / view.width,
+			y: Math.min(b, d) / view.height,
+			w: Math.abs(c - a) / view.width,
+			h: Math.abs(d - b) / view.height,
+		};
+		if (box.w <= 0 || box.h <= 0) continue;
+		const pt = w.defaultAppearanceData?.fontSize ?? 0;
+		const base = {
+			...box,
+			name: w.fieldName,
+			size: pt > 0 ? pt / view.height : undefined,
+		};
+		if (w.fieldType === "Tx")
+			out.push({
+				...base,
+				kind: "text",
+				multiline: w.multiLine,
+				maxLength: w.maxLen || undefined,
+				initial: typeof w.fieldValue === "string" ? w.fieldValue : "",
+			});
+		else if (w.fieldType === "Btn" && w.checkBox)
+			out.push({
+				...base,
+				kind: "check",
+				on: w.exportValue ?? "Yes",
+				initial: !!w.fieldValue && w.fieldValue !== "Off",
+			});
+		else if (w.fieldType === "Btn" && w.radioButton)
+			out.push({
+				...base,
+				kind: "radio",
+				on: w.buttonValue ?? "",
+				initial: typeof w.fieldValue === "string" ? w.fieldValue : "",
+			});
+		else if (w.fieldType === "Ch")
+			out.push({
+				...base,
+				kind: "choice",
+				options: (w.options ?? []).map((o) => [o.exportValue, o.displayValue]),
+				initial: Array.isArray(w.fieldValue)
+					? String(w.fieldValue[0] ?? "")
+					: String(w.fieldValue ?? ""),
+			});
+		else if (w.fieldType === "Sig")
+			out.push({ ...base, kind: "signature", initial: "" });
+		// A kind not filled in here is left to the picture too.
+		else locked = true;
+		if (out.length >= budget) break;
 	}
-	return { fields: out, locked };
+	return { size, fields: out, locked };
 }
 
 /** A picture of a mark the PDF's standard font cannot write (a tick,
@@ -272,33 +275,38 @@ async function picture(
 	const canvas = document.createElement("canvas");
 	canvas.width = w;
 	canvas.height = h;
-	const ctx = canvas.getContext("2d");
-	if (!ctx) throw new Error("no canvas");
-	ctx.strokeStyle = ink;
-	ctx.fillStyle = ink;
-	ctx.lineCap = "round";
-	ctx.lineJoin = "round";
-	if (item.kind === "check" || item.kind === "cross") {
-		ctx.lineWidth = Math.max(2, Math.min(w, h) * 0.12);
-		ctx.beginPath();
-		if (item.kind === "check") {
-			ctx.moveTo(w * 0.16, h * 0.55);
-			ctx.lineTo(w * 0.42, h * 0.8);
-			ctx.lineTo(w * 0.86, h * 0.2);
+	try {
+		const ctx = canvas.getContext("2d");
+		if (!ctx) throw new Error("no canvas");
+		ctx.strokeStyle = ink;
+		ctx.fillStyle = ink;
+		ctx.lineCap = "round";
+		ctx.lineJoin = "round";
+		if (item.kind === "check" || item.kind === "cross") {
+			ctx.lineWidth = Math.max(2, Math.min(w, h) * 0.12);
+			ctx.beginPath();
+			if (item.kind === "check") {
+				ctx.moveTo(w * 0.16, h * 0.55);
+				ctx.lineTo(w * 0.42, h * 0.8);
+				ctx.lineTo(w * 0.86, h * 0.2);
+			} else {
+				ctx.moveTo(w * 0.2, h * 0.2);
+				ctx.lineTo(w * 0.8, h * 0.8);
+				ctx.moveTo(w * 0.8, h * 0.2);
+				ctx.lineTo(w * 0.2, h * 0.8);
+			}
+			ctx.stroke();
 		} else {
-			ctx.moveTo(w * 0.2, h * 0.2);
-			ctx.lineTo(w * 0.8, h * 0.8);
-			ctx.moveTo(w * 0.8, h * 0.2);
-			ctx.lineTo(w * 0.2, h * 0.8);
+			ctx.font = `${h / 1.2}px ${getComputedStyle(document.body).fontFamily}`;
+			ctx.textBaseline = "middle";
+			ctx.direction = "inherit";
+			ctx.fillText(item.text ?? "", 0, h / 2, w);
 		}
-		ctx.stroke();
-	} else {
-		ctx.font = `${h / 1.2}px ${getComputedStyle(document.body).fontFamily}`;
-		ctx.textBaseline = "middle";
-		ctx.direction = "inherit";
-		ctx.fillText(item.text ?? "", 0, h / 2, w);
+		return pngBytes(canvas.toDataURL("image/png"));
+	} finally {
+		canvas.width = 0;
+		canvas.height = 0;
 	}
-	return pngBytes(canvas.toDataURL("image/png"));
 }
 
 /**
@@ -331,7 +339,7 @@ export function FillSign({
 	/** The page to open at, from 0. */
 	startPage?: number;
 	onClose: () => void;
-	onSaved?: (saved: SavedFile) => void;
+	onSaved?: (saved: SavedFile, size?: number) => void;
 }) {
 	const [form, setForm] = useState<Form | null>(null);
 	const fields = form?.fields ?? null;
@@ -375,28 +383,103 @@ export function FillSign({
 	const [sizes, setSizes] = useState<Array<[number, number]>>([]);
 	const scroller = useRef<HTMLDivElement>(null);
 	const editor = useRef<HTMLDivElement>(null);
+	const alive = useRef(true);
+	const savingRef = useRef(false);
+	const forgettingRef = useRef(false);
+	const [forgetting, setForgetting] = useState<string | null>(null);
 
 	useEffect(() => {
-		let alive = true;
-		readFields(doc)
-			.then((found) => alive && setForm(found))
-			.catch(() => alive && setForm({ fields: [], locked: new Set() }));
-		// Each page's size as shown, in points, for laying the pages out.
-		(async () => {
-			const out: Array<[number, number]> = [];
-			for (let n = 1; n <= doc.numPages; n++) {
-				const page = await doc.getPage(n);
-				const view = whole(page, () => page.getViewport({ scale: 1 }));
-				out.push([view.width, view.height]);
-			}
-			if (alive) setSizes(out);
-		})().catch(() => {});
-		loadSignatures().then((list) => alive && setSignatures(list));
-		loadStamps().then((list) => alive && setStamps(list));
+		alive.current = true;
 		return () => {
-			alive = false;
+			alive.current = false;
 		};
-	}, [doc]);
+	}, []);
+
+	useEffect(() => {
+		let live = true;
+		// Load the requested page first so large PDFs render immediately,
+		// then scan remaining pages in a single pass with cancellation checks.
+		(async () => {
+			const count = doc.numPages;
+			if (count <= 0) {
+				if (live) {
+					setSizes([]);
+					setForm({ fields: [], locked: new Set(), scanned: new Set() });
+				}
+				return;
+			}
+			const first = Math.max(0, Math.min(count - 1, startPage));
+			const foundFields: Field[] = [];
+			const locked = new Set<number>();
+			const scanned = new Set<number>();
+			const firstInfo = await readPageForm(doc, first, 2000).catch(() => ({
+				size: [600, 800] as [number, number],
+				fields: [] as Field[],
+				locked: false,
+			}));
+			if (!live) return;
+			foundFields.push(...firstInfo.fields);
+			if (firstInfo.locked) locked.add(first);
+			scanned.add(first);
+			const out: Array<[number, number]> = Array.from(
+				{ length: count },
+				() => firstInfo.size,
+			);
+			setSizes(out);
+			setForm({
+				fields: [...foundFields],
+				locked: new Set(locked),
+				scanned: new Set(scanned),
+			});
+			let dirtyBatch = false;
+			let batchCount = 0;
+			const flush = () => {
+				if (!live || !dirtyBatch) return;
+				dirtyBatch = false;
+				setSizes([...out]);
+				setForm({
+					fields: [...foundFields],
+					locked: new Set(locked),
+					scanned: new Set(scanned),
+				});
+			};
+			for (let p = 0; p < count; p++) {
+				if (!live) return;
+				if (p === first) continue;
+				const info = await readPageForm(
+					doc,
+					p,
+					2000 - foundFields.length,
+				).catch(() => ({
+					size: firstInfo.size,
+					fields: [] as Field[],
+					locked: false,
+				}));
+				if (!live) return;
+				out[p] = info.size;
+				if (info.fields.length) foundFields.push(...info.fields);
+				if (info.locked) locked.add(p);
+				scanned.add(p);
+				dirtyBatch = true;
+				if (++batchCount >= 16) {
+					batchCount = 0;
+					flush();
+				}
+			}
+			flush();
+		})().catch(() => {
+			if (live) setForm({ fields: [], locked: new Set(), scanned: new Set() });
+		});
+		loadSignatures()
+			.then((list) => live && setSignatures(list))
+			.catch(() => {});
+		loadStamps()
+			.then((list) => live && setStamps(list))
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [doc, startPage]);
 
 	// Opened from a page: that page, once the pages are laid out.
 	const placed = useRef(false);
@@ -412,12 +495,36 @@ export function FillSign({
 	useLayoutEffect(() => {
 		const el = scroller.current;
 		if (!el) return;
-		const fit = () => setWidth(Math.min(900, el.clientWidth - 24));
-		fit();
-		const ro = new ResizeObserver(fit);
+		const measure = () => setWidth(Math.min(900, el.clientWidth - 24));
+		measure();
+		const fit = fitWhenSettled(measure);
+		const ro = new ResizeObserver(fit.run);
 		ro.observe(el);
-		return () => ro.disconnect();
+		return () => {
+			fit.stop();
+			ro.disconnect();
+		};
 	}, []);
+
+	const fieldsByPage = useMemo(() => {
+		const map = new Map<number, Field[]>();
+		if (!fields) return map;
+		for (const f of fields) {
+			const list = map.get(f.page);
+			if (list) list.push(f);
+			else map.set(f.page, [f]);
+		}
+		return map;
+	}, [fields]);
+	const itemsByPage = useMemo(() => {
+		const map = new Map<number, Item[]>();
+		for (const item of items) {
+			const list = map.get(item.page);
+			if (list) list.push(item);
+			else map.set(item.page, [item]);
+		}
+		return map;
+	}, [items]);
 
 	const value = (f: Field) => values[f.name] ?? f.initial;
 	const changedFields = useMemo<FieldValue[]>(() => {
@@ -464,12 +571,24 @@ export function FillSign({
 		setItems((list) => list.filter((item) => item.kind !== "digital"));
 	};
 
+	/** Where Discard goes: this editor's own close, or a close of the
+	 * whole document asked about here (state/leave). */
+	const leaveTo = useRef(onClose);
+	// A digital ID read and held is work too: leaving lets go of it, and
+	// its password would be asked for again.
+	const unsaved = dirty || !!digital;
 	const close = useCallback(() => {
-		if (dirty) setLeaving(true);
+		if (savingRef.current) return;
+		leaveTo.current = onClose;
+		if (unsaved) setLeaving(true);
 		else onClose();
-	}, [dirty, onClose]);
+	}, [unsaved, onClose]);
+	useLeaveGuard(unsaved, (go) => {
+		leaveTo.current = go;
+		setLeaving(true);
+	});
 	useBackClose("fill-sign", true, close);
-	useModalFocus(editor, () => {
+	const owns = useModalFocus(editor, () => {
 		if (tool === "digital" && !items.some((item) => item.kind === "digital"))
 			holdDigital(null);
 		if (tool || selected) {
@@ -483,18 +602,31 @@ export function FillSign({
 		setItems((list) =>
 			list.map((item) => (item.id === id ? { ...item, ...change } : item)),
 		);
-	const remove = (id: string) => {
-		// Without its mark, a digital signature that shows is not wanted.
-		if (items.some((item) => item.id === id && item.kind === "digital"))
-			holdDigital(null);
-		setItems((list) => list.filter((item) => item.id !== id));
-		setSelected(null);
-		setEditing(null);
-	};
+	// The list as it is now, for a callback that keeps one identity.
+	const itemsNow = useRef(items);
+	itemsNow.current = items;
+	const remove = useCallback(
+		(id: string) => {
+			// Without its mark, a digital signature that shows is not wanted.
+			if (
+				itemsNow.current.some(
+					(item) => item.id === id && item.kind === "digital",
+				)
+			)
+				holdDigital(null);
+			setItems((list) => list.filter((item) => item.id !== id));
+			setSelected(null);
+			setEditing(null);
+		},
+		[holdDigital],
+	);
 
 	// Delete takes away what is picked; Escape lets go of it.
+	const keyState = useRef({ editing, selected, remove });
+	keyState.current = { editing, selected, remove };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
+			if (!owns()) return;
 			if (!editor.current?.contains(e.target as Node)) return;
 			if (
 				(e.target as Element | null)?.closest(
@@ -502,10 +634,15 @@ export function FillSign({
 				)
 			)
 				return;
-			if (editing || !selected) return;
+			const {
+				editing: isEditing,
+				selected: picked,
+				remove: drop,
+			} = keyState.current;
+			if (isEditing || !picked) return;
 			if (e.key === "Delete" || e.key === "Backspace") {
 				e.preventDefault();
-				remove(selected);
+				drop(picked);
 			} else if (e.key === "Escape") {
 				e.stopPropagation();
 				setSelected(null);
@@ -513,11 +650,12 @@ export function FillSign({
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	});
+	}, [owns]);
 
 	// A tool chosen from the keyboard has no spot tapped for it: it is put
 	// in the middle of the page on screen, to be moved with the arrows.
 	const byKeys = useRef(false);
+	const moreByKeys = useRef(false);
 	/** The page most in view, and the middle of what is seen of it. */
 	const spotInView = () => {
 		const box = scroller.current;
@@ -547,6 +685,7 @@ export function FillSign({
 	}, [tool]);
 
 	const pick = (next: Tool, keyboard = false) => {
+		target.current = null;
 		byKeys.current = keyboard;
 		setAgain(null);
 		setSelected(null);
@@ -704,9 +843,7 @@ export function FillSign({
 			h = (w * pw) / ratio / ph;
 		} else if (tool === "text" || tool === "date") {
 			text =
-				tool === "date"
-					? new Date().toLocaleDateString(locale(), { dateStyle: "medium" })
-					: "";
+				tool === "date" ? formatDate(new Date(), { dateStyle: "medium" }) : "";
 			h = LINE;
 			w = Math.max(0.12, textWidth(text, h, pw, ph));
 		}
@@ -826,7 +963,37 @@ export function FillSign({
 		});
 	};
 
+	// The digital signature's chooser lists signatures, as "sign" does.
+	const forgetKept = async (kind: Kept | "digital", id: string) => {
+		if (forgettingRef.current) return;
+		forgettingRef.current = true;
+		setForgetting(id);
+		try {
+			if (kind === "stamp") {
+				const list = await forgetStamp(id);
+				if (!alive.current) return;
+				setStamps(list);
+				if (!list.length) setChooser(null);
+				return;
+			}
+			const list = await forgetSignature(id);
+			if (!alive.current) return;
+			setSignatures(list);
+			if (!list.some((x) => !!x.initials === (kind === "initials"))) {
+				target.current = null;
+				setChooser(null);
+			}
+		} catch {
+			if (alive.current) toast(t("Couldn't change saved data"));
+		} finally {
+			forgettingRef.current = false;
+			if (alive.current) setForgetting(null);
+		}
+	};
+
 	const save = async () => {
+		if (savingRef.current) return;
+		savingRef.current = true;
 		setSaving("busy");
 		const held = signing ? heldId.current : null;
 		try {
@@ -840,6 +1007,7 @@ export function FillSign({
 						marks: await marksOf(items),
 						flatten,
 					});
+			if (!alive.current) return;
 			const signedCopy =
 				!!held || items.some((i) => i.kind === "sign" || i.kind === "initials");
 			const saved = await backend.saveFile(
@@ -847,6 +1015,7 @@ export function FillSign({
 				bytes,
 				"application/pdf",
 			);
+			if (!alive.current) return;
 			if (!saved) {
 				setSaving("ask");
 				return;
@@ -854,9 +1023,10 @@ export function FillSign({
 			// Signed: the ID is let go at once.
 			if (held) holdDigital(null);
 			setSaving(null);
-			onSaved?.(saved);
+			onSaved?.(saved, bytes.byteLength);
 			onClose();
 		} catch (err) {
+			if (!alive.current) return;
 			if (held) {
 				const { PdfSignError } = await import("@/lib/sign");
 				if (err instanceof PdfSignError) {
@@ -874,6 +1044,8 @@ export function FillSign({
 						? t("Couldn't sign the copy")
 						: t("Couldn't save a copy"),
 			);
+		} finally {
+			savingRef.current = false;
 		}
 	};
 
@@ -907,6 +1079,7 @@ export function FillSign({
 		<Button
 			onClick={() => setSaving("ask")}
 			disabled={!dirty || saving === "busy"}
+			aria-busy={saving === "busy" || undefined}
 			data-testid="fill-save"
 		>
 			{/* A phone's bar beside the title has no room for the longer
@@ -947,7 +1120,12 @@ export function FillSign({
 			data-compact={compact || undefined}
 		>
 			<header className={s.fillBar} data-tauri-drag-region="deep">
-				<IconButton label={t("Close")} onClick={close} data-testid="fill-close">
+				<IconButton
+					label={t("Close")}
+					onClick={close}
+					disabled={saving === "busy"}
+					data-testid="fill-close"
+				>
 					<ArrowLeft size={22} className="pw-flip" />
 				</IconButton>
 				<div className={s.fillTitle} title={name}>
@@ -1172,53 +1350,104 @@ export function FillSign({
 				data-testid="fill-pages"
 			>
 				{!sizes.length && <Spinner label={t("Opening")} />}
-				{sizes.map(([pw, ph], page) => (
-					<FillPage
-						key={page}
-						doc={doc}
-						page={page}
-						width={pageWidth}
-						height={(pageWidth * ph) / pw}
-						placing={!!tool}
-						forms={form ? !form.locked.has(page) : null}
-						label={t("Page {n}: place it here", { n: page + 1 })}
-						onTap={(u, v) => {
-							if (tool) place(page, u, v);
-							else {
-								setSelected(null);
-								setEditing(null);
+				{sizes.map(([pw, ph], page) => {
+					const pageFields = fieldsByPage.get(page);
+					const pageItems = itemsByPage.get(page) ?? [];
+					const pageHeight = (pageWidth * ph) / pw;
+					const orderedSlots: Array<
+						| { kind: "field"; f: Field; i: number }
+						| {
+								kind: "radiogroup";
+								name: string;
+								group: Array<{ f: Field; i: number }>;
+						  }
+					> = [];
+					const radioGroups = new Map<string, Array<{ f: Field; i: number }>>();
+					if (pageFields) {
+						for (let i = 0; i < pageFields.length; i++) {
+							const f = pageFields[i];
+							if (f.kind === "radio") {
+								const existing = radioGroups.get(f.name);
+								if (existing) existing.push({ f, i });
+								else {
+									const group = [{ f, i }];
+									radioGroups.set(f.name, group);
+									orderedSlots.push({
+										kind: "radiogroup",
+										name: f.name,
+										group,
+									});
+								}
+							} else {
+								orderedSlots.push({ kind: "field", f, i });
 							}
-						}}
-					>
-						{fields
-							?.filter((f) => f.page === page)
-							.map((f, i) => (
-								<FieldInput
-									key={`${f.name}-${i}`}
-									onSign={
-										canMark &&
-										!signedIn(f, items) &&
-										(!onlyDigital || tool === "digital")
-											? () => signInto(f)
-											: undefined
-									}
-									locked={onlyDigital}
-									field={f}
-									value={value(f)}
-									pageHeight={(pageWidth * ph) / pw}
-									onChange={(v) =>
-										setValues((all) => ({ ...all, [f.name]: v }))
-									}
-								/>
-							))}
-						{items
-							.filter((item) => item.page === page)
-							.map((item) => (
+						}
+					}
+					return (
+						<FillPage
+							key={page}
+							doc={doc}
+							page={page}
+							width={pageWidth}
+							height={pageHeight}
+							placing={!!tool}
+							forms={form?.scanned.has(page) ? !form.locked.has(page) : null}
+							label={t("Page {n}: place it here", { n: page + 1 })}
+							onTap={(u, v) => {
+								if (tool) place(page, u, v);
+								else {
+									setSelected(null);
+									setEditing(null);
+								}
+							}}
+						>
+							{orderedSlots.map((slot) =>
+								slot.kind === "field" ? (
+									<FieldInput
+										key={`${slot.f.name}-${slot.i}`}
+										onSign={
+											canMark &&
+											!signedIn(slot.f, pageItems) &&
+											(!onlyDigital || tool === "digital")
+												? () => signInto(slot.f)
+												: undefined
+										}
+										locked={onlyDigital}
+										field={slot.f}
+										value={value(slot.f)}
+										pageHeight={pageHeight}
+										onChange={(v) =>
+											setValues((all) => ({ ...all, [slot.f.name]: v }))
+										}
+									/>
+								) : (
+									<div
+										key={`radio-${slot.name}`}
+										role="radiogroup"
+										data-radio-group={slot.name}
+										style={{ display: "contents" }}
+									>
+										{slot.group.map(({ f, i }) => (
+											<FieldInput
+												key={`${f.name}-${i}`}
+												locked={onlyDigital}
+												field={f}
+												value={value(f)}
+												pageHeight={pageHeight}
+												onChange={(v) =>
+													setValues((all) => ({ ...all, [f.name]: v }))
+												}
+											/>
+										))}
+									</div>
+								),
+							)}
+							{pageItems.map((item) => (
 								<PlacedItem
 									key={item.id}
 									item={item}
 									pageWidth={pageWidth}
-									pageHeight={(pageWidth * ph) / pw}
+									pageHeight={pageHeight}
 									ink={INKS[ink]}
 									label={
 										item.kind === "text"
@@ -1253,8 +1482,9 @@ export function FillSign({
 									onRemove={() => remove(item.id)}
 								/>
 							))}
-					</FillPage>
-				))}
+						</FillPage>
+					);
+				})}
 			</div>
 
 			<Sheet
@@ -1263,78 +1493,89 @@ export function FillSign({
 				onClose={() => setMoreOpen(false)}
 				testId="fill-more"
 			>
-				{tools
-					.filter(([kind]) => rare.includes(kind))
-					.map(([kind, label, icon]) => (
+				{moreOpen && (
+					<div
+						onKeyDownCapture={() => {
+							moreByKeys.current = true;
+						}}
+						onPointerDownCapture={() => {
+							moreByKeys.current = false;
+						}}
+					>
+						{tools
+							.filter(([kind]) => rare.includes(kind))
+							.map(([kind, label, icon]) => (
+								<SheetItem
+									key={kind}
+									icon={icon}
+									checked={tool === kind}
+									disabled={onlyDigital}
+									onClick={() => {
+										setMoreOpen(false);
+										pick(kind, moreByKeys.current);
+									}}
+									testId={`fill-tool-${kind}`}
+								>
+									{label}
+								</SheetItem>
+							))}
 						<SheetItem
-							key={kind}
-							icon={icon}
-							checked={tool === kind}
-							disabled={onlyDigital}
+							icon={<FileKey size={20} />}
+							hint={digitalHint}
+							checked={!!digital || tool === "digital"}
 							onClick={() => {
 								setMoreOpen(false);
-								pick(kind, false);
+								startDigital();
 							}}
-							testId={`fill-tool-${kind}`}
+							testId="fill-tool-digital"
 						>
-							{label}
+							{t("Sign with a digital ID")}
 						</SheetItem>
-					))}
-				<SheetItem
-					icon={<FileKey size={20} />}
-					hint={digitalHint}
-					checked={!!digital || tool === "digital"}
-					onClick={() => {
-						setMoreOpen(false);
-						startDigital();
-					}}
-					testId="fill-tool-digital"
-				>
-					{t("Sign with a digital ID")}
-				</SheetItem>
-				<SheetDivider />
-				{(["blue", "black"] as const).map((colour) => (
-					<SheetItem
-						key={colour}
-						icon={
-							<svg viewBox="0 0 20 20" aria-hidden="true">
-								<circle
-									cx="10"
-									cy="10"
-									r="8"
-									fill={INKS[colour]}
-									className={s.inkSwatch}
-								/>
-							</svg>
-						}
-						checked={ink === colour}
-						onClick={() => {
-							setInk(colour);
-							setMoreOpen(false);
-						}}
-						testId={`fill-ink-${colour}`}
-					>
-						{colour === "blue" ? t("Blue ink") : t("Black ink")}
-					</SheetItem>
-				))}
-				<SheetDivider />
-				<SheetItem
-					icon={<Plus size={20} />}
-					hint={`${Math.round(ZOOMS[zoom] * 100)}%`}
-					disabled={zoom === ZOOMS.length - 1}
-					onClick={() => setZoom((z) => Math.min(ZOOMS.length - 1, z + 1))}
-					testId="fill-zoom-in"
-				>
-					{t("Zoom in")}
-				</SheetItem>
-				<SheetItem
-					icon={<Minus size={20} />}
-					disabled={zoom === 0}
-					onClick={() => setZoom((z) => Math.max(0, z - 1))}
-					testId="fill-zoom-out"
-				>
-					{t("Zoom out")}
-				</SheetItem>
+						<SheetDivider />
+						{(["blue", "black"] as const).map((colour) => (
+							<SheetItem
+								key={colour}
+								icon={
+									<svg viewBox="0 0 20 20" aria-hidden="true">
+										<circle
+											cx="10"
+											cy="10"
+											r="8"
+											fill={INKS[colour]}
+											className={s.inkSwatch}
+										/>
+									</svg>
+								}
+								checked={ink === colour}
+								onClick={() => {
+									setInk(colour);
+									setMoreOpen(false);
+								}}
+								testId={`fill-ink-${colour}`}
+							>
+								{colour === "blue" ? t("Blue ink") : t("Black ink")}
+							</SheetItem>
+						))}
+						<SheetDivider />
+						<SheetItem
+							icon={<Plus size={20} />}
+							hint={`${Math.round(ZOOMS[zoom] * 100)}%`}
+							disabled={zoom === ZOOMS.length - 1}
+							onClick={() => setZoom((z) => Math.min(ZOOMS.length - 1, z + 1))}
+							testId="fill-zoom-in"
+						>
+							{t("Zoom in")}
+						</SheetItem>
+						<SheetItem
+							icon={<Minus size={20} />}
+							disabled={zoom === 0}
+							onClick={() => setZoom((z) => Math.max(0, z - 1))}
+							testId="fill-zoom-out"
+						>
+							{t("Zoom out")}
+						</SheetItem>
+					</div>
+				)}
 			</Sheet>
 
 			{chooser && (
@@ -1378,20 +1619,9 @@ export function FillSign({
 										? t("Forget this stamp")
 										: t("Forget this signature")
 								}
-								onClick={async () => {
-									if (chooser === "stamp") {
-										const list = await forgetStamp(sig.id);
-										setStamps(list);
-										if (!list.length) setChooser(null);
-										return;
-									}
-									const list = await forgetSignature(sig.id);
-									setSignatures(list);
-									if (
-										!list.some((x) => !!x.initials === (chooser === "initials"))
-									)
-										setChooser(null);
-								}}
+								disabled={forgetting !== null}
+								aria-busy={forgetting === sig.id || undefined}
+								onClick={() => void forgetKept(chooser, sig.id)}
 							>
 								<Trash2 size={18} />
 							</IconButton>
@@ -1486,6 +1716,7 @@ export function FillSign({
 							<Button
 								onClick={save}
 								disabled={saving === "busy" || (signing && othersPending)}
+								aria-busy={saving === "busy" || undefined}
 								data-testid="fill-save-go"
 							>
 								{saving !== "busy"
@@ -1552,7 +1783,10 @@ export function FillSign({
 							</Button>
 							<Button
 								variant="danger"
-								onClick={onClose}
+								onClick={() => {
+									setLeaving(false);
+									leaveTo.current();
+								}}
 								data-testid="fill-discard"
 							>
 								{t("Discard")}
@@ -1581,179 +1815,16 @@ function signedIn(field: Field, items: Item[]): boolean {
 	);
 }
 
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+
 /** How wide a line of text is, as a share of the page's width. */
 function textWidth(text: string, h: number, pw: number, ph: number): number {
-	const ctx = document.createElement("canvas").getContext("2d");
-	if (!ctx) return 0.3;
+	if (measureCtx === undefined)
+		measureCtx = document.createElement("canvas").getContext("2d");
+	if (!measureCtx) return 0.3;
 	const size = (h * ph) / 1.2;
-	ctx.font = `${size}px Helvetica, Arial, sans-serif`;
-	return (ctx.measureText(text || "M").width + size * 0.4) / pw;
-}
-
-/** Where and when a press on a page began. */
-export interface Press {
-	id: number;
-	x: number;
-	y: number;
-	at: number;
-}
-
-/** Whether a press that ended here was a tap: it hardly moved and was
- * short. A press that scrolled ends in `pointercancel` instead, or moves
- * further than this. */
-export function isTap(
-	from: Press,
-	to: { clientX: number; clientY: number; timeStamp: number },
-): boolean {
-	return (
-		Math.hypot(to.clientX - from.x, to.clientY - from.y) < 8 &&
-		to.timeStamp - from.at < 500
-	);
-}
-
-/** One page: its picture, drawn once it is near the screen, under the
- * fields and marks laid over it. */
-export function FillPage({
-	doc,
-	page,
-	width,
-	height,
-	onTap,
-	placing,
-	forms,
-	label,
-	children,
-}: {
-	doc: PDFDocumentProxy;
-	page: number;
-	width: number;
-	height: number;
-	/** A tool is chosen: a tap puts something here. */
-	placing: boolean;
-	/** The form's fields are laid over the page, so it is drawn without
-	 * them; null: not known yet, so not drawn yet. Left out, the page is
-	 * drawn as the file shows it. */
-	forms?: boolean | null;
-	/** What Enter does on the page while placing, said aloud. */
-	label?: string;
-	onTap: (u: number, v: number) => void;
-	children: React.ReactNode;
-}) {
-	const box = useRef<HTMLDivElement>(null);
-	const canvas = useRef<HTMLCanvasElement>(null);
-	const [near, setNear] = useState(false);
-	// Where a press began: a mark is placed when it ends as a tap, so a
-	// finger that scrolls the page puts nothing on it.
-	const down = useRef<Press | null>(null);
-
-	useEffect(() => {
-		const el = box.current;
-		if (!el) return;
-		const io = new IntersectionObserver(
-			([entry]) => setNear(entry.isIntersecting),
-			{ rootMargin: "800px 0px" },
-		);
-		io.observe(el);
-		return () => io.disconnect();
-	}, []);
-
-	useEffect(() => {
-		if (!near || width < 50 || forms === null) return;
-		let alive = true;
-		let task: { cancel(): void; promise: Promise<void> } | null = null;
-		const timer = window.setTimeout(async () => {
-			const proxy = await doc.getPage(page + 1);
-			const el = canvas.current;
-			const ctx = el?.getContext("2d");
-			if (!alive || !el || !ctx) return;
-			const density = Math.min(2, window.devicePixelRatio || 1);
-			// The whole page, whatever the reader has cropped on screen.
-			const base = whole(proxy, () => proxy.getViewport({ scale: 1 }));
-			const viewport = whole(proxy, () =>
-				proxy.getViewport({ scale: (width * density) / base.width }),
-			);
-			el.width = Math.ceil(viewport.width);
-			el.height = Math.ceil(viewport.height);
-			task = proxy.render({
-				canvasContext: ctx,
-				viewport,
-				annotationMode: forms ? ENABLE_FORMS : undefined,
-			});
-			await task.promise.catch(() => {});
-			if (alive) el.dataset.drawn = "1";
-		}, 60);
-		return () => {
-			alive = false;
-			window.clearTimeout(timer);
-			task?.cancel();
-		};
-	}, [doc, page, near, width, forms]);
-
-	return (
-		<div
-			ref={box}
-			className={s.fillPage}
-			style={{ width, height }}
-			data-testid="fill-page"
-			data-page={page}
-			// The file's own fields show under ours: ours hide them.
-			data-ghosts={forms === false || undefined}
-			// While a tool is in hand, Enter puts it on the page, in the
-			// middle of what is seen of it.
-			tabIndex={placing ? 0 : undefined}
-			role={placing ? "button" : undefined}
-			aria-label={placing ? label : undefined}
-			onKeyDown={(e) => {
-				if (!placing || e.target !== e.currentTarget) return;
-				if (e.key !== "Enter" && e.key !== " ") return;
-				e.preventDefault();
-				const r = e.currentTarget.getBoundingClientRect();
-				const top = Math.max(r.top, 0);
-				const bottom = Math.min(r.bottom, window.innerHeight);
-				onTap(0.5, ((top + bottom) / 2 - r.top) / r.height);
-			}}
-			onPointerDown={(e) => {
-				// A second finger: the two of them scroll, nothing is placed.
-				if (
-					down.current &&
-					down.current.id !== e.pointerId &&
-					e.timeStamp - down.current.at < 500
-				) {
-					down.current = null;
-					return;
-				}
-				if (e.target !== e.currentTarget && e.target !== canvas.current) return;
-				if (e.pointerType === "mouse" && e.button !== 0) return;
-				// The text placed here takes the keyboard: the tap must not
-				// take it back to the page.
-				if (placing) e.preventDefault();
-				down.current = {
-					id: e.pointerId,
-					x: e.clientX,
-					y: e.clientY,
-					at: e.timeStamp,
-				};
-			}}
-			onPointerUp={(e) => {
-				const d = down.current;
-				if (!d || d.id !== e.pointerId) return;
-				down.current = null;
-				if (!isTap(d, e)) return;
-				const r = e.currentTarget.getBoundingClientRect();
-				onTap((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
-			}}
-			// The browser took the touch over to scroll.
-			onPointerCancel={() => {
-				down.current = null;
-			}}
-		>
-			{/* The page's own text is drawn left to right whatever the app's
-			 * language: pdf.js places each letter, and a right-to-left
-			 * canvas would anchor each one at its right edge. */}
-			<canvas ref={canvas} dir="ltr" className={s.fillCanvas} />
-			{children}
-		</div>
-	);
+	measureCtx.font = `${size}px Helvetica, Arial, sans-serif`;
+	return (measureCtx.measureText(text || "M").width + size * 0.4) / pw;
 }
 
 const at = (b: Box): CSSProperties => ({
@@ -1786,6 +1857,7 @@ function FieldInput({
 			<button
 				type="button"
 				className={s.fieldSign}
+				aria-label={t("Sign here")}
 				style={at(field)}
 				onClick={onSign}
 				data-testid="fill-sign-here"
@@ -2133,6 +2205,7 @@ function PlacedItem({
 					}}
 					value={item.text ?? ""}
 					dir="auto"
+					aria-label={item.kind === "date" ? t("Date") : t("Text")}
 					placeholder={t("Type here")}
 					onChange={(e) => onText(e.target.value)}
 					onKeyDown={(e) => {

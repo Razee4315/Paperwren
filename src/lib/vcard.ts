@@ -46,6 +46,27 @@ function birthday(s: string): string {
 		.replace(/^(\d{4})(\d{2})(\d{2})(?=T|$)/, "$1-$2-$3")
 		.replace(/^--(\d{2})(\d{2})$/, "--$1-$2");
 }
+function splitVCardLine(
+	line: string,
+): { header: string[]; value: string } | null {
+	const header: string[] = [];
+	let inQuote = false;
+	let start = 0;
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i];
+		if (ch === '"') {
+			inQuote = !inQuote;
+		} else if (!inQuote && ch === ";") {
+			header.push(line.slice(start, i));
+			start = i + 1;
+		} else if (!inQuote && ch === ":") {
+			header.push(line.slice(start, i));
+			return { header, value: line.slice(i + 1) };
+		}
+	}
+	return null;
+}
+
 /** Read what survives a malformed card, including a final card without END. */
 export function parseVCard(input: ArrayBuffer | string): Contact[] {
 	let raw: string;
@@ -71,24 +92,38 @@ export function parseVCard(input: ArrayBuffer | string): Contact[] {
 		}
 	}
 	const lines: string[] = [];
+	let chunks: string[] = [];
+	let isQp = false;
+	let isB64 = false;
+	let endsWithEq = false;
+	const flushLine = () => {
+		if (!chunks.length) return;
+		lines.push(chunks.length === 1 ? chunks[0] : chunks.join(""));
+		chunks = [];
+	};
 	for (const line of raw.replace(/^\uFEFF/, "").split(/\r\n|\n|\r/)) {
-		const prev = lines[lines.length - 1];
-		if (
-			prev &&
-			/;ENCODING="?QUOTED-PRINTABLE"?[;:]/i.test(prev) &&
-			prev.endsWith("=")
-		)
-			lines[lines.length - 1] = prev.slice(0, -1) + line.replace(/^[ \t]/, "");
-		else if (prev && /^[ \t]/.test(line))
-			lines[lines.length - 1] += line.slice(1);
-		else if (
-			prev &&
-			/;ENCODING="?(?:BASE64|b)"?[;:]/i.test(prev) &&
-			/^[A-Za-z0-9+/=]+$/.test(line)
-		)
-			lines[lines.length - 1] += line;
-		else lines.push(line);
+		if (chunks.length > 0 && isQp && endsWithEq) {
+			chunks[chunks.length - 1] = chunks[chunks.length - 1].slice(0, -1);
+			const next = line.replace(/^[ \t]/, "");
+			chunks.push(next);
+			endsWithEq = next.endsWith("=");
+		} else if (chunks.length > 0 && (line[0] === " " || line[0] === "\t")) {
+			const next = line.slice(1);
+			chunks.push(next);
+			endsWithEq = isQp && next.endsWith("=");
+		} else if (chunks.length > 0 && isB64 && /^[A-Za-z0-9+/=]+$/.test(line)) {
+			chunks.push(line);
+		} else {
+			flushLine();
+			chunks = [line];
+			const colon = line.indexOf(":");
+			const head = colon >= 0 ? line.slice(0, colon + 1) : line;
+			isQp = /;ENCODING="?QUOTED-PRINTABLE"?[;:]/i.test(head);
+			isB64 = !isQp && /;ENCODING="?(?:BASE64|b)"?[;:]/i.test(head);
+			endsWithEq = isQp && line.endsWith("=");
+		}
 	}
+	flushLine();
 	const contacts: Contact[] = [];
 	let card: Contact | null = null;
 	let fallback = "";
@@ -113,9 +148,9 @@ export function parseVCard(input: ArrayBuffer | string): Contact[] {
 		}
 		if (!card || card.values.length >= 1000) continue;
 		try {
-			const match = /^((?:[^":]|"[^"]*")*):(.*)$/.exec(line);
-			if (!match) continue;
-			const header = match[1].split(/;(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+			const split = splitVCardLine(line);
+			if (!split) continue;
+			const { header } = split;
 			const key = (header.shift() ?? "").split(".").pop()?.toUpperCase();
 			const params: Record<string, string> = {};
 			const types: string[] = [];
@@ -129,7 +164,7 @@ export function parseVCard(input: ArrayBuffer | string): Contact[] {
 					if (k === "TYPE") types.push(...v.toLowerCase().split(","));
 				}
 			}
-			let value = match[2];
+			let value = split.value;
 			const encoding = params.ENCODING?.toUpperCase();
 			if (key === "PHOTO") {
 				if (

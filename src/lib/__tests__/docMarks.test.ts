@@ -4,6 +4,7 @@ import {
 	allMarks,
 	clearAllMarks,
 	contentKey,
+	contentKeyAsync,
 	fileSample,
 	loadMarkList,
 	loadMarks,
@@ -71,6 +72,40 @@ describe("knowing a file again", () => {
 	it("reads only the two ends of a large file", () => {
 		const big = new Uint8Array(5 << 20);
 		expect(fileSample(big).length).toBeLessThan(2.1 * (1 << 20));
+	});
+
+	it("matches synchronous contentKey when hashing asynchronously", async () => {
+		const small = fileSample(new Uint8Array(4000).map((_, i) => i & 0xff));
+		expect(await contentKeyAsync(small)).toBe(contentKey(small));
+
+		const sliced = small.subarray(13, 300);
+		expect(await contentKeyAsync(sliced)).toBe(contentKey(sliced));
+
+		const big = new Uint8Array(3 << 20);
+		big[0] = 42;
+		big[big.length - 1] = 99;
+		const bigSample = fileSample(big);
+		expect(await contentKeyAsync(bigSample)).toBe(contentKey(bigSample));
+	});
+
+	it("falls back to synchronous contentKey when WebCrypto rejects or is unavailable", async () => {
+		const sample = fileSample(new Uint8Array(512).fill(11));
+		const expected = contentKey(sample);
+		const subtle = globalThis.crypto?.subtle;
+		if (subtle) {
+			const spy = vi
+				.spyOn(subtle, "digest")
+				.mockRejectedValueOnce(new Error("insecure context"));
+			expect(await contentKeyAsync(sample)).toBe(expected);
+			spy.mockRestore();
+		}
+		const originalCrypto = globalThis.crypto;
+		vi.stubGlobal("crypto", undefined);
+		try {
+			expect(await contentKeyAsync(sample)).toBe(expected);
+		} finally {
+			vi.stubGlobal("crypto", originalCrypto);
+		}
 	});
 });
 

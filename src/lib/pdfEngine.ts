@@ -4,6 +4,7 @@
  */
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { isDesktop } from "./env";
 import workerUrl from "./pdfWorker?worker&url";
 
 /** Where pdf.js finds its character maps and standard fonts: beside
@@ -20,16 +21,36 @@ export const pdfAsset = (dir: string) =>
  * orientation, which a PDF must ignore: a page that is a phone photo
  * came out turned on its side on Android only (#80). pdf.js's own
  * decoder draws the picture as stored, as every other reader does.
+ *
+ * A phone downscales oversized embedded images in the PDF worker rather
+ * than dropping them (#104) or allocating unbounded RGBA bitmaps in the
+ * WebView (#94, #106): `canvasMaxAreaInBytes` (16 MiB RGBA = 4 MP)
+ * matches `ImageResizer`'s 2048px floor and keeps decoded scans aligned
+ * with what a phone canvas can draw, asking `ImageResizer` to shrink
+ * larger camera scans into a compact `ImageBitmap`. A tool that rewrites
+ * pages into a new file (`viewing = false`) keeps full input resolution;
+ * desktop has no limit.
  */
-export function documentOptions() {
+export function documentOptions(viewing = false) {
 	return {
 		isEvalSupported: false,
 		isImageDecoderSupported: false,
+		maxImageSize: -1,
+		canvasMaxAreaInBytes: viewing && !isDesktop ? MAX_PHONE_IMAGE_BYTES : -1,
 		cMapUrl: pdfAsset("cmaps"),
 		cMapPacked: true,
 		standardFontDataUrl: pdfAsset("standard_fonts"),
 	};
 }
+
+/** Max RGBA byte budget before pdf.js's worker downscales an image on a
+ * phone (`canvasMaxAreaInBytes = 16 MiB` -> 4 MP `ImageResizer` cap). */
+const MAX_PHONE_IMAGE_BYTES = 16 * 1024 * 1024;
+
+let loadedEngine: Promise<{
+	pdfjs: typeof import("pdfjs-dist/legacy/build/pdf.mjs");
+	viewer: typeof import("pdfjs-dist/legacy/web/pdf_viewer.mjs");
+}> | null = null;
 
 /**
  * The legacy build, not the modern one: the modern build needs a
@@ -38,14 +59,22 @@ export function documentOptions() {
  * no PDF at all. Its worker is built by Vite (pdfWorker.ts) so it is
  * lowered and filled in the same way as the app.
  */
-export async function loadEngine() {
-	const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-	pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-	startSpare();
-	// pdf_viewer.mjs reads the core library from this global.
-	(globalThis as { pdfjsLib?: unknown }).pdfjsLib = pdfjs;
-	const viewer = await import("pdfjs-dist/legacy/web/pdf_viewer.mjs");
-	return { pdfjs, viewer };
+export function loadEngine() {
+	if (!loadedEngine) {
+		loadedEngine = (async () => {
+			const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+			pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+			startSpare();
+			// pdf_viewer.mjs reads the core library from this global.
+			(globalThis as { pdfjsLib?: unknown }).pdfjsLib = pdfjs;
+			const viewer = await import("pdfjs-dist/legacy/web/pdf_viewer.mjs");
+			return { pdfjs, viewer };
+		})().catch((err) => {
+			loadedEngine = null;
+			throw err;
+		});
+	}
+	return loadedEngine;
 }
 
 /**
@@ -56,10 +85,46 @@ export async function loadEngine() {
  */
 let spare: Worker | null = null;
 let refill = 0;
+let idleTimer = 0;
+let activeDocs = 0;
+const SPARE_AFTER = 5000;
+/** Terminate an unused spare worker after the last PDF closes. */
+const SPARE_IDLE_MS = 60_000;
+
+function lowMemory(): boolean {
+	const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+	return typeof mem === "number" && mem <= 4;
+}
+
+/** Phones skip the idle spare worker: an extra PDF worker holds ~25–40 MiB
+ * in the Android WebView renderer process even on high-RAM phones (#106). */
+function canSpare(): boolean {
+	return isDesktop && !lowMemory();
+}
+
+function dropSpare() {
+	window.clearTimeout(refill);
+	refill = 0;
+	if (spare) {
+		spare.terminate();
+		spare = null;
+	}
+}
+
+function scheduleIdle() {
+	window.clearTimeout(idleTimer);
+	idleTimer = window.setTimeout(() => {
+		idleTimer = 0;
+		if (activeDocs === 0) dropSpare();
+	}, SPARE_IDLE_MS);
+}
+
 function startSpare() {
-	if (spare || typeof Worker === "undefined") return;
+	if (spare || typeof Worker === "undefined" || !canSpare() || activeDocs > 1)
+		return;
 	try {
 		spare = new Worker(workerUrl, { type: "module" });
+		if (activeDocs === 0) scheduleIdle();
 	} catch {
 		spare = null;
 	}
@@ -75,29 +140,44 @@ export function documentWorker(pdfjs: Engine): {
 	worker?: PdfWorker;
 	release: () => void;
 } {
+	activeDocs++;
+	window.clearTimeout(idleTimer);
+	idleTimer = 0;
 	const port = spare;
 	spare = null;
-	// The next one, once this document has had the computer to itself.
+	// The next one, once this document has had the computer to itself,
+	// unless multiple PDFs are open or the device has little memory.
 	window.clearTimeout(refill);
-	refill = window.setTimeout(startSpare, SPARE_AFTER);
-	if (!port) return { release: () => {} };
+	refill = 0;
+	if (activeDocs <= 1 && canSpare())
+		refill = window.setTimeout(startSpare, SPARE_AFTER);
+
+	let released = false;
+	const markClosed = () => {
+		if (released) return;
+		released = true;
+		activeDocs = Math.max(0, activeDocs - 1);
+		if (activeDocs === 0) scheduleIdle();
+	};
+	if (!port) return { release: markClosed };
 	let worker: PdfWorker;
 	try {
 		// (pdf.js types the port as never given; it takes a Worker.)
 		worker = new pdfjs.PDFWorker({ port: port as never });
 	} catch {
 		port.terminate();
-		return { release: () => {} };
+		return { release: markClosed };
 	}
 	return {
 		worker,
 		release: () => {
+			if (released) return;
 			worker.destroy();
 			port.terminate();
+			markClosed();
 		},
 	};
 }
-const SPARE_AFTER = 5000;
 
 /** A PDF opened for drawing its pages (a tool's thumbnails, Fill &
  * sign from a tool). pdf.js is handed a copy: the bytes stay usable. */

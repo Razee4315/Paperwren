@@ -8,6 +8,7 @@ import { hintFor, matches } from "@/lib/shortcuts";
 import { holdScreen } from "@/lib/wake";
 import { useBackClose } from "@/state/navigation";
 import { IconButton } from "@/ui";
+import { useModalFocus } from "@/ui/Overlay";
 import {
 	ChevronLeft,
 	ChevronRight,
@@ -47,13 +48,26 @@ export function clockOf(ms: number): string {
 }
 
 /** The time the show has run, which can be paused and started again. */
-function useStopwatch() {
+function useStopwatch(visible: boolean) {
 	const [, tick] = useState(0);
 	const run = useRef({ since: Date.now(), banked: 0, paused: false });
+	const paused = run.current.paused;
 	useEffect(() => {
-		const id = window.setInterval(() => tick((n) => n + 1), 500);
-		return () => window.clearInterval(id);
-	}, []);
+		let id: number | undefined;
+		const sync = () => {
+			window.clearInterval(id);
+			if (visible && !paused && !document.hidden) {
+				tick((n) => n + 1);
+				id = window.setInterval(() => tick((n) => n + 1), 500);
+			}
+		};
+		sync();
+		document.addEventListener("visibilitychange", sync);
+		return () => {
+			window.clearInterval(id);
+			document.removeEventListener("visibilitychange", sync);
+		};
+	}, [visible, paused]);
 	const now = run.current;
 	const elapsed = now.banked + (now.paused ? 0 : Date.now() - now.since);
 	return {
@@ -77,10 +91,24 @@ function useStopwatch() {
 	};
 }
 
+let clockLocale: string | undefined;
+let clockFormat: Intl.DateTimeFormat | null = null;
+function formatClock(now: number): string {
+	const loc = locale();
+	if (!clockFormat || clockLocale !== loc) {
+		clockLocale = loc;
+		clockFormat = new Intl.DateTimeFormat(loc, {
+			hour: "numeric",
+			minute: "2-digit",
+		});
+	}
+	return clockFormat.format(now);
+}
+
 /** The stopwatch and the time of day, ticking on their own so the
  * slides are not drawn again every second. */
-function PresenterTime() {
-	const watch = useStopwatch();
+function PresenterTime({ visible }: { visible: boolean }) {
+	const watch = useStopwatch(visible);
 	return (
 		<div className={s.presenterTime}>
 			<span className={s.presenterWatch} data-testid="presenter-watch">
@@ -100,12 +128,7 @@ function PresenterTime() {
 			>
 				<RotateCcw size={18} />
 			</IconButton>
-			<span className={s.presenterClock}>
-				{new Date().toLocaleTimeString(locale(), {
-					hour: "numeric",
-					minute: "2-digit",
-				})}
-			</span>
+			<span className={s.presenterClock}>{formatClock(Date.now())}</span>
 		</div>
 	);
 }
@@ -124,6 +147,7 @@ function PresenterTime() {
  * turning the slide.
  */
 export function Present({
+	active = true,
 	width,
 	height,
 	total,
@@ -133,6 +157,7 @@ export function Present({
 	notes,
 	onClose,
 }: {
+	active?: boolean;
 	/** Slide size in CSS px. */
 	width: number;
 	height: number;
@@ -153,7 +178,6 @@ export function Present({
 	const [noted, setNoted] = useState(false);
 	const [presenter, setPresenter] = useState(false);
 	const [laser, setLaser] = useState(false);
-	const [dot, setDot] = useState<{ x: number; y: number } | null>(null);
 	const [room, setRoom] = useState({
 		w: window.innerWidth,
 		h: window.innerHeight,
@@ -161,11 +185,14 @@ export function Present({
 
 	const root = useRef<HTMLDivElement>(null);
 	const track = useRef<HTMLDivElement>(null);
+	const dotRef = useRef<HTMLSpanElement>(null);
+	const trackRect = useRef<DOMRect | null>(null);
 	const indexRef = useRef(index);
 	indexRef.current = index;
 
 	const close = useCallback(() => onClose(indexRef.current), [onClose]);
 	useBackClose("present", true, close);
+	const owns = useModalFocus(root, close);
 
 	useLayoutEffect(() => {
 		const fit = () => {
@@ -178,6 +205,13 @@ export function Present({
 		window.addEventListener("resize", fit);
 		return () => window.removeEventListener("resize", fit);
 	}, [width, height]);
+
+	// Cache the track bounding box whenever layout changes so laser moves
+	// never trigger layout reads or React re-renders.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when layout inputs change
+	useLayoutEffect(() => {
+		trackRect.current = track.current?.getBoundingClientRect() ?? null;
+	}, [laser, presenter, room, scale]);
 
 	// The real full screen. On Android the webview turns a page's request
 	// for it down, so the shell is asked instead: it hides the status and
@@ -271,6 +305,7 @@ export function Present({
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
+			if (!owns()) return;
 			if (e.ctrlKey || e.metaKey || e.altKey) return;
 			// Enter and Space press the show's own buttons; Tab brings them back.
 			const control = (e.target as HTMLElement | null)?.closest?.(
@@ -294,14 +329,13 @@ export function Present({
 			else if (matches(e, "presenter")) setPresenter((v) => !v);
 			else if (matches(e, "laser")) {
 				setLaser((v) => !v);
-				setDot(null);
 			} else return;
 			e.preventDefault();
 			e.stopPropagation();
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	}, [step, beyond, close, total, wake]);
+	}, [owns, step, beyond, close, total, wake]);
 
 	// The wheel turns slides, a notch at a time.
 	const wheeled = useRef(0);
@@ -322,13 +356,21 @@ export function Present({
 	const shift = (dx: number, animate: boolean) => {
 		const el = track.current;
 		if (!el) return;
-		el.style.transition = animate ? "transform 180ms ease-out" : "";
+		el.style.transition = animate ? "transform var(--t-med) var(--ease)" : "";
 		el.style.transform = dx ? `translateX(${dx}px)` : "";
 	};
 	const point = (e: React.PointerEvent) => {
-		const box = track.current?.getBoundingClientRect();
-		if (!box) return;
-		setDot({ x: e.clientX - box.left, y: e.clientY - box.top });
+		const box = trackRect.current ?? track.current?.getBoundingClientRect();
+		const el = dotRef.current;
+		if (!box || !el) return;
+		trackRect.current = box;
+		const x = e.clientX - box.left;
+		const y = e.clientY - box.top;
+		el.style.display = "";
+		el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+	};
+	const hideDot = () => {
+		if (dotRef.current) dotRef.current.style.display = "none";
 	};
 	const onDown = (e: React.PointerEvent) => {
 		// The presenter's panel is for reading (and selecting) the notes.
@@ -363,7 +405,7 @@ export function Present({
 	};
 	const onUp = (e: React.PointerEvent) => {
 		if (laser) {
-			if (e.pointerType !== "mouse") setDot(null);
+			if (e.pointerType !== "mouse") hideDot();
 			return;
 		}
 		const d = drag.current;
@@ -432,6 +474,9 @@ export function Present({
 			}}
 			data-testid="present"
 		>
+			<span className="visually-hidden" aria-live="polite">
+				{t("Slide {n} of {total}", { n: index + 1, total })}
+			</span>
 			<div ref={track} className={s.presentTrack} dir="ltr">
 				<div
 					key={index}
@@ -442,10 +487,11 @@ export function Present({
 				>
 					{render(index)}
 				</div>
-				{laser && dot && (
+				{laser && (
 					<span
+						ref={dotRef}
 						className={s.laser}
-						style={{ left: dot.x, top: dot.y }}
+						style={{ left: 0, top: 0, display: "none" }}
 						aria-hidden="true"
 						data-testid="present-laser"
 					/>
@@ -453,7 +499,7 @@ export function Present({
 			</div>
 			{presenter && (
 				<aside className={s.presenter} data-testid="presenter">
-					<PresenterTime />
+					<PresenterTime visible={active} />
 					<p className={s.presenterLabel}>
 						{next >= 0
 							? t("Next: slide {n}", { n: next + 1 })
@@ -512,7 +558,6 @@ export function Present({
 					className={laser ? s.presentOn : undefined}
 					onClick={() => {
 						setLaser((v) => !v);
-						setDot(null);
 					}}
 					data-testid="present-laser-toggle"
 				>

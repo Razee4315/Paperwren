@@ -1,44 +1,23 @@
 import { formatBytes } from "@/lib/backend";
-import { contentKey, fileSample } from "@/lib/docMarks";
+import { contentKeyAsync, fileSample } from "@/lib/docMarks";
 import { unreadNote } from "@/lib/errors";
 import { copyName, splitName } from "@/lib/fileName";
 import { msg, t, tn } from "@/lib/i18n";
 import { drawPage } from "@/lib/pagePicture";
-import {
-	type Fitted,
-	type SizeLimit,
-	compressToSize,
-	pageSetting,
-	parseSize,
-	pictureSetting,
-	picturesToSize,
-	sizeLimit,
-} from "@/lib/pdfCompress";
+import type { Fitted, SizeLimit } from "@/lib/pdfCompress";
 import { openPdf } from "@/lib/pdfEngine";
-import { losslessPdf } from "@/lib/pdfLossless";
-import {
-	MARK_COLORS,
-	type MarkSize,
-	type NumberSpot,
-	type PAPER,
-	type PagePick,
-	type PaperTurn,
-	addPageNumbers,
-	addWatermark,
-	buildPdf,
-	compressPdf,
-	digitallySigned,
-	imagesToPdf,
-	parsePages,
-	protect,
-	standardText,
-	unlock,
+import type {
+	MarkSize,
+	NumberSpot,
+	PAPER,
+	PagePick,
+	PaperTurn,
 } from "@/lib/pdfTools";
 import { sniffFormat } from "@/lib/sniff";
 import type { OpenRequest } from "@/lib/types";
-import { useBackClose, useNav } from "@/state/navigation";
+import { LeaveScope, askLeave, useLeaveGuard } from "@/state/leave";
+import { useBackClose, useNavActions } from "@/state/navigation";
 import { Button, IconButton, toast } from "@/ui";
-import { zipSync } from "fflate";
 import {
 	ArrowLeft,
 	ArrowRight,
@@ -65,11 +44,16 @@ import {
 	Trash2,
 } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	Suspense,
+	lazy,
+	useContext,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { useDocMarks } from "../viewer/useDocMarks";
-import { FillSign } from "./FillSign";
-import { MarkUp } from "./MarkUp";
-import { ReadText } from "./ReadText";
 import s from "./Tools.module.css";
 import {
 	Choice,
@@ -85,7 +69,19 @@ import {
 import { drawPages, recodePicture } from "./pdfFiles";
 import { type ReadSource, bytesSource, pdfSource } from "./readSource";
 import { announceSaved } from "./saved";
-import { ScanTool } from "./scan/ScanTool";
+
+const FillSign = lazy(() =>
+	import("./FillSign").then((m) => ({ default: m.FillSign })),
+);
+const MarkUp = lazy(() =>
+	import("./MarkUp").then((m) => ({ default: m.MarkUp })),
+);
+const ReadText = lazy(() =>
+	import("./ReadText").then((m) => ({ default: m.ReadText })),
+);
+const ScanTool = lazy(() =>
+	import("./scan/ScanTool").then((m) => ({ default: m.ScanTool })),
+);
 
 export type ToolId =
 	| "sign"
@@ -104,6 +100,50 @@ export type ToolId =
 	| "unlock";
 
 const PDF = "application/pdf";
+
+/** Pure UI helpers kept local so opening the Tools hub does not eagerly
+ * evaluate the PDF manipulation modules. */
+const MARK_COLORS = {
+	grey: "#5f6368",
+	red: "#c0392b",
+	blue: "#2a5aa8",
+} as const;
+
+function standardText(text: string): boolean {
+	return /^[ -~\u00a0-\u00ff–—‘’“”•…€]*$/.test(text);
+}
+
+function parsePages(text: string, count: number): number[] | null {
+	const out: number[] = [];
+	for (const part of text.split(/[,;\s]+/).filter(Boolean)) {
+		const m = /^(\d*)\s*[-–]\s*(\d*)$/.exec(part) ?? /^(\d+)$/.exec(part);
+		if (!m) return null;
+		const from = Number(m[1] || 1);
+		const to = m[2] === undefined ? from : Number(m[2] || count);
+		if (from < 1 || to < 1 || from > count || to > count) return null;
+		const step = from <= to ? 1 : -1;
+		for (let p = from; p !== to + step; p += step) out.push(p - 1);
+	}
+	return out.length ? out : null;
+}
+
+function sizeLimit(n: number, unit: "kb" | "mb"): SizeLimit {
+	return unit === "kb"
+		? { aim: Math.round(n * 1000), most: Math.round(n * 1024) }
+		: { aim: Math.round(n * 1e6), most: Math.round(n * 1024 * 1024) };
+}
+
+function parseSize(text: string, unit: "kb" | "mb"): SizeLimit | null {
+	const plain = text
+		.trim()
+		.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+		.replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+		.replace(/[,\u066b]/, ".");
+	if (!/^\d{1,6}(\.\d{1,3})?$/.test(plain)) return null;
+	const n = Number(plain);
+	if (unit === "kb" ? n < 1 : n < 0.001) return null;
+	return sizeLimit(n, unit);
+}
 
 /** The tools, as the list shows them. */
 const TOOLS: Array<{
@@ -269,10 +309,13 @@ export function ToolsScreen({
 	file?: OpenRequest;
 	onOpen: (request: OpenRequest) => void;
 }) {
-	const { back } = useNav();
+	const { back } = useNavActions();
 	const [tool, setTool] = useState<ToolId | null>(start ?? null);
-	// Back from a tool opened from the list returns to the list.
-	useBackClose("tool", !!tool && !start, () => setTool(null));
+	// Back from a tool opened from the list returns to the list, once
+	// what the tool holds unsaved has been asked about.
+	const scope = useContext(LeaveScope);
+	const toList = () => askLeave([scope], () => setTool(null));
+	useBackClose("tool", !!tool && !start, toList);
 	const shown = TOOLS.find((x) => x.id === tool);
 	const heading = useRef<HTMLHeadingElement>(null);
 	const previousTool = useRef(tool);
@@ -332,7 +375,7 @@ export function ToolsScreen({
 			<header className={s.screenBar} data-tauri-drag-region="deep">
 				<IconButton
 					label={t("Back")}
-					onClick={() => (tool && !start ? setTool(null) : back())}
+					onClick={() => (tool && !start ? toList() : back())}
 					data-testid="tools-back"
 				>
 					<ArrowLeft size={22} className="pw-flip" />
@@ -397,7 +440,11 @@ export function ToolsScreen({
 					)}
 					<div className={tool ? s.taskPanel : undefined}>
 						{tool === "sign" && <SignTool file={file} onOpen={onOpen} />}
-						{tool === "scan" && <ScanTool file={file} onOpen={onOpen} />}
+						{tool === "scan" && (
+							<Suspense fallback={null}>
+								<ScanTool file={file} onOpen={onOpen} />
+							</Suspense>
+						)}
 						{tool === "markup" && <MarkUpTool file={file} onOpen={onOpen} />}
 						{tool === "compress" && (
 							<CompressTool file={file} onOpen={onOpen} />
@@ -441,17 +488,51 @@ interface ToolProps {
 function OnePdf({
 	kit,
 	copy = true,
+	disabled = false,
+	onRemove,
 }: {
 	kit: ReturnType<typeof useToolFiles>;
 	copy?: boolean;
+	disabled?: boolean;
+	onRemove?: (key: number) => void;
 }) {
 	return (
 		<>
-			<FileList kit={kit} several={false} addLabel={t("Choose a PDF")} />
+			<FileList
+				kit={kit}
+				several={false}
+				addLabel={t("Choose a PDF")}
+				disabled={disabled}
+				onRemove={onRemove}
+			/>
 			{kit.dialog}
 			{copy && <CopyNote files={kit.files} />}
 		</>
 	);
+}
+
+function useSigned(bytes: Uint8Array | undefined): boolean {
+	const [signed, setSigned] = useState(false);
+	useEffect(() => {
+		if (!bytes) {
+			setSigned(false);
+			return;
+		}
+		let live = true;
+		setSigned(false);
+		import("@/lib/pdfTools")
+			.then(({ digitallySignedSliced }) =>
+				digitallySignedSliced(bytes, () => !live),
+			)
+			.then((found) => {
+				if (live) setSigned(found);
+			})
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [bytes]);
+	return signed;
 }
 
 function SignTool({ file, onOpen }: ToolProps) {
@@ -459,6 +540,10 @@ function SignTool({ file, onOpen }: ToolProps) {
 	const doc = usePdf(kit.files[0]);
 	const [open, setOpen] = useState(false);
 	const picked = kit.files[0];
+	useEffect(() => {
+		void import("./FillSign");
+	}, []);
+	const signed = useSigned(picked?.bytes);
 	return (
 		<>
 			<OnePdf kit={kit} />
@@ -496,16 +581,18 @@ function SignTool({ file, onOpen }: ToolProps) {
 				/>
 			)}
 			{open && doc && picked && (
-				<FillSign
-					doc={doc}
-					name={picked.name}
-					password={picked.password}
-					canMark
-					signed={digitallySigned(picked.bytes)}
-					protection={picked.protection}
-					onClose={() => setOpen(false)}
-					onSaved={(saved) => announceSaved(saved, onOpen)}
-				/>
+				<Suspense fallback={null}>
+					<FillSign
+						doc={doc}
+						name={picked.name}
+						password={picked.password}
+						canMark
+						signed={signed}
+						protection={picked.protection}
+						onClose={() => setOpen(false)}
+						onSaved={(saved, size) => announceSaved(saved, onOpen, size)}
+					/>
+				</Suspense>
 			)}
 		</>
 	);
@@ -516,10 +603,25 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 	const doc = usePdf(kit.files[0]);
 	const [open, setOpen] = useState(false);
 	const picked = kit.files[0];
-	const key = useMemo(
-		() => (picked ? contentKey(fileSample(picked.bytes)) : null),
-		[picked],
-	);
+	useEffect(() => {
+		void import("./MarkUp");
+	}, []);
+	const [key, setKey] = useState<string | null>(null);
+	useEffect(() => {
+		if (!picked) {
+			setKey(null);
+			return;
+		}
+		let alive = true;
+		setKey(null);
+		contentKeyAsync(fileSample(picked.bytes))
+			.then((k) => alive && setKey(k))
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [picked]);
+	const signed = useSigned(picked?.bytes);
 	const store = useDocMarks(key, picked?.name ?? "", !picked?.password);
 	return (
 		<>
@@ -533,16 +635,18 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 				/>
 			)}
 			{open && doc && picked && (
-				<MarkUp
-					doc={doc}
-					name={picked.name}
-					password={picked.password}
-					store={store}
-					signed={digitallySigned(picked.bytes)}
-					protection={picked.protection}
-					onClose={() => setOpen(false)}
-					onSaved={(saved) => announceSaved(saved, onOpen)}
-				/>
+				<Suspense fallback={null}>
+					<MarkUp
+						doc={doc}
+						name={picked.name}
+						password={picked.password}
+						store={store}
+						signed={signed}
+						protection={picked.protection}
+						onClose={() => setOpen(false)}
+						onSaved={(saved, size) => announceSaved(saved, onOpen, size)}
+					/>
+				</Suspense>
 			)}
 		</>
 	);
@@ -608,6 +712,13 @@ function CompressTool({ file, onOpen }: ToolProps) {
 		of: number;
 	} | null>(null);
 	const picked = kit.files[0];
+	useEffect(() => {
+		// These numbers describe only the selected file.
+		void picked?.key;
+		setOutcome("");
+		setProgress("");
+		setTooBig(null);
+	}, [picked?.key]);
 	const choose = (next: Squeeze) => {
 		setWay(next);
 		setOutcome("");
@@ -635,6 +746,7 @@ function CompressTool({ file, onOpen }: ToolProps) {
 			mime: PDF,
 		});
 		if (way === "lossless") {
+			const { losslessPdf } = await import("@/lib/pdfLossless");
 			const bytes = await losslessPdf(picked.bytes, {
 				password: picked.password,
 			});
@@ -656,6 +768,9 @@ function CompressTool({ file, onOpen }: ToolProps) {
 			return copy(bytes);
 		}
 		if (limit) {
+			const { compressToSize, pictureSetting } = await import(
+				"@/lib/pdfCompress"
+			);
 			const fitted = await compressToSize(
 				picked.bytes,
 				limit,
@@ -684,6 +799,7 @@ function CompressTool({ file, onOpen }: ToolProps) {
 			return copy(fitted.bytes);
 		}
 		if (!level) return null;
+		const { compressPdf } = await import("@/lib/pdfTools");
 		const bytes = await compressPdf(
 			picked.bytes,
 			(picture) => recodePicture(picture, SQUEEZE[level]),
@@ -701,6 +817,7 @@ function CompressTool({ file, onOpen }: ToolProps) {
 		if (!tooBig || tooBig.of !== picked.key) return null;
 		const was = picked.bytes.length;
 		setOutcome("");
+		const { pageSetting, picturesToSize } = await import("@/lib/pdfCompress");
 		const doc = await openPdf(picked.bytes, picked.password);
 		let fitted: Fitted;
 		try {
@@ -757,7 +874,7 @@ function CompressTool({ file, onOpen }: ToolProps) {
 
 	return (
 		<>
-			<OnePdf kit={kit} />
+			<OnePdf kit={kit} disabled={running} />
 			{picked && (
 				<>
 					<Choice
@@ -797,6 +914,9 @@ function CompressTool({ file, onOpen }: ToolProps) {
 							inputMode="decimal"
 							placeholder={t("Or type a size")}
 							aria-label={t("Or type a size")}
+							aria-invalid={
+								(way === "typed" && !!typed.trim() && !limit) || undefined
+							}
 							dir="ltr"
 							data-testid="compress-typed"
 						/>
@@ -839,11 +959,13 @@ function CompressTool({ file, onOpen }: ToolProps) {
 					{progress}
 				</p>
 			)}
-			{outcome && (
-				<p className={`${s.hint} ${s.outcome}`} data-testid="compress-outcome">
-					{outcome}
-				</p>
-			)}
+			<p
+				aria-live="polite"
+				className={`${s.hint} ${s.outcome}`}
+				data-testid="compress-outcome"
+			>
+				{outcome}
+			</p>
 			{tooBig && tooBig.of === picked?.key && (
 				<div className={s.tooBig} data-testid="compress-too-big">
 					<p>
@@ -868,6 +990,7 @@ function CompressTool({ file, onOpen }: ToolProps) {
 					<Button
 						variant="secondary"
 						disabled={running}
+						aria-busy={running || undefined}
 						onClick={() => go(asPictures)}
 						data-testid="compress-pictures"
 					>
@@ -905,30 +1028,44 @@ function ReadTool({ file, onOpen }: ToolProps) {
 		let alive = true;
 		bytesSource(picked.bytes, picked.name)
 			.then((made) => alive && setSource(made))
-			.catch((err) => toast(unreadNote(err, picked.name)));
+			.catch((err) => {
+				if (alive) toast(unreadNote(err, picked.name));
+			});
 		return () => {
 			alive = false;
 		};
 	}, [picked, isPdf, doc]);
-	const key = useMemo(
-		() =>
-			picked && !picked.password ? contentKey(fileSample(picked.bytes)) : null,
-		[picked],
-	);
+	const [key, setKey] = useState<string | null>(null);
+	useEffect(() => {
+		if (!picked || picked.password) {
+			setKey(null);
+			return;
+		}
+		let alive = true;
+		setKey(null);
+		contentKeyAsync(fileSample(picked.bytes))
+			.then((k) => alive && setKey(k))
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [picked]);
 	return (
 		<>
 			<FileList kit={kit} several={false} addLabel={t("Choose a file")} />
 			{kit.dialog}
 			{source && picked && (
-				<ReadText
-					source={source}
-					docKey={key}
-					onClose={() => {
-						setSource(null);
-						kit.remove(picked.key);
-					}}
-					onSaved={(saved) => announceSaved(saved, onOpen)}
-				/>
+				<Suspense fallback={null}>
+					<ReadText
+						source={source}
+						docKey={key}
+						onClose={() => {
+							setSource(null);
+							kit.remove(picked.key);
+						}}
+						onSaved={(saved, size) => announceSaved(saved, onOpen, size)}
+					/>
+				</Suspense>
 			)}
 		</>
 	);
@@ -940,7 +1077,7 @@ function MergeTool({ file, onOpen }: ToolProps) {
 	const total = kit.files.reduce((n, f) => n + (f.pages ?? 0), 0);
 	return (
 		<>
-			<FileList kit={kit} several addLabel={t("Add PDFs")} />
+			<FileList kit={kit} several addLabel={t("Add PDFs")} disabled={running} />
 			{kit.dialog}
 			<CopyNote files={kit.files} />
 			{kit.files.length < 2 && (
@@ -958,6 +1095,7 @@ function MergeTool({ file, onOpen }: ToolProps) {
 				running={running}
 				onClick={() =>
 					run(async () => {
+						const { buildPdf } = await import("@/lib/pdfTools");
 						const picks: PagePick[] = kit.files.flatMap((f, i) =>
 							Array.from({ length: f.pages ?? 0 }, (_, page) => ({
 								file: i,
@@ -1009,6 +1147,7 @@ function PageGrid({
 }
 
 function OrganizeTool({ file, onOpen }: ToolProps) {
+	const scope = useContext(LeaveScope);
 	const kit = useToolFiles("pdf", file);
 	const picked = kit.files[0];
 	const doc = usePdf(picked);
@@ -1023,6 +1162,7 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when the selected file changes
 	useEffect(() => {
 		setOrder(null);
+		setSavedOrder(null);
 		setSelected(new Set());
 	}, [fileKey]);
 	const pages =
@@ -1055,9 +1195,17 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 		!!order &&
 		(order.length !== (picked?.pages ?? 0) ||
 			order.some((p, i) => p.page !== i || p.turn !== 0));
+	// Pages put in a new order and not saved since are asked about before
+	// the tool goes.
+	const [savedOrder, setSavedOrder] = useState<typeof order>(null);
+	useLeaveGuard(changed && order !== savedOrder);
 	return (
 		<>
-			<OnePdf kit={kit} />
+			<OnePdf
+				kit={kit}
+				disabled={running}
+				onRemove={(key) => askLeave([scope], () => kit.remove(key))}
+			/>
 			{doc && picked && (
 				<>
 					<div className={s.actions} role="toolbar" aria-label={t("Pages")}>
@@ -1158,16 +1306,21 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 				label={t("Save a copy")}
 				disabled={!changed}
 				running={running}
-				onClick={() =>
-					run(async () => ({
-						name: copyName(picked.name, t("organized")),
-						bytes: await buildPdf(
-							[picked],
-							pages.map((p) => ({ file: 0, page: p.page, turn: p.turn })),
-						),
-						mime: PDF,
-					}))
-				}
+				onClick={async () => {
+					const savingOrder = order;
+					const done = await run(async () => {
+						const { buildPdf } = await import("@/lib/pdfTools");
+						return {
+							name: copyName(picked.name, t("organized")),
+							bytes: await buildPdf(
+								[picked],
+								pages.map((p) => ({ file: 0, page: p.page, turn: p.turn })),
+							),
+							mime: PDF,
+						};
+					});
+					if (done) setSavedOrder(savingOrder);
+				}}
 			/>
 		</>
 	);
@@ -1178,14 +1331,20 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 	const picked = kit.files[0];
 	const { running, run, feedback } = useRun(onOpen);
 	const [which, setWhich] = useState("");
+	const [touched, setTouched] = useState(false);
 	const [each, setEach] = useState(false);
 	const pages = picked?.pages ?? 0;
 	const list = picked
 		? parsePages(which || (each ? `1-${pages}` : ""), pages)
 		: null;
+	// A range still being typed ("1-", "3,") is not called wrong until the
+	// field is left; one that cannot become right ("9" of 3 pages) is
+	// said at once, as the disabled button needs a reason.
+	const unfinished = /[-,\s]$/.test(which);
+	const wrongRange = !!which && !list && (touched || !unfinished);
 	return (
 		<>
-			<OnePdf kit={kit} />
+			<OnePdf kit={kit} disabled={running} />
 			{picked && (
 				<>
 					<label className={s.label} htmlFor="tool-pages-field">
@@ -1196,13 +1355,21 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 						className={s.field}
 						value={which}
 						onChange={(e) => setWhich(e.target.value)}
+						onBlur={() => setTouched(true)}
+						aria-invalid={wrongRange || undefined}
+						aria-describedby="extract-range-hint"
 						placeholder={t("For example 1-3, 5")}
 						dir="ltr"
 						data-testid="tool-pages-field"
 					/>
-					<p className={s.hint}>
-						{which && !list
-							? t("The document has {n} pages", { n: pages })
+					<p
+						id="extract-range-hint"
+						className={s.hint}
+						role={wrongRange ? "alert" : undefined}
+						aria-live="polite"
+					>
+						{wrongRange
+							? `${t("For example 1-3, 5")}. ${tn(pages, "The document has {n} page", "The document has {n} pages")}`
 							: each
 								? t(
 										"Each page is saved as a PDF of its own, together in a ZIP file.",
@@ -1230,6 +1397,9 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 				onClick={() =>
 					run(async () => {
 						if (!list) throw new Error("no pages");
+						const { buildPdf, open: openPdfDoc } = await import(
+							"@/lib/pdfTools"
+						);
 						if (!each)
 							return {
 								name: copyName(picked.name, t("pages")),
@@ -1240,10 +1410,20 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 								mime: PDF,
 							};
 						const [stem] = splitName(picked.name);
+						const [{ PDFDocument }, { zipSync }] = await Promise.all([
+							import("@cantoo/pdf-lib"),
+							import("fflate"),
+						]);
+						const source = await openPdfDoc(picked.bytes, picked.password);
 						const parts: Record<string, Uint8Array> = {};
-						for (const page of list)
+						for (const page of list) {
+							const out = await PDFDocument.create();
+							const [copied] = await out.copyPages(source, [page]);
+							if (!copied) continue;
+							out.addPage(copied);
 							parts[`${stem} - ${t("page {n}", { n: page + 1 })}.pdf`] =
-								await buildPdf([picked], [{ file: 0, page }]);
+								await out.save();
+						}
 						return {
 							name: copyName(picked.name, t("pages"), ".zip"),
 							bytes: zipSync(parts, { level: 0 }),
@@ -1266,18 +1446,24 @@ async function asPageImage(
 	if (b[0] === 0x89 && b[1] === 0x50) return { bytes: b, type: "png" };
 	const bitmap = await createImageBitmap(new Blob([b as BlobPart]));
 	const canvas = document.createElement("canvas");
-	canvas.width = bitmap.width;
-	canvas.height = bitmap.height;
-	const ctx = canvas.getContext("2d");
-	if (!ctx) throw new Error("no canvas");
-	ctx.fillStyle = "#fff";
-	ctx.fillRect(0, 0, canvas.width, canvas.height);
-	ctx.drawImage(bitmap, 0, 0);
-	const blob = await new Promise<Blob | null>((done) =>
-		canvas.toBlob(done, "image/jpeg", 0.92),
-	);
-	if (!blob) throw new Error("no picture");
-	return { bytes: new Uint8Array(await blob.arrayBuffer()), type: "jpg" };
+	try {
+		canvas.width = bitmap.width;
+		canvas.height = bitmap.height;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) throw new Error("no canvas");
+		ctx.fillStyle = "#fff";
+		ctx.fillRect(0, 0, canvas.width, canvas.height);
+		ctx.drawImage(bitmap, 0, 0);
+		const blob = await new Promise<Blob | null>((done) =>
+			canvas.toBlob(done, "image/jpeg", 0.92),
+		);
+		if (!blob) throw new Error("no picture");
+		return { bytes: new Uint8Array(await blob.arrayBuffer()), type: "jpg" };
+	} finally {
+		bitmap.close();
+		canvas.width = 0;
+		canvas.height = 0;
+	}
 }
 
 function ImagesTool({ file, onOpen }: ToolProps) {
@@ -1288,7 +1474,12 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 	const [margin, setMargin] = useState<"0" | "12" | "24">("24");
 	return (
 		<>
-			<FileList kit={kit} several addLabel={t("Add pictures")} />
+			<FileList
+				kit={kit}
+				several
+				addLabel={t("Add pictures")}
+				disabled={running}
+			/>
 			<Choice
 				label={t("Page size")}
 				value={paper}
@@ -1333,15 +1524,22 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 				disabled={!kit.files.length}
 				running={running}
 				onClick={() =>
-					run(async () => ({
-						name: copyName(kit.files[0].name, t("pictures"), ".pdf"),
-						bytes: await imagesToPdf(
-							await Promise.all(kit.files.map(asPageImage)),
-							paper,
-							{ turn, margin: Number(margin) },
-						),
-						mime: PDF,
-					}))
+					run(async () => {
+						const { imagesToPdf } = await import("@/lib/pdfTools");
+						const pictures: Array<{ bytes: Uint8Array; type: "jpg" | "png" }> =
+							[];
+						for (const item of kit.files) {
+							pictures.push(await asPageImage(item));
+						}
+						return {
+							name: copyName(kit.files[0].name, t("pictures"), ".pdf"),
+							bytes: await imagesToPdf(pictures, paper, {
+								turn,
+								margin: Number(margin),
+							}),
+							mime: PDF,
+						};
+					})
 				}
 			/>
 		</>
@@ -1358,9 +1556,10 @@ function PicturesTool({ file, onOpen }: ToolProps) {
 	const [dpi, setDpi] = useState<"96" | "150" | "300">("150");
 	const pages = picked?.pages ?? 0;
 	const list = picked ? parsePages(which || `1-${pages}`, pages) : null;
+	const wrongRange = !!which.trim() && !list;
 	return (
 		<>
-			<OnePdf kit={kit} copy={false} />
+			<OnePdf kit={kit} copy={false} disabled={running} />
 			{picked && (
 				<>
 					<label className={s.label} htmlFor="tool-pictures-field">
@@ -1371,10 +1570,21 @@ function PicturesTool({ file, onOpen }: ToolProps) {
 						className={s.field}
 						value={which}
 						onChange={(e) => setWhich(e.target.value)}
+						aria-invalid={wrongRange || undefined}
+						aria-describedby={wrongRange ? "pictures-range-error" : undefined}
 						placeholder={t("All of them")}
 						dir="ltr"
 						data-testid="tool-pages-field"
 					/>
+					{wrongRange && (
+						<p id="pictures-range-error" className={s.hint} role="alert">
+							{tn(
+								pages,
+								"The document has {n} page",
+								"The document has {n} pages",
+							)}
+						</p>
+					)}
 					{list && list.length > 1 && (
 						<p className={s.hint}>
 							{t("The pictures are saved together in a ZIP file.")}
@@ -1438,6 +1648,7 @@ function PicturesTool({ file, onOpen }: ToolProps) {
 								bytes: shots[names[0]],
 								mime: type,
 							};
+						const { zipSync } = await import("fflate");
 						return {
 							name: copyName(picked.name, t("pictures"), ".zip"),
 							bytes: zipSync(shots, { level: 0 }),
@@ -1471,7 +1682,7 @@ function NumbersTool({ file, onOpen }: ToolProps) {
 	const first = /^\d{1,6}$/.test(start.trim()) ? Number(start) : 0;
 	return (
 		<>
-			<OnePdf kit={kit} />
+			<OnePdf kit={kit} disabled={running} />
 			{/* Two short rows, not six cramped buttons on a phone. */}
 			<Choice
 				label={t("Where")}
@@ -1525,11 +1736,15 @@ function NumbersTool({ file, onOpen }: ToolProps) {
 				inputMode="numeric"
 				maxLength={6}
 				onChange={(e) => setStart(e.target.value)}
+				aria-invalid={first < 1 || undefined}
+				aria-describedby={first < 1 ? "numbers-start-error" : undefined}
 				dir="ltr"
 				data-testid="tool-start"
 			/>
 			{first < 1 && (
-				<p className={s.hint}>{t("Use a whole number, 1 or more.")}</p>
+				<p id="numbers-start-error" className={s.hint} role="alert">
+					{t("Use a whole number, 1 or more.")}
+				</p>
 			)}
 			<label className={s.keep}>
 				<input
@@ -1546,18 +1761,21 @@ function NumbersTool({ file, onOpen }: ToolProps) {
 				disabled={!picked || first < 1}
 				running={running}
 				onClick={() =>
-					run(async () => ({
-						name: copyName(picked.name, t("numbered")),
-						bytes: await addPageNumbers(picked.bytes, {
-							password: picked.password,
-							spot,
-							pattern,
-							first,
-							size: Number(size),
-							skipFirst,
-						}),
-						mime: PDF,
-					}))
+					run(async () => {
+						const { addPageNumbers } = await import("@/lib/pdfTools");
+						return {
+							name: copyName(picked.name, t("numbered")),
+							bytes: await addPageNumbers(picked.bytes, {
+								password: picked.password,
+								spot,
+								pattern,
+								first,
+								size: Number(size),
+								skipFirst,
+							}),
+							mime: PDF,
+						};
+					})
 				}
 			/>
 		</>
@@ -1581,7 +1799,7 @@ function WatermarkTool({ file, onOpen }: ToolProps) {
 	const usable = !!text.trim() && standardText(text);
 	return (
 		<>
-			<OnePdf kit={kit} />
+			<OnePdf kit={kit} disabled={running} />
 			<label className={s.label} htmlFor="tool-mark">
 				{t("Words")}
 			</label>
@@ -1591,10 +1809,14 @@ function WatermarkTool({ file, onOpen }: ToolProps) {
 				value={text}
 				maxLength={40}
 				onChange={(e) => setText(e.target.value)}
+				aria-invalid={(!usable && !!text.trim()) || undefined}
+				aria-describedby={
+					!usable && text.trim() ? "watermark-text-error" : undefined
+				}
 				data-testid="tool-mark"
 			/>
 			{!usable && text.trim() && (
-				<p className={s.hint}>
+				<p id="watermark-text-error" className={s.hint} role="alert">
 					{t("Use Latin letters: a PDF's standard fonts have no others.")}
 				</p>
 			)}
@@ -1661,13 +1883,21 @@ function WatermarkTool({ file, onOpen }: ToolProps) {
 						className={s.field}
 						value={which}
 						onChange={(e) => setWhich(e.target.value)}
+						aria-invalid={list === null || undefined}
+						aria-describedby={
+							list === null ? "watermark-pages-error" : undefined
+						}
 						placeholder={t("All of them")}
 						dir="ltr"
 						data-testid="tool-mark-pages"
 					/>
 					{list === null && (
-						<p className={s.hint}>
-							{t("The document has {n} pages", { n: pages })}
+						<p id="watermark-pages-error" className={s.hint} role="alert">
+							{tn(
+								pages,
+								"The document has {n} page",
+								"The document has {n} pages",
+							)}
 						</p>
 					)}
 				</>
@@ -1678,20 +1908,23 @@ function WatermarkTool({ file, onOpen }: ToolProps) {
 				disabled={!picked || !usable || list === null}
 				running={running}
 				onClick={() =>
-					run(async () => ({
-						name: copyName(picked.name, t("watermarked")),
-						bytes: await addWatermark(picked.bytes, {
-							text: text.trim(),
-							password: picked.password,
-							size,
-							tiled: tiled === "tiled",
-							opacity: Number(opacity),
-							color: MARK_COLORS[color],
-							slant: slant === "slant",
-							pages: list ?? undefined,
-						}),
-						mime: PDF,
-					}))
+					run(async () => {
+						const { addWatermark } = await import("@/lib/pdfTools");
+						return {
+							name: copyName(picked.name, t("watermarked")),
+							bytes: await addWatermark(picked.bytes, {
+								text: text.trim(),
+								password: picked.password,
+								size,
+								tiled: tiled === "tiled",
+								opacity: Number(opacity),
+								color: MARK_COLORS[color],
+								slant: slant === "slant",
+								pages: list ?? undefined,
+							}),
+							mime: PDF,
+						};
+					})
 				}
 			/>
 		</>
@@ -1715,7 +1948,7 @@ function ProtectTool({ file, onOpen }: ToolProps) {
 	];
 	return (
 		<>
-			<OnePdf kit={kit} copy={false} />
+			<OnePdf kit={kit} copy={false} disabled={running} />
 			<label className={s.label} htmlFor="tool-password">
 				{t("Password")}
 			</label>
@@ -1738,9 +1971,15 @@ function ProtectTool({ file, onOpen }: ToolProps) {
 				autoComplete="new-password"
 				value={two}
 				onChange={(e) => setTwo(e.target.value)}
+				aria-invalid={(!same && !!two) || undefined}
+				aria-describedby="protect-password-hint"
 				data-testid="tool-new-password-again"
 			/>
-			<p className={s.hint}>
+			<p
+				id="protect-password-hint"
+				className={s.hint}
+				role={!same && two ? "alert" : undefined}
+			>
 				{!same && two
 					? t("The two passwords are not the same")
 					: t(
@@ -1771,14 +2010,17 @@ function ProtectTool({ file, onOpen }: ToolProps) {
 				disabled={!picked || !one || !same}
 				running={running}
 				onClick={() =>
-					run(async () => ({
-						name: copyName(picked.name, t("locked")),
-						bytes: await protect(picked.bytes, one, {
-							password: picked.password,
-							allow: { printing, copying, changes },
-						}),
-						mime: PDF,
-					}))
+					run(async () => {
+						const { protect } = await import("@/lib/pdfTools");
+						return {
+							name: copyName(picked.name, t("locked")),
+							bytes: await protect(picked.bytes, one, {
+								password: picked.password,
+								allow: { printing, copying, changes },
+							}),
+							mime: PDF,
+						};
+					})
 				}
 			/>
 		</>
@@ -1791,7 +2033,7 @@ function UnlockTool({ file, onOpen }: ToolProps) {
 	const { running, run, feedback } = useRun(onOpen);
 	return (
 		<>
-			<OnePdf kit={kit} copy={false} />
+			<OnePdf kit={kit} copy={false} disabled={running} />
 			<p className={s.hint}>
 				{picked && !picked.password
 					? t("This PDF has no password to remove.")
@@ -1804,6 +2046,7 @@ function UnlockTool({ file, onOpen }: ToolProps) {
 				running={running}
 				onClick={() =>
 					run(async () => {
+						const { unlock } = await import("@/lib/pdfTools");
 						const password = picked.password ?? "";
 						const bytes = await unlock(picked.bytes, password);
 						if (sniffFormat(bytes.buffer as ArrayBuffer) !== "pdf")

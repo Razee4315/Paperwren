@@ -30,4 +30,9 @@ describe("prettyXml", () => {
 		const broken = `<a>${"<b>".repeat(100)}`;
 		expect(prettyXml(broken)).toBe(broken);
 	});
+
+	it("returns raw text when nesting exceeds the depth cap", () => {
+		const deep = `${"<a>".repeat(260)}x${"</a>".repeat(260)}`;
+		expect(prettyXml(deep)).toBe(deep);
+	});
 });

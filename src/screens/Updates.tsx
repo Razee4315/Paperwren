@@ -6,7 +6,11 @@ import {
 	installUpdate,
 	useUpdateState,
 } from "@/lib/updates";
-import { useSettings } from "@/state/settings";
+import {
+	useSetting,
+	useSettingsReady,
+	useUpdateSetting,
+} from "@/state/settings";
 import { Button, Dialog, toast } from "@/ui";
 import { useEffect, useRef, useState } from "react";
 
@@ -18,24 +22,28 @@ const CHECK_AFTER_MS = 4000;
  * at start when allowed, and offers a version it found. `paused` while
  * the welcome is on screen. */
 export function UpdateHost({ paused }: { paused: boolean }) {
-	const { settings, ready, update } = useSettings();
+	// Read narrow: this sits under every screen, and a change to any
+	// other setting must not draw it again.
+	const updates = useSetting("updates");
+	const ready = useSettingsReady();
+	const update = useUpdateSetting();
 	const status = useUpdateState();
 	const [asking, setAsking] = useState(false);
 	const checked = useRef(false);
 
 	useEffect(() => {
 		if (!canUpdate || !ready || paused) return;
-		if (settings.updates === "ask") {
+		if (updates === "ask") {
 			const timer = window.setTimeout(() => setAsking(true), ASK_AFTER_MS);
 			return () => window.clearTimeout(timer);
 		}
-		if (settings.updates !== "auto" || checked.current) return;
+		if (updates !== "auto" || checked.current) return;
 		const timer = window.setTimeout(() => {
 			checked.current = true;
 			checkForUpdate(true);
 		}, CHECK_AFTER_MS);
 		return () => window.clearTimeout(timer);
-	}, [ready, paused, settings.updates]);
+	}, [ready, paused, updates]);
 
 	useEffect(() => {
 		if (status.phase !== "install-failed") return;
@@ -52,6 +60,7 @@ export function UpdateHost({ paused }: { paused: boolean }) {
 		}
 	};
 
+	const askOpen = asking && updates === "ask";
 	const offered =
 		status.phase === "available" || status.phase === "installing"
 			? status
@@ -61,24 +70,27 @@ export function UpdateHost({ paused }: { paused: boolean }) {
 	return (
 		<>
 			<Dialog
-				open={asking && settings.updates === "ask"}
+				open={askOpen}
 				title={t("Check for updates automatically?")}
 				onClose={() => setAsking(false)}
 				testId="updates-ask"
 				actions={
-					<>
-						<Button variant="ghost" onClick={() => answer(false)}>
-							{t("No thanks")}
-						</Button>
-						<Button onClick={() => answer(true)} data-testid="updates-allow">
-							{t("Check automatically")}
-						</Button>
-					</>
+					askOpen ? (
+						<>
+							<Button variant="ghost" onClick={() => answer(false)}>
+								{t("No thanks")}
+							</Button>
+							<Button onClick={() => answer(true)} data-testid="updates-allow">
+								{t("Check automatically")}
+							</Button>
+						</>
+					) : null
 				}
 			>
-				{t(
-					"When it starts, Paperwren can ask GitHub whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.",
-				)}
+				{askOpen &&
+					t(
+						"When it starts, Paperwren can ask GitHub whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.",
+					)}
 			</Dialog>
 			<Dialog
 				open={offered !== null}
@@ -88,36 +100,40 @@ export function UpdateHost({ paused }: { paused: boolean }) {
 				onClose={() => !installing && dismissUpdate()}
 				testId="updates-offer"
 				actions={
-					<>
-						<Button
-							variant="ghost"
-							onClick={dismissUpdate}
-							disabled={installing}
-						>
-							{t("Later")}
-						</Button>
-						<Button
-							onClick={() => installUpdate()}
-							disabled={installing}
-							data-testid="updates-install"
-						>
-							{t("Install and restart")}
-						</Button>
-					</>
+					offered !== null ? (
+						<>
+							<Button
+								variant="ghost"
+								onClick={dismissUpdate}
+								disabled={installing}
+							>
+								{t("Later")}
+							</Button>
+							<Button
+								onClick={() => installUpdate()}
+								disabled={installing}
+								aria-busy={installing || undefined}
+								data-testid="updates-install"
+							>
+								{t("Install and restart")}
+							</Button>
+						</>
+					) : null
 				}
 			>
-				{status.phase === "installing" ? (
-					<p aria-live="polite">
-						{status.percent === null
-							? t("Downloading the update")
-							: t("Downloading the update: {percent}%", {
-									percent: status.percent,
-								})}
-					</p>
-				) : (
-					// One line: what changed is in What's new, once it is installed.
-					<p>{t("A new version of Paperwren is ready to install.")}</p>
-				)}
+				{offered !== null &&
+					(status.phase === "installing" ? (
+						<p aria-live="polite">
+							{status.percent === null
+								? t("Downloading the update")
+								: t("Downloading the update: {percent}%", {
+										percent: status.percent,
+									})}
+						</p>
+					) : (
+						// One line: what changed is in What's new, once it is installed.
+						<p>{t("A new version of Paperwren is ready to install.")}</p>
+					))}
 			</Dialog>
 		</>
 	);

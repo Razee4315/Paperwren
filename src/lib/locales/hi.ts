@@ -40,27 +40,15 @@ export const hi: Table = {
 	"Embedded object": "एम्बेड की गई वस्तु",
 	Image: "चित्र",
 	"Couldn't open the file picker": "फ़ाइल चुनने की स्क्रीन नहीं खुल सकी",
-	"This file": "यह फ़ाइल",
 	"File not found": "फ़ाइल नहीं मिली",
-	"{file} has been moved or deleted. Choose it again to update this recent.":
-		"{file} हटा दी गई है या कहीं और ले जाई गई है। इस प्रविष्टि को अपडेट करने के लिए इसे फिर से चुनें।",
 	"Access expired": "पहुँच समाप्त हो गई",
-	"Paperwren no longer has access to {file}. Choose it again to restore access.":
-		"Paperwren के पास अब {file} तक पहुँच नहीं है। पहुँच बहाल करने के लिए इसे फिर से चुनें।",
 	"Couldn't read the file": "फ़ाइल पढ़ी नहीं जा सकी",
-	"{file} could not be read. The app that provided it may be unavailable.":
-		"{file} पढ़ी नहीं जा सकी। हो सकता है इसे देने वाला ऐप उपलब्ध न हो।",
 	"Empty file": "खाली फ़ाइल",
-	"{file} contains no data.": "{file} में कोई डेटा नहीं है।",
 	"File is damaged": "फ़ाइल खराब है",
-	"{file} looks damaged or incomplete. Try downloading it again.":
-		"{file} खराब या अधूरी लगती है। इसे फिर से डाउनलोड करके देखें।",
 	"Unsupported file": "असमर्थित फ़ाइल",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"Paperwren PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown, टेक्स्ट फ़ाइलें, कॉमिक किताबें, चित्र और सोर्स कोड खोलता है।",
 	"Can't unlock this file": "यह फ़ाइल अनलॉक नहीं हो सकती",
-	"{file} is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"{file} इस तरह सुरक्षित है जिसे Paperwren नहीं खोल सकता (प्रमाणपत्र या अधिकार प्रबंधन, पासवर्ड नहीं)।",
 	"Couldn't show this file": "यह फ़ाइल दिखाई नहीं जा सकी",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"“{name}” में कुछ ऐसा है जिसे Paperwren नहीं दिखा सकता। फ़ाइल जैसी थी वैसी ही है।",
@@ -474,7 +462,6 @@ export const hi: Table = {
 	Split: "अलग करें",
 	"Take out": "निकालें",
 	"Tap pages to select them": "पृष्ठ चुनने के लिए उन पर टैप करें",
-	"The document has {n} pages": "दस्तावेज़ में {n} पृष्ठ हैं",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"आपके बताए पृष्ठ उसी क्रम में एक नई PDF में सहेजे जाते हैं।",
 	"The pictures are saved together in a ZIP file.":
@@ -667,8 +654,6 @@ export const hi: Table = {
 	Bookmarks: "बुकमार्क",
 	"Remove bookmark": "बुकमार्क हटाएँ",
 	"Bookmark added": "बुकमार्क जोड़ा गया",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"अभी कोई बुकमार्क नहीं। मेनू से या Ctrl+D से जोड़ें।",
 	"No bookmarks yet. Add one from the menu.": "अभी कोई बुकमार्क नहीं। मेनू से जोड़ें।",
 	"{n}% through": "{n}% पूरा",
 	"Bookmark this place": "इस जगह को बुकमार्क करें",
@@ -977,7 +962,6 @@ export const hi: Table = {
 	"Language of the document": "दस्तावेज़ की भाषा",
 	"Reading page {n} of {total}": "पृष्ठ {n} / {total} पढ़ा जा रहा है",
 	searchable: "खोजने योग्य",
-	"Nothing found yet.": "अभी कुछ नहीं मिला।",
 	"Showing the first {n} pages.": "पहले {n} पृष्ठ दिखाए जा रहे हैं।",
 	"Try a sample document": "नमूना दस्तावेज़ आज़माएँ",
 	"Found on {n} pages": {
@@ -1195,9 +1179,6 @@ export const hi: Table = {
 		"इस फ़ोन का वेब इंजन पुराना है। Android System WebView अपडेट करें (Huawei फ़ोन पर Huawei WebView), फिर दोबारा कोशिश करें।",
 	"Place another": "एक और लगाएँ",
 	"File in use": "फ़ाइल उपयोग में है",
-	"{file} is open in another app that won't share it. Close it there, then try again.":
-		"{file} किसी दूसरे ऐप में खुली है जो इसे साझा नहीं करता। उसे वहाँ बंद करें, फिर दोबारा कोशिश करें।",
-	"{file} could not be read.": "{file} पढ़ी नहीं जा सकी।",
 	"Unavailable · click to locate": "उपलब्ध नहीं · ढूँढने के लिए क्लिक करें",
 	"Nothing to crop on these pages": "इन पन्नों पर काटने को कुछ नहीं",
 	"Crop by hand": "खुद काटें",
@@ -1378,4 +1359,49 @@ export const hi: Table = {
 		'कॉपी बिना पासवर्ड के खुलेगी। इसे फिर से लॉक करने के लिए "पासवर्ड लगाएँ" इस्तेमाल करें।',
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
 		"इस PDF में पढ़ने वाले पर कुछ पाबंदियाँ हैं, जैसे कॉपी करना। कॉपी पर कोई पाबंदी नहीं होगी।",
+	"Couldn't delete this note": "यह नोट हटाया नहीं जा सका",
+	"Couldn't change saved data": "सहेजा गया डेटा बदला नहीं जा सका",
+	"A print job is already in progress": "प्रिंट कार्य पहले से चल रहा है",
+	"No results. Try different words or turn off search options.":
+		"कोई परिणाम नहीं। दूसरे शब्द आज़माएँ या खोज विकल्प बंद करें।",
+	"Hide highlights": "हाइलाइट छिपाएँ",
+	"Show highlights": "हाइलाइट दिखाएँ",
+	"“{name}” has been moved or deleted. Choose it again to update this recent.":
+		"“{name}” हटा दी गई है या कहीं और ले जाई गई है। इस प्रविष्टि को अपडेट करने के लिए इसे फिर से चुनें।",
+	"This file has been moved or deleted. Choose it again to update this recent.":
+		"यह फ़ाइल हटा दी गई है या कहीं और ले जाई गई है। इस प्रविष्टि को अपडेट करने के लिए इसे फिर से चुनें।",
+	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
+		"Paperwren के पास अब “{name}” तक पहुँच नहीं है। पहुँच बहाल करने के लिए इसे फिर से चुनें।",
+	"Paperwren no longer has access to this file. Choose it again to restore access.":
+		"Paperwren के पास अब इस फ़ाइल तक पहुँच नहीं है। पहुँच बहाल करने के लिए इसे फिर से चुनें।",
+	"“{name}” is open in another app that won't share it. Close it there, then try again.":
+		"“{name}” किसी दूसरे ऐप में खुली है जो इसे साझा नहीं करता। उसे वहाँ बंद करें, फिर दोबारा कोशिश करें।",
+	"This file is open in another app that won't share it. Close it there, then try again.":
+		"यह फ़ाइल किसी दूसरे ऐप में खुली है जो इसे साझा नहीं करता। उसे वहाँ बंद करें, फिर दोबारा कोशिश करें।",
+	"“{name}” could not be read.": "“{name}” पढ़ी नहीं जा सकी।",
+	"This file could not be read.": "यह फ़ाइल पढ़ी नहीं जा सकी।",
+	"“{name}” could not be read. The app that provided it may be unavailable.":
+		"“{name}” पढ़ी नहीं जा सकी। हो सकता है इसे देने वाला ऐप उपलब्ध न हो।",
+	"This file could not be read. The app that provided it may be unavailable.":
+		"यह फ़ाइल पढ़ी नहीं जा सकी। हो सकता है इसे देने वाला ऐप उपलब्ध न हो।",
+	"“{name}” contains no data.": "“{name}” में कोई डेटा नहीं है।",
+	"This file contains no data.": "इस फ़ाइल में कोई डेटा नहीं है।",
+	"“{name}” looks damaged or incomplete. Try downloading it again.":
+		"“{name}” खराब या अधूरी लगती है। इसे फिर से डाउनलोड करके देखें।",
+	"This file looks damaged or incomplete. Try downloading it again.":
+		"यह फ़ाइल खराब या अधूरी लगती है। इसे फिर से डाउनलोड करके देखें।",
+	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"“{name}” इस तरह सुरक्षित है जिसे Paperwren नहीं खोल सकता (प्रमाणपत्र या अधिकार प्रबंधन, पासवर्ड नहीं)।",
+	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"यह फ़ाइल इस तरह सुरक्षित है जिसे Paperwren नहीं खोल सकता (प्रमाणपत्र या अधिकार प्रबंधन, पासवर्ड नहीं)।",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"अभी कोई बुकमार्क नहीं। मेनू से या {key} से जोड़ें।",
+	"Show bars": "बार दिखाएँ",
+	"Side panel": "साइड पैनल",
+	"Something went wrong": "कुछ गलत हो गया",
+	"Your files are untouched.": "आपकी फ़ाइलें जैसी थीं वैसी ही हैं।",
+	"The document has {n} pages": {
+		one: "दस्तावेज़ में {n} पृष्ठ है",
+		other: "दस्तावेज़ में {n} पृष्ठ हैं",
+	},
 };

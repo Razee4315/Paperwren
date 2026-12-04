@@ -9,11 +9,12 @@ import {
 import { isDesktop } from "@/lib/env";
 import { type FolderNode, folderAt, folderTree } from "@/lib/folderTree";
 import { formatFromName, kindOf } from "@/lib/formats";
-import { compareNames, formatDate, isolate, t, tn } from "@/lib/i18n";
+import { compareNames, formatDate, isolate, language, t, tn } from "@/lib/i18n";
 import { rememberPictures } from "@/lib/siblings";
 import type { OpenRequest } from "@/lib/types";
-import { FileDetails, HandOffItems } from "@/screens/viewer/FileMenu";
-import { useBackClose, useNav } from "@/state/navigation";
+import { useDelayed } from "@/lib/useDelayed";
+import { FileDetails, HandOffItems } from "@/screens/files/FileActions";
+import { useBackClose, useIsHomeTop } from "@/state/navigation";
 import { Button, FileBadge, IconButton, Sheet, SheetItem, Spinner } from "@/ui";
 import {
 	ChevronRight,
@@ -36,13 +37,13 @@ import {
 	filterInForce,
 } from "./ListTools";
 
-function dated(ms: number): string {
+function dated(ms: number, currentYear: number): string {
 	if (!ms) return "";
 	const d = new Date(ms);
 	return formatDate(d, {
 		month: "short",
 		day: "numeric",
-		year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+		year: d.getFullYear() === currentYear ? undefined : "numeric",
 	});
 }
 
@@ -89,6 +90,7 @@ export function FolderList({
 	onRemove: () => void;
 }) {
 	const [listing, setListing] = useState<Listing>({ state: "loading" });
+	const showLoader = useDelayed(listing.state === "loading");
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState<KindFilter>("all");
 	const [shownRows, setShownRows] = useState(FIRST);
@@ -140,6 +142,17 @@ export function FolderList({
 	}, [ready, shownRows]);
 
 	const files = listing.state === "ready" ? listing.files : [];
+	const lang = language();
+	const formattedDates = useMemo(() => {
+		// Reformat if the interface language changes.
+		void lang;
+		const year = new Date().getFullYear();
+		const map = new Map<string, string>();
+		for (const f of files) {
+			if (f.modified) map.set(f.request.id, dated(f.modified, year));
+		}
+		return map;
+	}, [files, lang]);
 	const counts = useMemo(
 		() => countKinds(files.map((f) => kindOf(formatFromName(f.name)))),
 		[files],
@@ -156,13 +169,15 @@ export function FolderList({
 	const up = () => goTo(node.path.split("/").slice(0, -1).join("/"));
 	// Back goes up a folder before it leaves the list: only while the list
 	// is on show, not under a document opened from it.
-	const onTop = useNav().state.screens.length === 1;
+	const onTop = useIsHomeTop();
 	useBackClose("folder-up", deeper && onTop, up);
 
 	if (listing.state === "loading")
 		return (
 			<div className={s.noMatch} data-testid="folder-loading">
-				<Spinner label={t("Looking through {name}", { name: folder.name })} />
+				{showLoader && (
+					<Spinner label={t("Looking through {name}", { name: folder.name })} />
+				)}
 			</div>
 		);
 	if (listing.state === "failed")
@@ -207,39 +222,52 @@ export function FolderList({
 				<TypeChips counts={counts} value={shown} onChange={setFilter} />
 			)}
 
-			<h2 className={s.section}>
+			<div className={s.section}>
 				{browsing ? (
-					<nav className={s.crumbs} aria-label={t("Folder path")}>
-						{["", ...node.path.split("/").filter(Boolean)].map(
-							(name, i, all) => {
-								const at = all.slice(1, i + 1).join("/");
-								const here = i === all.length - 1;
-								return (
-									<Fragment key={at || "."}>
-										{i > 0 && (
-											<ChevronRight
-												size={14}
-												className={`${s.crumbArrow} pw-flip`}
-												aria-hidden="true"
-											/>
-										)}
-										<button
-											type="button"
-											className={s.crumb}
-											aria-current={here ? "page" : undefined}
-											disabled={here}
-											onClick={() => goTo(at)}
-											data-testid="folder-crumb"
-										>
-											{name || folder.name}
-										</button>
-									</Fragment>
-								);
-							},
-						)}
-					</nav>
+					<>
+						<h2 className="visually-hidden">{node.name || folder.name}</h2>
+						<nav className={s.crumbs} aria-label={t("Folder path")}>
+							{["", ...node.path.split("/").filter(Boolean)].map(
+								(name, i, all) => {
+									const at = all.slice(1, i + 1).join("/");
+									const here = i === all.length - 1;
+									return (
+										<Fragment key={at || "."}>
+											{i > 0 && (
+												<ChevronRight
+													size={14}
+													className={`${s.crumbArrow} pw-flip`}
+													aria-hidden="true"
+												/>
+											)}
+											<button
+												type="button"
+												className={s.crumb}
+												aria-current={here ? "page" : undefined}
+												disabled={here}
+												onClick={() => goTo(at)}
+												data-testid="folder-crumb"
+											>
+												{name || folder.name}
+											</button>
+										</Fragment>
+									);
+								},
+							)}
+						</nav>
+					</>
 				) : (
-					folder.name
+					<h2
+						style={{
+							fontSize: "inherit",
+							fontWeight: "inherit",
+							letterSpacing: "inherit",
+							textTransform: "inherit",
+							margin: 0,
+						}}
+					>
+						{folder.name}
+					</h2>
 				)}{" "}
 				<span className={s.bubble}>{browsing ? node.total : files.length}</span>
 				<span className={s.sectionActions}>
@@ -269,7 +297,7 @@ export function FolderList({
 						<FolderX size={18} />
 					</IconButton>
 				</span>
-			</h2>
+			</div>
 
 			{rows.length === 0 ? (
 				<div className={s.noMatch} data-testid="folder-empty">
@@ -336,7 +364,7 @@ export function FolderList({
 											{[
 												browsing ? "" : row.folder,
 												row.size > 0 ? formatBytes(row.size) : "",
-												dated(row.modified),
+												formattedDates.get(row.request.id) ?? "",
 											]
 												.filter(Boolean)
 												.map(isolate)
@@ -388,6 +416,7 @@ export function FolderList({
 						<HandOffItems
 							file={refOf(menuFor)}
 							onDone={() => setMenuFor(null)}
+							onOpen={onOpen}
 							testPrefix="folder"
 						/>
 						<SheetItem

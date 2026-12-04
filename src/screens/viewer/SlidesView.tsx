@@ -14,7 +14,7 @@ import {
 } from "@/lib/pptx/parse";
 import { fitted } from "@/lib/print";
 import { hintFor, matches } from "@/lib/shortcuts";
-import { useSettings } from "@/state/settings";
+import { useSetting } from "@/state/settings";
 import {
 	Button,
 	ErrorArt,
@@ -23,6 +23,7 @@ import {
 	SheetItem,
 	Spinner,
 	StateView,
+	ownsKeys,
 } from "@/ui";
 import {
 	ChevronLeft,
@@ -34,6 +35,9 @@ import {
 } from "lucide-react";
 import {
 	type CSSProperties,
+	memo,
+	useCallback,
+	useContext,
 	useEffect,
 	useId,
 	useLayoutEffect,
@@ -56,6 +60,8 @@ import {
 import { SlideChart } from "./SlideChart";
 import s from "./Slides.module.css";
 import { useOfficeDetails, useTapToTurn, useZoom, useZoomLevel } from "./hooks";
+import { shownBand } from "./paged";
+import { PaneContext, onShow } from "./pane";
 import { runWorker } from "./runWorker";
 import { domSpeech } from "./speechSources";
 import type { ViewerProps } from "./types";
@@ -503,7 +509,7 @@ function Element({ el }: { el: SlideElement }) {
 }
 
 /** One slide at its own size; the caller scales it. */
-function SlideCanvas({
+const SlideCanvas = memo(function SlideCanvas({
 	slide,
 	width,
 	height,
@@ -518,7 +524,7 @@ function SlideCanvas({
 			))}
 		</div>
 	);
-}
+});
 
 /** Width a slide is drawn at in the list of slides, in CSS pixels. */
 const THUMB_WIDTH = 150;
@@ -552,14 +558,21 @@ function SlideThumbs({
 		if (!root) return;
 		const seen = new IntersectionObserver(
 			(entries) => {
-				const fresh = entries
-					.filter((entry) => entry.isIntersecting)
-					.map((entry) => Number((entry.target as HTMLElement).dataset.index));
-				if (!fresh.length) return;
 				setDrawn((before) => {
-					const after = new Set(before);
-					for (const i of fresh) after.add(i);
-					return after.size === before.size ? before : after;
+					let after: Set<number> | null = null;
+					for (const entry of entries) {
+						const idx = Number((entry.target as HTMLElement).dataset.index);
+						if (entry.isIntersecting) {
+							if (!before.has(idx)) {
+								after ??= new Set(before);
+								after.add(idx);
+							}
+						} else if (before.has(idx)) {
+							after ??= new Set(before);
+							after.delete(idx);
+						}
+					}
+					return after ?? before;
 				});
 			},
 			{ root: root.parentElement, rootMargin: "400px 0px" },
@@ -671,9 +684,24 @@ export default function SlidesView({
 	onPosition,
 	onClose,
 	active,
+	onBroken,
+	passwordProtected,
 }: ViewerProps) {
-	const { settings } = useSettings();
+	const brokenRef = useRef(onBroken);
+	brokenRef.current = onBroken;
+	const rememberPosition = useSetting("rememberPosition");
 	const details = useOfficeDetails(data, format);
+	const shown = onShow(active, useContext(PaneContext));
+	const shownRef = useRef(shown);
+	shownRef.current = shown;
+	const awayResized = useRef(false);
+	const remeasure = useRef(() => {});
+	const restored = useRef(false);
+	const steady = useRef<{ index: number; frac: number } | null>(null);
+	const resizeAnchor = useRef<{ index: number; frac: number } | null>(null);
+	const resizing = useRef(false);
+	const lastSize = useRef({ w: 0, h: 0 });
+	const cancelResize = useRef(() => {});
 	const scroller = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const hud = useRef<HTMLDivElement>(null);
@@ -689,6 +717,8 @@ export default function SlidesView({
 	const [measured, setMeasured] = useState(false);
 	const [zoom, commit] = useZoomLevel();
 	const [current, setCurrent] = useState(0);
+	const currentRef = useRef(current);
+	currentRef.current = current;
 	const [notes, setNotes] = useState(false);
 	const [chromeHidden, setChromeHidden] = useState(false);
 	const [presenting, setPresenting] = useState(false);
@@ -699,15 +729,27 @@ export default function SlidesView({
 	useEffect(() => {
 		const abort = new AbortController();
 		let loaded: Presentation | null = null;
+		setError(null);
+		setFault(null);
+		setDeck(null);
+		setTextOnly(false);
+		setMeasured(false);
+		setCurrent(0);
+		restored.current = false;
+		steady.current = null;
+		resizeAnchor.current = null;
+		resizing.current = false;
+		lastSize.current = { w: 0, h: 0 };
 		loadDeck(format, data, abort.signal)
 			.then((result) => {
+				if (abort.signal.aborted) {
+					if (!("failed" in result)) result.deck.dispose();
+					return;
+				}
 				if ("failed" in result) {
 					setFault(result.fault ?? null);
 					setError(result.failed);
-					return;
-				}
-				if (abort.signal.aborted) {
-					result.deck.dispose();
+					brokenRef.current?.();
 					return;
 				}
 				loaded = result.deck;
@@ -715,9 +757,10 @@ export default function SlidesView({
 				setDeck(result.deck);
 			})
 			.catch((err) => {
-				if (err?.name === "AbortError") return;
+				if (abort.signal.aborted || err?.name === "AbortError") return;
 				setFault(err);
 				setError("corrupt");
+				brokenRef.current?.();
 			});
 		return () => {
 			abort.abort();
@@ -725,34 +768,172 @@ export default function SlidesView({
 		};
 	}, [data, format]);
 
+	const restoreSlideSpot = useCallback(
+		(
+			el: HTMLElement,
+			frames: HTMLCollection,
+			spot: { index: number; frac: number },
+		) => {
+			if (!frames.length) return;
+			const idx = Math.max(0, Math.min(spot.index, frames.length - 1));
+			const frame = frames[idx] as HTMLElement;
+			const box = frame.getBoundingClientRect();
+			const top = shownBand(el).top;
+			const target = el.scrollTop + box.top - top + spot.frac * box.height;
+			const max = Math.max(0, el.scrollHeight - el.clientHeight);
+			el.scrollTop = Math.max(0, Math.min(target, max));
+			if (idx !== currentRef.current) setCurrent(idx);
+		},
+		[],
+	);
+
 	useLayoutEffect(() => {
 		const el = scroller.current;
 		if (!el || !deck) return;
+		let raf = 0;
+		let settleTimer = 0;
+		const finishSettle = () => {
+			const held = resizeAnchor.current;
+			const frames = list.current?.children;
+			resizing.current = false;
+			resizeAnchor.current = null;
+			if (held && frames?.length) {
+				restoreSlideSpot(el, frames, held);
+				steady.current = held;
+			}
+		};
+		const cancelSettle = () => {
+			if (!resizing.current) return;
+			window.clearTimeout(settleTimer);
+			cancelAnimationFrame(raf);
+			resizing.current = false;
+			resizeAnchor.current = null;
+			if (el.clientWidth > 0 && el.clientHeight > 0) {
+				lastSize.current = { w: el.clientWidth, h: el.clientHeight };
+			}
+		};
+		cancelResize.current = cancelSettle;
 		// A slide is looked at whole: it fits the width on a phone held
 		// upright, and the height too on a wide window, where fitting
 		// only the width would show half a slide. The list's padding sits
 		// inside the zoomed box and scales with it.
 		const measure = () => {
-			// A tab not on show has no size: nothing to fit to.
+			// A tab not on show has no size, or is kept behind another:
+			// refitting waits until it is shown.
 			if (!el.clientWidth || !el.clientHeight) return;
+			if (!shownRef.current) {
+				awayResized.current = true;
+				return;
+			}
+			const w = el.clientWidth;
+			const h = el.clientHeight;
+			const prev = lastSize.current;
+			const changed =
+				prev.w > 0 && prev.h > 0 && (w !== prev.w || h !== prev.h);
+			if (changed && !resizing.current) {
+				resizeAnchor.current = steady.current ?? {
+					index: currentRef.current,
+					frac: 0,
+				};
+				resizing.current = true;
+			}
+			lastSize.current = { w, h };
 			setFit(
 				Math.min(
 					2,
-					Math.floor((el.clientWidth / (deck.width + 24)) * 1e3) / 1e3,
-					Math.floor((el.clientHeight / (deck.height + 32)) * 1e3) / 1e3,
+					Math.floor((w / (deck.width + 24)) * 1e3) / 1e3,
+					Math.floor((h / (deck.height + 32)) * 1e3) / 1e3,
 				),
 			);
 			setMeasured(true);
+			if (resizing.current && resizeAnchor.current) {
+				cancelAnimationFrame(raf);
+				window.clearTimeout(settleTimer);
+				raf = requestAnimationFrame(() => {
+					const held = resizeAnchor.current;
+					const frames = list.current?.children;
+					if (held && frames?.length) restoreSlideSpot(el, frames, held);
+				});
+				settleTimer = window.setTimeout(finishSettle, 350);
+			}
 		};
 		measure();
+		remeasure.current = measure;
 		const fit = fitWhenSettled(measure);
-		const ro = new ResizeObserver(fit.run);
+		const ro = new ResizeObserver(() => {
+			if (!shownRef.current) {
+				awayResized.current = true;
+				return;
+			}
+			// Lock the current slide immediately on the first resize frame,
+			// before browser scroll clamping can overwrite it while settling.
+			if (
+				el.clientWidth > 0 &&
+				el.clientHeight > 0 &&
+				lastSize.current.w > 0 &&
+				lastSize.current.h > 0 &&
+				(el.clientWidth !== lastSize.current.w ||
+					el.clientHeight !== lastSize.current.h) &&
+				!resizing.current
+			) {
+				resizeAnchor.current = steady.current ?? {
+					index: currentRef.current,
+					frac: 0,
+				};
+				resizing.current = true;
+			}
+			fit.run();
+		});
 		ro.observe(el);
+		const onWheel = () => cancelSettle();
+		let touchStartY = 0;
+		let trackingTouch = false;
+		const onTouchStart = (e: TouchEvent) => {
+			if (!resizing.current) return;
+			if (e.touches.length > 1) {
+				cancelSettle();
+				return;
+			}
+			touchStartY = e.touches[0]?.clientY ?? 0;
+			trackingTouch = true;
+		};
+		const onTouchMove = (e: TouchEvent) => {
+			if (!trackingTouch || !resizing.current) return;
+			if (
+				e.touches.length > 1 ||
+				Math.abs((e.touches[0]?.clientY ?? touchStartY) - touchStartY) > 16
+			) {
+				trackingTouch = false;
+				cancelSettle();
+			}
+		};
+		const onTouchEnd = () => {
+			trackingTouch = false;
+		};
+		el.addEventListener("wheel", onWheel, { passive: true });
+		el.addEventListener("touchstart", onTouchStart, { passive: true });
+		el.addEventListener("touchmove", onTouchMove, { passive: true });
+		el.addEventListener("touchend", onTouchEnd, { passive: true });
+		el.addEventListener("touchcancel", onTouchEnd, { passive: true });
 		return () => {
 			ro.disconnect();
 			fit.stop();
+			window.clearTimeout(settleTimer);
+			cancelAnimationFrame(raf);
+			el.removeEventListener("wheel", onWheel);
+			el.removeEventListener("touchstart", onTouchStart);
+			el.removeEventListener("touchmove", onTouchMove);
+			el.removeEventListener("touchend", onTouchEnd);
+			el.removeEventListener("touchcancel", onTouchEnd);
+			cancelResize.current = () => {};
+			remeasure.current = () => {};
 		};
-	}, [deck]);
+	}, [deck, restoreSlideSpot]);
+	useLayoutEffect(() => {
+		if (!shown || !awayResized.current) return;
+		awayResized.current = false;
+		remeasure.current();
+	}, [shown]);
 
 	const { zoomBy, zoomTo } = useZoom({
 		scroller,
@@ -769,53 +950,111 @@ export default function SlidesView({
 	});
 	const scale = fit * zoom;
 
-	const goTo = (i: number) => {
-		const frame = list.current?.children[i] as HTMLElement | undefined;
+	// Re-apply the locked slide synchronously after a resize-driven scale
+	// commit so the viewport never flashes back to slide 1 during rotation.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: re-runs right after a resize-driven scale commit
+	useLayoutEffect(() => {
+		const el = scroller.current;
+		const frames = list.current?.children;
+		if (!resizing.current || !resizeAnchor.current || !el || !frames?.length)
+			return;
+		restoreSlideSpot(el, frames, resizeAnchor.current);
+	}, [scale, restoreSlideSpot]);
+
+	// Searching or stepping through Find results scrolls intentionally.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: cancel resize-settle whenever Find jumps
+	useEffect(() => {
+		if (find.open && find.state.query) cancelResize.current();
+	}, [find.open, find.state.query, find.state.current]);
+
+	const goTo = useCallback((i: number) => {
+		cancelResize.current();
+		const frames = list.current?.children;
+		if (!frames?.length) return;
+		const idx = Math.max(0, Math.min(i, frames.length - 1));
+		const frame = frames[idx] as HTMLElement | undefined;
 		frame?.scrollIntoView({ block: "start" });
-	};
+		steady.current = { index: idx, frac: 0 };
+		setCurrent(idx);
+	}, []);
 
 	// Restore the saved slide once the deck is laid out.
-	const restored = useRef(false);
+	const positionRef = useRef(position);
+	positionRef.current = position;
 	useLayoutEffect(() => {
 		if (!deck || restored.current || !measured) return;
 		restored.current = true;
-		if (
-			settings.rememberPosition &&
-			position?.kind === "slides" &&
-			position.slide > 0
-		) {
-			requestAnimationFrame(() =>
-				goTo(Math.min(position.slide, deck.slides.length - 1)),
-			);
-		}
-	});
+		const saved = positionRef.current;
+		if (!rememberPosition || saved?.kind !== "slides" || saved.slide <= 0)
+			return;
+		const target = Math.min(saved.slide, deck.slides.length - 1);
+		const raf = requestAnimationFrame(() => goTo(target));
+		return () => cancelAnimationFrame(raf);
+	}, [deck, measured, rememberPosition, goTo]);
 
 	// Current slide = the one crossing the upper third of the viewport.
 	const saveTimer = useRef(0);
-	const onScroll = () => {
+	const scrollRaf = useRef(0);
+	const onPositionRef = useRef(onPosition);
+	onPositionRef.current = onPosition;
+	const rememberRef = useRef(rememberPosition);
+	rememberRef.current = rememberPosition;
+	const syncSlide = () => {
+		scrollRaf.current = 0;
 		const el = scroller.current;
 		const frames = list.current?.children;
-		if (!el || !frames) return;
-		const probe = el.getBoundingClientRect().top + el.clientHeight / 3;
-		let idx = 0;
-		for (let i = 0; i < frames.length; i++) {
-			if ((frames[i] as HTMLElement).getBoundingClientRect().top <= probe)
-				idx = i;
-			else break;
+		if (!el || !frames?.length) return;
+		// Ignore scroll events caused by container clamping during rotation
+		// or Android bar/inset transitions until layout has settled.
+		if (
+			resizing.current ||
+			(lastSize.current.w > 0 &&
+				(el.clientWidth !== lastSize.current.w ||
+					el.clientHeight !== lastSize.current.h))
+		) {
+			return;
 		}
 		// The last slide may never climb that high; the end of the list
 		// is the last slide.
-		if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2)
-			idx = frames.length - 1;
-		if (idx !== current) setCurrent(idx);
-		if (!settings.rememberPosition) return;
+		let idx = frames.length - 1;
+		if (el.scrollTop + el.clientHeight < el.scrollHeight - 2) {
+			const probe = el.getBoundingClientRect().top + el.clientHeight / 3;
+			let lo = 0;
+			let hi = idx;
+			while (lo < hi) {
+				const mid = (lo + hi + 1) >> 1;
+				if ((frames[mid] as HTMLElement).getBoundingClientRect().top <= probe)
+					lo = mid;
+				else hi = mid - 1;
+			}
+			idx = lo;
+		}
+		const box = (frames[idx] as HTMLElement).getBoundingClientRect();
+		const bandTop = shownBand(el).top;
+		const frac =
+			el.scrollTop <= 1 || box.height <= 1
+				? 0
+				: Math.max(0, Math.min(0.99, (bandTop - box.top) / box.height));
+		steady.current = { index: idx, frac };
+		if (idx !== currentRef.current) setCurrent(idx);
+		if (!rememberRef.current) return;
 		window.clearTimeout(saveTimer.current);
 		saveTimer.current = window.setTimeout(
-			() => onPosition({ kind: "slides", slide: idx }),
+			() => onPositionRef.current({ kind: "slides", slide: idx }),
 			400,
 		);
 	};
-	useEffect(() => () => window.clearTimeout(saveTimer.current), []);
+	const onScroll = () => {
+		if (!scrollRaf.current)
+			scrollRaf.current = requestAnimationFrame(syncSlide);
+	};
+	useEffect(
+		() => () => {
+			window.clearTimeout(saveTimer.current);
+			cancelAnimationFrame(scrollRaf.current);
+		},
+		[],
+	);
 
 	// Left/right step through slides; up/down keep scrolling.
 	const stepRef = useRef((_: number) => {});
@@ -823,6 +1062,7 @@ export default function SlidesView({
 	useEffect(() => {
 		if (!active || presenting) return;
 		const onKey = (e: KeyboardEvent) => {
+			if (!ownsKeys()) return;
 			if ((e.target as HTMLElement).closest?.("input, textarea")) return;
 			const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
 			if (matches(e, "nextPage") || (plain && e.key === "PageDown"))
@@ -833,8 +1073,8 @@ export default function SlidesView({
 			else return;
 			e.preventDefault();
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
 	}, [active, presenting]);
 
 	const total = deck?.slides.length ?? 0;
@@ -880,7 +1120,7 @@ export default function SlidesView({
 			speech={deck ? speech : undefined}
 			details={details}
 			bookmarks={
-				deck
+				deck && !passwordProtected
 					? {
 							here: () => ({
 								label: t("Slide {n}", { n: current + 1 }),
@@ -1057,6 +1297,7 @@ export default function SlidesView({
 			</div>
 			{deck && presenting && (
 				<Present
+					active={active}
 					width={deck.width}
 					height={deck.height}
 					total={total}
@@ -1082,7 +1323,7 @@ export default function SlidesView({
 				onClose={() => setThumbsOpen(false)}
 				wide
 			>
-				{deck && (
+				{thumbsOpen && deck && (
 					<SlideThumbs
 						deck={deck}
 						current={current}

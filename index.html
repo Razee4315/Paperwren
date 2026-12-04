@@ -5,10 +5,29 @@
     <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta name="theme-color" content="#ffffff" />
     <title>Paperwren</title>
+    <script>
+      // The theme last used, before anything is painted: the settings
+      // are read a moment later, and the page would otherwise open in
+      // the default theme and then change. settings.tsx keeps the hint.
+      // Inline scripts get a CSP hash when Tauri builds the app.
+      (function () {
+        try {
+          var theme = localStorage.getItem("paperwren.theme-hint");
+          if (theme === "system")
+            theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "plain-dark"
+              : "plain-light";
+          if (/^(light|sepia|dark|plain-light|plain-dark)$/.test(theme || ""))
+            document.documentElement.setAttribute("data-theme", theme);
+        } catch (e) {
+          // No storage: the default theme until the settings are read.
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
@@ -40,12 +59,15 @@
       window.__paperwrenFiles = [];
       // `caller`: another app opened it with Paperwren ("started" or
       // "woken" Paperwren); Back on it goes back to that app.
-      window.__paperwrenOpenFile = function (path, name, size, caller) {
+      // `persisted`: on Android, whether persistable read access was
+      // granted across restarts for a content:// URI.
+      window.__paperwrenOpenFile = function (path, name, size, caller, persisted) {
         window.__paperwrenFiles.push({
           path: path,
           name: name,
           size: size || 0,
           caller: caller || null,
+          persisted: typeof persisted === "boolean" ? persisted : undefined,
         });
         window.dispatchEvent(new CustomEvent("paperwren-file"));
         return true;

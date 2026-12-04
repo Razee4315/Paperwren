@@ -1,4 +1,4 @@
-import { locale, msg, t } from "@/lib/i18n";
+import { formatDate, locale, msg, t } from "@/lib/i18n";
 import { inkFromPhoto, inkRgb, readPhoto } from "@/lib/inkFromPhoto";
 import {
 	type Signature,
@@ -8,7 +8,14 @@ import {
 } from "@/lib/signatures";
 import { Button, Dialog, toast } from "@/ui";
 import { Check, ImageUp } from "lucide-react";
-import { type CSSProperties, useMemo, useState } from "react";
+import {
+	type CSSProperties,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { InkChoice } from "./InkChoice";
 import s from "./Tools.module.css";
 import {
@@ -141,9 +148,10 @@ export function StampPad({
 	const [oneInk, setOneInk] = useState(false);
 	const [keep, setKeep] = useState(true);
 
+	const tabsId = useId();
 	const presets = [t("APPROVED"), t("PAID"), t("RECEIVED"), t("CONFIDENTIAL")];
 	const date = withDate
-		? new Date().toLocaleDateString(locale(), { dateStyle: "medium" })
+		? formatDate(new Date(), { dateStyle: "medium" })
 		: null;
 	const made = useMemo(
 		() => (words.trim() ? drawStamp(words, date, ink, shape) : null),
@@ -169,32 +177,61 @@ export function StampPad({
 	const shown = way === "make" ? made : picture;
 	const preview = useMemo(() => shown?.toDataURL("image/png") ?? null, [shown]);
 
-	const upload = async () => {
-		let canvas: HTMLCanvasElement | null;
-		try {
-			canvas = await pickPicture();
-		} catch {
-			toast(t("That picture couldn't be read"));
-			return;
-		}
-		if (!canvas) return;
-		if (!hasInk(canvas)) {
-			toast(t("No stamp was found in that picture"));
-			return;
-		}
-		setClearPaper(true);
-		setDepth(0);
-		setSource(canvas);
-	};
+	const uploadingRef = useRef(false);
+	const [uploading, setUploading] = useState(false);
+	const finishing = useRef(false);
+	const alive = useRef(true);
+	const [busy, setBusy] = useState(false);
+	useEffect(() => {
+		alive.current = true;
+		return () => {
+			alive.current = false;
+		};
+	}, []);
 
-	const done = async () => {
-		const stamp = shown ? cut(shown) : null;
-		if (!stamp) {
-			toast(t("No stamp was found in that picture"));
-			return;
+	const upload = async () => {
+		if (uploadingRef.current) return;
+		uploadingRef.current = true;
+		setUploading(true);
+		try {
+			let canvas: HTMLCanvasElement | null;
+			try {
+				canvas = await pickPicture();
+			} catch {
+				if (alive.current) toast(t("That picture couldn't be read"));
+				return;
+			}
+			if (!alive.current || !canvas) return;
+			if (!hasInk(canvas)) {
+				toast(t("No stamp was found in that picture"));
+				return;
+			}
+			setClearPaper(true);
+			setDepth(0);
+			setSource(canvas);
+		} finally {
+			uploadingRef.current = false;
+			if (alive.current) setUploading(false);
 		}
-		if (keep) await keepStamp(stamp);
-		onDone(stamp);
+	};
+	const done = async () => {
+		if (finishing.current) return;
+		finishing.current = true;
+		setBusy(true);
+		try {
+			const stamp = shown ? cut(shown) : null;
+			if (!stamp) {
+				toast(t("No stamp was found in that picture"));
+				return;
+			}
+			if (keep) await keepStamp(stamp);
+			if (alive.current) onDone(stamp);
+		} catch {
+			toast(t("Couldn't save a copy"));
+		} finally {
+			finishing.current = false;
+			if (alive.current) setBusy(false);
+		}
 	};
 
 	return (
@@ -202,14 +239,21 @@ export function StampPad({
 			open
 			wide
 			title={t("Your stamp")}
-			onClose={onClose}
+			onClose={() => {
+				if (!busy) onClose();
+			}}
 			testId="stamp-pad"
 			actions={
 				<>
-					<Button variant="ghost" onClick={onClose}>
+					<Button variant="ghost" disabled={busy} onClick={onClose}>
 						{t("Cancel")}
 					</Button>
-					<Button onClick={done} disabled={!shown} data-testid="stamp-done">
+					<Button
+						onClick={done}
+						disabled={busy || !shown}
+						aria-busy={busy}
+						data-testid="stamp-done"
+					>
 						{t("Use it")}
 					</Button>
 				</>
@@ -218,6 +262,8 @@ export function StampPad({
 			<div
 				className={s.ways}
 				role="tablist"
+				data-roving-tabs=""
+				aria-label={t("How")}
 				style={{ "--n": 2, "--i": way === "make" ? 0 : 1 } as CSSProperties}
 			>
 				{(
@@ -228,9 +274,11 @@ export function StampPad({
 				).map(([value, label]) => (
 					<button
 						key={value}
+						id={`${tabsId}-tab-${value}`}
 						type="button"
 						role="tab"
 						aria-selected={way === value}
+						aria-controls={`${tabsId}-panel`}
 						className={s.way}
 						onClick={() => setWay(value)}
 						data-testid={`stamp-${value}`}
@@ -259,7 +307,12 @@ export function StampPad({
 			</div>
 
 			{way === "make" ? (
-				<div className={s.stampMake}>
+				<div
+					id={`${tabsId}-panel`}
+					role="tabpanel"
+					aria-labelledby={`${tabsId}-tab-make`}
+					className={s.stampMake}
+				>
 					<input
 						className={s.field}
 						value={words}
@@ -270,7 +323,11 @@ export function StampPad({
 						dir="auto"
 						data-testid="stamp-text"
 					/>
-					<div className={s.presets}>
+					<div
+						className={s.presets}
+						role="toolbar"
+						aria-label={t("Stamp text")}
+					>
 						{presets.map((word) => (
 							<button
 								key={word}
@@ -284,7 +341,7 @@ export function StampPad({
 						))}
 					</div>
 					<div className={s.stampOptions}>
-						<div className={s.inkChoices}>
+						<div className={s.inkChoices} role="toolbar" aria-label={t("Ink")}>
 							{INKS.map(([colour, label]) => (
 								<button
 									key={colour}
@@ -301,7 +358,11 @@ export function StampPad({
 								</button>
 							))}
 						</div>
-						<fieldset className={s.shapes}>
+						<fieldset
+							className={s.shapes}
+							role="toolbar"
+							aria-label={t("Shape")}
+						>
 							<legend className="visually-hidden">{t("Shape")}</legend>
 							{(
 								[
@@ -334,7 +395,12 @@ export function StampPad({
 					</label>
 				</div>
 			) : (
-				<div className={s.photo}>
+				<div
+					id={`${tabsId}-panel`}
+					role="tabpanel"
+					aria-labelledby={`${tabsId}-tab-upload`}
+					className={s.photo}
+				>
 					{opaque && (
 						<label className={s.keep}>
 							<input
@@ -372,7 +438,13 @@ export function StampPad({
 							testId="stamp"
 						/>
 					)}
-					<Button variant="secondary" onClick={upload} data-testid="stamp-pick">
+					<Button
+						variant="secondary"
+						onClick={upload}
+						disabled={uploading}
+						aria-busy={uploading || undefined}
+						data-testid="stamp-pick"
+					>
 						<ImageUp size={18} />{" "}
 						{source ? t("Pick another") : t("Pick a picture")}
 					</Button>

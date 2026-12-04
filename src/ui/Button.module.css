@@ -11,7 +11,7 @@
 	font-size: 15px;
 	white-space: nowrap;
 	user-select: none;
-	transition: background-color var(--t-fast) var(--ease), opacity var(--t-fast)
+	transition: background-color var(--t-fast) var(--ease), color var(--t-fast)
 		var(--ease), transform var(--t-fast) var(--ease);
 }
 /* A press is felt: the button gives a little under the finger. */
@@ -19,37 +19,50 @@
 	transform: scale(0.97);
 }
 .button:disabled {
-	opacity: 0.45;
+	background: var(--surface-2);
+	color: var(--text-3);
+	box-shadow: inset 0 0 0 1px var(--line);
 	cursor: default;
 }
 .primary {
 	background: var(--accent);
 	color: var(--on-accent);
 }
-.primary:hover:not(:disabled),
+
 .primary:active:not(:disabled) {
 	background: var(--accent-hover);
+}
+@media (hover: hover) {
+	.primary:hover:not(:disabled) {
+		background: var(--accent-hover);
+	}
 }
 .secondary {
 	background: var(--surface-2);
 	color: var(--text);
 }
-.secondary:hover:not(:disabled) {
-	background: var(--surface-3);
+@media (hover: hover) {
+	.secondary:hover:not(:disabled) {
+		background: var(--surface-3);
+	}
 }
 .ghost {
 	color: var(--text-2);
 }
-.ghost:hover:not(:disabled) {
-	background: var(--surface-2);
-	color: var(--text);
+@media (hover: hover) {
+	.ghost:hover:not(:disabled) {
+		background: var(--surface-2);
+		color: var(--text);
+	}
 }
 .danger {
 	color: var(--danger);
 }
-.danger:hover:not(:disabled) {
-	background: rgba(194, 65, 45, 0.1);
-	background: color-mix(in srgb, var(--danger) 10%, transparent);
+@media (hover: hover) {
+	.danger:hover:not(:disabled) {
+		background: rgba(194, 65, 45, 0.1);
+		background: color-mix(in srgb, var(--danger) 10%, transparent);
+	}
 }
 .block {
 	width: 100%;
@@ -87,18 +100,40 @@
 .icon:active:not(:disabled) {
 	transform: scale(0.92);
 }
-.icon:hover:not(:disabled) {
-	background: var(--surface-2);
-	color: var(--text);
+@media (hover: hover) {
+	.icon:hover:not(:disabled) {
+		background: var(--surface-2);
+		color: var(--text);
+	}
 }
 .icon:active:not(:disabled) {
 	background: var(--surface-3);
 }
 .icon:disabled {
-	opacity: 0.35;
+	background: transparent;
+	color: var(--text-3);
 	cursor: default;
+}
+.ghost:disabled,
+.danger:disabled {
+	background: transparent;
+	box-shadow: none;
 }
 .iconActive {
 	color: var(--accent);
 	background: var(--accent-soft);
+}
+
+.secondary:active:not(:disabled),
+.ghost:active:not(:disabled) {
+	background: var(--surface-3);
+	color: var(--text);
+}
+.danger:active:not(:disabled) {
+	background: rgba(194, 65, 45, 0.2);
+	background: color-mix(in srgb, var(--danger) 20%, transparent);
+}
+
+.secondary:active:not(:disabled) {
+	background: var(--line-strong);
 }

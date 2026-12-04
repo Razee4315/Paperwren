@@ -2,7 +2,7 @@ import { isDesktop } from "@/lib/env";
 import { msg, t } from "@/lib/i18n";
 import { Button, Dialog, IconButton } from "@/ui";
 import { Eye, EyeOff } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import s from "./Shell.module.css";
 
 interface PageJumpProps {
@@ -50,15 +50,24 @@ function PageField({
 	const shown = label || String(page);
 	// What is being typed; null while the field just shows the page.
 	const [draft, setDraft] = useState<string | null>(null);
-	const submit = () => {
+	const [invalid, setInvalid] = useState(false);
+	const errorId = useId();
+	const validate = () => {
 		const text = (draft ?? "").trim();
-		setDraft(null);
-		if (!text) return;
-		if (onGoText) onGoText(text);
-		else {
-			const n = Math.round(Number(text));
-			if (n >= 1 && n <= pages) onGo(n);
+		const n = Number(text);
+		const valid =
+			!text || !!onGoText || (Number.isInteger(n) && n >= 1 && n <= pages);
+		setInvalid(!valid);
+		return valid;
+	};
+	const submit = () => {
+		if (!validate()) return;
+		const text = (draft ?? "").trim();
+		if (text) {
+			if (onGoText) onGoText(text);
+			else onGo(Number(text));
 		}
+		setDraft(null);
 	};
 	return (
 		<form
@@ -81,14 +90,25 @@ function PageField({
 					width: `${Math.max(String(pages).length, shown.length) + 2.5}ch`,
 				}}
 				onFocus={(e) => {
-					setDraft(shown);
+					setDraft(draft ?? shown);
 					const field = e.currentTarget;
 					requestAnimationFrame(() => field.select());
 				}}
-				onChange={(e) => setDraft(e.target.value)}
-				onBlur={() => setDraft(null)}
+				onChange={(e) => {
+					setDraft(e.target.value);
+					if (invalid) setInvalid(false);
+				}}
+				onBlur={() => {
+					if (validate()) setDraft(null);
+				}}
+				aria-invalid={invalid || undefined}
+				aria-describedby={invalid ? errorId : undefined}
 				onKeyDown={(e) => {
-					if (e.key === "Escape") e.currentTarget.blur();
+					if (e.key === "Escape") {
+						setInvalid(false);
+						setDraft(null);
+						e.currentTarget.blur();
+					}
 				}}
 				aria-label={t(words.field, { pages })}
 				title={t(words.go)}
@@ -101,6 +121,11 @@ function PageField({
 					? `(${page} / ${pages})`
 					: `/ ${pages}`}
 			</span>
+			{invalid && (
+				<span id={errorId} className={s.pageError} aria-live="polite">
+					{t("Use a whole number, 1 or more.")} {t(words.field, { pages })}
+				</span>
+			)}
 		</form>
 	);
 }
@@ -112,10 +137,18 @@ export function PageJump(props: PageJumpProps) {
 	const words = WORDS[what];
 	const [open, setOpen] = useState(false);
 	const [value, setValue] = useState("");
+	const [invalid, setInvalid] = useState(false);
+	const errorId = useId();
 	if (isDesktop) return <PageField {...props} />;
 	const go = () => {
-		const n = Math.round(Number(value));
-		if (n >= 1 && n <= pages) onGo(n);
+		const text = value.trim();
+		const n = Number(text);
+		if (!text || !Number.isInteger(n) || n < 1 || n > pages) {
+			setInvalid(true);
+			return;
+		}
+		setInvalid(false);
+		onGo(n);
 		setOpen(false);
 	};
 	return (
@@ -125,6 +158,7 @@ export function PageJump(props: PageJumpProps) {
 				className={s.pill}
 				onClick={() => {
 					setValue(String(page));
+					setInvalid(false);
 					setOpen(true);
 				}}
 				aria-label={t(words.at, { page, pages })}
@@ -149,25 +183,47 @@ export function PageJump(props: PageJumpProps) {
 					</>
 				}
 			>
-				<form
-					onSubmit={(e) => {
-						e.preventDefault();
-						go();
-					}}
-				>
-					<input
-						className={s.input}
-						type="number"
-						inputMode="numeric"
-						min={1}
-						max={pages}
-						value={value}
-						onChange={(e) => setValue(e.target.value)}
-						onFocus={(e) => e.currentTarget.select()}
-						aria-label={t(words.field, { pages })}
-						data-testid={`${testId}-jump-input`}
-					/>
-				</form>
+				{open && (
+					<form
+						onSubmit={(e) => {
+							e.preventDefault();
+							go();
+						}}
+					>
+						<input
+							className={s.input}
+							type="number"
+							inputMode="numeric"
+							spellCheck={false}
+							min={1}
+							max={pages}
+							value={value}
+							onChange={(e) => {
+								setValue(e.target.value);
+								if (invalid) setInvalid(false);
+							}}
+							onFocus={(e) => e.currentTarget.select()}
+							aria-invalid={invalid || undefined}
+							aria-describedby={invalid ? errorId : undefined}
+							aria-label={t(words.field, { pages })}
+							data-testid={`${testId}-jump-input`}
+						/>
+						{invalid && (
+							<p
+								id={errorId}
+								role="alert"
+								style={{
+									color: "var(--danger)",
+									fontSize: "13px",
+									marginTop: "6px",
+								}}
+							>
+								{t("Use a whole number, 1 or more.")}{" "}
+								{t(words.field, { pages })}
+							</p>
+						)}
+					</form>
+				)}
 			</Dialog>
 		</>
 	);
@@ -206,20 +262,44 @@ export function PasswordDialog({
 	const [password, setPassword] = useState("");
 	// A long password typed blind on a phone is easy to get wrong.
 	const [shown, setShown] = useState(false);
+	const hintId = useId();
 	const ready = (allowEmpty || !!password) && !busy;
+
+	useEffect(() => {
+		if (!open) {
+			setPassword("");
+			setShown(false);
+		}
+	}, [open]);
+
+	const submit = () => {
+		if (!ready) return;
+		const value = password;
+		setPassword("");
+		setShown(false);
+		onSubmit(value);
+	};
+
+	const cancel = () => {
+		setPassword("");
+		setShown(false);
+		onCancel();
+	};
+
 	return (
 		<Dialog
 			open={open}
 			title={title ?? t("Password protected")}
-			onClose={onCancel}
+			onClose={cancel}
 			actions={
 				<>
-					<Button variant="ghost" onClick={onCancel}>
+					<Button variant="ghost" onClick={cancel}>
 						{t("Cancel")}
 					</Button>
 					<Button
-						onClick={() => onSubmit(password)}
+						onClick={submit}
 						disabled={!ready}
+						aria-busy={busy || undefined}
 						data-testid={`${testId}-unlock`}
 					>
 						{busy ? t("Opening…") : (action ?? t("Open"))}
@@ -227,41 +307,50 @@ export function PasswordDialog({
 				</>
 			}
 		>
-			<form
-				onSubmit={(e) => {
-					e.preventDefault();
-					if (ready) onSubmit(password);
-				}}
-			>
-				<p className={s.passwordHint}>
-					{wrong
-						? t("That password didn't work. Try again.")
-						: t("Enter the password for “{name}”.", { name })}
-				</p>
-				<div className={s.passwordField}>
-					<input
-						className={s.input}
-						type={shown ? "text" : "password"}
-						autoComplete="off"
-						autoCorrect="off"
-						autoCapitalize="off"
-						spellCheck={false}
-						value={password}
-						readOnly={busy}
-						onChange={(e) => setPassword(e.target.value)}
-						aria-label={t("Password")}
-						data-testid={`${testId}-password`}
-					/>
-					<IconButton
-						label={shown ? t("Hide password") : t("Show password")}
-						aria-pressed={shown}
-						onClick={() => setShown((v) => !v)}
-						data-testid={`${testId}-password-show`}
+			{open && (
+				<form
+					onSubmit={(e) => {
+						e.preventDefault();
+						submit();
+					}}
+				>
+					<p
+						id={hintId}
+						className={s.passwordHint}
+						role={wrong ? "alert" : undefined}
+						style={wrong ? { color: "var(--danger)" } : undefined}
 					>
-						{shown ? <EyeOff size={20} /> : <Eye size={20} />}
-					</IconButton>
-				</div>
-			</form>
+						{wrong
+							? t("That password didn't work. Try again.")
+							: t("Enter the password for “{name}”.", { name })}
+					</p>
+					<div className={s.passwordField}>
+						<input
+							className={s.input}
+							type={shown ? "text" : "password"}
+							autoComplete="off"
+							autoCorrect="off"
+							autoCapitalize="off"
+							spellCheck={false}
+							value={password}
+							readOnly={busy}
+							onChange={(e) => setPassword(e.target.value)}
+							aria-invalid={wrong || undefined}
+							aria-describedby={hintId}
+							aria-label={t("Password")}
+							data-testid={`${testId}-password`}
+						/>
+						<IconButton
+							label={shown ? t("Hide password") : t("Show password")}
+							aria-pressed={shown}
+							onClick={() => setShown((v) => !v)}
+							data-testid={`${testId}-password-show`}
+						>
+							{shown ? <EyeOff size={20} /> : <Eye size={20} />}
+						</IconButton>
+					</div>
+				</form>
+			)}
 		</Dialog>
 	);
 }

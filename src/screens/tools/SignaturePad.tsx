@@ -21,6 +21,7 @@ import {
 import {
 	type CSSProperties,
 	useEffect,
+	useId,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -145,6 +146,10 @@ export function SignaturePad({
 		});
 		return inkBounds(out.data, out.width, out.height, 0) ? canvasOf(out) : null;
 	}, [read, depth, oneInk, ink]);
+	const photoPreview = useMemo(
+		() => (photo ? photo.toDataURL("image/png") : null),
+		[photo],
+	);
 	const trimTo = (next: Trim | null) => {
 		if (!raw) return;
 		setTrim(next);
@@ -237,27 +242,39 @@ export function SignaturePad({
 		] as [number, number];
 	};
 
+	const tabsId = useId();
+	const pickingPhoto = useRef(false);
+	const [picking, setPicking] = useState(false);
+
 	const fromPhoto = async () => {
-		let canvas: HTMLCanvasElement | null;
+		if (pickingPhoto.current) return;
+		pickingPhoto.current = true;
+		setPicking(true);
 		try {
-			canvas = await pickPicture();
-		} catch {
-			toast(t("That picture couldn't be read"));
-			return;
+			let canvas: HTMLCanvasElement | null;
+			try {
+				canvas = await pickPicture();
+			} catch {
+				if (alive.current) toast(t("That picture couldn't be read"));
+				return;
+			}
+			if (!alive.current || !canvas) return;
+			// A PNG with a clear background is used as it is; a photo of
+			// paper has its paper made clear.
+			const picture = readPicture(pixelsOf(canvas));
+			const trial = inkFromPicture(picture);
+			if (!inkBounds(trial.data, trial.width, trial.height, 0)) {
+				toast(t("No signature was found in that picture"));
+				return;
+			}
+			setTrim(null);
+			setDepth(0);
+			setRaw(canvas);
+			setRead(picture);
+		} finally {
+			pickingPhoto.current = false;
+			if (alive.current) setPicking(false);
 		}
-		if (!canvas) return;
-		// A PNG with a clear background is used as it is; a photo of
-		// paper has its paper made clear.
-		const picture = readPicture(pixelsOf(canvas));
-		const trial = inkFromPicture(picture);
-		if (!inkBounds(trial.data, trial.width, trial.height, 0)) {
-			toast(t("No signature was found in that picture"));
-			return;
-		}
-		setTrim(null);
-		setDepth(0);
-		setRaw(canvas);
-		setRead(picture);
 	};
 
 	/** The signature as made, drawn on a canvas of its own. */
@@ -306,19 +323,40 @@ export function SignaturePad({
 		return canvas;
 	};
 
+	const finishing = useRef(false);
+	const alive = useRef(true);
+	const [busy, setBusy] = useState(false);
+	useEffect(() => {
+		alive.current = true;
+		return () => {
+			alive.current = false;
+		};
+	}, []);
 	const done = async () => {
-		// The face is drawn only once it is read.
-		if (way === "type")
-			await document.fonts?.load(`120px ${HANDS[hand]}`, typed).catch(() => {});
-		const canvas = made();
-		const picture = canvas ? cut(canvas) : null;
-		if (!picture) {
-			toast(t("No signature was found in that picture"));
-			return;
+		if (finishing.current) return;
+		finishing.current = true;
+		setBusy(true);
+		try {
+			// The face is drawn only once it is read.
+			if (way === "type")
+				await document.fonts
+					?.load(`120px ${HANDS[hand]}`, typed)
+					.catch(() => {});
+			const canvas = made();
+			const picture = canvas ? cut(canvas) : null;
+			if (!picture) {
+				toast(t("No signature was found in that picture"));
+				return;
+			}
+			const signature = { ...picture, initials: initials || undefined };
+			if (keep) await keepSignature(signature);
+			if (alive.current) onDone(signature);
+		} catch {
+			toast(t("Couldn't save a copy"));
+		} finally {
+			finishing.current = false;
+			if (alive.current) setBusy(false);
 		}
-		const signature = { ...picture, initials: initials || undefined };
-		if (keep) await keepSignature(signature);
-		onDone(signature);
 	};
 	const ready =
 		way === "draw" ? drawn : way === "photo" ? !!photo : !!typed.trim();
@@ -376,7 +414,11 @@ export function SignaturePad({
 			open
 			wide
 			title={initials ? t("Your initials") : t("Your signature")}
-			onClose={fullScreen ? finishDrawing : onClose}
+			onClose={() => {
+				if (busy) return;
+				if (fullScreen) finishDrawing();
+				else onClose();
+			}}
 			fullScreen={fullScreen || surface}
 			testId="signature-pad"
 			actions={
@@ -389,12 +431,13 @@ export function SignaturePad({
 					</Button>
 				) : (
 					<>
-						<Button variant="ghost" onClick={onClose}>
+						<Button variant="ghost" disabled={busy} onClick={onClose}>
 							{t("Cancel")}
 						</Button>
 						<Button
 							onClick={done}
-							disabled={!ready}
+							disabled={busy || !ready}
+							aria-busy={busy}
 							data-testid="signature-done"
 						>
 							{t("Use it")}
@@ -408,6 +451,8 @@ export function SignaturePad({
 					<div
 						className={s.ways}
 						role="tablist"
+						data-roving-tabs=""
+						aria-label={t("How")}
 						style={
 							{
 								"--n": 3,
@@ -424,9 +469,11 @@ export function SignaturePad({
 						).map(([value, label]) => (
 							<button
 								key={value}
+								id={`${tabsId}-tab-${value}`}
 								type="button"
 								role="tab"
 								aria-selected={way === value}
+								aria-controls={`${tabsId}-panel`}
 								className={s.way}
 								onClick={() => setWay(value)}
 								data-testid={`signature-${value}`}
@@ -439,10 +486,17 @@ export function SignaturePad({
 
 				{way === "draw" && (
 					<div
+						id={`${tabsId}-panel`}
+						role={!fullScreen ? "tabpanel" : undefined}
+						aria-labelledby={!fullScreen ? `${tabsId}-tab-draw` : undefined}
 						className={`${s.padBox} ${fullScreen || surface ? s.expandedPad : ""}`}
 					>
 						<div className={s.padHeading}>
-							<div className={s.inkChoices}>
+							<div
+								className={s.inkChoices}
+								role="toolbar"
+								aria-label={t("Ink")}
+							>
 								{INKS.map((colour) => (
 									<button
 										key={colour}
@@ -460,7 +514,11 @@ export function SignaturePad({
 									</button>
 								))}
 							</div>
-							<fieldset className={s.penWidths}>
+							<fieldset
+								className={s.penWidths}
+								role="toolbar"
+								aria-label={t("Pen thickness")}
+							>
 								<legend className="visually-hidden">
 									{t("Pen thickness")}
 								</legend>
@@ -550,7 +608,11 @@ export function SignaturePad({
 							/>
 							<span className={s.padLine} aria-hidden="true" />
 						</div>
-						<div className={s.padTools}>
+						<div
+							className={s.padTools}
+							role="toolbar"
+							aria-label={t("Drawing")}
+						>
 							<Button
 								variant="ghost"
 								disabled={!drawn}
@@ -565,7 +627,7 @@ export function SignaturePad({
 								aria-label={t("Undo")}
 								title={t("Undo")}
 							>
-								<Undo2 size={18} />
+								<Undo2 size={18} className="pw-flip" />
 							</Button>
 							<Button
 								variant="ghost"
@@ -581,7 +643,7 @@ export function SignaturePad({
 									redraw();
 								}}
 							>
-								<Redo2 size={18} />
+								<Redo2 size={18} className="pw-flip" />
 							</Button>
 							<Button
 								variant="ghost"
@@ -602,7 +664,12 @@ export function SignaturePad({
 				)}
 
 				{way === "type" && (
-					<div className={s.typed}>
+					<div
+						id={`${tabsId}-panel`}
+						role="tabpanel"
+						aria-labelledby={`${tabsId}-tab-type`}
+						className={s.typed}
+					>
 						<input
 							className={s.field}
 							value={typed}
@@ -612,34 +679,46 @@ export function SignaturePad({
 							autoComplete="name"
 							data-testid="signature-name"
 						/>
-						{HANDS.map((family, i) => (
-							<button
-								key={family}
-								ref={fitHand}
-								type="button"
-								className={s.hand}
-								aria-pressed={hand === i}
-								style={{ fontFamily: family, color: ink }}
-								onClick={() => setHand(i)}
-								data-testid="signature-hand"
-							>
-								{typed || (initials ? "A.K." : t("Your name"))}
-							</button>
-						))}
+						<div
+							className={s.typed}
+							role="toolbar"
+							aria-orientation="vertical"
+							aria-label={initials ? t("Initials") : t("Signature")}
+						>
+							{HANDS.map((family, i) => (
+								<button
+									key={family}
+									ref={fitHand}
+									type="button"
+									className={s.hand}
+									aria-pressed={hand === i}
+									style={{ fontFamily: family, color: ink }}
+									onClick={() => setHand(i)}
+									data-testid="signature-hand"
+								>
+									{typed || (initials ? "A.K." : t("Your name"))}
+								</button>
+							))}
+						</div>
 					</div>
 				)}
 
 				{way === "photo" && (
-					<div className={s.photo}>
+					<div
+						id={`${tabsId}-panel`}
+						role="tabpanel"
+						aria-labelledby={`${tabsId}-tab-photo`}
+						className={s.photo}
+					>
 						{raw && <PhotoTrim source={raw} trim={trim} onTrim={trimTo} />}
 						{raw && (
 							// As tall with a signature or without: the dialog must not
 							// move under a finger still dragging on the photo.
 							<div className={s.photoResult}>
-								{photo ? (
+								{photoPreview ? (
 									<img
 										className={s.photoPreview}
-										src={photo.toDataURL("image/png")}
+										src={photoPreview}
 										alt={t("Your signature")}
 										data-testid="signature-preview"
 									/>
@@ -689,6 +768,8 @@ export function SignaturePad({
 						<Button
 							variant="secondary"
 							onClick={fromPhoto}
+							disabled={picking || busy}
+							aria-busy={picking || undefined}
 							data-testid="signature-pick"
 						>
 							<ImageUp size={18} />{" "}

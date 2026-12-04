@@ -6,16 +6,16 @@ import {
 } from "@/lib/backend";
 import { isDesktop } from "@/lib/env";
 import { type FormatKind, kindOf } from "@/lib/formats";
-import { compareNames, formatDate, isolate, locale, msg, t } from "@/lib/i18n";
+import { compareNames, isolate, language, locale, msg, t } from "@/lib/i18n";
 import { keys } from "@/lib/keys";
 import { folderOf, sharedNames } from "@/lib/recents";
 import { samplePdf } from "@/lib/sample";
 import { loadThumb, watchThumb } from "@/lib/thumbs";
+import { relativeTime } from "@/lib/time";
 import { traceMark } from "@/lib/trace";
 import type { OpenRequest, RecentEntry } from "@/lib/types";
+import { FileDetails, HandOffItems } from "@/screens/files/FileActions";
 import type { ToolId } from "@/screens/tools/ToolsScreen";
-import { FileDetails, HandOffItems } from "@/screens/viewer/FileMenu";
-import { RenameDialog } from "@/screens/viewer/RenameDialog";
 import { MAX_FOLDERS, useFolders } from "@/state/folders";
 import { useRecents } from "@/state/recents";
 import {
@@ -53,12 +53,14 @@ import {
 } from "lucide-react";
 import {
 	type CSSProperties,
+	Suspense,
+	lazy,
+	memo,
 	useEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
-import { FolderList } from "./FolderList";
 import s from "./Home.module.css";
 import {
 	type KindFilter,
@@ -67,6 +69,17 @@ import {
 	countKinds,
 	filterInForce,
 } from "./ListTools";
+
+// Off the first screen's code: a folder's list and the rename dialog
+// are fetched when they are wanted (see the effects in Home).
+const loadFolderList = () => import("./FolderList");
+const FolderList = lazy(() =>
+	loadFolderList().then((m) => ({ default: m.FolderList })),
+);
+const loadRename = () => import("@/screens/files/RenameDialog");
+const RenameDialog = lazy(() =>
+	loadRename().then((m) => ({ default: m.RenameDialog })),
+);
 
 /** The formats listed on the empty state, each in its family colour. */
 const SUPPORTED: Array<[string, FormatKind]> = [
@@ -96,21 +109,6 @@ const SORTS = [
 ] as const;
 type Sort = (typeof SORTS)[number][0];
 
-export function relativeTime(ts: number, now = Date.now()): string {
-	if (!ts) return "";
-	const d = new Date(ts);
-	const today = new Date(now);
-	if (d.toDateString() === today.toDateString())
-		return formatDate(d, { hour: "numeric", minute: "2-digit" });
-	const yesterday = new Date(now - 86_400_000);
-	if (d.toDateString() === yesterday.toDateString()) return t("Yesterday");
-	return formatDate(d, {
-		month: "short",
-		day: "numeric",
-		year: d.getFullYear() === today.getFullYear() ? undefined : "numeric",
-	});
-}
-
 function greeting(hour = new Date().getHours()): string {
 	if (hour < 5) return t("Up late");
 	if (hour < 12) return t("Good morning");
@@ -118,9 +116,34 @@ function greeting(hour = new Date().getHours()): string {
 	return t("Good evening");
 }
 
+const rowWatchers = new WeakMap<Element, () => void>();
+let rowObserver: IntersectionObserver | null = null;
+
+function observeRow(el: Element, onVisible: () => void): () => void {
+	if (typeof IntersectionObserver === "undefined") {
+		onVisible();
+		return () => {};
+	}
+	rowObserver ??= new IntersectionObserver((entries) => {
+		for (const spot of entries) {
+			if (!spot.isIntersecting) continue;
+			const cb = rowWatchers.get(spot.target);
+			rowWatchers.delete(spot.target);
+			rowObserver?.unobserve(spot.target);
+			cb?.();
+		}
+	});
+	rowWatchers.set(el, onVisible);
+	rowObserver.observe(el);
+	return () => {
+		rowWatchers.delete(el);
+		rowObserver?.unobserve(el);
+	};
+}
+
 /** The first page of a recent PDF, read once its row is on screen; a
  * file's badge until then, and for every other kind of file. */
-function RowPicture({ entry }: { entry: RecentEntry }) {
+const RowPicture = memo(function RowPicture({ entry }: { entry: RecentEntry }) {
 	const [url, setUrl] = useState<string | null>(null);
 	const box = useRef<HTMLSpanElement>(null);
 	useEffect(() => {
@@ -129,17 +152,12 @@ function RowPicture({ entry }: { entry: RecentEntry }) {
 		let alive = true;
 		const read = () =>
 			loadThumb(entry.id).then((found) => alive && setUrl(found));
-		const seen = new IntersectionObserver(([spot]) => {
-			if (!spot.isIntersecting) return;
-			seen.disconnect();
-			read();
-		});
-		seen.observe(el);
+		const unobserve = observeRow(el, read);
 		// A file just opened gets its picture a moment later.
 		const stop = watchThumb(entry.id, read);
 		return () => {
 			alive = false;
-			seen.disconnect();
+			unobserve();
 			stop();
 		};
 	}, [entry.id, entry.format]);
@@ -152,11 +170,11 @@ function RowPicture({ entry }: { entry: RecentEntry }) {
 			)}
 		</span>
 	);
-}
+});
 
 /** What a row says under the name: where the reader is, the size, when
  * it was opened; and first its folder, when another file has its name. */
-function meta(e: RecentEntry, twin = false): string {
+function meta(e: RecentEntry, twin = false, now?: number): string {
 	const parts: string[] = [];
 	if (twin) parts.push(folderOf(e.reopen) ?? "");
 	if (e.position?.kind === "pdf" && e.position.page > 1)
@@ -166,11 +184,88 @@ function meta(e: RecentEntry, twin = false): string {
 	else if (e.position?.kind === "pages" && e.position.page > 0)
 		parts.push(t("Page {n}", { n: e.position.page + 1 }));
 	if (e.size > 0) parts.push(formatBytes(e.size));
-	parts.push(relativeTime(e.openedAt));
+	parts.push(relativeTime(e.openedAt, now));
 	return parts.filter(Boolean).map(isolate).join(" · ");
 }
 
+const RecentRow = memo(function RecentRow({
+	entry: e,
+	twin,
+	now,
+	onOpen,
+	onMenu,
+}: {
+	entry: RecentEntry;
+	twin: boolean;
+	now: number;
+	lang: string;
+	onOpen: (entry: RecentEntry) => void;
+	onMenu: (entry: RecentEntry) => void;
+}) {
+	const at = e.position;
+	const ratio =
+		at?.kind === "scroll"
+			? at.ratio
+			: at?.kind === "pdf" && at.pages && at.pages > 1
+				? (at.page - 1) / (at.pages - 1)
+				: null;
+	return (
+		<div
+			className={`${s.row} ${e.unavailable ? s.unavailable : ""}`}
+			data-testid="recent"
+		>
+			<button
+				type="button"
+				className={s.rowMain}
+				onClick={() => onOpen(e)}
+				onContextMenu={(ev) => {
+					ev.preventDefault();
+					onMenu(e);
+				}}
+			>
+				<RowPicture entry={e} />
+				<span className={s.rowText}>
+					<span className={s.name}>
+						{e.pinned && (
+							<Pin
+								size={13}
+								className={s.pin}
+								role="img"
+								aria-label={t("Pinned")}
+							/>
+						)}
+						{e.name}
+					</span>
+					<span className={`${s.meta} ${e.unavailable ? s.warn : ""}`}>
+						{ratio !== null && ratio > 0.01 && !e.unavailable && (
+							<span
+								className={s.progress}
+								role="img"
+								aria-label={t("{n}% read", { n: Math.round(ratio * 100) })}
+							>
+								<i style={{ width: `${Math.max(6, ratio * 100)}%` }} />
+							</span>
+						)}
+						{e.unavailable
+							? isDesktop
+								? t("Unavailable · click to locate")
+								: t("Unavailable · tap to locate")
+							: meta(e, twin, now)}
+					</span>
+				</span>
+			</button>
+			<IconButton
+				label={t("More actions for {name}", { name: e.name })}
+				onClick={() => onMenu(e)}
+			>
+				<MoreVertical size={20} />
+			</IconButton>
+		</div>
+	);
+});
+
 export function Home({
+	away = false,
 	onOpenFile,
 	onOpenRecent,
 	onOpenRequest,
@@ -179,6 +274,8 @@ export function Home({
 	onNotes,
 	onRenamed,
 }: {
+	/** Another screen covers Home; skip Home's subtree once it has settled. */
+	away?: boolean;
 	onOpenFile: () => void;
 	onOpenRecent: (entry: RecentEntry) => void;
 	/** Open a file found in a browsed folder. */
@@ -192,7 +289,19 @@ export function Home({
 		now: Pick<OpenRequest, "id" | "name" | "reopen">,
 	) => void;
 }) {
-	const { entries, ready, togglePin, remove, restore } = useRecents();
+	const [hidden, setHidden] = useState(false);
+	useEffect(() => {
+		if (!away) {
+			setHidden(false);
+			return;
+		}
+		// Wait past the covering screen's 180 ms slide-in entrance so Home stays
+		// visible behind the sliding edge, then skip Home's subtree.
+		const timer = window.setTimeout(() => setHidden(true), 250);
+		return () => window.clearTimeout(timer);
+	}, [away]);
+	const isAway = away && hidden;
+	const { entries, ready, togglePin, remove, restore, settle } = useRecents();
 	// The first screen is on show (PAPERWREN_TRACE, lib/trace.ts).
 	useEffect(() => traceMark("Home ready"), []);
 	const [query, setQuery] = useState("");
@@ -202,12 +311,33 @@ export function Home({
 	const [menuFor, setMenuFor] = useState<RecentEntry | null>(null);
 	const [detailsFor, setDetailsFor] = useState<RecentEntry | null>(null);
 	const [renameFor, setRenameFor] = useState<RecentEntry | null>(null);
+	// The rename dialog's code is fetched as the menu that offers it
+	// opens, so it is there by the time Rename is pressed.
+	useEffect(() => {
+		if (menuFor) void loadRename().catch(() => {});
+	}, [menuFor]);
 	// Where the list looks: recents, or one of the folders the user chose.
 	const { folders, add: addFolder, remove: removeFolder } = useFolders();
+	// A folder's list is its own chunk, fetched once there is a folder
+	// to show: most readers never add one.
+	const hasFolders = folders.length > 0;
+	useEffect(() => {
+		if (hasFolders) void loadFolderList().catch(() => {});
+	}, [hasFolders]);
 	const [place, setPlace] = useState<string | null>(null);
 	const activeFolder = folders.find((f) => f.id === place) ?? null;
 	const canBrowse = backend.canBrowseFolders();
+	const alive = useRef(true);
+	useEffect(() => {
+		alive.current = true;
+		return () => {
+			alive.current = false;
+		};
+	}, []);
+	const browsingRef = useRef(false);
+	const [browsingFolder, setBrowsingFolder] = useState(false);
 	const browse = () => {
+		if (browsingRef.current) return;
 		if (folders.length >= MAX_FOLDERS) {
 			toast(
 				t("Paperwren keeps up to {n} folders. Remove one to add another.", {
@@ -216,9 +346,38 @@ export function Home({
 			);
 			return;
 		}
+		browsingRef.current = true;
+		setBrowsingFolder(true);
 		addFolder()
-			.then((folder) => folder && setPlace(folder.id))
-			.catch(() => toast(t("Couldn't open the folder picker")));
+			.then((folder) => {
+				if (alive.current && folder) setPlace(folder.id);
+			})
+			.catch(() => {
+				if (alive.current) toast(t("Couldn't open the folder picker"));
+			})
+			.finally(() => {
+				browsingRef.current = false;
+				if (alive.current) setBrowsingFolder(false);
+			});
+	};
+	const sampleRef = useRef(false);
+	const [openingSample, setOpeningSample] = useState(false);
+	const openSample = () => {
+		if (sampleRef.current) return;
+		sampleRef.current = true;
+		setOpeningSample(true);
+		samplePdf()
+			.then((bytes) => {
+				if (alive.current)
+					onOpenRequest(requestForBytes("Welcome to Paperwren.pdf", bytes));
+			})
+			.catch(() => {
+				if (alive.current) toast(t("Couldn't open that file"));
+			})
+			.finally(() => {
+				sampleRef.current = false;
+				if (alive.current) setOpeningSample(false);
+			});
 	};
 	const refOf = (e: RecentEntry): FileRef => ({
 		name: e.name,
@@ -233,22 +392,27 @@ export function Home({
 
 	const shown = filterInForce(filter, counts);
 	const q = query.trim().toLowerCase();
-	const visible = entries.filter(
-		(e) =>
-			(shown === "all" || kindOf(e.format) === shown) &&
-			(!q || e.name.toLowerCase().includes(q)),
-	);
-	// The list arrives newest first; the other orders are made here.
-	const ordered =
-		sort === "opened"
-			? visible
-			: [...visible].sort(
-					sort === "name"
-						? (a, b) => compareNames(a.name, b.name)
-						: (a, b) => b.size - a.size,
-				);
-	const pinned = ordered.filter((e) => e.pinned);
-	const recent = ordered.filter((e) => !e.pinned);
+	const { visible, pinned, recent } = useMemo(() => {
+		const list = entries.filter(
+			(e) =>
+				(shown === "all" || kindOf(e.format) === shown) &&
+				(!q || e.name.toLowerCase().includes(q)),
+		);
+		// The list arrives newest first; the other orders are made here.
+		const ordered =
+			sort === "opened"
+				? list
+				: [...list].sort(
+						sort === "name"
+							? (a, b) => compareNames(a.name, b.name)
+							: (a, b) => b.size - a.size,
+					);
+		return {
+			visible: list,
+			pinned: ordered.filter((e) => e.pinned),
+			recent: ordered.filter((e) => !e.pinned),
+		};
+	}, [entries, shown, q, sort]);
 	const sortButton = (
 		<span className={s.sectionActions}>
 			<IconButton
@@ -263,70 +427,31 @@ export function Home({
 	);
 
 	const twins = useMemo(() => sharedNames(entries), [entries]);
-	const row = (e: RecentEntry) => {
-		const at = e.position;
-		const ratio =
-			at?.kind === "scroll"
-				? at.ratio
-				: at?.kind === "pdf" && at.pages && at.pages > 1
-					? (at.page - 1) / (at.pages - 1)
-					: null;
-		return (
-			<div
-				key={e.id}
-				className={`${s.row} ${e.unavailable ? s.unavailable : ""}`}
-				data-testid="recent"
-			>
-				<button
-					type="button"
-					className={s.rowMain}
-					onClick={() => onOpenRecent(e)}
-					onContextMenu={(ev) => {
-						ev.preventDefault();
-						setMenuFor(e);
-					}}
-				>
-					<RowPicture entry={e} />
-					<span className={s.rowText}>
-						<span className={s.name}>
-							{e.pinned && (
-								<Pin size={13} className={s.pin} aria-label={t("Pinned")} />
-							)}
-							{e.name}
-						</span>
-						<span className={`${s.meta} ${e.unavailable ? s.warn : ""}`}>
-							{ratio !== null && ratio > 0.01 && !e.unavailable && (
-								<span
-									className={s.progress}
-									role="img"
-									aria-label={t("{n}% read", { n: Math.round(ratio * 100) })}
-								>
-									<i style={{ width: `${Math.max(6, ratio * 100)}%` }} />
-								</span>
-							)}
-							{e.unavailable
-								? isDesktop
-									? t("Unavailable · click to locate")
-									: t("Unavailable · tap to locate")
-								: meta(e, twins.has(e.name.toLowerCase()))}
-						</span>
-					</span>
-				</button>
-				<IconButton
-					label={t("More actions for {name}", { name: e.name })}
-					onClick={() => setMenuFor(e)}
-				>
-					<MoreVertical size={20} />
-				</IconButton>
-			</div>
-		);
-	};
+	const lang = language();
+	// Granularity of relativeTime is whole minutes/days, so bucket `now`
+	// per minute to keep memoized RecentRow props stable during menu toggles.
+	const nowMinute = Math.floor(Date.now() / 60_000) * 60_000;
+	const row = (e: RecentEntry) => (
+		<RecentRow
+			key={e.id}
+			entry={e}
+			twin={twins.has(e.name.toLowerCase())}
+			now={nowMinute}
+			lang={lang}
+			onOpen={onOpenRecent}
+			onMenu={setMenuFor}
+		/>
+	);
 
 	const hasAny = entries.length > 0;
 	const emptyHome = !activeFolder && ready && !hasAny;
 
 	return (
-		<div className={s.page} data-testid="home">
+		<div
+			className={s.page}
+			data-testid="home"
+			data-away={isAway ? "" : undefined}
+		>
 			{/* Where the app draws the window's frame, this bar moves the window. */}
 			<header className={s.bar} data-tauri-drag-region="deep">
 				<span className={s.logo}>
@@ -441,6 +566,8 @@ export function Home({
 								type="button"
 								className={`${s.place} ${s.addPlace}`}
 								onClick={browse}
+								disabled={browsingFolder}
+								aria-busy={browsingFolder || undefined}
 								data-testid="add-folder"
 							>
 								<FolderPlus size={16} />
@@ -450,20 +577,22 @@ export function Home({
 					)}
 
 					{activeFolder && (
-						<FolderList
-							key={activeFolder.id}
-							folder={activeFolder}
-							onOpen={onOpenRequest}
-							onRemove={() => {
-								removeFolder(activeFolder.id);
-								setPlace(null);
-								toast(
-									t("Removed “{name}”. Its files are untouched.", {
-										name: activeFolder.name,
-									}),
-								);
-							}}
-						/>
+						<Suspense fallback={null}>
+							<FolderList
+								key={activeFolder.id}
+								folder={activeFolder}
+								onOpen={onOpenRequest}
+								onRemove={() => {
+									removeFolder(activeFolder.id);
+									setPlace(null);
+									toast(
+										t("Removed “{name}”. Its files are untouched.", {
+											name: activeFolder.name,
+										}),
+									);
+								}}
+							/>
+						</Suspense>
 					)}
 
 					{emptyHome && (
@@ -491,15 +620,9 @@ export function Home({
 							<button
 								type="button"
 								className={s.sample}
-								onClick={() => {
-									samplePdf()
-										.then((bytes) =>
-											onOpenRequest(
-												requestForBytes("Welcome to Paperwren.pdf", bytes),
-											),
-										)
-										.catch(() => {});
-								}}
+								onClick={openSample}
+								disabled={openingSample}
+								aria-busy={openingSample || undefined}
 								data-testid="open-sample"
 							>
 								<BookOpen size={16} /> {t("Try a sample document")}
@@ -531,6 +654,8 @@ export function Home({
 									type="button"
 									className={s.browse}
 									onClick={browse}
+									disabled={browsingFolder}
+									aria-busy={browsingFolder || undefined}
 									data-testid="browse-folder"
 								>
 									<FolderPlus size={18} />
@@ -561,21 +686,47 @@ export function Home({
 							)}
 							{pinned.length > 0 && (
 								<>
-									<h2 className={s.section}>
-										{t("Pinned")}{" "}
-										<span className={s.bubble}>{pinned.length}</span>
+									<div className={s.section}>
+										<h2
+											style={{
+												display: "inline-flex",
+												alignItems: "center",
+												gap: 8,
+												fontSize: "inherit",
+												fontWeight: "inherit",
+												letterSpacing: "inherit",
+												textTransform: "inherit",
+												margin: 0,
+											}}
+										>
+											{t("Pinned")}{" "}
+											<span className={s.bubble}>{pinned.length}</span>
+										</h2>
 										{sortButton}
-									</h2>
+									</div>
 									<div className={s.list}>{pinned.map(row)}</div>
 								</>
 							)}
 							{recent.length > 0 && (
 								<>
-									<h2 className={s.section}>
-										{t("Recent")}{" "}
-										<span className={s.bubble}>{recent.length}</span>
+									<div className={s.section}>
+										<h2
+											style={{
+												display: "inline-flex",
+												alignItems: "center",
+												gap: 8,
+												fontSize: "inherit",
+												fontWeight: "inherit",
+												letterSpacing: "inherit",
+												textTransform: "inherit",
+												margin: 0,
+											}}
+										>
+											{t("Recent")}{" "}
+											<span className={s.bubble}>{recent.length}</span>
+										</h2>
 										{pinned.length === 0 && sortButton}
-									</h2>
+									</div>
 									<div className={s.list}>{recent.map(row)}</div>
 								</>
 							)}
@@ -604,24 +755,26 @@ export function Home({
 				onClose={() => setSortOpen(false)}
 				testId="sort-menu"
 			>
-				{SORTS.map(([value, label]) => (
-					<SheetItem
-						key={value}
-						icon={
-							<Check
-								size={20}
-								style={{ visibility: sort === value ? "visible" : "hidden" }}
-							/>
-						}
-						onClick={() => {
-							setSort(value);
-							setSortOpen(false);
-						}}
-						testId={`sort-${value}`}
-					>
-						{t(label)}
-					</SheetItem>
-				))}
+				{sortOpen &&
+					SORTS.map(([value, label]) => (
+						<SheetItem
+							key={value}
+							checked={sort === value}
+							icon={
+								<Check
+									size={20}
+									style={{ visibility: sort === value ? "visible" : "hidden" }}
+								/>
+							}
+							onClick={() => {
+								setSort(value);
+								setSortOpen(false);
+							}}
+							testId={`sort-${value}`}
+						>
+							{t(label)}
+						</SheetItem>
+					))}
 			</Sheet>
 			<Sheet
 				open={menuFor !== null}
@@ -646,6 +799,7 @@ export function Home({
 							<HandOffItems
 								file={refOf(menuFor)}
 								onDone={() => setMenuFor(null)}
+								onOpen={onOpenRequest}
 								testPrefix="menu"
 							/>
 						)}
@@ -680,9 +834,11 @@ export function Home({
 							onClick={() => {
 								const previous = remove(menuFor.id);
 								setMenuFor(null);
+								// Its copy is kept for as long as the Undo is up.
 								toast(t("Removed from recents"), {
 									label: t("Undo"),
 									run: () => restore(previous),
+									onExpire: () => settle(previous),
 								});
 							}}
 							testId="menu-remove"
@@ -693,14 +849,16 @@ export function Home({
 				)}
 			</Sheet>
 			{renameFor && (
-				<RenameDialog
-					file={refOf(renameFor)}
-					id={renameFor.id}
-					onClose={() => setRenameFor(null)}
-					onRenamed={(name, reopen, id) =>
-						onRenamed?.(renameFor.id, { id, name, reopen })
-					}
-				/>
+				<Suspense fallback={null}>
+					<RenameDialog
+						file={refOf(renameFor)}
+						id={renameFor.id}
+						onClose={() => setRenameFor(null)}
+						onRenamed={(name, reopen, id) =>
+							onRenamed?.(renameFor.id, { id, name, reopen })
+						}
+					/>
+				</Suspense>
 			)}
 			{detailsFor && (
 				<FileDetails

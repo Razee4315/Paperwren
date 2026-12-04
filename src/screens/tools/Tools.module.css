@@ -13,7 +13,10 @@
 	grid-template-rows: auto auto auto minmax(0, 1fr) auto;
 	background: var(--canvas);
 	color: var(--text);
-	animation: pw-fade-in var(--t-med) var(--ease);
+	animation: pw-screen-in var(--t-med) var(--ease);
+}
+:global(html.desktop) .fill {
+	animation: pw-fade-in var(--t-fast) var(--ease);
 }
 .fillBar {
 	grid-area: title;
@@ -77,7 +80,7 @@
 	color: var(--text-2);
 	font-size: 13px;
 	font-weight: 650;
-	transition: background-color var(--t-med) var(--ease), color var(--t-med)
+	transition: background-color var(--t-fast) var(--ease), color var(--t-fast)
 		var(--ease), transform var(--t-fast) var(--ease);
 }
 .tool:active {
@@ -89,9 +92,11 @@
 .tool[aria-pressed="true"] svg {
 	transform: scale(1.12);
 }
-.tool:hover {
-	background: var(--surface-2);
-	color: var(--text);
+@media (hover: hover) {
+	.tool:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
 }
 .tool[aria-pressed="true"] {
 	background: var(--accent-soft);
@@ -197,7 +202,7 @@
 	/* Keep the left edge reachable when zoomed wider than the viewport. */
 	margin-inline: auto;
 	background: #fff;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+	box-shadow: var(--shadow-2);
 	touch-action: pan-x pan-y;
 }
 .fillCanvas {
@@ -437,15 +442,15 @@
 .itemRemove {
 	position: absolute;
 	top: -30px;
-	right: -6px;
+	inset-inline-end: -6px;
 	display: grid;
 	place-items: center;
 	width: 26px;
 	height: 26px;
+	border: 1px solid var(--surface);
 	border-radius: 50%;
 	background: var(--danger);
-	color: #fff;
-	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+	color: var(--on-accent);
 }
 .itemSize {
 	position: absolute;
@@ -453,7 +458,7 @@
 	bottom: -9px;
 	width: 18px;
 	height: 18px;
-	border: 2px solid #fff;
+	border: 2px solid var(--surface);
 	border-radius: 50%;
 	background: var(--accent);
 	cursor: nwse-resize;
@@ -476,17 +481,15 @@
 	position: absolute;
 	top: 4px;
 	bottom: 4px;
-	left: 4px;
+	inset-inline-start: 4px;
 	width: calc((100% - 8px - (var(--n, 3) - 1) * 4px) / var(--n, 3));
 	border-radius: var(--r-s);
 	background: var(--surface);
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+	box-shadow: 0 0 0 1px var(--line-control);
 	transform: translateX(calc(var(--i, 0) * (100% + 4px)));
 	transition: transform var(--t-slow) var(--ease);
 }
 :global([dir="rtl"]) .ways::before {
-	left: auto;
-	right: 4px;
 	transform: translateX(calc(var(--i, 0) * (-100% - 4px)));
 }
 .way {
@@ -496,7 +499,7 @@
 	border-radius: var(--r-s);
 	color: var(--text-2);
 	font-weight: 650;
-	transition: color var(--t-med) var(--ease);
+	transition: color var(--t-fast) var(--ease);
 }
 .way[aria-selected="true"] {
 	color: var(--text);
@@ -535,7 +538,7 @@
 	align-items: flex-start;
 	gap: 8px;
 	padding: 14px 16px;
-	border: 1px solid var(--line-strong);
+	border: 1px solid var(--line-control);
 	border-radius: var(--r-m);
 	background: var(--surface-2);
 }
@@ -678,7 +681,7 @@
 	display: block;
 	width: 100%;
 	aspect-ratio: 3 / 1.25;
-	border: 1px solid var(--line-strong);
+	border: 1px solid var(--line-control);
 	border-radius: var(--r-m);
 	background: #fff;
 	touch-action: none;
@@ -689,7 +692,7 @@
 	left: 8%;
 	right: 8%;
 	top: 72%;
-	border-top: 1px dashed #b9b4a8;
+	border-top: 1px dashed var(--line-control);
 	pointer-events: none;
 }
 .padTools {
@@ -712,10 +715,10 @@
 	width: 44px;
 	height: 44px;
 	padding: 0;
-	border: 1px solid var(--line-strong);
+	border: 1px solid var(--line-control);
 	border-radius: 50%;
-	transition: border-color var(--t-med) var(--ease), background-color
-		var(--t-med) var(--ease), transform var(--t-fast) var(--ease);
+	transition: border-color var(--t-fast) var(--ease), background-color
+		var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
 .inkDot:active {
 	transform: scale(0.9);
@@ -726,7 +729,7 @@
 	width: 24px;
 	height: 24px;
 	border-radius: 50%;
-	color: #fff;
+	color: var(--on-accent);
 }
 .inkDot[aria-pressed="true"] {
 	border-color: var(--accent);
@@ -756,7 +759,7 @@
 	width: 44px;
 	height: 44px;
 	padding: 0;
-	border: 1px solid var(--line);
+	border: 1px solid var(--line-control);
 	border-radius: var(--r-s);
 	color: var(--text-2);
 }
@@ -790,7 +793,7 @@
 	width: 100%;
 	height: 44px;
 	padding: 0 12px;
-	border: 1px solid var(--line-strong);
+	border: 1px solid var(--line-control);
 	border-radius: var(--r-m);
 	background: var(--surface-2);
 	color: var(--text);
@@ -810,7 +813,7 @@
 	text-align: start;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	transition: border-color var(--t-med) var(--ease), box-shadow var(--t-med)
+	transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast)
 		var(--ease), transform var(--t-fast) var(--ease);
 }
 .hand:active {
@@ -830,7 +833,11 @@
 	max-width: 100%;
 	max-height: 220px;
 	border-radius: var(--r-m);
-	background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+	background: repeating-conic-gradient(
+			var(--surface-2) 0 25%,
+			var(--surface) 0 50%
+		)
+		0 0 / 16px 16px;
 	animation: pw-settle var(--t-slow) var(--ease);
 }
 .hint {
@@ -891,7 +898,7 @@
 	border: 1px solid var(--line);
 	border-radius: var(--r-m);
 	background: #fff;
-	transition: border-color var(--t-med) var(--ease), box-shadow var(--t-med)
+	transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast)
 		var(--ease), transform var(--t-fast) var(--ease);
 }
 .keptPick:active {
@@ -902,9 +909,11 @@
 	height: 100%;
 	object-fit: contain;
 }
-.keptPick:hover {
-	border-color: var(--accent);
-	box-shadow: 0 0 0 3px var(--accent-soft);
+@media (hover: hover) {
+	.keptPick:hover {
+		border-color: var(--accent);
+		box-shadow: 0 0 0 3px var(--accent-soft);
+	}
 }
 
 /* ---------- Stamps ---------- */
@@ -949,19 +958,21 @@
 .preset {
 	min-height: 36px;
 	padding: 0 14px;
-	border: 1px solid var(--line-strong);
+	border: 1px solid var(--line-control);
 	border-radius: 999px;
 	color: var(--text-2);
 	font-size: 12px;
 	font-weight: 750;
 	letter-spacing: 0.04em;
-	transition: background-color var(--t-med) var(--ease), border-color
-		var(--t-med) var(--ease), color var(--t-med) var(--ease), transform
+	transition: background-color var(--t-fast) var(--ease), border-color
+		var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform
 		var(--t-fast) var(--ease);
 }
-.preset:hover {
-	border-color: var(--accent);
-	color: var(--text);
+@media (hover: hover) {
+	.preset:hover {
+		border-color: var(--accent);
+		color: var(--text);
+	}
 }
 .preset:active {
 	transform: scale(0.95);
@@ -992,12 +1003,12 @@
 	gap: 8px;
 	min-height: 44px;
 	padding: 0 14px;
-	border: 1px solid var(--line);
+	border: 1px solid var(--line-control);
 	border-radius: var(--r-m);
 	color: var(--text-2);
 	font-weight: 650;
-	transition: border-color var(--t-med) var(--ease), background-color
-		var(--t-med) var(--ease), color var(--t-med) var(--ease), transform
+	transition: border-color var(--t-fast) var(--ease), background-color
+		var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform
 		var(--t-fast) var(--ease);
 }
 .shape:active {
@@ -1036,8 +1047,9 @@
 	align-items: center;
 	gap: 4px;
 	min-height: calc(64px + var(--safe-top, 0px));
-	padding: calc(8px + var(--safe-top, 0px)) calc(8px + var(--bar-controls, 0px))
-		4px calc(4px + var(--safe-left, 0px) + var(--bar-lights, 0px));
+	padding: calc(8px + var(--safe-top, 0px))
+		calc(8px + var(--safe-right, 0px) + var(--bar-controls, 0px)) 4px
+		calc(4px + var(--safe-left, 0px) + var(--bar-lights, 0px));
 }
 .screenTitle {
 	margin: 0;
@@ -1079,12 +1091,15 @@
 	border-radius: var(--r-l, 14px);
 	background: var(--surface);
 	text-align: start;
-	transition: border-color var(--t-fast), background-color var(--t-fast);
+	transition: border-color var(--t-fast) var(--ease), background-color
+		var(--t-fast) var(--ease);
 }
-.toolCard:hover {
-	border-color: var(--accent);
-	background: var(--surface);
-	background: color-mix(in srgb, var(--accent-soft) 24%, var(--surface));
+@media (hover: hover) {
+	.toolCard:hover {
+		border-color: var(--accent);
+		background: var(--surface);
+		background: color-mix(in srgb, var(--accent-soft) 24%, var(--surface));
+	}
 }
 .toolIcon {
 	display: grid;
@@ -1209,7 +1224,7 @@
 }
 .cellNumber {
 	position: absolute;
-	right: 8px;
+	inset-inline-end: 8px;
 	bottom: 6px;
 	padding: 0 6px;
 	border-radius: 999px;
@@ -1220,7 +1235,7 @@
 .thumb {
 	display: block;
 	background: #fff;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+	box-shadow: var(--shadow-2);
 }
 
 /* The tool library uses the same paper, ink and accent as the reader. */
@@ -1269,10 +1284,12 @@
 	background: var(--accent-soft);
 	text-align: start;
 	overflow: hidden;
-	transition: border-color var(--t-fast);
+	transition: border-color var(--t-fast) var(--ease);
 }
-.featured:hover {
-	border-color: var(--accent);
+@media (hover: hover) {
+	.featured:hover {
+		border-color: var(--accent);
+	}
 }
 .featured > .toolIcon {
 	width: 56px;
@@ -1307,7 +1324,7 @@
 	top: 30px;
 	width: 104px;
 	height: 130px;
-	border: 1px solid var(--line-strong);
+	border: 1px solid var(--line-control);
 	border-radius: 7px;
 	background: var(--surface);
 	transform: rotate(9deg);
@@ -1348,7 +1365,8 @@
 	font-size: 13px;
 	font-weight: 800;
 	color: var(--text-2);
-	margin: 0 0 12px 2px;
+	margin-block: 0 12px;
+	margin-inline: 2px 0;
 }
 .toolGroup:first-of-type .toolList {
 	grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1470,9 +1488,11 @@
 	font-size: 12px;
 	font-weight: 650;
 }
-.sortFiles:hover:not(:disabled) {
-	background: var(--surface-2);
-	color: var(--text);
+@media (hover: hover) {
+	.sortFiles:hover:not(:disabled) {
+		background: var(--surface-2);
+		color: var(--text);
+	}
 }
 .fileBadge {
 	display: grid;
@@ -1515,7 +1535,7 @@
 	flex-shrink: 0;
 	width: 24px;
 	height: 24px;
-	border: 1px solid var(--line-strong);
+	border: 1px solid var(--line-control);
 	border-radius: 50%;
 	font-size: 11px;
 	font-weight: 800;
@@ -1798,11 +1818,20 @@
 	gap: 8px;
 }
 .swatch {
+	position: relative;
 	width: 28px;
 	height: 28px;
 	border: 2px solid var(--surface);
 	border-radius: 50%;
-	outline: 1px solid var(--line);
+	outline: 1px solid var(--line-control);
+}
+.swatch::after {
+	content: "";
+	position: absolute;
+	inset: -8px;
+}
+:global(html.desktop) .swatch::after {
+	inset: 0;
 }
 .swatch[aria-checked="true"] {
 	outline: 2px solid var(--accent);
@@ -1859,7 +1888,7 @@
 	position: absolute;
 	border: 2px solid var(--accent);
 	border-radius: 3px;
-	box-shadow: 0 0 0 999px rgb(0 0 0 / 0.42);
+	box-shadow: 0 0 0 999px var(--scrim);
 	pointer-events: none;
 }
 .photoResult {
@@ -1926,7 +1955,7 @@
 }
 .segment button[aria-pressed="true"] {
 	background: var(--surface);
-	box-shadow: var(--shadow-1, 0 1px 2px rgb(0 0 0 / 0.12));
+	box-shadow: var(--shadow-2);
 }
 .scaleFields {
 	display: grid;
@@ -2050,6 +2079,9 @@
 	transform: rotate(9deg) scale(0.72);
 	transform-origin: top right;
 }
+:global(html.desktop[dir="rtl"]) .paperArt {
+	transform-origin: top left;
+}
 :global(html.desktop) .paperArt[data-art="scan"] {
 	transform: rotate(-7deg) scale(0.72);
 }
@@ -2110,6 +2142,9 @@
 	gap: 6px;
 	padding-inline-end: calc(10px + var(--safe-right));
 }
+:global(html[dir="rtl"]) .signFill[data-compact] .fillBar {
+	padding-inline-end: calc(10px + var(--safe-left));
+}
 .signFill[data-compact] .fillBar > button:last-child {
 	flex-shrink: 0;
 	min-height: 40px;
@@ -2145,7 +2180,8 @@
 	z-index: 2;
 	max-width: calc(100% - 24px);
 	margin-bottom: 12px;
-	padding: 6px 6px 6px 14px;
+	padding-block: 6px;
+	padding-inline: 14px 6px;
 	border: 1px solid var(--line);
 	border-radius: 999px;
 	background: var(--surface);
@@ -2332,10 +2368,19 @@
  * alone, and one this PDF can't use. */
 .tool:disabled,
 .tool[aria-disabled="true"] {
-	opacity: 0.45;
+	color: var(--text-3);
 }
 .tool:disabled {
 	cursor: not-allowed;
+}
+.tool:disabled:active {
+	transform: none;
+}
+@media (hover: hover) {
+	.tool:disabled:hover {
+		background: transparent;
+		color: var(--text-3);
+	}
 }
 .fillHint[data-warning] {
 	background: var(--surface-2);
@@ -2343,4 +2388,87 @@
 }
 .fillHint[data-warning] > svg {
 	color: var(--danger);
+}
+/* A contrast theme drops the tinted fills: a warning, the ID's facts
+ * and the badge on a digital signature keep an edge instead. */
+@media (forced-colors: active) {
+	.certFacts,
+	.certWarning,
+	.fillHint[data-warning] {
+		border: 1px solid CanvasText;
+	}
+	.digitalBadge {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+		border: 1px solid CanvasText;
+	}
+}
+
+.outcome:empty {
+	margin: 0;
+	padding: 0;
+	min-height: 0;
+}
+
+.toolCard:active,
+.featured:active {
+	background: var(--surface-3);
+}
+
+@media (forced-colors: active) {
+	.item[data-selected] {
+		outline: 2px dashed Highlight;
+	}
+	.itemSize {
+		forced-color-adjust: none;
+		background: Highlight;
+		border-color: Canvas;
+	}
+	.ways {
+		border: 1px solid ButtonText;
+	}
+	.ways::before {
+		display: none;
+	}
+	.typedSize[data-chosen] > input {
+		border-color: Highlight;
+		outline: 2px solid Highlight;
+		outline-offset: -1px;
+	}
+	.steps li[data-current] {
+		color: Highlight;
+	}
+	.steps li[data-current] > span {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+		border-color: Highlight;
+	}
+	.swatch {
+		forced-color-adjust: none;
+		border-color: Canvas;
+		outline: 1px solid ButtonText;
+	}
+	.swatch[aria-checked="true"] {
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
+	.fillInk > button,
+	.fillInk > button > span,
+	.inkDot,
+	.inkDot > span {
+		forced-color-adjust: none;
+	}
+	.fillInk > button > span,
+	.inkDot > span {
+		border: 1px solid ButtonText;
+	}
+	.inkChoices > button.inkDot[aria-pressed="true"],
+	.fillInk > button[role="radio"][aria-checked="true"] {
+		background: Canvas;
+		color: CanvasText;
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
 }

@@ -1,0 +1,4 @@
+PDFs open faster with off-thread hashing, larger mobile range reads, and on-demand signature scans.
+Android: files from other apps and the picker open directly without copying into app storage; rotating to portrait keeps your PDF page.
+Android: large image-based PDFs now downscale oversized pictures instead of showing blank white pages in Viewer and Fill & sign.
+Smoother Home, spreadsheet, menu, and tab responsiveness with lower memory use and updated libraries.

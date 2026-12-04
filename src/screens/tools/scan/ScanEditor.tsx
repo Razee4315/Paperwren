@@ -67,11 +67,25 @@ function thumbOf(bitmap: ImageBitmap, quarters: number): Promise<Blob | null> {
 	canvas.width = side ? h : w;
 	canvas.height = side ? w : h;
 	const ctx = canvas.getContext("2d");
-	if (!ctx) return Promise.resolve(null);
+	if (!ctx) {
+		canvas.width = 0;
+		canvas.height = 0;
+		return Promise.resolve(null);
+	}
 	ctx.translate(canvas.width / 2, canvas.height / 2);
 	ctx.rotate((quarters * Math.PI) / 2);
 	ctx.drawImage(bitmap, -w / 2, -h / 2, w, h);
-	return new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.82));
+	return new Promise((done) =>
+		canvas.toBlob(
+			(blob) => {
+				canvas.width = 0;
+				canvas.height = 0;
+				done(blob);
+			},
+			"image/jpeg",
+			0.82,
+		),
+	);
 }
 
 /**
@@ -160,16 +174,22 @@ export function ScanEditor({
 		async (p: Photo, from: Quad) => {
 			setPhase("finding");
 			const started = performance.now();
-			const result = await findPage(p.find);
-			// Long enough to see what happened, never a flash.
-			const wait = 650 - (performance.now() - started);
-			if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-			if (!alive.current) return;
-			const scale = photoScale(p);
-			const to = scaleQuad(result.quad, scale.find / scale.view);
-			setFound(result.found);
-			setPhase("edges");
-			glide(from, to);
+			try {
+				const result = await findPage(p.find);
+				// Long enough to see what happened, never a flash.
+				const wait = 650 - (performance.now() - started);
+				if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+				if (!alive.current) return;
+				const scale = photoScale(p);
+				const to = scaleQuad(result.quad, scale.find / scale.view);
+				setFound(result.found);
+				setPhase("edges");
+				glide(from, to);
+			} catch {
+				if (!alive.current) return;
+				setFound(false);
+				setPhase("edges");
+			}
 		},
 		[glide],
 	);
@@ -184,6 +204,10 @@ export function ScanEditor({
 			.then((p) => {
 				if (cancelled) {
 					p.bitmap.close();
+					p.view.width = 0;
+					p.view.height = 0;
+					p.find.width = 0;
+					p.find.height = 0;
 					return;
 				}
 				const scale = photoScale(p);
@@ -199,19 +223,30 @@ export function ScanEditor({
 				}
 			})
 			.catch(() => {
-				if (!cancelled) setPhase("failed");
+				if (!cancelled && alive.current) setPhase("failed");
 			});
 		return () => {
 			cancelled = true;
 		};
 	}, []);
 
-	// Let go of the worker and the previews, unless the page was kept.
+	// Let go of the worker, canvases and previews, unless the page was kept.
 	useEffect(
 		() => () => {
 			if (!handedOver.current) job.current?.close();
 		},
 		[],
+	);
+	useEffect(
+		() => () => {
+			if (photo) {
+				photo.view.width = 0;
+				photo.view.height = 0;
+				photo.find.width = 0;
+				photo.find.height = 0;
+			}
+		},
+		[photo],
 	);
 	useEffect(
 		() => () => {
@@ -223,7 +258,9 @@ export function ScanEditor({
 	const scale = photo ? photoScale(photo) : null;
 	const good = !!quad && isConvex(quad);
 
+	const lookingRef = useRef(false);
 	const toLooks = async () => {
+		if (lookingRef.current) return;
 		// A tap on Next mid-glide means the outline where it was going.
 		const outline = settle();
 		if (!photo || !outline || !scale || !job.current || !isConvex(outline))
@@ -233,6 +270,7 @@ export function ScanEditor({
 			setPhase("look");
 			return;
 		}
+		lookingRef.current = true;
 		setPhase("looking");
 		try {
 			const started = performance.now();
@@ -255,6 +293,8 @@ export function ScanEditor({
 			if (!alive.current) return;
 			setPhase("edges");
 			toast(t("Something went wrong with this photo."));
+		} finally {
+			lookingRef.current = false;
 		}
 	};
 
@@ -268,6 +308,7 @@ export function ScanEditor({
 		finished.current = true;
 		setFinishing(true);
 		const thumb = await thumbOf(looks[look], quarters).catch(() => null);
+		if (!alive.current) return;
 		handedOver.current = true;
 		onDone({
 			quad: scaleQuad(outline, scale.view),
@@ -279,6 +320,7 @@ export function ScanEditor({
 	};
 
 	const back = () => {
+		if (finished.current) return;
 		if (phase === "look") setPhase("edges");
 		else onCancel();
 	};
@@ -301,7 +343,12 @@ export function ScanEditor({
 			data-testid="scan-editor"
 		>
 			<header className={s.bar} data-tauri-drag-region="deep">
-				<IconButton label={t("Back")} onClick={back} data-testid="scan-back">
+				<IconButton
+					label={t("Back")}
+					onClick={back}
+					disabled={finishing}
+					data-testid="scan-back"
+				>
 					<ArrowLeft size={22} className="pw-flip" />
 				</IconButton>
 				<div className={s.title}>
@@ -427,7 +474,7 @@ export function ScanEditor({
 				<footer className={s.footer}>
 					{onEdges ? (
 						<>
-							<Button variant="ghost" onClick={onCancel}>
+							<Button variant="ghost" onClick={onCancel} disabled={finishing}>
 								{t("Cancel")}
 							</Button>
 							<Button
@@ -441,13 +488,18 @@ export function ScanEditor({
 						</>
 					) : (
 						<>
-							<Button variant="ghost" onClick={() => setPhase("edges")}>
+							<Button
+								variant="ghost"
+								onClick={() => setPhase("edges")}
+								disabled={finishing}
+							>
 								<ArrowLeft size={18} className="pw-flip" />
 								{t("Edges")}
 							</Button>
 							<Button
 								onClick={finish}
 								disabled={phase !== "look" || finishing}
+								aria-busy={finishing || undefined}
 								data-testid="scan-done"
 							>
 								<Check size={18} />

@@ -10,14 +10,23 @@ import { OpenError, classifyError } from "./errors";
 import { storedFileClear, storedFileGet, storedFilePut } from "./fileStore";
 import {
 	type FileFormat,
+	MAX_WHOLE_READ_BYTES,
 	PICKER_EXTENSIONS,
 	SCRIPT_EXTENSIONS,
 	extensionOf,
 	formatFromName,
+	isUnknownSize,
 	mimeOf,
 } from "./formats";
 import { compareNames, formatNumber, msg, t } from "./i18n";
-import { openHeader, saveAsking, saveRefused } from "./openFiles";
+import {
+	OPEN_FILE,
+	openDocuments,
+	openHeader,
+	openPaths,
+	saveAsking,
+	saveRefused,
+} from "./openFiles";
 import { idForReopen, managedRelPath } from "./recents";
 import {
 	type Renamed,
@@ -26,7 +35,7 @@ import {
 	renameRefused,
 	renameWay,
 } from "./rename";
-import { createSerializedWriter } from "./serializedWriter";
+import { createCheckedWriter } from "./serializedWriter";
 import type { OpenRequest, Reopen } from "./types";
 
 export interface ImportsStats {
@@ -88,6 +97,8 @@ export interface FolderFile {
 export interface SavedFile {
 	name: string;
 	reopen?: Reopen;
+	/** True when Android could not persist read access across restarts. */
+	ephemeral?: boolean;
 }
 
 /** Bounds for a folder scan, matched on the native side. */
@@ -169,9 +180,11 @@ interface Backend {
 	 * by here (and is shared or saved by), which the answer says.
 	 * Rejects, renaming nothing, when the rename is refused. */
 	rename(file: FileRef, name: string): Promise<Renamed>;
-	/** Android: hold on to a picked original over restarts (Recent files
-	 * names it), or give that access back once nothing names it. */
-	keepDocument(uri: string): void;
+	/** Android: hold on to a picked document over restarts (Recent files
+	 * names it), or give that access back once nothing names it. True
+	 * when the access is held now; false where the system refused it, or
+	 * off Android. */
+	keepDocument(uri: string): Promise<boolean>;
 	releaseDocument(uri: string): void;
 	/** Ask the host to print the page as it is laid out for print.
 	 * False when the host has no printing of its own (use window.print). */
@@ -189,6 +202,8 @@ interface Backend {
 	 * change it while it is open; null where that cannot be known. */
 	stamp(reopen: Reopen): Promise<number | null>;
 	storeGet(key: string): Promise<unknown>;
+	/** Writes for one key land in the order made; one that fails rejects
+	 * (the next still runs), so a caller can say it was not kept. */
 	storeSet(key: string, value: unknown): Promise<void>;
 	importsStats(): Promise<ImportsStats>;
 	importsClear(): Promise<void>;
@@ -217,6 +232,9 @@ declare global {
 			/** Hide the status and navigation bars (a slide show), turning
 			 * the screen sideways for it when asked. Added after 1.0.4. */
 			immersive?(on: boolean, landscape: boolean): void;
+			/** Reapply an active full-screen request after a tap or rotation
+			 * without starting a new session or changing orientation. */
+			refreshImmersive?(): void;
 			/** Tell the system which way the app's bars are coloured, so
 			 * the clock and battery are drawn to be read on them. */
 			systemBars?(dark: boolean): void;
@@ -242,10 +260,16 @@ declare global {
 			releaseFolder(treeUri: string): void;
 			/** Saving a copy: begin, the bytes in base64 pieces, then the
 			 * system's save screen; the answer comes back through
-			 * window.__paperwrenSaved(token, name | "cancel" | null). */
+			 * window.__paperwrenSaved(token, {name, uri, persisted} | "cancel" | "is_open" | null). */
 			saveBegin?(token: string): boolean;
 			saveChunk?(token: string, base64: string): boolean;
-			saveFinish?(token: string, name: string, mime: string): boolean;
+			saveAbort?(token: string): void;
+			saveFinish?(
+				token: string,
+				name: string,
+				mime: string,
+				openUris?: string,
+			): boolean;
 			/** Back on a file another app opened with Paperwren: back to
 			 * that app, ending Paperwren if that start began it (`started`).
 			 * Added after 1.7.0. */
@@ -270,9 +294,20 @@ declare global {
 			/** The provider says the document can be renamed and the app may
 			 * write to it. Added after 1.8.0. */
 			canRenameDocument?(uri: string): boolean;
+			/** Read up to `length` bytes from `offset` as base64, or null when
+			 * the document cannot be read in pieces. Added after 1.8.1. */
+			readRange?(target: string, offset: number, length: number): string | null;
+			/** Size in bytes of a document `readRange` can read, or -1 when
+			 * unknown. Added after 1.8.1. */
+			fileSize?(target: string): number;
+			/** Release the file descriptor held open for `readRange`. */
+			closeRange?(target?: string): void;
+			/** Whether an incoming intent document is still on its way to the
+			 * page. Added after 1.8.1. */
+			incoming?(): boolean;
 		};
 		/** MainActivity's answers to pickFolder / listFolder. */
-		__paperwrenSaved?: (token: string, result: string | null) => void;
+		__paperwrenSaved?: (token: string, result: unknown) => void;
 		__paperwrenRenamed?: (token: string, result: unknown) => void;
 		__paperwrenPicked?: (token: string, result: unknown) => void;
 		__paperwrenFolder?: (
@@ -408,17 +443,20 @@ async function webShare(shared: File): Promise<void> {
 	}
 }
 
+let webShareSupported: boolean | null = null;
+
 function canWebShare(): boolean {
+	if (webShareSupported !== null) return webShareSupported;
 	try {
-		return (
+		webShareSupported =
 			typeof navigator.canShare === "function" &&
 			navigator.canShare({
 				files: [new File([""], "probe.pdf", { type: "application/pdf" })],
-			})
-		);
+			});
 	} catch {
-		return false;
+		webShareSupported = false;
 	}
+	return webShareSupported;
 }
 
 /** Bytes per piece handed to the Android bridge when saving. */
@@ -627,13 +665,23 @@ const browserBackend: Backend = {
 	},
 	async read(reopen) {
 		const copy =
-			reopen.kind === "managed" && window.__paperwrenTestCopies?.[reopen.path];
-		if (copy) return copy.arrayBuffer();
+			reopen.kind === "managed"
+				? window.__paperwrenTestCopies?.[reopen.path]
+				: reopen.kind === "uri"
+					? window.__paperwrenTestCopies?.[reopen.uri]
+					: undefined;
+		if (copy) {
+			if (copy.size > MAX_WHOLE_READ_BYTES)
+				throw new OpenError("unreadable", "file too large");
+			return copy.arrayBuffer();
+		}
 		if (reopen.kind !== "browser") throw new OpenError("not_found");
 		const blob =
 			liveFiles.get(reopen.key) ??
 			(await storedFileGet(reopen.key).catch(() => null));
 		if (!blob) throw new OpenError("not_found");
+		if (blob.size > MAX_WHOLE_READ_BYTES)
+			throw new OpenError("unreadable", "file too large");
 		return blob.arrayBuffer();
 	},
 	async storeGet(key) {
@@ -645,7 +693,10 @@ const browserBackend: Backend = {
 		}
 	},
 	async storeSet(key, value) {
-		localStorage.setItem(`paperwren.${key}`, JSON.stringify(value));
+		// Null forgets the key, as the shell's store does.
+		if (value === null || value === undefined)
+			localStorage.removeItem(`paperwren.${key}`);
+		else localStorage.setItem(`paperwren.${key}`, JSON.stringify(value));
 	},
 	async importsStats() {
 		return { bytes: 0, files: 0 };
@@ -662,13 +713,40 @@ const browserBackend: Backend = {
 
 // ---------- Tauri ----------
 
+let coreMod: typeof import("@tauri-apps/api/core") | null = null;
+let coreLoading: Promise<typeof import("@tauri-apps/api/core")> | null = null;
+let fsMod: typeof import("@tauri-apps/plugin-fs") | null = null;
+let fsLoading: Promise<typeof import("@tauri-apps/plugin-fs")> | null = null;
+let windowLoading: Promise<typeof import("@tauri-apps/api/window")> | null =
+	null;
+let dialogLoading: Promise<typeof import("@tauri-apps/plugin-dialog")> | null =
+	null;
+
+const loadFs = async () => {
+	if (fsMod) return fsMod;
+	if (!fsLoading) fsLoading = import("@tauri-apps/plugin-fs");
+	fsMod = await fsLoading;
+	return fsMod;
+};
+const loadWindow = () => {
+	if (!windowLoading) windowLoading = import("@tauri-apps/api/window");
+	return windowLoading;
+};
+const loadDialog = () => {
+	if (!dialogLoading) dialogLoading = import("@tauri-apps/plugin-dialog");
+	return dialogLoading;
+};
+
 async function invoke<T>(
 	cmd: string,
 	args?: Record<string, unknown> | Uint8Array,
 	options?: { headers: Record<string, string> },
 ): Promise<T> {
-	const { invoke } = await import("@tauri-apps/api/core");
-	return invoke<T>(cmd, args, options);
+	if (!coreMod) {
+		if (!coreLoading) coreLoading = import("@tauri-apps/api/core");
+		coreMod = await coreLoading;
+	}
+	return coreMod.invoke<T>(cmd, args, options);
 }
 
 function androidName(uri: string): {
@@ -680,7 +758,9 @@ function androidName(uri: string): {
 	try {
 		const name = bridge?.displayName(uri)?.trim();
 		if (name) {
-			const size = Number(bridge?.contentSize(uri)) || 0;
+			const rawSize = bridge?.contentSize(uri);
+			const size =
+				typeof rawSize === "number" && Number.isFinite(rawSize) ? rawSize : -1;
 			return { name, verified: true, size };
 		}
 	} catch {
@@ -694,7 +774,7 @@ function androidName(uri: string): {
 	} catch {
 		// Keep the raw segment.
 	}
-	return { name: segment || "Document", verified: false, size: 0 };
+	return { name: segment || "Document", verified: false, size: -1 };
 }
 
 interface ManagedCopy {
@@ -752,6 +832,36 @@ function importPicked(uri: string): Promise<ManagedCopy | null> {
  * after the bridge's own failure answer. */
 const androidWaiters = new Map<string, (value: unknown) => void>();
 let androidToken = 0;
+function androidCallWithToken<T>(
+	callback:
+		| "__paperwrenFolder"
+		| "__paperwrenFolderList"
+		| "__paperwrenSaved"
+		| "__paperwrenRenamed"
+		| "__paperwrenPicked",
+	token: string,
+	start: () => boolean,
+): Promise<T | null> {
+	window[callback] ??= (replyToken: string, value: unknown) => {
+		const done = androidWaiters.get(replyToken);
+		androidWaiters.delete(replyToken);
+		done?.(value);
+	};
+	return new Promise((resolve) => {
+		androidWaiters.set(token, (value) => resolve((value as T) ?? null));
+		let started = false;
+		try {
+			started = start();
+		} catch {
+			// Bridge unavailable.
+		}
+		if (!started) {
+			androidWaiters.delete(token);
+			resolve(null);
+		}
+	});
+}
+
 function androidCall<T>(
 	callback:
 		| "__paperwrenFolder"
@@ -761,25 +871,8 @@ function androidCall<T>(
 		| "__paperwrenPicked",
 	start: (token: string) => boolean,
 ): Promise<T | null> {
-	window[callback] ??= (token: string, value: unknown) => {
-		const done = androidWaiters.get(token);
-		androidWaiters.delete(token);
-		done?.(value);
-	};
 	const token = `${callback}-${++androidToken}`;
-	return new Promise((resolve) => {
-		androidWaiters.set(token, (value) => resolve((value as T) ?? null));
-		let started = false;
-		try {
-			started = start(token);
-		} catch {
-			// Bridge unavailable.
-		}
-		if (!started) {
-			androidWaiters.delete(token);
-			resolve(null);
-		}
-	});
+	return androidCallWithToken(callback, token, () => start(token));
 }
 
 // ---------- Android documents picked with "Open file" ----------
@@ -853,12 +946,28 @@ function androidRenamesOriginal(reopen: Reopen): boolean {
 		: false;
 }
 
-function keepAndroidDocument(uri: string) {
+async function keepAndroidDocument(uri: string): Promise<boolean> {
 	try {
-		window.__paperwrenAndroidExtras?.keepDocument?.(uri);
+		return window.__paperwrenAndroidExtras?.keepDocument?.(uri) === true;
 	} catch {
 		// Readable until the app closes; renamed in the app only after.
+		return false;
 	}
+}
+
+let keptAtPick: (uri: string) => void = () => {};
+
+/** Hear of each picked document the app took access to over restarts
+ * at the pick, before anything names it (state/recents gives back the
+ * ones Recent files never takes up). Set once by the app. */
+export function onDocumentKept(heard: (uri: string) => void) {
+	keptAtPick = heard;
+}
+
+/** Record that an incoming Android URI was persisted outside the picker
+ * (ACTION_VIEW / ACTION_SEND) so strayGrants releases it if dropped. */
+export function noteDocumentKept(uri: string) {
+	keptAtPick(uri);
 }
 
 function releaseAndroidDocument(uri: string) {
@@ -922,13 +1031,29 @@ function nativeTarget(file: FileRef): string {
 }
 
 /** A file the system picker gave: a path on a computer, or on Android
- * a content:// document, copied in where the bridge can (so Recent
- * files can open it again after a restart). */
+ * a content:// document. One from the shell's own picker (`original`)
+ * is opened where it is when the system lets the app keep access to it
+ * over restarts: no copy of it fills the phone, it opens at once, and
+ * a rename reaches the file. Otherwise it is copied in where the
+ * bridge can (the older picker's access ends with the app), so Recent
+ * files can open it again after a restart. `inPlace` is off where the
+ * document cannot be read where it is (the browser standing in for the
+ * shell in tests reads copies only). */
 async function requestForPicked(
 	picked: string,
 	original = false,
+	inPlace = false,
 ): Promise<OpenRequest> {
 	if (picked.startsWith("content://")) {
+		if (inPlace) {
+			const kept = original ? await keepAndroidDocument(picked) : false;
+			if (kept) keptAtPick(picked);
+			const { name, verified, size } = androidName(picked);
+			return {
+				...request(name, verified, size, { kind: "uri", uri: picked }),
+				...(kept ? {} : { ephemeral: true }),
+			};
+		}
 		const copy = await importPicked(picked);
 		if (copy) {
 			// From the shell's own picker the original stays in reach: its
@@ -952,7 +1077,7 @@ async function requestForPath(path: string): Promise<OpenRequest> {
 	const name = path.split(/[\\/]/).pop() || path;
 	let size = 0;
 	try {
-		const { stat } = await import("@tauri-apps/plugin-fs");
+		const { stat } = await loadFs();
 		size = (await stat(path)).size;
 	} catch {
 		// Unknown size: the read reports the real length.
@@ -960,19 +1085,70 @@ async function requestForPath(path: string): Promise<OpenRequest> {
 	return request(name, true, size, { kind: "path", path });
 }
 
+/** Read an unknown-size Android content:// document in bounded pieces so
+ * an oversized file stops at MAX_WHOLE_READ_BYTES instead of filling memory.
+ * Returns null when the provider cannot serve range reads (e.g. a pipe),
+ * letting the caller fall back to plugin-fs. */
+async function readUriBounded(
+	target: string,
+	extras: NonNullable<Window["__paperwrenAndroidExtras"]>,
+): Promise<ArrayBuffer | null> {
+	const readRange = extras.readRange;
+	if (!readRange) return null;
+	const PIECE = 1024 * 1024;
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	try {
+		while (true) {
+			if (chunks.length > 0 && chunks.length % 4 === 0)
+				await new Promise<void>((r) => setTimeout(r, 0));
+			const encoded = readRange.call(extras, target, total, PIECE);
+			if (encoded == null) {
+				if (total === 0) return null;
+				throw new OpenError("unreadable");
+			}
+			if (encoded.length === 0) break;
+			const raw = atob(encoded);
+			const piece = new Uint8Array(raw.length);
+			for (let i = 0; i < raw.length; i++) piece[i] = raw.charCodeAt(i);
+			total += piece.byteLength;
+			if (total > MAX_WHOLE_READ_BYTES)
+				throw new OpenError("unreadable", "file too large");
+			chunks.push(piece);
+			if (piece.byteLength < PIECE) break;
+		}
+	} finally {
+		try {
+			extras.closeRange?.(target);
+		} catch {
+			// Ignore close errors on older shells.
+		}
+	}
+	if (chunks.length === 0) return new ArrayBuffer(0);
+	if (chunks.length === 1) return toArrayBuffer(chunks[0]);
+	const out = new Uint8Array(total);
+	let at = 0;
+	for (const chunk of chunks) {
+		out.set(chunk, at);
+		at += chunk.byteLength;
+	}
+	return out.buffer;
+}
+
 const tauriBackend: Backend = {
 	providerName: bridgeName,
 	setTitle(title) {
 		document.title = title;
 		if (window.__paperwrenAndroid) return;
-		import("@tauri-apps/api/window")
+		loadWindow()
 			.then(({ getCurrentWindow }) => getCurrentWindow().setTitle(title))
 			.catch(() => {});
 	},
 	async pickFile(options) {
 		const chosen = await androidPick(!!options?.pictures, false);
-		if (chosen) return chosen[0] ? requestForPicked(chosen[0], true) : null;
-		const { open } = await import("@tauri-apps/plugin-dialog");
+		if (chosen)
+			return chosen[0] ? requestForPicked(chosen[0], true, true) : null;
+		const { open } = await loadDialog();
 		const picked = await open({
 			multiple: false,
 			title: options?.pictures ? t("Pick a picture") : t("Open a document"),
@@ -981,12 +1157,13 @@ const tauriBackend: Backend = {
 				: [{ name: t("Documents"), extensions: PICKER_EXTENSIONS }],
 		});
 		if (!picked || typeof picked !== "string") return null;
-		return requestForPicked(picked);
+		return requestForPicked(picked, false, true);
 	},
 	async pickFiles(options) {
 		const chosen = await androidPick(!!options?.pictures, true);
-		if (chosen) return chosen.map((uri) => () => requestForPicked(uri, true));
-		const { open } = await import("@tauri-apps/plugin-dialog");
+		if (chosen)
+			return chosen.map((uri) => () => requestForPicked(uri, true, true));
+		const { open } = await loadDialog();
 		const picked = await open({
 			multiple: true,
 			title: options?.pictures ? t("Choose pictures") : t("Choose documents"),
@@ -995,7 +1172,7 @@ const tauriBackend: Backend = {
 				: [{ name: t("Documents"), extensions: PICKER_EXTENSIONS }],
 		});
 		const list = Array.isArray(picked) ? picked : picked ? [picked] : [];
-		return list.map((path) => () => requestForPicked(path));
+		return list.map((path) => () => requestForPicked(path, false, true));
 	},
 	async pickDigitalId() {
 		const { open } = await import("@tauri-apps/plugin-dialog");
@@ -1040,7 +1217,9 @@ const tauriBackend: Backend = {
 					else if (payload.type === "leave") hover(false);
 					else if (payload.type === "drop") {
 						hover(false);
-						Promise.all(payload.paths.map(requestForPath)).then(drop);
+						Promise.all(payload.paths.map(requestForPath))
+							.then(drop)
+							.catch(() => {});
 					}
 				}),
 			)
@@ -1072,7 +1251,7 @@ const tauriBackend: Backend = {
 					}
 				: null;
 		}
-		const { open } = await import("@tauri-apps/plugin-dialog");
+		const { open } = await loadDialog();
 		const picked = await open({
 			directory: true,
 			multiple: false,
@@ -1130,21 +1309,27 @@ const tauriBackend: Backend = {
 				})
 				.catch(() => {});
 		};
-		take();
 		// Files opened while the app runs (a double-click in Explorer or a
 		// file manager starts Paperwren again, and that start hands them
 		// over; macOS sends them itself): the shell says when some are
-		// waiting, and they open as tabs. One may have come before this
-		// was listening, so they are asked for once more when it is.
+		// waiting, and they open as tabs. Listening comes first, then the
+		// files that came before it (the ones the app was started with)
+		// are asked for once: one call to the shell at start, not two.
 		let stop = () => {};
 		let cancelled = false;
 		import("@tauri-apps/api/event")
 			.then(({ listen }) => listen(OPEN_EVENT, take))
-			.then((unlisten) => {
-				if (cancelled) return unlisten();
-				stop = unlisten;
-				take();
-			})
+			.then(
+				(unlisten) => {
+					if (cancelled) return unlisten();
+					stop = unlisten;
+					take();
+				},
+				// No word from the shell: the files it started with still open.
+				() => {
+					if (!cancelled) take();
+				},
+			)
 			.catch(() => {});
 		return () => {
 			cancelled = true;
@@ -1158,7 +1343,7 @@ const tauriBackend: Backend = {
 		if (cut < 0) return [];
 		const folder = path.slice(0, cut + 1);
 		try {
-			const { readDir } = await import("@tauri-apps/plugin-fs");
+			const { readDir } = await loadFs();
 			return (await readDir(folder))
 				.filter((e) => e.isFile && formatFromName(e.name) === "image")
 				.map((e) => e.name)
@@ -1236,10 +1421,19 @@ const tauriBackend: Backend = {
 		if (window.__paperwrenAndroid) {
 			if (!bridge?.saveBegin || !bridge.saveChunk || !bridge.saveFinish)
 				throw new OpenError("unsupported");
-			const { saveBegin, saveChunk, saveFinish } = bridge;
-			const answer = await androidCall<unknown>("__paperwrenSaved", (token) => {
-				if (!saveBegin.call(bridge, token)) return false;
-				for (let at = 0; at < bytes.length; at += SAVE_PIECE)
+			const { saveBegin, saveChunk, saveFinish, saveAbort } = bridge;
+			const token = `__paperwrenSaved-${++androidToken}`;
+			let begun = false;
+			try {
+				if (!saveBegin.call(bridge, token)) throw new OpenError("unreadable");
+				begun = true;
+				for (
+					let at = 0, chunk = 0;
+					at < bytes.length;
+					at += SAVE_PIECE, chunk++
+				) {
+					if (chunk > 0 && chunk % 4 === 0)
+						await new Promise<void>((r) => setTimeout(r, 0));
 					if (
 						!saveChunk.call(
 							bridge,
@@ -1247,11 +1441,47 @@ const tauriBackend: Backend = {
 							base64Of(bytes.subarray(at, at + SAVE_PIECE)),
 						)
 					)
-						return false;
-				return saveFinish.call(bridge, token, name, mime);
-			});
+						throw new OpenError("unreadable");
+				}
+			} catch (err) {
+				if (begun) {
+					try {
+						saveAbort?.call(bridge, token);
+					} catch {
+						// Ignore cleanup failure on an older shell.
+					}
+				}
+				if (err instanceof OpenError) throw err;
+				throw new OpenError("unreadable", String(err));
+			}
+			const openList = open
+				.filter((u) => u.startsWith("content://"))
+				.join("\n");
+			const answer = await androidCallWithToken<unknown>(
+				"__paperwrenSaved",
+				token,
+				() => {
+					if (openList) {
+						try {
+							return saveFinish.call(bridge, token, name, mime, openList);
+						} catch {
+							// Older Android shell only accepts the 3-argument signature.
+						}
+					}
+					return saveFinish.call(bridge, token, name, mime);
+				},
+			);
 			if (answer === "cancel") return null;
-			if (answer === null) throw new OpenError("unreadable");
+			if (answer === "is_open")
+				throw Object.assign(new Error(OPEN_FILE), { kind: OPEN_FILE });
+			if (answer === null) {
+				try {
+					saveAbort?.call(bridge, token);
+				} catch {
+					// Already cleaned up if saveFinish consumed the token.
+				}
+				throw new OpenError("unreadable");
+			}
 			return androidSaved(answer, name);
 		}
 		// The shell refuses a place that is one of the open files (it alone
@@ -1315,9 +1545,32 @@ const tauriBackend: Backend = {
 			throw new OpenError("not_found");
 		const target = reopen.kind === "uri" ? reopen.uri : reopen.path;
 		try {
-			const { readFile } = await import("@tauri-apps/plugin-fs");
-			return toArrayBuffer(await readFile(target));
+			if (reopen.kind === "uri") {
+				const extras = window.__paperwrenAndroidExtras;
+				const reported = window.__paperwrenAndroid?.contentSize(target);
+				if (
+					typeof reported === "number" &&
+					Number.isFinite(reported) &&
+					reported > MAX_WHOLE_READ_BYTES
+				)
+					throw new OpenError("unreadable", "file too large");
+				// Unknown provider size (< 0): try bounded range reads first so
+				// an oversized document stops at MAX_WHOLE_READ_BYTES.
+				if (
+					(reported === undefined || isUnknownSize(reported)) &&
+					extras?.readRange
+				) {
+					const streamed = await readUriBounded(target, extras);
+					if (streamed) return streamed;
+				}
+			}
+			const { readFile } = await loadFs();
+			const bytes = await readFile(target);
+			if (bytes.byteLength > MAX_WHOLE_READ_BYTES)
+				throw new OpenError("unreadable", "file too large");
+			return toArrayBuffer(bytes);
 		} catch (err) {
+			if (err instanceof OpenError) throw err;
 			throw new OpenError(classifyError(err), String(err));
 		}
 	},
@@ -1326,7 +1579,7 @@ const tauriBackend: Backend = {
 		// content the system hands over.
 		if (reopen.kind !== "path" || window.__paperwrenAndroid) return null;
 		try {
-			const { stat } = await import("@tauri-apps/plugin-fs");
+			const { stat } = await loadFs();
 			return (await stat(reopen.path)).mtime?.getTime() ?? null;
 		} catch {
 			return null;
@@ -1354,22 +1607,34 @@ const raw = isTauri ? tauriBackend : browserBackend;
 /** Files that live inside another one (a PDF's attachments), held for
  * this run only. */
 const held = new Map<string, File>();
+let nextHeldKey = 0;
+let ownedMemory = new Set<string>();
+
+/** Release attachments only when their last tab or screen has left. */
+export function retainMemoryFiles(reopens: Array<Reopen | undefined>) {
+	const next = new Set(
+		reopens.flatMap((r) => (r?.kind === "memory" ? [r.key] : [])),
+	);
+	for (const key of ownedMemory) if (!next.has(key)) held.delete(key);
+	ownedMemory = next;
+}
 
 /** Open a file found inside another document. It is read from memory
  * and never kept in recents: once the app closes, it is gone. */
 export function requestForBytes(name: string, bytes: Uint8Array): OpenRequest {
-	const key = `${held.size + 1}:${name}`;
+	const key = `${++nextHeldKey}:${name}`;
 	held.set(key, new File([bytes as BlobPart], name));
 	return request(name, true, bytes.byteLength, { kind: "memory", key });
 }
 
 export const backend: Backend = {
 	...raw,
-	storeSet: createSerializedWriter((key, value) => raw.storeSet(key, value)),
+	storeSet: createCheckedWriter((key, value) => raw.storeSet(key, value)),
 	saveFile(name, bytes, mime) {
 		return saveAsking(
 			(open) => raw.saveFile(name, bytes, mime, open),
 			saveRefused,
+			() => (window.__paperwrenAndroid ? openDocuments() : openPaths()),
 		);
 	},
 	stamp(reopen) {
@@ -1411,17 +1676,21 @@ export const backend: Backend = {
 
 /** Where Android's "save as" put a copy: its name and the document's
  * address, so it can be opened from the message and again from Recent
- * files (the app keeps the right to read it). A bare name, or an
- * answer with no address, can only be named. */
+ * files (when the provider granted persistable access). A bare name, or
+ * an answer with no address, can only be named. */
 export function androidSaved(answer: unknown, offered: string): SavedFile {
 	if (answer && typeof answer === "object") {
-		const { name, uri } = answer as { name?: unknown; uri?: unknown };
+		const { name, uri, persisted } = answer as {
+			name?: unknown;
+			uri?: unknown;
+			persisted?: unknown;
+		};
+		const validUri = typeof uri === "string" && uri.startsWith("content://");
+		if (validUri && persisted !== false) noteDocumentKept(uri);
 		return {
 			name: typeof name === "string" && name ? name : offered,
-			reopen:
-				typeof uri === "string" && uri.startsWith("content://")
-					? { kind: "uri", uri }
-					: undefined,
+			reopen: validUri ? { kind: "uri", uri } : undefined,
+			...(validUri && persisted === false ? { ephemeral: true } : {}),
 		};
 	}
 	return { name: typeof answer === "string" && answer ? answer : offered };
@@ -1432,7 +1701,11 @@ export function requestForSaved(
 	saved: SavedFile,
 	size: number,
 ): OpenRequest | null {
-	return saved.reopen ? request(saved.name, true, size, saved.reopen) : null;
+	if (!saved.reopen) return null;
+	return {
+		...request(saved.name, true, size, saved.reopen),
+		...(saved.ephemeral ? { ephemeral: true } : {}),
+	};
 }
 
 /** Build an open request for a file delivered by Android "Open with". */

@@ -13,6 +13,8 @@ import { Button, IconButton, toast } from "@/ui";
 import {
 	Copy,
 	Download,
+	Eye,
+	EyeOff,
 	FileDown,
 	Highlighter,
 	NotebookPen,
@@ -138,6 +140,9 @@ export function MarksPanel({
 	label,
 	onShow,
 	onSaveCopy,
+	savingCopy = false,
+	marksVisible = true,
+	onToggleMarksVisible,
 }: {
 	store: MarkStore;
 	name: string;
@@ -145,6 +150,12 @@ export function MarksPanel({
 	label: (page: number) => string;
 	onShow: (mark: DocMark) => void;
 	onSaveCopy: () => void;
+	/** True while saving a copy with marks is in flight. */
+	savingCopy?: boolean;
+	/** Whether highlights are shown on the document pages (default true). */
+	marksVisible?: boolean;
+	/** Toggle visibility of highlights on the document pages. */
+	onToggleMarksVisible?: () => void;
 }) {
 	const note = useDraft(store.note, store.setNote);
 	const marks = sortMarks(store.list);
@@ -162,27 +173,46 @@ export function MarksPanel({
 			toast(t("Couldn't copy"));
 		}
 	};
+	const savingText = useRef(false);
+	const [textBusy, setTextBusy] = useState(false);
 	const saveText = async () => {
-		const [stem] = splitName(name);
-		const saved = await backend
-			.saveFile(
-				`${stem} (${t("notes")}).md`,
-				new TextEncoder().encode(markdown()),
-				"text/markdown",
-			)
-			.catch(() => {
-				toast(t("Couldn't save a copy"));
-				return null;
-			});
-		if (saved) toast(t("Saved as {name}", { name: saved.name }));
+		if (savingText.current) return;
+		savingText.current = true;
+		setTextBusy(true);
+		try {
+			const [stem] = splitName(name);
+			const saved = await backend
+				.saveFile(
+					`${stem} (${t("notes")}).md`,
+					new TextEncoder().encode(markdown()),
+					"text/markdown",
+				)
+				.catch(() => {
+					toast(t("Couldn't save a copy"));
+					return null;
+				});
+			if (saved) toast(t("Saved as {name}", { name: saved.name }));
+		} finally {
+			savingText.current = false;
+			setTextBusy(false);
+		}
 	};
+	const addingNote = useRef(false);
+	const [noteBusy, setNoteBusy] = useState(false);
 	const toNotes = async () => {
+		if (addingNote.current) return;
+		addingNote.current = true;
+		setNoteBusy(true);
 		const made = newNote();
 		made.title = splitName(name)[0];
 		made.blocks = [{ kind: "text", id: blockId(), text: markdown() }];
 		await saveNote(made)
 			.then(() => toast(t("Added to Notes")))
-			.catch(() => toast(t("Couldn't save a copy")));
+			.catch(() => toast(t("Couldn't save a copy")))
+			.finally(() => {
+				addingNote.current = false;
+				setNoteBusy(false);
+			});
 	};
 
 	const remove = (mark: DocMark) => {
@@ -192,6 +222,22 @@ export function MarksPanel({
 
 	return (
 		<div className={s.marksPanel} data-testid="marks-panel">
+			{onToggleMarksVisible && store.list.length > 0 && (
+				<button
+					type="button"
+					className={s.marksToggle}
+					aria-pressed={!marksVisible}
+					onClick={onToggleMarksVisible}
+					data-testid="marks-visibility-toggle"
+				>
+					{marksVisible ? (
+						<EyeOff size={16} aria-hidden="true" />
+					) : (
+						<Eye size={16} aria-hidden="true" />
+					)}
+					{marksVisible ? t("Hide highlights") : t("Show highlights")}
+				</button>
+			)}
 			<Growing
 				className={s.docNote}
 				rows={2}
@@ -239,16 +285,30 @@ export function MarksPanel({
 					<Button variant="ghost" onClick={copy} data-testid="marks-copy">
 						<Copy size={16} /> {t("Copy all")}
 					</Button>
-					<Button variant="ghost" onClick={saveText} data-testid="marks-save">
+					<Button
+						variant="ghost"
+						onClick={saveText}
+						disabled={textBusy}
+						aria-busy={textBusy}
+						data-testid="marks-save"
+					>
 						<Download size={16} /> {t("Save as a file")}
 					</Button>
-					<Button variant="ghost" onClick={toNotes} data-testid="marks-notes">
+					<Button
+						variant="ghost"
+						onClick={toNotes}
+						disabled={noteBusy}
+						aria-busy={noteBusy}
+						data-testid="marks-notes"
+					>
 						<NotebookPen size={16} /> {t("Add to Notes")}
 					</Button>
 					{store.list.length > 0 && (
 						<Button
 							variant="ghost"
 							onClick={onSaveCopy}
+							disabled={savingCopy}
+							aria-busy={savingCopy}
 							data-testid="marks-pdf"
 						>
 							<FileDown size={16} /> {t("Save a copy with them")}

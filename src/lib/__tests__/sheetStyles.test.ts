@@ -229,4 +229,19 @@ describe("conditional formatting", () => {
 		expect(look(3, 3).fill).toBe("#b1dfbd");
 		expect(look(5, 3).fill).toBe("#63be7b");
 	});
+
+	it("ignores out-of-range XML character entities and unclosed tags safely", () => {
+		const xml = `<conditionalFormatting sqref="A1:A2"><cfRule type="containsText" dxfId="0" priority="1" text="&#x110000;&#9999999999;ok"/></conditionalFormatting>`;
+		const rules = readConditional(xml, [{ fill: "#ff0000" }], []);
+		expect(rules).toHaveLength(1);
+		expect(rules[0]).toMatchObject({
+			kind: "text",
+			text: "&#x110000;&#9999999999;ok",
+		});
+
+		const unclosed = '<conditionalFormatting sqref="A1"><cfRule '.repeat(5000);
+		const started = performance.now();
+		expect(readConditional(unclosed, [{ fill: "#ff0000" }], [])).toEqual([]);
+		expect(performance.now() - started).toBeLessThan(200);
+	});
 });

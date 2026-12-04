@@ -166,6 +166,23 @@ function validSummaries(raw: unknown): NoteSummary[] {
 	);
 }
 
+// Index updates wait their turn so concurrent saves, deletes and restores
+// never overwrite each other's changes to NOTES_KEY.
+let indexQueue: Promise<unknown> = Promise.resolve();
+
+function updateIndex(
+	edit: (list: NoteSummary[]) => NoteSummary[],
+): Promise<NoteSummary[]> {
+	const run = indexQueue.then(async () => {
+		const current = validSummaries(await backend.storeGet(NOTES_KEY));
+		const next = edit(current);
+		await backend.storeSet(NOTES_KEY, next);
+		return next;
+	});
+	indexQueue = run.catch(() => {});
+	return run;
+}
+
 export async function loadNotes(): Promise<NoteSummary[]> {
 	return validSummaries(await backend.storeGet(NOTES_KEY).catch(() => null));
 }
@@ -177,18 +194,19 @@ export async function loadNote(id: string): Promise<Note | null> {
 /** Keep a note and put it at the top of the list. A failed write
  * reaches the caller, who still holds the note. */
 export async function saveNote(note: Note): Promise<NoteSummary[]> {
+	// Write the note body before pointing the index at it.
 	await backend.storeSet(noteKey(note.id), note);
-	const list = [
+	return updateIndex((list) => [
 		summarize(note),
-		...(await loadNotes()).filter((n) => n.id !== note.id),
-	];
-	await backend.storeSet(NOTES_KEY, list);
-	return list;
+		...list.filter((n) => n.id !== note.id),
+	]);
 }
 
 export async function deleteNote(id: string): Promise<NoteSummary[]> {
-	const list = (await loadNotes()).filter((n) => n.id !== id);
-	await backend.storeSet(NOTES_KEY, list);
+	// Remove from the index before dropping the note body.
+	const list = await updateIndex((current) =>
+		current.filter((n) => n.id !== id),
+	);
 	await backend.storeSet(noteKey(id), null);
 	return list;
 }
@@ -228,14 +246,27 @@ export async function restoreNotes(bytes: ArrayBuffer): Promise<number | null> {
 	const incoming = data.notes
 		.flatMap((raw) => validNote(raw) ?? [])
 		.sort((a, b) => a.updatedAt - b.updatedAt);
+	// Each note is written before the index is updated once at the end.
+	const written: NoteSummary[] = [];
 	for (const note of incoming) {
 		if ((here.get(note.id)?.updatedAt ?? -1) >= note.updatedAt) continue;
-		await saveNote(note);
+		await backend.storeSet(noteKey(note.id), note);
+		const summary = summarize(note);
+		here.set(note.id, summary);
+		written.push(summary);
 		added++;
 	}
-	// Saving puts a note on top; the list stays newest first.
-	const list = (await loadNotes()).sort((a, b) => b.updatedAt - a.updatedAt);
-	await backend.storeSet(NOTES_KEY, list);
+	if (written.length) {
+		await updateIndex((current) => {
+			const merged = new Map(current.map((n) => [n.id, n]));
+			for (const summary of written) {
+				if ((merged.get(summary.id)?.updatedAt ?? -1) < summary.updatedAt)
+					merged.set(summary.id, summary);
+			}
+			// The list stays newest first.
+			return [...merged.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+		});
+	}
 	if (Array.isArray(data.marks)) await restoreMarks(data.marks);
 	return added;
 }

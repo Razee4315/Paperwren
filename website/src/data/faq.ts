@@ -9,7 +9,7 @@ export const FAQ = [
 	},
 	{
 		q: "Which files can it open?",
-		a: "PDF (including password-protected files), Word .docx, Excel .xlsx, .xlsm, .xlsb and .xls, PowerPoint .pptx, OpenDocument .odt, .ods and .odp, legacy .doc and .ppt, RTF, EPUB books, CBZ comics, CSV, TSV, Markdown, plain text, logs, JSON, XML and source code, and pictures (JPEG, PNG, GIF, WebP, SVG, AVIF, HEIC and TIFF).",
+		a: "PDF (including password-protected files), Word .docx, Excel .xlsx, .xlsm, .xlsb and .xls, PowerPoint .pptx, OpenDocument .odt, .ods and .odp, legacy .doc and .ppt, RTF, EPUB books, CBZ comics, CSV, TSV, Markdown, plain text, logs, JSON, XML and source code, contact cards (.vcf), 3D models (.glb), and pictures (JPEG, PNG, GIF, WebP, SVG, AVIF, HEIC and TIFF).",
 	},
 	{
 		q: "Can I edit documents with it?",
@@ -21,7 +21,7 @@ export const FAQ = [
 	},
 	{
 		q: "Where are my files stored?",
-		a: "Files you open stay where they are. So a recent file can be reopened after you close the app, Paperwren keeps a private copy that only it can read, capped at 250 MB in total. You can clear those copies in Settings at any time.",
+		a: "Files you open stay where they are. On desktop and when you pick files on Android, Paperwren reads them directly in place without duplicating them. Only when another Android app shares a temporary file that cannot be reopened later does Paperwren keep a private copy (capped at 250 MB in total), and you can clear those copies in Settings at any time.",
 	},
 	{
 		q: "Why is the Android app an APK instead of a Play Store listing?",
@@ -33,6 +33,6 @@ export const FAQ = [
 	},
 	{
 		q: "Is there an iPhone version?",
-		a: "Not yet. Paperwren is available for Android, Windows and macOS.",
+		a: "Not yet. Paperwren is available for Android, Windows, macOS and Linux.",
 	},
 ];

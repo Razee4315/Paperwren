@@ -3,10 +3,10 @@ import { joinName, nameProblem, splitName } from "@/lib/fileName";
 import { t } from "@/lib/i18n";
 import { renameRefusal } from "@/lib/rename";
 import type { Reopen } from "@/lib/types";
-import { useRecents } from "@/state/recents";
+import { useRecentsActions } from "@/state/recents";
 import { Button, Dialog, toast } from "@/ui";
-import { useState } from "react";
-import s from "./Shell.module.css";
+import { useEffect, useRef, useState } from "react";
+import s from "./FileActions.module.css";
 
 /**
  * Give a file a new name. The extension stays as it is, so a file
@@ -29,16 +29,30 @@ export function RenameDialog({
 	/** The file now has `name`, at `reopen`, known in recents as `id`. */
 	onRenamed?: (name: string, reopen: Reopen, id: string) => void;
 }) {
-	const recents = useRecents();
+	const recents = useRecentsActions();
 	const [stem0, ext] = splitName(file.name);
 	const [stem, setStem] = useState(stem0);
 	const [busy, setBusy] = useState(false);
+	const busyRef = useRef(false);
+	const alive = useRef(true);
 	const [error, setError] = useState<string | null>(null);
 	const problem = nameProblem(stem, ext);
 	const inAppOnly = !backend.abilities(file).renameOriginal;
 
+	useEffect(() => {
+		alive.current = true;
+		return () => {
+			alive.current = false;
+		};
+	}, []);
+
+	const handleClose = () => {
+		if (busyRef.current) return;
+		onClose();
+	};
+
 	const submit = async () => {
-		if (busy) return;
+		if (busyRef.current) return;
 		if (problem) {
 			setError(t(problem));
 			return;
@@ -48,16 +62,21 @@ export function RenameDialog({
 			onClose();
 			return;
 		}
+		busyRef.current = true;
 		setBusy(true);
 		let done: Awaited<ReturnType<typeof backend.rename>>;
 		try {
 			done = await backend.rename(file, name);
 		} catch (err) {
 			// Nothing was renamed: the old name stays everywhere.
-			setError(t(renameRefusal(err)));
-			setBusy(false);
+			busyRef.current = false;
+			if (alive.current) {
+				setError(t(renameRefusal(err)));
+				setBusy(false);
+			}
 			return;
 		}
+		busyRef.current = false;
 		const now = recents.rename(id, done.name, done.reopen);
 		onRenamed?.(done.name, done.reopen, now);
 		toast(
@@ -70,26 +89,27 @@ export function RenameDialog({
 						},
 					),
 		);
-		onClose();
+		if (alive.current) onClose();
 	};
 
 	return (
 		<Dialog
 			open
 			title={t("Rename")}
-			onClose={onClose}
+			onClose={handleClose}
 			testId="rename"
 			actions={
 				<>
-					<Button variant="ghost" onClick={onClose}>
+					<Button variant="ghost" onClick={handleClose} disabled={busy}>
 						{t("Cancel")}
 					</Button>
 					<Button
 						onClick={submit}
 						disabled={busy || !!problem}
+						aria-busy={busy || undefined}
 						data-testid="rename-go"
 					>
-						{t("Rename")}
+						{busy ? t("Loading") : t("Rename")}
 					</Button>
 				</>
 			}
@@ -110,13 +130,14 @@ export function RenameDialog({
 						// biome-ignore lint/a11y/noAutofocus: the dialog exists to type a name
 						autoFocus
 						onFocus={(e) => e.currentTarget.select()}
+						aria-describedby="rename-status"
 						value={stem}
 						onChange={(e) => {
 							setStem(e.target.value);
 							setError(null);
 						}}
 						aria-label={t("New name")}
-						aria-invalid={!!error || undefined}
+						aria-invalid={!!(error || problem) || undefined}
 						data-testid="rename-input"
 					/>
 					{ext && (
@@ -132,11 +153,14 @@ export function RenameDialog({
 						)}
 					</p>
 				)}
-				{(error || (problem && stem.trim())) && (
-					<p className={s.renameError} role="alert" data-testid="rename-error">
-						{error ?? t(problem ?? "")}
-					</p>
-				)}
+				<p
+					id="rename-status"
+					className={s.renameError}
+					aria-live="polite"
+					data-testid="rename-error"
+				>
+					{error ?? (problem ? t(problem) : "")}
+				</p>
 			</form>
 		</Dialog>
 	);

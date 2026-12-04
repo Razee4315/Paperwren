@@ -13,9 +13,18 @@
 
 import type { GridCell } from "./workbookModel";
 
-/** A cell's place as one number: its row, then its column (sheets
- * have at most 500 columns, so 1024 leaves room). */
-export const cellKey = (r: number, c: number) => r * 1024 + c;
+/** Row stride in a packed cell key (sheets have at most 500 columns,
+ * so 1024 leaves room). */
+export const CELL_STRIDE = 1024;
+
+/** A cell's place as one number: its row, then its column. */
+export const cellKey = (r: number, c: number) => r * CELL_STRIDE + c;
+
+/** Unpack a cell key back into zero-based `{ r, c }`. */
+export const cellCoords = (k: number): { r: number; c: number } => ({
+	r: Math.floor(k / CELL_STRIDE),
+	c: k % CELL_STRIDE,
+});
 
 export interface PackedCells {
 	/** Each cell's place, in order. */
@@ -82,13 +91,18 @@ export function packCells(
 	};
 }
 
+/** Most cell objects a store keeps made at once: some screens' worth. */
+const MADE_MAX = 20_000;
+
 /** Packed cells, read as a Map of place to cell. */
 export class CellStore implements Cells {
 	private readonly keys: Int32Array;
 	private readonly styles: Int32Array;
 	private readonly values: string[];
 	private readonly rich: Map<number, Omit<GridCell, "value" | "style">>;
-	/** The cells asked for so far: the same cell is the same object. */
+	/** The cells asked for lately: the same cell is the same object
+	 * while it is kept. Held to `MADE_MAX`, the oldest let go first, so
+	 * scrolling through a huge sheet does not keep every cell it saw. */
 	private readonly made = new Map<number, GridCell>();
 
 	constructor(packed: PackedCells) {
@@ -125,6 +139,10 @@ export class CellStore implements Cells {
 				...(style >= 0 ? { style } : {}),
 				...this.rich.get(i),
 			};
+			if (this.made.size >= MADE_MAX) {
+				const oldest = this.made.keys().next().value;
+				if (oldest !== undefined) this.made.delete(oldest);
+			}
 			this.made.set(i, cell);
 		}
 		return cell;

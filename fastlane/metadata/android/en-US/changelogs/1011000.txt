@@ -1,0 +1,4 @@
+Android: scanned PDFs (such as CamScanner files) scroll cleanly with tighter mobile image, canvas, and page-cache limits instead of stalling or restarting.
+Android: removed duplicate scrollbars and the landscape right-side black bar, and kept the status bar hidden in full screen.
+Rotating between portrait and landscape now keeps your page or slide in PDF, PPTX, and DOCX.
+Hardened parsers, storage, error recovery, accessibility, and desktop/Android security.

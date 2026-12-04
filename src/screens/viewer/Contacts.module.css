@@ -62,10 +62,14 @@
 	padding-inline: 0 28px;
 	border-top: 1px solid var(--line);
 }
-.field:hover,
-.field:focus-visible,
-.name:hover {
+.field:focus-visible {
 	background: var(--bg);
+}
+@media (hover: hover) {
+	.field:hover,
+	.name:hover {
+		background: var(--bg);
+	}
 }
 .label {
 	display: flex;

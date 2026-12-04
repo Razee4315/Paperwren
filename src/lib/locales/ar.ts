@@ -40,27 +40,15 @@ export const ar: Table = {
 	"Embedded object": "كائن مضمّن",
 	Image: "صورة",
 	"Couldn't open the file picker": "تعذّر فتح منتقي الملفات",
-	"This file": "هذا الملف",
 	"File not found": "الملف غير موجود",
-	"{file} has been moved or deleted. Choose it again to update this recent.":
-		"{file} نُقل أو حُذف. اختره مجددًا لتحديث هذا العنصر.",
 	"Access expired": "انتهت صلاحية الوصول",
-	"Paperwren no longer has access to {file}. Choose it again to restore access.":
-		"لم يعد لدى Paperwren إذن الوصول إلى {file}. اختره مجددًا لاستعادة الوصول.",
 	"Couldn't read the file": "تعذّرت قراءة الملف",
-	"{file} could not be read. The app that provided it may be unavailable.":
-		"تعذّرت قراءة {file}. ربما التطبيق الذي وفّره غير متاح.",
 	"Empty file": "ملف فارغ",
-	"{file} contains no data.": "{file} لا يحتوي على بيانات.",
 	"File is damaged": "الملف تالف",
-	"{file} looks damaged or incomplete. Try downloading it again.":
-		"يبدو أن {file} تالف أو غير مكتمل. جرّب تنزيله من جديد.",
 	"Unsupported file": "ملف غير مدعوم",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"يفتح Paperwren ملفات PDF و Word و Excel و PowerPoint و OpenDocument و RTF و EPUB و CSV و Markdown والنصوص، والقصص المصوّرة والصور والشيفرة المصدرية.",
 	"Can't unlock this file": "تعذّر فتح قفل هذا الملف",
-	"{file} is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"{file} محميّ بطريقة لا يستطيع Paperwren فتحها (شهادة أو إدارة حقوق، لا كلمة مرور).",
 	"Couldn't show this file": "تعذّر عرض هذا الملف",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"يحتوي “{name}” على شيء لا يستطيع Paperwren رسمه. الملف نفسه لم يُمس.",
@@ -488,7 +476,6 @@ export const ar: Table = {
 	Split: "تقسيم",
 	"Take out": "إزالة",
 	"Tap pages to select them": "انقر على الصفحات لتحديدها",
-	"The document has {n} pages": "يحتوي المستند على {n} صفحة",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"تُحفظ الصفحات التي تذكرها، بهذا الترتيب، في ملف PDF جديد.",
 	"The pictures are saved together in a ZIP file.":
@@ -686,8 +673,6 @@ export const ar: Table = {
 	Bookmarks: "الإشارات المرجعية",
 	"Remove bookmark": "إزالة الإشارة المرجعية",
 	"Bookmark added": "أُضيفت الإشارة المرجعية",
-	"No bookmarks yet. Add one from the menu, or with Ctrl+D.":
-		"لا توجد إشارات مرجعية بعد. أضف واحدة من القائمة أو باستخدام Ctrl+D.",
 	"No bookmarks yet. Add one from the menu.":
 		"لا توجد إشارات مرجعية بعد. أضف واحدة من القائمة.",
 	"{n}% through": "{n}% من المستند",
@@ -1015,7 +1000,6 @@ export const ar: Table = {
 	"Language of the document": "لغة المستند",
 	"Reading page {n} of {total}": "جارٍ قراءة الصفحة {n} من {total}",
 	searchable: "قابل للبحث",
-	"Nothing found yet.": "لم يُعثر على شيء بعد.",
 	"Showing the first {n} pages.": "تُعرض أول {n} صفحة.",
 	"Try a sample document": "جرّب مستندًا تجريبيًا",
 	"Found on {n} pages": {
@@ -1256,9 +1240,6 @@ export const ar: Table = {
 		"محرّك الويب في هذا الهاتف قديم. حدّث Android System WebView (أو Huawei WebView على هواتف Huawei)، ثم حاول مجددًا.",
 	"Place another": "ضع واحدًا آخر",
 	"File in use": "الملف قيد الاستخدام",
-	"{file} is open in another app that won't share it. Close it there, then try again.":
-		"{file} مفتوح في تطبيق آخر لا يسمح بمشاركته. أغلقه هناك، ثم حاول مجددًا.",
-	"{file} could not be read.": "تعذّرت قراءة {file}.",
 	"Unavailable · click to locate": "غير متاح · انقر لتحديد موقعه",
 	"Nothing to crop on these pages": "لا شيء لقصّه في هذه الصفحات",
 	"Crop by hand": "القص يدويًا",
@@ -1439,4 +1420,52 @@ export const ar: Table = {
 		"ستُفتح النسخة دون كلمة مرور. لتقفلها مرة أخرى، استخدم «إضافة كلمة مرور».",
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
 		"يضع ملف PDF هذا قيودًا على ما يفعله القارئ، مثل النسخ. ولن تحمل النسخة أي قيود.",
+	"Couldn't delete this note": "تعذّر حذف هذه الملاحظة",
+	"Couldn't change saved data": "تعذّر تغيير البيانات المحفوظة",
+	"A print job is already in progress": "هناك مهمة طباعة قيد التنفيذ بالفعل",
+	"No results. Try different words or turn off search options.":
+		"لا توجد نتائج. جرّب كلمات مختلفة أو أوقف خيارات البحث.",
+	"Hide highlights": "إخفاء التمييزات",
+	"Show highlights": "إظهار التمييزات",
+	"“{name}” has been moved or deleted. Choose it again to update this recent.":
+		"“{name}” نُقل أو حُذف. اختره مجددًا لتحديث هذا العنصر.",
+	"This file has been moved or deleted. Choose it again to update this recent.":
+		"نُقل هذا الملف أو حُذف. اختره مجددًا لتحديث هذا العنصر.",
+	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
+		"لم يعد لدى Paperwren إذن الوصول إلى “{name}”. اختره مجددًا لاستعادة الوصول.",
+	"Paperwren no longer has access to this file. Choose it again to restore access.":
+		"لم يعد لدى Paperwren إذن الوصول إلى هذا الملف. اختره مجددًا لاستعادة الوصول.",
+	"“{name}” is open in another app that won't share it. Close it there, then try again.":
+		"“{name}” مفتوح في تطبيق آخر لا يسمح بمشاركته. أغلقه هناك، ثم حاول مجددًا.",
+	"This file is open in another app that won't share it. Close it there, then try again.":
+		"هذا الملف مفتوح في تطبيق آخر لا يسمح بمشاركته. أغلقه هناك، ثم حاول مجددًا.",
+	"“{name}” could not be read.": "تعذّرت قراءة “{name}”.",
+	"This file could not be read.": "تعذّرت قراءة هذا الملف.",
+	"“{name}” could not be read. The app that provided it may be unavailable.":
+		"تعذّرت قراءة “{name}”. ربما التطبيق الذي وفّره غير متاح.",
+	"This file could not be read. The app that provided it may be unavailable.":
+		"تعذّرت قراءة هذا الملف. ربما التطبيق الذي وفّره غير متاح.",
+	"“{name}” contains no data.": "“{name}” لا يحتوي على بيانات.",
+	"This file contains no data.": "هذا الملف لا يحتوي على بيانات.",
+	"“{name}” looks damaged or incomplete. Try downloading it again.":
+		"يبدو أن “{name}” تالف أو غير مكتمل. جرّب تنزيله من جديد.",
+	"This file looks damaged or incomplete. Try downloading it again.":
+		"يبدو أن هذا الملف تالف أو غير مكتمل. جرّب تنزيله من جديد.",
+	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"“{name}” محميّ بطريقة لا يستطيع Paperwren فتحها (شهادة أو إدارة حقوق، لا كلمة مرور).",
+	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
+		"هذا الملف محميّ بطريقة لا يستطيع Paperwren فتحها (شهادة أو إدارة حقوق، لا كلمة مرور).",
+	"No bookmarks yet. Add one from the menu, or with {key}.":
+		"لا توجد إشارات مرجعية بعد. أضف واحدة من القائمة أو باستخدام {key}.",
+	"Show bars": "إظهار الأشرطة",
+	"Side panel": "اللوحة الجانبية",
+	"Something went wrong": "حدث خطأ ما",
+	"Your files are untouched.": "ملفاتك لم تُمس.",
+	"The document has {n} pages": {
+		one: "يحتوي المستند على صفحة واحدة",
+		two: "يحتوي المستند على صفحتين",
+		few: "يحتوي المستند على {n} صفحات",
+		many: "يحتوي المستند على {n} صفحة",
+		other: "يحتوي المستند على {n} صفحة",
+	},
 };

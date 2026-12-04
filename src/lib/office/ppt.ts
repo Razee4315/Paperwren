@@ -51,6 +51,8 @@ export interface RawDeck {
 }
 
 const utf16 = new TextDecoder("utf-16le");
+const latin1 = new TextDecoder("latin1");
+const MAX_EXTRACTED_CHARS = 20_000_000;
 
 // [MS-PPT] record types.
 const R = {
@@ -114,64 +116,80 @@ interface CF {
 const ALIGN: Array<Para["align"]> = ["left", "center", "right", "justify"];
 
 /** A TextPFException at `pos`; returns the position after it. */
-function readPF(b: Uint8Array, pos: number, pf: PF): number {
+function readPF(b: Uint8Array, pos: number, pf: PF, end: number): number {
+	if (pos + 4 > end) return end;
 	const mask = u32(b, pos);
 	let p = pos + 4;
 	if (mask & 0x000f) {
+		if (p + 2 > end) return end;
 		const flags = u16(b, p);
 		if (mask & 0x0001) pf.bullet = (flags & 1) !== 0;
 		p += 2;
 	}
 	if (mask & 0x0080) {
+		if (p + 2 > end) return end;
 		pf.bulletChar = String.fromCharCode(u16(b, p));
 		p += 2;
 	}
 	if (mask & 0x0010) {
+		if (p + 2 > end) return end;
 		pf.bulletFont = u16(b, p);
 		p += 2;
 	}
 	if (mask & 0x0040) p += 2; // bullet size
 	if (mask & 0x0020) p += 4; // bullet colour
 	if (mask & 0x0800) {
+		if (p + 2 > end) return end;
 		pf.align = ALIGN[u16(b, p)] ?? "left";
 		p += 2;
 	}
 	if (mask & 0x1000) {
+		if (p + 2 > end) return end;
 		pf.lineSpacing = i16(b, p);
 		p += 2;
 	}
 	if (mask & 0x2000) {
+		if (p + 2 > end) return end;
 		pf.spaceBefore = i16(b, p);
 		p += 2;
 	}
 	if (mask & 0x4000) {
+		if (p + 2 > end) return end;
 		pf.spaceAfter = i16(b, p);
 		p += 2;
 	}
 	if (mask & 0x0100) {
+		if (p + 2 > end) return end;
 		pf.leftMargin = i16(b, p);
 		p += 2;
 	}
 	if (mask & 0x0400) {
+		if (p + 2 > end) return end;
 		pf.indent = i16(b, p);
 		p += 2;
 	}
 	if (mask & 0x8000) p += 2; // default tab size
-	if (mask & 0x100000) p += 2 + u16(b, p) * 4; // tab stops
+	if (mask & 0x100000) {
+		if (p + 2 > end) return end;
+		p += 2 + u16(b, p) * 4; // tab stops
+	}
 	if (mask & 0x10000) p += 2; // font alignment
 	if (mask & 0xe0000) p += 2; // wrap flags
 	if (mask & 0x200000) {
+		if (p + 2 > end) return end;
 		pf.rtl = u16(b, p) === 1;
 		p += 2;
 	}
-	return p;
+	return Math.min(p, end);
 }
 
 /** A TextCFException at `pos`; returns the position after it. */
-function readCF(b: Uint8Array, pos: number, cf: CF): number {
+function readCF(b: Uint8Array, pos: number, cf: CF, end: number): number {
+	if (pos + 4 > end) return end;
 	const mask = u32(b, pos);
 	let p = pos + 4;
 	if (mask & 0xffff) {
+		if (p + 2 > end) return end;
 		const flags = u16(b, p);
 		if (mask & 0x0001) cf.bold = (flags & 1) !== 0;
 		if (mask & 0x0002) cf.italic = (flags & 2) !== 0;
@@ -179,6 +197,7 @@ function readCF(b: Uint8Array, pos: number, cf: CF): number {
 		p += 2;
 	}
 	if (mask & 0x10000) {
+		if (p + 2 > end) return end;
 		cf.font = u16(b, p);
 		p += 2;
 	}
@@ -186,15 +205,17 @@ function readCF(b: Uint8Array, pos: number, cf: CF): number {
 	if (mask & 0x400000) p += 2; // ANSI font
 	if (mask & 0x800000) p += 2; // symbol font
 	if (mask & 0x20000) {
+		if (p + 2 > end) return end;
 		cf.size = u16(b, p);
 		p += 2;
 	}
 	if (mask & 0x40000) {
+		if (p + 4 > end) return end;
 		cf.color = u32(b, p);
 		p += 4;
 	}
 	if (mask & 0x80000) p += 2; // superscript position
-	return p;
+	return Math.min(p, end);
 }
 
 type LevelStyle = { pf: PF; cf: CF };
@@ -202,16 +223,17 @@ type LevelStyle = { pf: PF; cf: CF };
 type MasterStyles = Map<number, LevelStyle[]>;
 
 function readMasterStyle(b: Uint8Array, rec: Rec, into: MasterStyles) {
+	if (rec.body + 2 > rec.end) return;
 	const type = rec.inst;
-	const levels = u16(b, rec.body);
+	const levels = Math.min(u16(b, rec.body), 9);
 	let pos = rec.body + 2;
 	const out: LevelStyle[] = [];
 	for (let l = 0; l < levels && pos + 8 <= rec.end; l++) {
 		if (type >= 5) pos += 2; // explicit level number
 		const style: LevelStyle = { pf: {}, cf: {} };
-		pos = readPF(b, pos, style.pf);
+		pos = readPF(b, pos, style.pf, rec.end);
 		if (pos + 4 > rec.end) break;
-		pos = readCF(b, pos, style.cf);
+		pos = readCF(b, pos, style.cf, rec.end);
 		out.push(style);
 	}
 	into.set(type, out);
@@ -228,22 +250,30 @@ interface TextBlock {
 }
 
 /** The text records in [start, end): header, characters, styles. */
-function readTexts(b: Uint8Array, recs: Rec[]): TextBlock[] {
+function readTexts(
+	b: Uint8Array,
+	recs: Rec[],
+	budget: { left: number },
+): TextBlock[] {
 	const out: TextBlock[] = [];
 	let current: TextBlock | null = null;
 	for (const rec of recs) {
 		if (rec.type === R.textHeader) {
+			if (rec.body + 4 > rec.end) continue;
 			current = { type: u32(b, rec.body), text: "" };
 			out.push(current);
 		} else if (!current) {
 			// Text records before any header: not ours.
 		} else if (rec.type === R.textChars) {
-			current.text = utf16.decode(b.subarray(rec.body, rec.end));
+			if (budget.left <= 0) continue;
+			const sliceEnd = Math.min(rec.end, rec.body + budget.left * 2);
+			current.text = utf16.decode(b.subarray(rec.body, sliceEnd));
+			budget.left = Math.max(0, budget.left - current.text.length);
 		} else if (rec.type === R.textBytes) {
-			let text = "";
-			for (let i = rec.body; i < rec.end; i++)
-				text += String.fromCharCode(b[i]);
-			current.text = text;
+			if (budget.left <= 0) continue;
+			const sliceEnd = Math.min(rec.end, rec.body + budget.left);
+			current.text = latin1.decode(b.subarray(rec.body, sliceEnd));
+			budget.left = Math.max(0, budget.left - current.text.length);
 		} else if (rec.type === R.styleTextProp) {
 			current.style = [rec.body, rec.end];
 		}
@@ -290,20 +320,24 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 		const body = edit + 8;
 		const directory = u32(doc, body + 12);
 		if (!documentRef) documentRef = u32(doc, body + 16);
-		if (u16(doc, directory + 2) === R.persistDirectory) {
-			const end = directory + 8 + u32(doc, directory + 4);
+		if (
+			directory + 8 <= doc.length &&
+			u16(doc, directory + 2) === R.persistDirectory
+		) {
+			const end = Math.min(doc.length, directory + 8 + u32(doc, directory + 4));
 			let pos = directory + 8;
 			while (pos + 4 <= end) {
 				const head = u32(doc, pos);
 				const first = head & 0xfffff;
-				const count = head >>> 20;
 				pos += 4;
-				for (let i = 0; i < count && pos + 4 <= end; i++, pos += 4)
+				const count = Math.min(head >>> 20, Math.floor((end - pos) / 4));
+				for (let i = 0; i < count; i++, pos += 4)
 					if (!persist.has(first + i)) persist.set(first + i, u32(doc, pos));
 			}
 		}
 		edit = u32(doc, body + 8);
 	}
+	const textBudget = { left: MAX_EXTRACTED_CHARS };
 
 	const recordAt = (offset: number | undefined): Rec | null => {
 		if (offset === undefined || offset + 8 > doc.length) return null;
@@ -384,10 +418,11 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 		const close = (to: number) => {
 			if (from < 0) return;
 			const head = recs[from];
+			if (head.end - head.body < 16) return;
 			entries.push({
 				ref: u32(doc, head.body),
 				id: u32(doc, head.body + 12),
-				texts: readTexts(doc, recs.slice(from + 1, to)),
+				texts: readTexts(doc, recs.slice(from + 1, to), textBudget),
 			});
 		};
 		recs.forEach((rec, i) => {
@@ -477,17 +512,25 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 				const count = u32(doc, pos);
 				const level = u16(doc, pos + 4);
 				const pf: PF = {};
-				pos = readPF(doc, pos + 6, pf);
-				paraRuns.push({ count, level, pf });
-				seen += count;
+				const next = readPF(doc, pos + 6, pf, to);
+				if (next <= pos) break;
+				pos = next;
+				if (count > 0) {
+					paraRuns.push({ count, level, pf });
+					seen += count;
+				}
 			}
 			seen = 0;
 			while (seen < total && pos + 8 <= to) {
 				const count = u32(doc, pos);
 				const cf: CF = {};
-				pos = readCF(doc, pos + 4, cf);
-				charRuns.push({ count, cf });
-				seen += count;
+				const next = readCF(doc, pos + 4, cf, to);
+				if (next <= pos) break;
+				pos = next;
+				if (count > 0) {
+					charRuns.push({ count, cf });
+					seen += count;
+				}
 			}
 		}
 
@@ -700,9 +743,10 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 			if (textbox) {
 				const inner = children(doc, textbox.body, textbox.end);
 				const ref = inner.find((r) => r.type === R.outlineTextRef);
-				const block = ref
-					? context.texts[u32(doc, ref.body)]
-					: readTexts(doc, inner)[0];
+				const block =
+					ref && ref.end - ref.body >= 4
+						? context.texts[u32(doc, ref.body)]
+						: readTexts(doc, inner, textBudget)[0];
 				if (block) {
 					const titleLike = block.type === 0 || block.type === 6;
 					text = buildText(
@@ -902,7 +946,11 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 		if (!notesAtom) continue;
 		const lines: string[] = [];
 		for (const box of descendants(doc, rec.body, rec.end, RT.clientTextbox))
-			for (const block of readTexts(doc, children(doc, box.body, box.end)))
+			for (const block of readTexts(
+				doc,
+				children(doc, box.body, box.end),
+				textBudget,
+			))
 				if (block.type === 2 && block.text.trim())
 					lines.push(block.text.replace(/\r/g, "\n").trim());
 		if (lines.length) notesOf.set(u32(doc, notesAtom.body), lines.join("\n"));
