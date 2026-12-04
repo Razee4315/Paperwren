@@ -2482,6 +2482,24 @@ test.describe("sign with a digital ID", () => {
 			await expect(input).toHaveAttribute("spellcheck", "false");
 		}
 	});
+	test("leaving with a digital ID held asks first", async ({ page }) => {
+		const editor = await openForm(page);
+		await chooseDigitalId(page);
+		await page.getByTestId("digital-id-continue").click();
+		await sign(page);
+		await page.getByTestId("signature-done").click();
+		// The ID is held and its mark not placed yet: nothing is on the
+		// page, but closing would drop the ID.
+		await expect(editor.getByTestId("fill-item")).toHaveCount(0);
+		await page.getByTestId("fill-close").click();
+		await expect(page.getByTestId("fill-leave")).toBeVisible();
+		await page.getByRole("button", { name: "Keep editing" }).click();
+		await expect(page.getByTestId("fill-leave")).toHaveCount(0);
+		await expect(editor).toBeVisible();
+		await page.getByTestId("fill-close").click();
+		await page.getByTestId("fill-discard").click();
+		await expect(editor).toHaveCount(0);
+	});
 	test("a prepared digital signature keeps its own box under DocMDP P=2", async ({
 		page,
 	}) => {
