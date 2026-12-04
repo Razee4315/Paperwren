@@ -47,10 +47,10 @@ pictures. No command or path access is added.
 | `dialog:allow-open` | unchanged | `src/lib/backend.ts:1017,1032,1087`, document/picture/multiple-file/folder picker. |
 | `updater:default` | `updater:allow-check`, `updater:allow-download-and-install` | `src/lib/updates.ts:50,92`. SDK `downloadAndInstall` invokes the combined command directly; separate download/install are unused. |
 | `process:allow-restart` | unchanged | `src/lib/updates.ts:80`, relaunch after installing. |
-| scoped `fs:default` | scoped `fs:allow-read-file` with identical explicit allow paths | `src/lib/backend.ts:1336`, document bytes. Removes mkdir and unused read/open/seek/watch/etc. commands plus implicit grants to app directories. |
+| scoped `fs:default` | scoped `fs:allow-read-file` with identical explicit allow paths | `src/lib/backend.ts:1063`, document bytes, only where the app's `read_document` refuses a path by its own rules (see "Desktop reads since #107"). Removes mkdir and unused read/open/seek/watch/etc. commands plus implicit grants to app directories. |
 | `fs:default` nested deny rules | `fs:deny-webview-data-linux`, `fs:deny-webview-data-windows`, scoped `fs:scope` deny (`$APPDATA/store`, `$APPDATA/store/**`) | Security invariants: protect Linux WebKit data, Windows EBWebView data, and the app's private JSON store (`$APPDATA/store/**`). These are scope-only denies, not command grants. |
-| scoped `fs:allow-stat` | unchanged, same paths | `src/lib/backend.ts:996,1347`, file size and modification date. |
-| scoped `fs:allow-read-dir` | unchanged, same paths | `src/lib/backend.ts:1179`, adjacent-picture navigation. Folder browsing primarily uses the custom `list_folder` command. |
+| scoped `fs:allow-stat` | unchanged, same paths | `src/lib/backend.ts:1047`, file size and modification date, only where the app's `document_info` refuses a path by its own rules. |
+| scoped `fs:allow-read-dir` | unchanged, same paths | `src/lib/backend.ts:1327`, adjacent-picture navigation, only where the app's `files_beside` refuses a path by its own rules. Folder browsing uses the custom `list_folder` command. |
 
 All other command grants inherited through `core:default` are removed, including
 path, app, image, tray and unused window/webview/menu/event commands. Neither
@@ -99,7 +99,7 @@ calls. Native mobile bridge and platform configuration are untouched.
 
 ## Custom commands and direct Rust calls
 
-The 16 app commands registered at `src-tauri/src/lib.rs` stay unrestricted by
+The 19 app commands registered at `src-tauri/src/lib.rs` stay unrestricted by
 plugin ACLs. There is no app ACL manifest; Tauri 2.7.4 macro code explicitly
 keeps all app handlers when no app manifest exists. No build.rs change is needed.
 
@@ -108,7 +108,8 @@ keeps all app handlers when no app manifest exists. No build.rs change is needed
 | `store_get`, `store_set` | `src/lib/backend.ts:1352,1353` |
 | `imports_stats`, `imports_clear`, `imports_remove`, `imports_prune` | `src/lib/backend.ts:1354,1355,1357,1360` |
 | `list_folder` | `src/lib/backend.ts:913` |
-| `read_file_range`, `file_size` | `src/lib/pdfRange.ts:97,91` |
+| `read_file_range`, `file_size` | `src/lib/pdfRange.ts:96,90` |
+| `read_document`, `document_info`, `files_beside` | `src/lib/backend.ts:1062,1052,1321` (desktop only; #107) |
 | `launch_files` | `src/lib/backend.ts:1137` |
 | `open_external`, `reveal_in_folder` | `src/lib/backend.ts:1246,1249` |
 | `rename_file`, `save_as` | `src/lib/backend.ts:1291,1276` |
@@ -124,6 +125,39 @@ operations for storage/imports/folder/save, not plugin-fs IPC. `hand_over`
 no frontend emit/unminimize/show/focus grants are needed. `placement.rs:94-207`
 directly reads monitors/theme, sets position/size/background, centers/maximizes
 and shows the window. Pruning IPC wrappers does not remove these Rust APIs.
+
+## Desktop reads since #107
+
+On Linux and macOS, tauri-plugin-fs 2.7.1 matches its scope with
+`require_literal_leading_dot` on (`commands.rs:1636`,
+`unwrap_or(cfg!(unix))`), so the `**` scope above never matches a folder whose
+name starts with a dot. `readFile`, `stat` and `readDir` refused every path
+under `~/.cache`, `~/.var` and the like (#107).
+
+A computer now reads a document through three app commands registered in
+`src-tauri/src/lib.rs` (`generate_handler!`, lines 1129-1131). App commands need
+no capability entry (see above). Each checks the path with `readable()`: an
+absolute path to an existing file of a document type the app opens, on this
+computer, not one of the app's own files once links are resolved. The folder
+names on the way do not matter.
+
+| App command | Frontend call | Replaces on a computer |
+| --- | --- | --- |
+| `read_document` (raw bytes, at most 250 MiB) | `src/lib/backend.ts:1062` | `fs:allow-read-file` at `:1063` |
+| `document_info` (size, modified) | `src/lib/backend.ts:1052` | `fs:allow-stat` at `:1047` |
+| `files_beside` (one folder, no deeper, the types asked for) | `src/lib/backend.ts:1321` | `fs:allow-read-dir` at `:1327` |
+
+Where a command refuses a path by its own rules (`kind: "path"`: a type the app
+does not open, or on Windows a network share, which `open.rs` does not reach),
+the page asks the fs plugin as before (`src/lib/shellFiles.ts`). The fs grants
+therefore stay, with the same scope. `requireLiteralLeadingDot` stays at its
+default: turning it off would let the page read `~/.ssh` and `~/.gnupg`.
+Android is unchanged: it still reads `content://` documents and managed copies
+through `fs:allow-read-file` (`src/lib/backend.ts:1560`).
+
+Check in a CI build on Linux: open a PDF under 8 MiB, a DOCX and a picture from
+`~/.cache/x/`, step to the next picture, reopen them from Recent files after a
+restart, and change one on disk to see the changed-file notice.
 
 ## Validation and release gate
 
