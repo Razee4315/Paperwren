@@ -13,6 +13,7 @@
 import { backend } from "./backend";
 import { sha512 } from "./office/sha";
 import type { Markup } from "./pdfMarkup";
+import { onStoreChangedUnder } from "./storeSync";
 
 export type DocMark = Markup & {
 	id: string;
@@ -296,6 +297,13 @@ export function watchMarks(
 const announce = (key: string, from?: unknown) => {
 	for (const heard of watchers.get(key) ?? []) heard(from);
 };
+
+// Another window of a computer wrote a document's record: what is shown
+// of it here follows (storeSync).
+onStoreChangedUnder("marks_", (written) => {
+	const key = written.slice("marks_".length);
+	if (watchers.has(key)) announce(key);
+});
 
 /** Keep a document's record, or drop it once there is nothing in it.
  * `from` is who wrote it, and already knows. */
