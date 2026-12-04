@@ -1344,4 +1344,7 @@ export const hi: Table = {
 		one: "दस्तावेज़ में {n} पृष्ठ है",
 		other: "दस्तावेज़ में {n} पृष्ठ हैं",
 	},
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren को फिर से शुरू करना पड़ा, इसलिए आख़िरी दस्तावेज़ फिर से नहीं खोला गया",
+	"Couldn't open the shared text": "साझा किया गया टेक्स्ट नहीं खुल सका",
 };

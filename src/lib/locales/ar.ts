@@ -1408,4 +1408,7 @@ export const ar: Table = {
 		many: "يحتوي المستند على {n} صفحة",
 		other: "يحتوي المستند على {n} صفحة",
 	},
+	"Paperwren had to restart, so it did not reopen the last document":
+		"اضطُر Paperwren إلى إعادة التشغيل، لذا لم يُعِد فتح المستند الأخير",
+	"Couldn't open the shared text": "تعذّر فتح النص المُشارَك",
 };

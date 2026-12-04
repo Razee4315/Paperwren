@@ -1271,4 +1271,7 @@ export const zh: Table = {
 	"Something went wrong": "出错了",
 	"Your files are untouched.": "你的文件未被改动。",
 	"The document has {n} pages": "该文档共 {n} 页",
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren 已重新启动，因此没有重新打开上一个文档",
+	"Couldn't open the shared text": "无法打开分享的文本",
 };
