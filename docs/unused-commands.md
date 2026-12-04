@@ -178,6 +178,21 @@ pruned CI build and check for denied-command errors:
   the bridge. Confirm no new file access beyond picked/import paths. iOS, if
   shipped: fallback picker and file reading/event cleanup need device coverage.
 
+## Digital ID picker (#28)
+
+Signing with a digital ID (Fill & sign) adds two frontend calls. Both use
+permissions both capability files already grant, so no capability changes.
+
+| Permission | Call (file:line) | Scope it relies on |
+| --- | --- | --- |
+| `dialog:allow-open` | `src/lib/backend.ts:1180`, `pickDigitalId`: the system picker for a `.pfx` or `.p12` file. | None (the dialog has no scope). |
+| `fs:allow-read-file` | `src/lib/backend.ts:1199`, `pickDigitalId`: reads the picked ID into memory once. It is not copied to imports and not added to Recent files. | Desktop: the existing `**` allow paths. Android: `content://**`, which the picker returns. |
+
+A picked ID outside those scopes fails only in a packaged build. Check on a
+CI build: on Windows, macOS and Linux pick an ID from Documents and from a
+USB drive; on Android pick one from Downloads and from a cloud provider, and
+watch logcat for a denied fs scope.
+
 Conservative keeps: mobile listen/unlisten and dialog open cover bridge-absent
 and iOS fallback behavior; WebView deny permissions remain even where inert.
 No other uncertain command is dropped on an assumption about framework internals.
