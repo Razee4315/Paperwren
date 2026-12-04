@@ -14,7 +14,7 @@ import { loadRead, saveRead } from "@/lib/ocrStore";
 import { copyNote } from "@/lib/protection";
 import { holdScreen } from "@/lib/wake";
 import { useBackClose } from "@/state/navigation";
-import { Button, IconButton, toast } from "@/ui";
+import { Button, Dialog, IconButton, toast } from "@/ui";
 import { useModalFocus } from "@/ui/Overlay";
 import {
 	ArrowLeft,
@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { CopyWarnings } from "./CopyWarnings";
 import s from "./ReadText.module.css";
 import { LOOKING_DPI, READING_DPI, type ReadSource } from "./readSource";
 
@@ -112,6 +113,8 @@ export function ReadText({
 	} | null>(null);
 	const [lit, setLit] = useState<{ page: number; line: number } | null>(null);
 	const [saving, setSaving] = useState(false);
+	// A signed PDF: the reader is asked before its copy is saved.
+	const [askSigned, setAskSigned] = useState(false);
 	const [savingText, setSavingText] = useState(false);
 	const reader = useRef<OcrReader | null>(null);
 	const runningRef = useRef(false);
@@ -391,14 +394,23 @@ export function ReadText({
 		() => Object.entries(reads).filter(([, read]) => !read.own),
 		[reads],
 	);
-	const saveSearchable = async () => {
+	const saveSearchable = async (signedOk = false) => {
 		if (!source.pdf || savingPdfRef.current) return;
 		savingPdfRef.current = true;
 		setSaving(true);
 		try {
-			const { addTextLayer } = await import("@/lib/pdfTools");
+			const { addTextLayer, digitallySignedSliced } = await import(
+				"@/lib/pdfTools"
+			);
+			const pdf = await source.pdf();
+			// The copy is written anew, which breaks a digital signature:
+			// asked first, with the bytes already in hand for the scan.
+			if (!signedOk && (await digitallySignedSliced(pdf))) {
+				if (alive.current) setAskSigned(true);
+				return;
+			}
 			const bytes = await addTextLayer(
-				await source.pdf(),
+				pdf,
 				scanned.map(([page, read]) => ({
 					page: Number(page),
 					words: read.lines.flatMap((line) => line.words),
@@ -759,7 +771,7 @@ export function ReadText({
 					{source.pdf && scanned.length > 0 && (
 						<Button
 							variant="secondary"
-							onClick={saveSearchable}
+							onClick={() => void saveSearchable()}
 							disabled={saving}
 							aria-busy={saving || undefined}
 							data-testid="read-save-pdf"
@@ -778,6 +790,37 @@ export function ReadText({
 					</button>
 				</footer>
 			)}
+			<Dialog
+				open={askSigned}
+				title={t("Save a searchable PDF")}
+				onClose={() => setAskSigned(false)}
+				testId="read-signed-warning"
+				actions={
+					askSigned ? (
+						<>
+							<Button variant="ghost" onClick={() => setAskSigned(false)}>
+								{t("Cancel")}
+							</Button>
+							<Button
+								onClick={() => {
+									setAskSigned(false);
+									void saveSearchable(true);
+								}}
+								data-testid="read-signed-save"
+							>
+								{t("Save")}
+							</Button>
+						</>
+					) : undefined
+				}
+			>
+				{askSigned && (
+					<>
+						<CopyWarnings signed />
+						{t("A new PDF is made; the file you opened stays as it was.")}
+					</>
+				)}
+			</Dialog>
 			{phase === "done" && !words && missing.length > 0 && (
 				<footer className={s.actions}>
 					<Button onClick={run} data-testid="read-more">
