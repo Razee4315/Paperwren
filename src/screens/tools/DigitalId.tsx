@@ -89,7 +89,14 @@ export function DigitalIdFlow({
 		file.current = null;
 	};
 
+	// One file picker and one password try at a time: a second click
+	// or Enter while the first is still running does nothing.
+	const picking = useRef(false);
+	const trying = useRef(false);
+
 	const pick = async () => {
+		if (picking.current) return;
+		picking.current = true;
 		setStep({ at: "checking" });
 		let picked: Awaited<ReturnType<typeof backend.pickDigitalId>> = null;
 		try {
@@ -98,6 +105,8 @@ export function DigitalIdFlow({
 			if (alive.current)
 				setStep({ at: "problem", message: problemMessage(""), again: true });
 			return;
+		} finally {
+			picking.current = false;
 		}
 		if (!alive.current) {
 			picked?.bytes.fill(0);
@@ -156,7 +165,8 @@ export function DigitalIdFlow({
 
 	const submit = async (password: string, round: number) => {
 		const picked = file.current;
-		if (!picked) return;
+		if (!picked || trying.current) return;
+		trying.current = true;
 		setStep({ at: "password", wrong: false, busy: true, round });
 		const controller = new AbortController();
 		reading.current = controller;
@@ -183,6 +193,8 @@ export function DigitalIdFlow({
 			}
 			wipe();
 			setStep({ at: "problem", message: problemMessage(reason), again: true });
+		} finally {
+			trying.current = false;
 		}
 	};
 
