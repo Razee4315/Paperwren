@@ -22,6 +22,22 @@ export function withFeedback<T>(
 	return job;
 }
 
+/** Asks under way inside a job: the reader is answering, not waiting. */
+let asking = 0;
+
+/** Run `ask` (a dialog the job needs an answer from) without the job's
+ * "Loading" status showing over it. */
+export async function askingReader<T>(ask: () => Promise<T>): Promise<T> {
+	asking++;
+	notify();
+	try {
+		return await ask();
+	} finally {
+		asking--;
+		notify();
+	}
+}
+
 export function usePendingTasks() {
 	return useSyncExternalStore(
 		(listener) => {
@@ -30,6 +46,6 @@ export function usePendingTasks() {
 				listeners.delete(listener);
 			};
 		},
-		() => pending.size > 0,
+		() => pending.size > asking,
 	);
 }

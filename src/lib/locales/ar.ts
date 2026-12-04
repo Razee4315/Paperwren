@@ -1408,4 +1408,52 @@ export const ar: Table = {
 		many: "يحتوي المستند على {n} صفحة",
 		other: "يحتوي المستند على {n} صفحة",
 	},
+	"Lock note": "قفل الملاحظة",
+	"Lock notes": "قفل الملاحظات",
+	"Locked note": "ملاحظة مقفلة",
+	"Unlock notes": "فتح قفل الملاحظات",
+	Unlock: "فتح القفل",
+	"Remove the lock": "إزالة القفل",
+	"Lock removed": "أُزيل القفل",
+	"Note locked": "قُفلت الملاحظة",
+	"Couldn't lock this note": "تعذّر قفل هذه الملاحظة",
+	"Couldn't remove the lock": "تعذّرت إزالة القفل",
+	"Couldn't set the password": "تعذّر تعيين كلمة المرور",
+	"Couldn't read your locked notes": "تعذّرت قراءة ملاحظاتك المقفلة",
+	"Set a Notes password": "تعيين كلمة مرور للملاحظات",
+	"Set password": "تعيين كلمة المرور",
+	"At least 6 characters": "6 أحرف على الأقل",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"كلمة مرور واحدة تقفل كل ملاحظة تختارها. تُفتح الملاحظات المقفلة معًا وتُقفل مجددًا عند مغادرة الملاحظات.",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"إذا نسيت كلمة المرور هذه، فلن تتمكن من قراءة ملاحظاتك المقفلة مرة أخرى. لا يستطيع Paperwren استعادتها لك.",
+	"A short password only stops someone who picks up your unlocked device.":
+		"كلمة المرور القصيرة لا توقف إلا من يلتقط جهازك وهو غير مقفل.",
+	"Backups made before a note is locked keep it as plain text.":
+		"النسخ الاحتياطية التي أُنشئت قبل قفل الملاحظة تحتفظ بها نصًا عاديًا.",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"أفهم أن نسيان كلمة المرور يعني فقدان ملاحظاتي المقفلة.",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"تُفتح الملاحظات المقفلة معًا، وتُقفل مجددًا عند مغادرة الملاحظات أو إخفاء التطبيق أو تركه 5 دقائق.",
+	"Enter your Notes password to lock this note.":
+		"أدخل كلمة مرور الملاحظات لقفل هذه الملاحظة.",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"أدخل كلمة مرور الملاحظات حتى تُقفل بها الملاحظات المقفلة في النسخة الاحتياطية هنا.",
+	"Password of this backup": "كلمة مرور هذه النسخة الاحتياطية",
+	"The locked notes in this backup were locked with another password.":
+		"قُفلت الملاحظات المقفلة في هذه النسخة الاحتياطية بكلمة مرور أخرى.",
+	"The PDF is not locked: anyone with the file can read it.":
+		"ملف PDF غير مقفل: يستطيع أي شخص لديه الملف قراءته.",
+	"Its words show in the list and in search again.":
+		"ستظهر كلماتها في القائمة وفي البحث مجددًا.",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"لا تفتحها إلا كلمة مرور الملاحظات، ولا تعرض القائمة أي كلمة منها.",
+	"{n} locked notes were left out: their password was not given.": {
+		zero: "لم تُترك أي ملاحظة مقفلة.",
+		one: "تُركت ملاحظة مقفلة واحدة: لم تُعطَ كلمة مرورها.",
+		two: "تُركت ملاحظتان مقفلتان: لم تُعطَ كلمة مرورهما.",
+		few: "تُركت {n} ملاحظات مقفلة: لم تُعطَ كلمة مرورها.",
+		many: "تُركت {n} ملاحظةً مقفلة: لم تُعطَ كلمة مرورها.",
+		other: "تُركت {n} ملاحظة مقفلة: لم تُعطَ كلمة مرورها.",
+	},
 };
