@@ -1,6 +1,17 @@
 import { backend } from "@/lib/backend";
 import { t, tn } from "@/lib/i18n";
 import {
+	IDLE_LOCK,
+	holdSecureScreen,
+	lockNotes,
+	notesLock,
+	sessionKey,
+	unlockNotes,
+	useNotesUnlocked,
+} from "@/lib/noteLock";
+import {
+	type AskPassword,
+	LOCKED,
 	type Note,
 	type NoteBlock,
 	type NoteStroke,
@@ -8,20 +19,23 @@ import {
 	SKETCH_HEIGHT,
 	backupNotes,
 	blockId,
+	changeNoteLock,
 	deleteNote,
 	isEmptyNote,
 	loadNote,
 	loadNotes,
 	matchesNote,
 	newNote,
+	openSummaries,
+	recoverLocks,
 	restoreNotes,
 	saveNote,
 } from "@/lib/notes";
-import { withFeedback } from "@/lib/taskFeedback";
+import { askingReader, withFeedback } from "@/lib/taskFeedback";
 import { relativeTime } from "@/lib/time";
 import { announceSaved } from "@/screens/tools/saved";
 import { useLeaveGuard } from "@/state/leave";
-import { useBackClose, useNavActions } from "@/state/navigation";
+import { useBackClose, useNavActions, useNavScreens } from "@/state/navigation";
 import {
 	Button,
 	Dialog,
@@ -36,6 +50,8 @@ import {
 	Check,
 	Eraser,
 	FileDown,
+	Lock,
+	LockOpen,
 	MoreVertical,
 	NotebookPen,
 	PenLine,
@@ -46,8 +62,17 @@ import {
 	Upload,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PasswordDialog, SetPasswordDialog } from "./LockDialogs";
 import s from "./Notes.module.css";
 import { type Pen, Sketch } from "./Sketch";
+
+/** A password a restore is waiting for, or the one that opens Notes. */
+interface Asking {
+	which: "unlock" | "backup" | "here";
+	wrong: boolean;
+	/** The password given (true when it was taken), or null on Cancel. */
+	answer: (password: string | null) => Promise<boolean>;
+}
 
 const COLORS = ["#111111", "#1a3c8c", "#c0392b", "#1f8a4c"];
 const WIDTHS = [3, 6, 12];
@@ -66,19 +91,142 @@ export function NotesScreen() {
 	const [open, setOpen] = useState<Note | null>(null);
 	const [menu, setMenu] = useState(false);
 	const [offerRestore, setOfferRestore] = useState(false);
+	const [asking, setAsking] = useState<Asking | null>(null);
+	const askingRef = useRef(asking);
+	askingRef.current = asking;
+	/** Locked notes as search sees them: in memory, while unlocked. */
+	const [opened, setOpened] = useState<Map<string, NoteSummary> | null>(null);
+	const unlocked = useNotesUnlocked();
+	const screens = useNavScreens();
+	const onTop = screens[screens.length - 1]?.kind === "notes";
 	const alive = useRef(true);
 
-	useEffect(() => {
-		alive.current = true;
+	const reload = useCallback(() => {
 		loadNotes()
 			.then((list) => {
 				if (alive.current) setNotes(list);
 			})
 			.catch(() => {});
+	}, []);
+
+	useEffect(() => {
+		alive.current = true;
+		// A lock put on or taken off when the app stopped is finished first,
+		// so the list never shows the words of a locked note.
+		recoverLocks()
+			.catch(() => {})
+			.then(reload);
 		return () => {
 			alive.current = false;
+			// A question left open is answered Cancel, so what waits on it ends.
+			void askingRef.current?.answer(null);
+			// Leaving Notes locks it again.
+			lockNotes();
 		};
-	}, []);
+	}, [reload]);
+
+	// Locked notes lock again when another screen covers Notes, when the
+	// app is put away, and after IDLE_LOCK without a touch or a key.
+	useEffect(() => {
+		if (!onTop) lockNotes();
+	}, [onTop]);
+	useEffect(() => {
+		if (!unlocked) return;
+		const hidden = () => {
+			if (document.hidden) lockNotes();
+		};
+		let last = Date.now();
+		const touched = () => {
+			last = Date.now();
+		};
+		const events = ["pointerdown", "keydown", "input", "wheel"] as const;
+		const options = { capture: true, passive: true };
+		for (const name of events)
+			document.addEventListener(name, touched, options);
+		document.addEventListener("visibilitychange", hidden);
+		let timer = 0;
+		const check = () => {
+			const left = IDLE_LOCK - (Date.now() - last);
+			if (left <= 0) lockNotes();
+			else timer = window.setTimeout(check, left);
+		};
+		timer = window.setTimeout(check, IDLE_LOCK);
+		return () => {
+			window.clearTimeout(timer);
+			for (const name of events)
+				document.removeEventListener(name, touched, options);
+			document.removeEventListener("visibilitychange", hidden);
+		};
+	}, [unlocked]);
+	// Locked again: what was opened goes. An open locked note closes; it
+	// writes itself down with the key it was opened with, then drops it.
+	useEffect(() => {
+		if (unlocked) return;
+		setOpened(null);
+		setOpen((was) => (was?.locked ? null : was));
+	}, [unlocked]);
+	const hasLocked = !!notes?.some((n) => n.locked);
+	useEffect(() => {
+		const key = sessionKey();
+		if (!unlocked || !key || !notes || !hasLocked) return;
+		let live = true;
+		openSummaries(notes, key)
+			.then((map) => {
+				if (live && sessionKey() === key) setOpened(map);
+			})
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [unlocked, notes, hasLocked]);
+	// While locked notes are open, the screen stays out of screenshots
+	// and the recent-apps picture (Android).
+	useEffect(() => {
+		if (unlocked && hasLocked) return holdSecureScreen();
+	}, [unlocked, hasLocked]);
+
+	/** Ask for the Notes password; true once Notes is unlocked. */
+	const askUnlock = () =>
+		new Promise<boolean>((resolve) => {
+			setAsking({
+				which: "unlock",
+				wrong: false,
+				answer: async (password) => {
+					if (password === null) {
+						setAsking(null);
+						resolve(false);
+						return true;
+					}
+					const right = await unlockNotes(password);
+					if (right && alive.current) {
+						setAsking(null);
+						resolve(true);
+					}
+					return right;
+				},
+			});
+		});
+
+	/** A password a restore needs, asked with the same dialog. */
+	const askPassword: AskPassword = (which, wrong) =>
+		askingReader(
+			() =>
+				new Promise<string | null>((resolve) => {
+					if (!alive.current) {
+						resolve(null);
+						return;
+					}
+					setAsking({
+						which,
+						wrong,
+						answer: async (password) => {
+							setAsking(null);
+							resolve(password);
+							return true;
+						},
+					});
+				}),
+		);
 
 	const opening = useRef(0);
 	useEffect(
@@ -87,12 +235,25 @@ export function NotesScreen() {
 		},
 		[],
 	);
-	const openNote = async (id: string) => {
+	const openNote = async (row: NoteSummary) => {
 		const request = ++opening.current;
-		const note = await withFeedback(`note-open-${id}`, () => loadNote(id));
-		if (request !== opening.current) return;
-		if (note) setOpen(note);
-		else toast(t("Couldn't open this note"));
+		if (row.locked && !sessionKey()) {
+			if (!(await askUnlock())) return;
+			if (request !== opening.current) return;
+		}
+		try {
+			const note = await withFeedback(`note-open-${row.id}`, () =>
+				loadNote(row.id),
+			);
+			if (request !== opening.current) return;
+			if (note) setOpen(note);
+			else toast(t("Couldn't open this note"));
+		} catch (err) {
+			if (request !== opening.current) return;
+			// Locked again while it was being read.
+			if ((err as Error)?.message !== LOCKED)
+				toast(t("Couldn't open this note"));
+		}
 	};
 
 	const backup = async () => {
@@ -115,16 +276,29 @@ export function NotesScreen() {
 		try {
 			const picked = await backend.pickFile();
 			if (!picked || !alive.current) return;
-			const added = await restoreNotes(await backend.read(picked.reopen));
+			const result = await restoreNotes(
+				await backend.read(picked.reopen),
+				askPassword,
+			);
 			if (!alive.current) return;
-			if (added === null) {
+			if (result === null) {
 				toast(t("This isn't a Paperwren notes backup"));
 				return;
 			}
 			const list = await loadNotes().catch(() => null);
 			if (!alive.current) return;
 			if (list) setNotes(list);
-			toast(tn(added, "{n} note brought back", "{n} notes brought back"));
+			toast(
+				tn(result.added, "{n} note brought back", "{n} notes brought back"),
+			);
+			if (result.left)
+				toast(
+					tn(
+						result.left,
+						"{n} locked note was left out: its password was not given.",
+						"{n} locked notes were left out: their password was not given.",
+					),
+				);
 		} catch {
 			if (alive.current) toast(t("Couldn't read this file"));
 		}
@@ -137,16 +311,13 @@ export function NotesScreen() {
 				note={open}
 				onClose={() => {
 					setOpen(null);
-					loadNotes()
-						.then((list) => {
-							if (alive.current) setNotes(list);
-						})
-						.catch(() => {});
+					reload();
 				}}
 			/>
 		);
-
-	const shown = notes?.filter((n) => matchesNote(n, query)) ?? [];
+	/** A locked note's line as shown: its words while Notes is unlocked. */
+	const view = (row: NoteSummary) => (row.locked && opened?.get(row.id)) || row;
+	const shown = notes?.filter((n) => matchesNote(view(n), query)) ?? [];
 	return (
 		<div className={s.screen} data-testid="notes">
 			<header className={s.bar} data-tauri-drag-region="deep">
@@ -154,6 +325,15 @@ export function NotesScreen() {
 					<ArrowLeft size={22} className="pw-flip" />
 				</IconButton>
 				<h1 className={s.title}>{t("Notes")}</h1>
+				{unlocked && hasLocked && (
+					<IconButton
+						label={t("Lock notes")}
+						onClick={lockNotes}
+						data-testid="notes-lock"
+					>
+						<Lock size={20} />
+					</IconButton>
+				)}
 				<IconButton
 					label={t("More")}
 					onClick={() => setMenu(true)}
@@ -193,30 +373,52 @@ export function NotesScreen() {
 					{!!notes?.length && !shown.length && (
 						<p className={s.none}>{t("No notes match your search")}</p>
 					)}
-					{shown.map((note) => (
-						<button
-							key={note.id}
-							type="button"
-							className={s.row}
-							onClick={() => openNote(note.id)}
-							data-testid="note-row"
-						>
-							<strong dir="auto">
-								{note.title || note.text.split("\n")[0] || t("Drawing")}
-							</strong>
-							{note.title && note.text && (
-								<span dir="auto" className={s.snippet}>
-									{note.text.split("\n")[0]}
-								</span>
-							)}
-							<span className={s.when}>
-								{note.drawn && (
-									<PenLine size={13} role="img" aria-label={t("Drawing")} />
+					{shown.map((row) => {
+						const note = view(row);
+						const sealed = note.locked && !opened?.has(note.id);
+						return (
+							<button
+								key={note.id}
+								type="button"
+								className={`${s.row} ${sealed ? s.rowLocked : ""}`}
+								onClick={() => openNote(row)}
+								data-testid="note-row"
+								data-locked={note.locked || undefined}
+							>
+								<strong dir="auto">
+									{sealed
+										? t("Locked note")
+										: note.title || note.text.split("\n")[0] || t("Drawing")}
+								</strong>
+								{note.title && note.text && (
+									<span dir="auto" className={s.snippet}>
+										{note.text.split("\n")[0]}
+									</span>
 								)}
-								{relativeTime(note.updatedAt)}
-							</span>
-						</button>
-					))}
+								<span className={s.when}>
+									{note.locked &&
+										(sealed ? (
+											<Lock
+												size={13}
+												className={s.lockMark}
+												aria-hidden="true"
+											/>
+										) : (
+											<LockOpen
+												size={13}
+												className={s.lockMark}
+												role="img"
+												aria-label={t("Locked note")}
+											/>
+										))}
+									{note.drawn && (
+										<PenLine size={13} role="img" aria-label={t("Drawing")} />
+									)}
+									{relativeTime(note.updatedAt)}
+								</span>
+							</button>
+						);
+					})}
 				</div>
 			</main>
 			<button
@@ -288,6 +490,32 @@ export function NotesScreen() {
 					)}
 				</Dialog>
 			)}
+			{asking && (
+				<PasswordDialog
+					key={`${asking.which}-${asking.wrong}`}
+					title={
+						asking.which === "backup"
+							? t("Password of this backup")
+							: t("Unlock notes")
+					}
+					go={t("Unlock")}
+					wrong={asking.wrong}
+					onSubmit={(password) => asking.answer(password)}
+					onClose={() => void asking.answer(null)}
+				>
+					{asking.which === "backup"
+						? t(
+								"The locked notes in this backup were locked with another password.",
+							)
+						: asking.which === "here"
+							? t(
+									"Enter your Notes password, so the backup's locked notes can be locked with it here.",
+								)
+							: t(
+									"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.",
+								)}
+				</PasswordDialog>
+			)}
 		</div>
 	);
 }
@@ -323,6 +551,11 @@ function NoteEditor({
 	const alive = useRef(true);
 	const [busy, setBusy] = useState(false);
 	const [dirty, setDirty] = useState(false);
+	/** The key a locked note is written with. Kept here, not read from the
+	 * session at each write: when Notes locks again this editor closes,
+	 * and its last write still has the key it needs. */
+	const keyRef = useRef(sessionKey());
+	const [asking, setAsking] = useState<"set" | "unlock" | null>(null);
 
 	useEffect(() => {
 		alive.current = true;
@@ -330,6 +563,20 @@ function NoteEditor({
 			alive.current = false;
 		};
 	}, []);
+
+	// A locked note stays out of screenshots and the recent-apps picture.
+	useEffect(() => {
+		if (note.locked) return holdSecureScreen();
+	}, [note.locked]);
+	// Notes locked again (left, put away, idle): a locked note closes,
+	// written down with its own key as it goes, and its words and undo
+	// steps go with this editor.
+	const unlocked = useNotesUnlocked();
+	const onCloseRef = useRef(onClose);
+	onCloseRef.current = onClose;
+	useEffect(() => {
+		if (!unlocked && latest.current.locked) onCloseRef.current();
+	}, [unlocked]);
 
 	const store = useCallback(function storeNote(): Promise<boolean> {
 		window.clearTimeout(timer.current);
@@ -343,7 +590,11 @@ function NoteEditor({
 			}
 			try {
 				if (isEmptyNote(now)) await deleteNote(now.id);
-				else await saveNote({ ...now, updatedAt: Date.now() });
+				else
+					await saveNote(
+						{ ...now, updatedAt: Date.now() },
+						keyRef.current ?? sessionKey(),
+					);
 				stored.current = now;
 				leaveAnyway.current = false;
 				if (alive.current) setDirty(latest.current !== now);
@@ -495,6 +746,71 @@ function NoteEditor({
 		}
 	};
 
+	/** Lock this note, or take its lock off. The change waits for any
+	 * write under way, and later writes wait for it; "Locked" is said only
+	 * once the sealed note and its list line are both kept. */
+	const changeLock = async (locked: boolean) => {
+		const key = locked ? sessionKey() : null;
+		if (mutation.current || (locked && !key)) return;
+		mutation.current = true;
+		setBusy(true);
+		window.clearTimeout(timer.current);
+		const change = writing.current.then(async () => {
+			const now = latest.current;
+			const next: Note = { ...now, locked, updatedAt: Date.now() };
+			try {
+				await changeNoteLock(next, locked, key);
+			} catch {
+				return false;
+			}
+			if (key) keyRef.current = key;
+			stored.current = next;
+			leaveAnyway.current = false;
+			if (latest.current === now) {
+				latest.current = next;
+				if (alive.current) {
+					setNote(next);
+					setDirty(false);
+				}
+			} else {
+				// Typed while the change was written: kept next, the same way.
+				latest.current = { ...latest.current, locked };
+				if (alive.current) {
+					setNote((was) => ({ ...was, locked }));
+					timer.current = window.setTimeout(store, SAVE_AFTER);
+				}
+			}
+			return true;
+		});
+		writing.current = change;
+		try {
+			const done = await change;
+			if (!alive.current) return;
+			if (done) toast(locked ? t("Note locked") : t("Lock removed"));
+			else
+				toast(
+					locked ? t("Couldn't lock this note") : t("Couldn't remove the lock"),
+					{ label: t("Try again"), run: () => void changeLock(locked) },
+				);
+		} finally {
+			mutation.current = false;
+			if (alive.current) setBusy(false);
+		}
+	};
+
+	/** Lock: with Notes open already, at once; else after its password,
+	 * or a new one when none is set yet. */
+	const askLock = async () => {
+		setMenu(false);
+		if (sessionKey()) return changeLock(true);
+		try {
+			const lock = await notesLock();
+			if (alive.current) setAsking(lock ? "unlock" : "set");
+		} catch {
+			if (alive.current) toast(t("Couldn't lock this note"));
+		}
+	};
+
 	return (
 		<div className={s.screen} data-testid="note-editor">
 			<header className={s.bar} data-tauri-drag-region="deep">
@@ -516,6 +832,15 @@ function NoteEditor({
 					onChange={(e) => update({ title: e.target.value })}
 					data-testid="note-title"
 				/>
+				{note.locked && (
+					<Lock
+						size={18}
+						className={s.lockMark}
+						role="img"
+						aria-label={t("Locked note")}
+						data-testid="note-locked"
+					/>
+				)}
 				<IconButton
 					label={t("More")}
 					onClick={() => setMenu(true)}
@@ -654,8 +979,41 @@ function NoteEditor({
 			>
 				{menu && (
 					<>
+						{note.locked ? (
+							<SheetItem
+								icon={<LockOpen size={20} />}
+								hint={t("Its words show in the list and in search again.")}
+								disabled={busy}
+								onClick={() => {
+									setMenu(false);
+									void changeLock(false);
+								}}
+								testId="note-unlock"
+							>
+								{t("Remove the lock")}
+							</SheetItem>
+						) : (
+							<SheetItem
+								icon={<Lock size={20} />}
+								hint={t(
+									"Only your Notes password opens it, and the list shows no words of it.",
+								)}
+								disabled={busy || isEmptyNote(note)}
+								onClick={() => void askLock()}
+								testId="note-lock"
+							>
+								{t("Lock note")}
+							</SheetItem>
+						)}
 						<SheetItem
 							icon={<FileDown size={20} />}
+							hint={
+								note.locked
+									? t(
+											"The PDF is not locked: anyone with the file can read it.",
+										)
+									: undefined
+							}
 							onClick={() => withFeedback("notes-export", exportPdf)}
 							testId="note-pdf"
 						>
@@ -704,6 +1062,32 @@ function NoteEditor({
 				>
 					{t("A deleted note can't be brought back.")}
 				</Dialog>
+			)}
+			{asking === "set" && (
+				<SetPasswordDialog
+					onClose={() => setAsking(null)}
+					onDone={() => {
+						setAsking(null);
+						void changeLock(true);
+					}}
+				/>
+			)}
+			{asking === "unlock" && (
+				<PasswordDialog
+					title={t("Unlock notes")}
+					go={t("Unlock")}
+					onClose={() => setAsking(null)}
+					onSubmit={async (password) => {
+						const right = await unlockNotes(password);
+						if (right && alive.current) {
+							setAsking(null);
+							void changeLock(true);
+						}
+						return right;
+					}}
+				>
+					{t("Enter your Notes password to lock this note.")}
+				</PasswordDialog>
 			)}
 		</div>
 	);

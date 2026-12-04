@@ -318,7 +318,92 @@
 	outline-offset: 2px;
 }
 
+/* Locked notes: the mark on a row and in the editor's bar. */
+.lockMark {
+	flex-shrink: 0;
+	color: var(--accent);
+}
+.rowLocked strong {
+	color: var(--text-2);
+}
+
+/* The Notes password dialogs. */
+.lockText {
+	margin: 0 0 12px;
+	line-height: 1.5;
+}
+.label {
+	display: block;
+	margin: 10px 0 6px;
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--text-2);
+}
+.field {
+	width: 100%;
+	height: 44px;
+	padding: 0 12px;
+	border: 1px solid var(--line-control);
+	border-radius: var(--r-m);
+	background: var(--surface-2);
+	color: var(--text);
+	font: inherit;
+}
+.field:focus {
+	border-color: var(--accent);
+}
+.field[aria-invalid="true"] {
+	border-color: var(--danger);
+}
+.lockHint {
+	margin: 6px 0 0;
+	font-size: 13px;
+	color: var(--text-3);
+}
+.wrong {
+	margin: 6px 0 0;
+	font-size: 14px;
+	color: var(--danger);
+}
+.lockWarn {
+	margin: 16px 0 0;
+	font-weight: 700;
+	line-height: 1.5;
+	color: var(--text);
+}
+.lockList {
+	margin: 8px 0 0;
+	padding-inline-start: 20px;
+	font-size: 14px;
+	line-height: 1.5;
+	color: var(--text-2);
+}
+.check {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin-top: 14px;
+	font-size: 14px;
+	line-height: 1.4;
+}
+.check input {
+	flex-shrink: 0;
+	width: 18px;
+	height: 18px;
+	margin-top: 1px;
+	accent-color: var(--accent);
+}
+
 @media (forced-colors: active) {
+	.lockMark {
+		color: CanvasText;
+	}
+	.field {
+		border-color: ButtonText;
+	}
+	.field[aria-invalid="true"] {
+		border: 2px solid Highlight;
+	}
 	.swatch {
 		forced-color-adjust: none;
 		border-color: Canvas;
