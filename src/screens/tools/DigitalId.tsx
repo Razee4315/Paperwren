@@ -187,7 +187,7 @@ export function DigitalIdFlow({
 			const { DigitalIdError } = await lib();
 			const reason = err instanceof DigitalIdError ? err.reason : undefined;
 			if (reason === "password") {
-				// Asked again, in a new dialog: the password tried is gone.
+				// Asked again: the password tried is already gone from the field.
 				setStep({ at: "password", wrong: true, busy: false, round: round + 1 });
 				return;
 			}
@@ -220,8 +220,9 @@ export function DigitalIdFlow({
 
 	if (step.at === "password")
 		return (
+			// One dialog for every try: it clears the password it hands on,
+			// and a new one would play its exit and entrance between tries.
 			<PasswordDialog
-				key={step.round}
 				open
 				name={file.current?.name ?? name}
 				wrong={step.wrong}
@@ -385,7 +386,6 @@ export function CertificateSummary({
 						// biome-ignore lint/a11y/useSemanticElements: a pair of buttons with radio semantics
 						role="radio"
 						aria-checked={visible === on}
-						aria-selected={visible === on}
 						className={s.way}
 						onClick={() => onVisible(on)}
 						data-testid={`digital-id-${on ? "visible" : "invisible"}`}

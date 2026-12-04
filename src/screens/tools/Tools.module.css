@@ -2305,6 +2305,9 @@
 	padding: 6px 8px;
 	line-height: 1.25;
 }
+.certificate .way[aria-checked="true"] {
+	color: var(--text);
+}
 .certOther {
 	align-self: flex-start;
 	padding: 6px 0;
