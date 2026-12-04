@@ -111,6 +111,10 @@ const LICENSES: Array<[string, string]> = [
 	["scanic", "MIT"],
 	["DocCornerNet (scanic-ml)", "MIT"],
 	["ONNX Runtime", "MIT"],
+	// Make text searchable (OCR): the engine and the language files in
+	// public/ocr, from tesseract-ocr/tessdata_fast.
+	["Tesseract (tesseract.js-core)", "Apache-2.0"],
+	["Tesseract language data (tessdata_fast)", "Apache-2.0"],
 	// HEIC photos where the system has no decoder (Windows).
 	["libheif, libde265 (libheif-js)", "LGPL-3.0"],
 	["pako", "MIT / Zlib"],
@@ -125,6 +129,11 @@ const LICENSES: Array<[string, string]> = [
 	["Cousine", "SIL OFL 1.1"],
 	// What pdf.js draws with when a PDF names a font it does not carry.
 	["Liberation Sans", "SIL OFL 1.1"],
+	// Handwriting faces for typed signatures (signature-fonts.css).
+	["Caveat", "SIL OFL 1.1"],
+	["Dancing Script", "SIL OFL 1.1"],
+	["Great Vibes", "SIL OFL 1.1"],
+	["Patrick Hand", "SIL OFL 1.1"],
 	["PDFium base-14 fonts (Foxit)", "BSD-3-Clause"],
 	["Adobe CMap resources", "BSD-3-Clause"],
 	["Tauri", "MIT / Apache-2.0"],
