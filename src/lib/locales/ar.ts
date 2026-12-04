@@ -1412,4 +1412,18 @@ export const ar: Table = {
 	"Signature {n}": "التوقيع {n}",
 	"Initials {n}": "الأحرف الأولى {n}",
 	"Stamp {n}": "ختم {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"تم الاحتفاظ بـ {n} توقيعًا، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"تم الاحتفاظ بـ {n} من الأحرف الأولى، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"تم الاحتفاظ بـ {n} ختمًا، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
+	"Signature forgotten": "نُسي التوقيع",
+	"Initials forgotten": "نُسيت الأحرف الأولى",
+	"Stamp forgotten": "نُسي الختم",
+	"Forget {name}": "انسَ {name}",
+	"Search your signatures": "ابحث في تواقيعك",
+	"Search your initials": "ابحث في أحرفك الأولى",
+	"Search your stamps": "ابحث في أختامك",
+	"Name (optional)": "الاسم (اختياري)",
 };

@@ -876,3 +876,7 @@ ROWS = [row for row in ROWS if row[0] not in AUDIT_FIXES_REPLACED] + AUDIT_FIXES
 # kept picture has its own name (issue #102).
 from signature_list_truth import ROWS as SIGNATURE_LIST_TRUTH_ROWS
 ROWS += SIGNATURE_LIST_TRUTH_ROWS
+
+# Up to 50 signatures, initials and stamps each, in a grid (#102).
+from more_signatures import ROWS as MORE_SIGNATURES_ROWS
+ROWS += MORE_SIGNATURES_ROWS

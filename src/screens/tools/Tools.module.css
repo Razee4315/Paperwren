@@ -857,6 +857,7 @@
 /* Keep it, and what it is behind an (i), in one row. */
 .keepRow {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 	margin-top: 10px;
@@ -885,34 +886,153 @@
 	margin-top: 1px;
 	accent-color: var(--accent);
 }
-.kept {
+/* ---------- Kept signatures and stamps: a grid to pick from ---------- */
+.keptPicker {
+	padding: 4px 8px 8px;
+}
+.keptSearch {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 4px 8px;
+	margin: 0 0 10px;
+	padding: 0 12px;
+	min-height: 44px;
+	border: 1px solid var(--line-control);
+	border-radius: var(--r-m);
+	background: var(--surface);
+	color: var(--text-2);
+}
+.keptSearch input {
+	flex: 1;
+	min-width: 0;
+	align-self: stretch;
+	border: 0;
+	background: none;
+	color: var(--text);
+	font: inherit;
+}
+/* The ring goes round the whole field, icon too. */
+.keptSearch:focus-within {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+.keptSearch input:focus-visible {
+	outline: none;
+}
+/* Two to a row on a phone, three on a desktop. */
+.keptGrid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+}
+:global(html.desktop) .keptGrid {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.keptTile {
+	position: relative;
+	min-width: 0;
 }
 .keptPick {
-	flex: 1;
-	height: 84px;
-	padding: 8px;
-	border: 1px solid var(--line);
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	padding: 0;
+	border: 1px solid var(--line-control);
 	border-radius: var(--r-m);
-	background: #fff;
-	transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast)
-		var(--ease), transform var(--t-fast) var(--ease);
+	background: var(--surface);
+	color: var(--text-2);
+	overflow: hidden;
+	text-align: start;
+	transition: transform var(--t-fast) var(--ease);
 }
 .keptPick:active {
 	transform: scale(0.98);
 }
-.keptPick img {
+/* The picture on paper, as it goes on the page. */
+.keptPicture {
+	display: grid;
+	place-items: center;
+	height: 84px;
+	padding: 8px;
+	background: #fff;
+}
+.keptPicture img {
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
 }
+/* Its name, with room at its end for the bin. */
+.keptLabel {
+	display: block;
+	min-height: var(--icon-btn);
+	padding-inline: 10px calc(var(--icon-btn) + 2px);
+	border-top: 1px solid var(--line);
+	font-size: 13px;
+	line-height: var(--icon-btn);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.keptForget {
+	position: absolute;
+	inset-inline-end: 1px;
+	bottom: 1px;
+}
+.keptTile .keptPick[aria-current="true"] {
+	border-color: var(--accent);
+	box-shadow: inset 0 0 0 1px var(--accent);
+	color: var(--accent);
+}
 @media (hover: hover) {
 	.keptPick:hover {
 		border-color: var(--accent);
-		box-shadow: 0 0 0 3px var(--accent-soft);
+	}
+}
+.keptNone {
+	display: block;
+	margin: 8px 4px 12px;
+	font-size: 14px;
+	color: var(--text-3);
+}
+/* The pads: why a new one is not kept, and its optional name. */
+.keepFull {
+	flex-basis: 100%;
+	margin: 6px 0 0;
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--text-2);
+}
+.keepName {
+	display: flex;
+	flex-basis: 100%;
+	align-items: center;
+	gap: 8px;
+	margin-top: 6px;
+	font-size: 14px;
+	color: var(--text-2);
+}
+.keepName input {
+	flex: 1;
+	min-width: 0;
+	height: 36px;
+	padding: 0 10px;
+	border: 1px solid var(--line-control);
+	border-radius: var(--r-s);
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+}
+@media (forced-colors: active) {
+	.keptPick {
+		border-color: ButtonText;
+	}
+	/* The paper stays white under the picture of dark ink. */
+	.keptPicture {
+		forced-color-adjust: none;
+	}
+	.keptTile .keptPick[aria-current="true"] {
+		outline: 3px solid Highlight;
+		outline-offset: 1px;
 	}
 }
 

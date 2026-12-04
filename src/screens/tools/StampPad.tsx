@@ -126,9 +126,13 @@ function roundRect(
  * a scan whose white paper is made clear). It can be kept on this device.
  */
 export function StampPad({
+	full,
 	onDone,
 	onClose,
 }: {
+	/** Said when as many stamps are kept as can be: it is used, not kept,
+	 * and this says how to make room. */
+	full?: string;
 	/** The stamp made, and whether to keep it on this device. */
 	onDone: (stamp: Signature, keep: boolean) => void;
 	onClose: () => void;
@@ -142,9 +146,10 @@ export function StampPad({
 	const [clearPaper, setClearPaper] = useState(true);
 	const [depth, setDepth] = useState(0);
 	const [oneInk, setOneInk] = useState(false);
-	const [keep, setKeep] = useState(true);
+	const [keep, setKeep] = useState(!full);
 
 	const tabsId = useId();
+	const fullId = useId();
 	const presets = [t("APPROVED"), t("PAID"), t("RECEIVED"), t("CONFIDENTIAL")];
 	const date = withDate
 		? formatDate(new Date(), { dateStyle: "medium" })
@@ -449,12 +454,19 @@ export function StampPad({
 			<label className={s.keep}>
 				<input
 					type="checkbox"
-					checked={keep}
+					checked={keep && !full}
+					disabled={!!full}
+					aria-describedby={full ? fullId : undefined}
 					onChange={(e) => setKeep(e.target.checked)}
 					data-testid="stamp-keep"
 				/>
 				{t("Keep it on this device for next time")}
 			</label>
+			{full && (
+				<p id={fullId} className={s.keepFull} data-testid="stamp-full">
+					{full}
+				</p>
+			)}
 		</Dialog>
 	);
 }

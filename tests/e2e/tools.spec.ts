@@ -2072,10 +2072,11 @@ test("kept signatures can be forgotten in Settings", async ({ page }) => {
 	await expect(forget).toBeEnabled();
 });
 
-test("the chooser shows only what is kept, each by its own name, and a failed keep is said", async ({
+test("kept signatures move to their own keys, each with its own name, and a failed keep is said", async ({
 	page,
 }) => {
 	const png = "data:image/png;base64,iVBORw0KGgo=";
+	// Kept as 1.11 kept them: whole pictures in one value.
 	await boot(page, {
 		signatures_v1: Array.from({ length: 6 }, (_, i) => ({
 			id: `s${i}`,
@@ -2089,11 +2090,20 @@ test("the chooser shows only what is kept, each by its own name, and a failed ke
 	await page.getByTestId("tool-go").click();
 	const editor = page.getByTestId("fill-sign");
 	await expect(editor.getByTestId("fill-field")).toHaveCount(5);
-	const newSignature = async (name: string) => {
+	// Moved over, nothing lost, and the old value let go.
+	const moved = await keptSignatures(page, 6);
+	expect(moved.map((s) => s.id)).toEqual(["s0", "s1", "s2", "s3", "s4", "s5"]);
+	expect(moved.every((s, i) => s.src === `${png}${"A".repeat(i)}`)).toBe(true);
+	expect(
+		await page.evaluate(() => localStorage.getItem("paperwren.signatures_v1")),
+	).toBeNull();
+
+	const newSignature = async (typed: string, label?: string) => {
 		await editor.getByTestId("fill-tool-sign").click();
 		await page.getByTestId("signature-new").click();
 		await page.getByTestId("signature-type").click();
-		await page.getByTestId("signature-name").fill(name);
+		await page.getByTestId("signature-name").fill(typed);
+		if (label) await page.getByTestId("signature-label").fill(label);
 		await page.getByTestId("signature-done").click();
 		await expect(page.getByTestId("signature-pad")).toHaveCount(0);
 		await page
@@ -2101,27 +2111,45 @@ test("the chooser shows only what is kept, each by its own name, and a failed ke
 			.getByRole("button", { name: "Cancel", exact: true })
 			.click();
 	};
-	await newSignature("Ayesha Khan");
-	await expect.poll(async () => (await keptSignatures(page)).length).toBe(6);
-	// The chooser lists what is stored, no more.
+	await newSignature("Ayesha Khan", "Work");
+	// Past the old limit of 6: none is dropped.
+	await expect.poll(async () => (await keptSignatures(page)).length).toBe(7);
+	expect((await keptSignatures(page))[0].name).toBe("Work");
 	await editor.getByTestId("fill-tool-sign").click();
 	const kept = page.getByTestId("signature-kept");
+	await expect(kept).toHaveCount(7);
+	// Each by its own name: the one given, or its place.
+	await expect(kept.first()).toHaveAccessibleName("Work");
+	for (let n = 2; n <= 7; n++)
+		await expect(kept.nth(n - 1)).toHaveAccessibleName(`Signature ${n}`);
+	// Seven: no search yet.
+	await expect(page.getByTestId("kept-search")).toHaveCount(0);
+
+	// Forget takes away one, and Undo puts it back where it was.
+	await page.getByRole("button", { name: "Forget Signature 7" }).click();
 	await expect(kept).toHaveCount(6);
-	expect(
-		await kept
-			.locator("img")
-			.evaluateAll((all) => all.map((img) => (img as HTMLImageElement).alt)),
-	).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Signature ${n}`));
-	// One Forget takes away one.
+	await expect.poll(async () => (await keptSignatures(page)).length).toBe(6);
+	await expect(page.getByTestId("toast")).toContainText("Signature forgotten");
 	await page
-		.getByRole("button", { name: "Forget this signature" })
-		.last()
+		.getByTestId("toast")
+		.getByRole("button", { name: "Undo", exact: true })
 		.click();
-	await expect(kept).toHaveCount(5);
-	await expect.poll(async () => (await keptSignatures(page)).length).toBe(5);
+	await expect(kept).toHaveCount(7);
+	expect((await keptSignatures(page, 7)).at(-1)?.id).toBe("s5");
+	// From the keys: arrows move between tiles, Delete forgets.
+	await kept.first().focus();
+	await page.keyboard.press("ArrowRight");
+	await expect(kept.nth(1)).toBeFocused();
+	await page.keyboard.press("End");
+	await expect(kept.last()).toBeFocused();
+	await page.keyboard.press("Home");
+	await expect(kept.first()).toBeFocused();
+	await page.keyboard.press("Delete");
+	await expect(kept).toHaveCount(6);
+	await expect(page.getByTestId("toast")).toContainText("Signature forgotten");
 	await page.keyboard.press("Escape");
 
-	// A store that refuses the write: said at once, and nothing listed.
+	// A store that refuses the list: said at once, and nothing listed.
 	await page.evaluate(() => {
 		const set = Storage.prototype.setItem;
 		Storage.prototype.setItem = function (key, value) {
@@ -2135,5 +2163,69 @@ test("the chooser shows only what is kept, each by its own name, and a failed ke
 		"Couldn't keep it on this device",
 	);
 	await editor.getByTestId("fill-tool-sign").click();
-	await expect(kept).toHaveCount(5);
+	await expect(kept).toHaveCount(6);
+});
+
+test("a full list of signatures says how to make room, and the chooser can be searched", async ({
+	page,
+}) => {
+	const png = "data:image/png;base64,iVBORw0KGgo=";
+	const storage: Record<string, unknown> = {
+		signatures_v2: Array.from({ length: 50 }, (_, i) => ({
+			id: `f${i}`,
+			w: 10,
+			h: 4,
+			name: i === 3 ? "Bank" : undefined,
+			created: 50 - i,
+		})),
+	};
+	for (let i = 0; i < 50; i++) storage[`sig_f${i}`] = png;
+	await boot(page, storage);
+	await page.getByTestId("home-tool-sign").click();
+	await addFile(page, "features/form.pdf");
+	await page.getByTestId("tool-go").click();
+	const editor = page.getByTestId("fill-sign");
+	await expect(editor.getByTestId("fill-field")).toHaveCount(5);
+	await editor.getByTestId("fill-tool-sign").click();
+	const kept = page.getByTestId("signature-kept");
+	await expect(kept).toHaveCount(50);
+	// Pictures are read as their tiles come near: not all fifty at once.
+	expect(await kept.locator("img").count()).toBeLessThan(50);
+	const search = page.getByTestId("kept-search");
+	await expect(search).toHaveAttribute("spellcheck", "false");
+	await search.fill("bank");
+	await expect(kept).toHaveCount(1);
+	await expect(kept).toHaveAccessibleName("Bank");
+	await search.fill("nothing like it");
+	await expect(kept).toHaveCount(0);
+	await search.fill("");
+
+	// Full: the pad says so and does not offer to keep it.
+	await page.getByTestId("signature-new").click();
+	await expect(page.getByTestId("signature-full")).toContainText(
+		"50 signatures are kept, the most there can be. Forget one in the list to keep another.",
+	);
+	await expect(page.getByTestId("signature-keep")).toBeDisabled();
+	await expect(page.getByTestId("signature-keep")).not.toBeChecked();
+	await page.getByTestId("signature-type").click();
+	await page.getByTestId("signature-name").fill("Ayesha Khan");
+	await page.getByTestId("signature-done").click();
+	await expect(page.getByTestId("signature-pad")).toHaveCount(0);
+	// Used on this page, and nothing dropped to make room.
+	expect(
+		JSON.parse(
+			(await page.evaluate(() =>
+				localStorage.getItem("paperwren.signatures_v2"),
+			)) ?? "[]",
+		),
+	).toHaveLength(50);
+	// Initials have room of their own.
+	await page
+		.getByTestId("fill-guidance")
+		.getByRole("button", { name: "Cancel", exact: true })
+		.click();
+	await pickTool(page, "initials");
+	await expect(page.getByTestId("signature-pad")).toBeVisible();
+	await expect(page.getByTestId("signature-full")).toHaveCount(0);
+	await expect(page.getByTestId("signature-keep")).toBeChecked();
 });

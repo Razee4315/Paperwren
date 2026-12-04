@@ -1348,4 +1348,18 @@ export const hi: Table = {
 	"Signature {n}": "हस्ताक्षर {n}",
 	"Initials {n}": "आद्याक्षर {n}",
 	"Stamp {n}": "मुहर {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} हस्ताक्षर रखे हैं, जो अधिकतम सीमा है। दूसरा रखने के लिए सूची से एक भुला दें।",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} आद्याक्षर रखे हैं, जो अधिकतम सीमा है। दूसरा रखने के लिए सूची से एक भुला दें।",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} मुहरें रखी हैं, जो अधिकतम सीमा है। दूसरी रखने के लिए सूची से एक भुला दें।",
+	"Signature forgotten": "हस्ताक्षर भुला दिया गया",
+	"Initials forgotten": "आद्याक्षर भुला दिए गए",
+	"Stamp forgotten": "मुहर भुला दी गई",
+	"Forget {name}": "{name} भूल जाएँ",
+	"Search your signatures": "अपने हस्ताक्षर खोजें",
+	"Search your initials": "अपने आद्याक्षर खोजें",
+	"Search your stamps": "अपनी मुहरें खोजें",
+	"Name (optional)": "नाम (वैकल्पिक)",
 };

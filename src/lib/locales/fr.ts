@@ -1401,4 +1401,18 @@ export const fr: Table = {
 	"Signature {n}": "Signature {n}",
 	"Initials {n}": "Initiales {n}",
 	"Stamp {n}": "Tampon {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} signatures sont gardées, le maximum possible. Oubliez-en une dans la liste pour en garder une autre.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} initiales sont gardées, le maximum possible. Oubliez-en une dans la liste pour en garder une autre.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} tampons sont gardés, le maximum possible. Oubliez-en un dans la liste pour en garder un autre.",
+	"Signature forgotten": "Signature oubliée",
+	"Initials forgotten": "Initiales oubliées",
+	"Stamp forgotten": "Tampon oublié",
+	"Forget {name}": "Oublier {name}",
+	"Search your signatures": "Rechercher dans vos signatures",
+	"Search your initials": "Rechercher dans vos initiales",
+	"Search your stamps": "Rechercher dans vos tampons",
+	"Name (optional)": "Nom (facultatif)",
 };

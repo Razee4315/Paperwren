@@ -1418,4 +1418,18 @@ export const ru: Table = {
 	"Signature {n}": "Подпись {n}",
 	"Initials {n}": "Инициалы {n}",
 	"Stamp {n}": "Штамп {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"Сохранено {n} подписей — это максимум. Забудьте одну из списка, чтобы сохранить другую.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"Сохранено {n} инициалов — это максимум. Забудьте одни из списка, чтобы сохранить другие.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"Сохранено {n} штампов — это максимум. Забудьте один из списка, чтобы сохранить другой.",
+	"Signature forgotten": "Подпись забыта",
+	"Initials forgotten": "Инициалы забыты",
+	"Stamp forgotten": "Штамп забыт",
+	"Forget {name}": "Забыть: {name}",
+	"Search your signatures": "Поиск по подписям",
+	"Search your initials": "Поиск по инициалам",
+	"Search your stamps": "Поиск по штампам",
+	"Name (optional)": "Имя (необязательно)",
 };

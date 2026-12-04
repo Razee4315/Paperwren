@@ -1275,4 +1275,18 @@ export const zh: Table = {
 	"Signature {n}": "签名 {n}",
 	"Initials {n}": "姓名缩写 {n}",
 	"Stamp {n}": "图章 {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"已保存 {n} 个签名，已达上限。请从列表中删除一个以保存新的签名。",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"已保存 {n} 个姓名缩写，已达上限。请从列表中删除一个以保存新的。",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"已保存 {n} 个图章，已达上限。请从列表中删除一个以保存新的图章。",
+	"Signature forgotten": "已删除签名",
+	"Initials forgotten": "已删除姓名缩写",
+	"Stamp forgotten": "已删除图章",
+	"Forget {name}": "删除 {name}",
+	"Search your signatures": "搜索你的签名",
+	"Search your initials": "搜索你的姓名缩写",
+	"Search your stamps": "搜索你的图章",
+	"Name (optional)": "名称（可选）",
 };

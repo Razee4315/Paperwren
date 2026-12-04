@@ -1387,4 +1387,18 @@ export const es: Table = {
 	"Signature {n}": "Firma {n}",
 	"Initials {n}": "Iniciales {n}",
 	"Stamp {n}": "Sello {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"Hay {n} firmas guardadas, el máximo posible. Olvida una de la lista para guardar otra.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"Hay {n} iniciales guardadas, el máximo posible. Olvida unas de la lista para guardar otras.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"Hay {n} sellos guardados, el máximo posible. Olvida uno de la lista para guardar otro.",
+	"Signature forgotten": "Firma olvidada",
+	"Initials forgotten": "Iniciales olvidadas",
+	"Stamp forgotten": "Sello olvidado",
+	"Forget {name}": "Olvidar {name}",
+	"Search your signatures": "Busca en tus firmas",
+	"Search your initials": "Busca en tus iniciales",
+	"Search your stamps": "Busca en tus sellos",
+	"Name (optional)": "Nombre (opcional)",
 };

@@ -1389,4 +1389,18 @@ export const pt: Table = {
 	"Signature {n}": "Assinatura {n}",
 	"Initials {n}": "Iniciais {n}",
 	"Stamp {n}": "Carimbo {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} assinaturas estão guardadas, o máximo possível. Esqueça uma da lista para guardar outra.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} iniciais estão guardadas, o máximo possível. Esqueça uma da lista para guardar outra.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} carimbos estão guardados, o máximo possível. Esqueça um da lista para guardar outro.",
+	"Signature forgotten": "Assinatura esquecida",
+	"Initials forgotten": "Iniciais esquecidas",
+	"Stamp forgotten": "Carimbo esquecido",
+	"Forget {name}": "Esquecer {name}",
+	"Search your signatures": "Pesquisar nas suas assinaturas",
+	"Search your initials": "Pesquisar nas suas iniciais",
+	"Search your stamps": "Pesquisar nos seus carimbos",
+	"Name (optional)": "Nome (opcional)",
 };

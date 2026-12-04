@@ -10,6 +10,8 @@ import {
 	forgetAllStamps,
 	loadSignatures,
 	loadStamps,
+	releaseSignatures,
+	releaseStamps,
 	restoreSignatures,
 	restoreStamps,
 } from "@/lib/signatures";
@@ -839,6 +841,8 @@ export function SettingsScreen() {
 													await restoreSignatures(kept);
 													if (alive.current) setSignatureCount(kept.length);
 												}),
+											// The pictures go once Undo has.
+											onExpire: () => void releaseSignatures(kept),
 										});
 									})
 								}
@@ -871,6 +875,7 @@ export function SettingsScreen() {
 													await restoreStamps(kept);
 													if (alive.current) setStampCount(kept.length);
 												}),
+											onExpire: () => void releaseStamps(kept),
 										});
 									})
 								}

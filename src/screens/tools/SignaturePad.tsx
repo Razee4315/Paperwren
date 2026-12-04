@@ -2,6 +2,7 @@ import { isDesktop } from "@/lib/env";
 import { msg, t } from "@/lib/i18n";
 import { type PixelImage, type ReadPhoto, inkRgb } from "@/lib/inkFromPhoto";
 import {
+	MAX_NAME,
 	type Signature,
 	inkBounds,
 	inkFromPicture,
@@ -103,12 +104,16 @@ function paint(
  */
 export function SignaturePad({
 	initials = false,
+	full,
 	ink: startInk = INKS[1],
 	onInk,
 	onDone,
 	onClose,
 }: {
 	initials?: boolean;
+	/** Said when as many of its kind are kept as can be: it is used, not
+	 * kept, and this says how to make room. */
+	full?: string;
 	/** The ink it starts with: the one for all that is added. */
 	ink?: string;
 	/** The ink picked here becomes that one too. */
@@ -127,7 +132,9 @@ export function SignaturePad({
 	const [penWidth, setPenWidth] = useState(2.6);
 	const [typed, setTyped] = useState("");
 	const [hand, setHand] = useState(0);
-	const [keep, setKeep] = useState(true);
+	const [keep, setKeep] = useState(!full);
+	const [name, setName] = useState("");
+	const nameId = useId();
 	const [drawn, setDrawn] = useState(false);
 	const [canRedo, setCanRedo] = useState(false);
 	const [fullScreen, setFullScreen] = useState(false);
@@ -349,7 +356,11 @@ export function SignaturePad({
 				toast(t("No signature was found in that picture"));
 				return;
 			}
-			const signature = { ...picture, initials: initials || undefined };
+			const signature = {
+				...picture,
+				initials: initials || undefined,
+				name: name.trim() || undefined,
+			};
 			if (alive.current) onDone(signature, keep);
 		} catch {
 			toast(t("Couldn't save a copy"));
@@ -783,7 +794,9 @@ export function SignaturePad({
 						<label className={s.keep}>
 							<input
 								type="checkbox"
-								checked={keep}
+								checked={keep && !full}
+								disabled={!!full}
+								aria-describedby={full ? `${nameId}-full` : undefined}
 								onChange={(e) => setKeep(e.target.checked)}
 								data-testid="signature-keep"
 							/>
@@ -797,6 +810,33 @@ export function SignaturePad({
 						>
 							<Info size={18} />
 						</IconButton>
+						{full ? (
+							<p
+								id={`${nameId}-full`}
+								className={s.keepFull}
+								data-testid="signature-full"
+							>
+								{full}
+							</p>
+						) : (
+							keep && (
+								// Its label in the list, and what a screen reader says.
+								<label className={s.keepName} htmlFor={nameId}>
+									<span>{t("Name (optional)")}</span>
+									<input
+										id={nameId}
+										type="text"
+										value={name}
+										maxLength={MAX_NAME}
+										spellCheck={false}
+										autoComplete="off"
+										data-no-focus=""
+										onChange={(e) => setName(e.target.value)}
+										data-testid="signature-label"
+									/>
+								</label>
+							)
+						)}
 					</div>
 				)}
 			</div>

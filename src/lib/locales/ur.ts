@@ -1370,4 +1370,18 @@ export const ur: Table = {
 	"Signature {n}": "دستخط {n}",
 	"Initials {n}": "مخففات {n}",
 	"Stamp {n}": "مہر {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} دستخط محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} مخففات محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} مہریں محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
+	"Signature forgotten": "دستخط بھلا دیا گیا",
+	"Initials forgotten": "مخففات بھلا دیے گئے",
+	"Stamp forgotten": "مہر بھلا دی گئی",
+	"Forget {name}": "{name} بھول جائیں",
+	"Search your signatures": "اپنے دستخط تلاش کریں",
+	"Search your initials": "اپنے مخففات تلاش کریں",
+	"Search your stamps": "اپنی مہریں تلاش کریں",
+	"Name (optional)": "نام (اختیاری)",
 };

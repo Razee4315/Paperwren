@@ -12,14 +12,23 @@ import {
 	standardText,
 } from "@/lib/pdfTools";
 import {
+	type KeptEntry,
+	KeptFullError,
 	type Signature,
 	forgetSignature,
 	forgetStamp,
+	hasRoom,
 	keepSignature,
 	keepStamp,
+	loadSignaturePicture,
 	loadSignatures,
+	loadStampPicture,
 	loadStamps,
 	pngBytes,
+	releaseSignatures,
+	releaseStamps,
+	restoreSignatures,
+	restoreStamps,
 } from "@/lib/signatures";
 import { useLeaveGuard } from "@/state/leave";
 import { useBackClose } from "@/state/navigation";
@@ -64,10 +73,12 @@ import {
 import { createPortal } from "react-dom";
 import { whole } from "../viewer/pdfCrop";
 import { CopyWarnings } from "./CopyWarnings";
+import { KeptPicker } from "./KeptPicker";
 import { FillPage, type Press, isTap } from "./PdfPageCanvas";
 import { SignaturePad } from "./SignaturePad";
 import { StampPad } from "./StampPad";
 import s from "./Tools.module.css";
+import { fullWords } from "./keptWords";
 
 export { FillPage, isTap, type Press };
 
@@ -329,8 +340,10 @@ export function FillSign({
 	const [again, setAgain] = useState<Kept | null>(null);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [editing, setEditing] = useState<string | null>(null);
-	const [signatures, setSignatures] = useState<Signature[]>([]);
-	const [stamps, setStamps] = useState<Signature[]>([]);
+	// What is kept on this device: the lists only; each picture is read
+	// when it is shown or picked.
+	const [signatures, setSignatures] = useState<KeptEntry[]>([]);
+	const [stamps, setStamps] = useState<KeptEntry[]>([]);
 	const [chooser, setChooser] = useState<Kept | null>(null);
 	const [padFor, setPadFor] = useState<"sign" | "initials" | null>(null);
 	const [stampPad, setStampPad] = useState(false);
@@ -731,25 +744,54 @@ export function FillSign({
 		);
 	};
 
+	/** Forget one. Its picture is let go only once the Undo toast has
+	 * gone; Undo puts it back where it was. */
 	const forgetKept = async (kind: Kept, id: string) => {
 		if (forgettingRef.current) return;
 		forgettingRef.current = true;
 		setForgetting(id);
 		try {
-			if (kind === "stamp") {
-				const list = await forgetStamp(id);
-				if (!alive.current) return;
-				setStamps(list);
-				if (!list.length) setChooser(null);
-				return;
+			const stamp = kind === "stamp";
+			const { list, gone, at } = stamp
+				? await forgetStamp(id)
+				: await forgetSignature(id);
+			if (alive.current) {
+				if (stamp) setStamps(list);
+				else setSignatures(list);
+				if (
+					!list.some((x) => stamp || !!x.initials === (kind === "initials"))
+				) {
+					target.current = null;
+					setChooser(null);
+				}
 			}
-			const list = await forgetSignature(id);
-			if (!alive.current) return;
-			setSignatures(list);
-			if (!list.some((x) => !!x.initials === (kind === "initials"))) {
-				target.current = null;
-				setChooser(null);
-			}
+			if (!gone) return;
+			const release = () =>
+				void (stamp ? releaseStamps([gone]) : releaseSignatures([gone]));
+			toast(
+				stamp
+					? t("Stamp forgotten")
+					: kind === "initials"
+						? t("Initials forgotten")
+						: t("Signature forgotten"),
+				{
+					label: t("Undo"),
+					run: () =>
+						void (
+							stamp ? restoreStamps([gone], at) : restoreSignatures([gone], at)
+						)
+							.then((back) => {
+								if (!alive.current) return;
+								if (stamp) setStamps(back);
+								else setSignatures(back);
+							})
+							.catch(() => {
+								toast(t("Couldn't change saved data"));
+								release();
+							}),
+					onExpire: release,
+				},
+			);
 		} catch {
 			if (alive.current) toast(t("Couldn't change saved data"));
 		} finally {
@@ -771,8 +813,10 @@ export function FillSign({
 				const list = await keepSignature(picture);
 				if (alive.current) setSignatures(list);
 			}
-		} catch {
-			if (alive.current)
+		} catch (err) {
+			// Full: never one dropped to make room; say how to make it.
+			if (err instanceof KeptFullError) toast(fullWords(err.kind));
+			else
 				toast(t("Couldn't keep it on this device"), {
 					label: t("Try again"),
 					run: () => void keepNew(kind, picture),
@@ -1297,6 +1341,7 @@ export function FillSign({
 			{chooser && (
 				<Sheet
 					open
+					wide
 					title={
 						chooser === "stamp"
 							? t("Your stamp")
@@ -1310,45 +1355,19 @@ export function FillSign({
 					}}
 					testId="signature-chooser"
 				>
-					{keptForChooser.map((sig, i) => (
-						<div key={sig.id} className={s.kept}>
-							<button
-								type="button"
-								className={s.keptPick}
-								onClick={() =>
-									chooser === "stamp" ? stampWith(sig) : signWith(sig, chooser)
-								}
-								data-testid={
-									chooser === "stamp" ? "stamp-kept" : "signature-kept"
-								}
-							>
-								{/* Each its own name, so a screen reader can tell them
-								 * apart. */}
-								<img
-									src={sig.src}
-									alt={
-										chooser === "stamp"
-											? t("Stamp {n}", { n: i + 1 })
-											: chooser === "initials"
-												? t("Initials {n}", { n: i + 1 })
-												: t("Signature {n}", { n: i + 1 })
-									}
-								/>
-							</button>
-							<IconButton
-								label={
-									chooser === "stamp"
-										? t("Forget this stamp")
-										: t("Forget this signature")
-								}
-								disabled={forgetting !== null}
-								aria-busy={forgetting === sig.id || undefined}
-								onClick={() => void forgetKept(chooser, sig.id)}
-							>
-								<Trash2 size={18} />
-							</IconButton>
-						</div>
-					))}
+					<KeptPicker
+						kind={chooser === "sign" ? "signature" : chooser}
+						list={keptForChooser}
+						current={chooser === "stamp" ? chosenStamp?.id : chosen?.id}
+						forgetting={forgetting}
+						load={chooser === "stamp" ? loadStampPicture : loadSignaturePicture}
+						onPick={(entry, src) =>
+							chooser === "stamp"
+								? stampWith({ ...entry, src })
+								: signWith({ ...entry, src }, chooser)
+						}
+						onForget={(entry) => void forgetKept(chooser, entry.id)}
+					/>
 					<SheetItem
 						icon={<Plus size={20} />}
 						onClick={() => {
@@ -1370,6 +1389,14 @@ export function FillSign({
 			{padFor && (
 				<SignaturePad
 					initials={shownKind === "initials"}
+					full={
+						hasRoom(
+							signatures,
+							padFor === "initials" ? "initials" : "signature",
+						)
+							? undefined
+							: fullWords(padFor === "initials" ? "initials" : "signature")
+					}
 					ink={INKS[ink]}
 					onInk={(hex) => setInk(hex === INKS.black ? "black" : "blue")}
 					onClose={() => {
@@ -1384,6 +1411,7 @@ export function FillSign({
 			)}
 			{stampPad && (
 				<StampPad
+					full={hasRoom(stamps, "stamp") ? undefined : fullWords("stamp")}
 					onClose={() => setStampPad(false)}
 					onDone={(stamp, keepIt) => {
 						if (keepIt) void keepNew("stamp", stamp);
