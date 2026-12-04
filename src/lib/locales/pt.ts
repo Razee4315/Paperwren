@@ -1344,6 +1344,8 @@ export const pt: Table = {
 	"A print job is already in progress": "Uma impressão já está em andamento",
 	"No results. Try different words or turn off search options.":
 		"Sem resultados. Tente outras palavras ou desative as opções de pesquisa.",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"“{name}” tem uma assinatura digital. A cópia não a manterá válida. O arquivo original não muda.",
 	"Hide highlights": "Ocultar destaques",
 	"Show highlights": "Mostrar destaques",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":

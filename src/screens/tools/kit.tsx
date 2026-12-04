@@ -641,6 +641,58 @@ export function CopyNote({ files }: { files: ToolFile[] }) {
 	);
 }
 
+/** Whether a file's bytes hold a digital signature, once looked at to
+ * the end. Kept with the bytes, so a list that changes does not look at
+ * the same file again. */
+const signedBytes = new WeakMap<Uint8Array, boolean>();
+
+/** The names of the files picked that carry a digital signature. Looked
+ * for in slices, so a large file does not hold up the panel. */
+function useSignedNames(files: ToolFile[]): string[] {
+	const [names, setNames] = useState<string[]>([]);
+	useEffect(() => {
+		let live = true;
+		(async () => {
+			const found: string[] = [];
+			for (const file of files) {
+				let signed = signedBytes.get(file.bytes);
+				if (signed === undefined) {
+					const { digitallySignedSliced } = await import("@/lib/pdfTools");
+					signed = await digitallySignedSliced(file.bytes, () => !live);
+					// Stopped part way: not an answer to keep.
+					if (!live) return;
+					signedBytes.set(file.bytes, signed);
+				}
+				if (signed && !found.includes(file.name)) found.push(file.name);
+			}
+			if (live) setNames(found);
+		})().catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [files]);
+	return names;
+}
+
+/** A copy of a digitally signed PDF no longer matches its signature:
+ * said before the tool runs, once for each such file. The file itself
+ * is not touched, and stays signed. */
+export function SignedNote({ files }: { files: ToolFile[] }) {
+	const names = useSignedNames(files);
+	return (
+		<>
+			{names.map((name) => (
+				<p key={name} className={s.copyNote} data-testid="signed-note">
+					{t(
+						"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.",
+						{ name },
+					)}
+				</p>
+			))}
+		</>
+	);
+}
+
 /** The button that runs a tool, at the foot of its panel. */
 export function Go({
 	label,

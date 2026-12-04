@@ -1357,6 +1357,8 @@ export const fr: Table = {
 	"A print job is already in progress": "Une impression est déjà en cours",
 	"No results. Try different words or turn off search options.":
 		"Aucun résultat. Essayez d’autres mots ou désactivez les options de recherche.",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"“{name}” a une signature numérique. La copie ne la gardera pas valide. Le fichier d'origine ne change pas.",
 	"Hide highlights": "Masquer les surlignages",
 	"Show highlights": "Afficher les surlignages",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":

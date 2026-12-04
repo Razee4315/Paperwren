@@ -1365,6 +1365,8 @@ export const ar: Table = {
 	"A print job is already in progress": "هناك مهمة طباعة قيد التنفيذ بالفعل",
 	"No results. Try different words or turn off search options.":
 		"لا توجد نتائج. جرّب كلمات مختلفة أو أوقف خيارات البحث.",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"يحتوي “{name}” على توقيع رقمي. لن يبقى التوقيع صالحًا في النسخة. الملف الأصلي لا يتغيّر.",
 	"Hide highlights": "إخفاء التمييزات",
 	"Show highlights": "إظهار التمييزات",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":

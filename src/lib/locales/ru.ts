@@ -1372,6 +1372,8 @@ export const ru: Table = {
 	"A print job is already in progress": "Печать уже выполняется",
 	"No results. Try different words or turn off search options.":
 		"Нет результатов. Попробуйте другие слова или отключите параметры поиска.",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"У «{name}» есть цифровая подпись. В копии она перестанет быть действительной. Исходный файл не меняется.",
 	"Hide highlights": "Скрыть выделения",
 	"Show highlights": "Показать выделения",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
