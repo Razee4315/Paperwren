@@ -647,3 +647,44 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** `PdfView.tsx` locks `resizeAnchor` early on window/orientation change, extends settle to 350 ms, accumulates width changes, uses non-negative resize offsets with a `currentPageNumber` fallback, syncs post-pinch settle, and cancels only on deliberate scroll/navigation (wheel, nav keys, >24 px drag, jumps). `SlidesView.tsx` and `DocxView.tsx` capture the steady slide/page + within-element fraction (or scroll ratio in DOCX reading view) immediately on resize, ignore clamped mid-rotation scroll events, and restore synchronously on scale commit plus a 350 ms settle check.
 - **Visible change:** yes — rotating between portrait and landscape (including after zooming) keeps the current page/slide across PDF, PPTX, and DOCX.
 - **Confirm on:** Vite dev server (checked in headless browser) and Android phone (PDF, PPTX, and DOCX at page 4+: portrait -> landscape -> zoom -> portrait).
+
+---
+
+## More than one window (`#109`)
+
+Desktop only. Android and iOS are unchanged. Checked only in the Vite dev server in headless Chrome, where a browser tab stands in for a window and a test hook stands in for the shell. Nothing below has been run in a packaged app.
+
+### Opening a second window (`#109`)
+
+- **Before:** one window, `main`. There was no way to open another.
+- **Now:** "New window" opens another window with Home in it: a button in Home's bar (Home has no More menu, so it is an icon button beside Settings), Ctrl+Shift+N (Cmd+Shift+N on a Mac; it checks `ownsKeys` and steps aside when the reader has given those keys to another action), and File > New window on a Mac. A tab's menu has "Open in new window" for a document opened from a path. It asks to leave first if the document has unsaved work, writes the reading position, opens the new window with that path, then closes the tab. A copy the app holds (opened from another app or a browser) cannot move and has no such item. Rust (`src-tauri/src/windows.rs`) builds the window from the config's window entry with label `doc-<n>`, hidden, cascaded 32 px from the window that asked (centred when that one is maximised, minimised or full screen), painted in the saved theme colour as `placement.rs` does for `main`, then shown and focused. Only `main` restores the stored place. The `window` place key is shared, so the last window moved or resized is what `main` opens at next time.
+- **Visible change:** yes.
+- **Confirm on:** Windows release, macOS, Linux (X11 and Wayland). Each way of opening a window. In the second window: title bar drag, double-click to maximise, minimise, maximise, restore, close (frameless on Windows), full screen, print, pickers, file drop. On Windows, minimising one window hides only its own WebView2 and the other keeps drawing. On a Mac, the traffic lights work and the menu acts in the focused window (the menu is put up again when a window gains focus).
+
+### Documents from the file manager (`#109`)
+
+- **Before:** a file double-clicked while the app ran was added to one waiting list and the event went to every listener. With one window that was fine.
+- **Now:** the shell keeps a waiting list per window and tracks the window focused last. A second launch (Explorer, Finder, a desktop launcher) adds its files to that window's list, sends the open event to that window only, and brings it forward. Each page listens on its own window only. If the window focused last has closed, `main` takes the files, or else the oldest window. A closed window's list is dropped.
+- **Visible change:** yes, with two or more windows.
+- **Confirm on:** Windows release (Explorer double-click with two windows open, after focusing each in turn), macOS (Finder open and drag to the Dock icon), Linux X11 and Wayland (second launch hands over).
+
+### Stored values shared between windows (`#109`)
+
+- **Before:** each value lived in one page's memory and was written from there. A second window would have written over the first one's changes.
+- **Now:** after a successful `store_set`, Rust tells the other windows which key changed (`paperwren-store`), only when more than one window is open. Each page listens once (`src/lib/storeSync.ts`) and refreshes what it holds: settings, bookmarks, signatures and picked-file grants re-read through `createStoredValue`'s `refresh()` and read fresh before writing (`shared`); folders the same on a computer; recents re-read in their write queue, and a change made in this window is applied onto a fresh read of the stored list rather than over it; the Notes list reloads; marks on an open document follow. In the dev server, tabs of the app hear each other through the `storage` event.
+- **Visible change:** yes: a setting changed in one window shows in the other.
+- **Confirm on:** every desktop release. Change the theme and a shortcut in one window and see it in the other; restart and see it kept. Open documents in both windows and check that recents from both survive a restart. Add a note in one window with Notes open in the other. Add a bookmark in one and see it in the other.
+
+### Managed copies and the updater with more than one window (`#109`)
+
+- **Before:** the sweep of imported copies and "Remove" deleted any copy no longer in recents. "Install and restart" restarted the app.
+- **Now:** while more than one window is open, `imports_remove` and `imports_prune` do nothing (the other window may have the copy open); the sweep runs again in a later session. The update check at start and the reminder run only in `main`. "Install and restart" with more than one window open shows "Close the other Paperwren windows to install the update" instead of restarting.
+- **Visible change:** only with more than one window.
+- **Confirm on:** Windows release (open a document from another app in window A, close its tab in window B's recents view: the copy stays), every desktop with an update available.
+
+### Closing windows (`#109`)
+
+- **Before:** closing the window ended the app; unsaved work asked first.
+- **Now:** each window has its own unsaved-work guard and asks on close. Closing a window that is not the last ends only that window. Closing the last one ends the app, as before.
+- **Visible change:** no for one window.
+- **Confirm on:** every desktop release: close a second window with an unsaved tool; close the last window.
