@@ -871,3 +871,7 @@ ROWS += ISSUE_FIXES_ROWS
 # Localized open-failure messages (separate named and unnamed templates).
 from audit_fixes import REPLACED as AUDIT_FIXES_REPLACED, ROWS as AUDIT_FIXES_ROWS
 ROWS = [row for row in ROWS if row[0] not in AUDIT_FIXES_REPLACED] + AUDIT_FIXES_ROWS
+
+# Words for more than one window on a computer (#109).
+from multi_window import ROWS as MULTI_WINDOW_ROWS
+ROWS += MULTI_WINDOW_ROWS

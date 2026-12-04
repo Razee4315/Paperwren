@@ -1397,4 +1397,9 @@ export const fr: Table = {
 		one: "Le document compte {n} page",
 		other: "Le document compte {n} pages",
 	},
+	"New window": "Nouvelle fenêtre",
+	"Open in new window": "Ouvrir dans une nouvelle fenêtre",
+	"Couldn't open a new window": "Impossible d'ouvrir une nouvelle fenêtre",
+	"Close the other Paperwren windows to install the update":
+		"Fermez les autres fenêtres de Paperwren pour installer la mise à jour",
 };

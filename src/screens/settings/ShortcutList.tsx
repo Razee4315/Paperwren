@@ -11,6 +11,7 @@ import {
 	shortcutLabel,
 	whoHas,
 } from "@/lib/shortcuts";
+import { canOpenWindows } from "@/lib/windows";
 import { useSettings } from "@/state/settings";
 import { IconButton, toast } from "@/ui";
 import { RotateCcw, X } from "lucide-react";
@@ -32,6 +33,7 @@ const GROUPS: Array<[title: string, rows: Row[]]> = [
 			"fullscreen",
 			"keys",
 			{ fixed: "settings" },
+			...(canOpenWindows ? [{ fixed: "newWindow" } as const] : []),
 		],
 	],
 	[

@@ -6,6 +6,7 @@ import {
 	installUpdate,
 	useUpdateState,
 } from "@/lib/updates";
+import { isFirstWindow, windowCount } from "@/lib/windows";
 import {
 	useSetting,
 	useSettingsReady,
@@ -34,13 +35,19 @@ export function UpdateHost({ paused }: { paused: boolean }) {
 	useEffect(() => {
 		if (!canUpdate || !ready || paused) return;
 		if (updates === "ask") {
-			const timer = window.setTimeout(() => setAsking(true), ASK_AFTER_MS);
+			const timer = window.setTimeout(() => {
+				void isFirstWindow().then((first) => first && setAsking(true));
+			}, ASK_AFTER_MS);
 			return () => window.clearTimeout(timer);
 		}
 		if (updates !== "auto" || checked.current) return;
 		const timer = window.setTimeout(() => {
 			checked.current = true;
-			checkForUpdate(true);
+			// Once at start, from the first window: a window opened later
+			// does not ask again.
+			void isFirstWindow().then((first) => {
+				if (first) checkForUpdate(true);
+			});
 		}, CHECK_AFTER_MS);
 		return () => window.clearTimeout(timer);
 	}, [ready, paused, updates]);
@@ -50,6 +57,23 @@ export function UpdateHost({ paused }: { paused: boolean }) {
 		toast(t("Couldn't install the update"));
 		dismissUpdate();
 	}, [status.phase]);
+
+	// Restarting would close the other windows without asking what their
+	// documents would lose, so the update waits until this is the one.
+	const starting = useRef(false);
+	const install = async () => {
+		if (starting.current) return;
+		starting.current = true;
+		try {
+			if ((await windowCount()) > 1) {
+				toast(t("Close the other Paperwren windows to install the update"));
+				return;
+			}
+			await installUpdate();
+		} finally {
+			starting.current = false;
+		}
+	};
 
 	const answer = (auto: boolean) => {
 		setAsking(false);
@@ -110,7 +134,7 @@ export function UpdateHost({ paused }: { paused: boolean }) {
 								{t("Later")}
 							</Button>
 							<Button
-								onClick={() => installUpdate()}
+								onClick={() => void install()}
 								disabled={installing}
 								aria-busy={installing || undefined}
 								data-testid="updates-install"

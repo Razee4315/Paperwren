@@ -11,7 +11,7 @@
  * in Settings beside the others, without a way to change them.
  */
 
-import { isMac } from "./env";
+import { isDesktop, isMac } from "./env";
 import { msg } from "./i18n";
 import { FULLSCREEN_KEYS, keys as written } from "./keys";
 
@@ -128,6 +128,8 @@ export const FIXED = {
 		label: FULLSCREEN_KEYS,
 		what: msg("Full screen"),
 	},
+	/** A computer only (lib/windows). */
+	newWindow: { keys: ["Ctrl+Shift+N"], what: msg("New window") },
 } satisfies Record<
 	string,
 	{ keys: string[]; what: string; mac?: string[]; label?: string }
@@ -181,6 +183,12 @@ const RESERVED = new Set([
 	"Ctrl+End",
 	...Array.from({ length: 9 }, (_, i) => `Ctrl+${i + 1}`),
 ]);
+
+/** Opens another window, on a computer (App, lib/windows). */
+export const NEW_WINDOW_KEYS = "Ctrl+Shift+N";
+// Kept for it where there are windows to open; a reader who gave these
+// keys to another shortcut before keeps them (App asks whoHas first).
+if (isDesktop) RESERVED.add(NEW_WINDOW_KEYS);
 
 /** Pressing these alone is not a shortcut yet. */
 const MODIFIERS = new Set([

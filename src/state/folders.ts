@@ -1,4 +1,5 @@
 import { type Folder, backend } from "@/lib/backend";
+import { isDesktop, isTauri } from "@/lib/env";
 import { createStoredValue } from "@/lib/storedValue";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
@@ -33,6 +34,9 @@ const saved = createStoredValue<Folder[]>({
 	normalize: normalizeFolders,
 	// Browser folders only live for one session: never written.
 	stored: (list) => list.filter((f) => f.source.kind !== "browser"),
+	// A computer's windows share the store. Not in the browser, where a
+	// fresh read would drop this session's folders.
+	shared: isTauri && isDesktop,
 });
 
 /** The folders the user chose to browse from Home, kept across

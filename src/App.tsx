@@ -11,10 +11,11 @@ import { isFullscreenKey } from "@/lib/keys";
 import { backToCaller } from "@/lib/navigation";
 import { holdOpen, onSaveRefused } from "@/lib/openFiles";
 import { idForReopen } from "@/lib/recents";
-import { matches, whoHas } from "@/lib/shortcuts";
+import { NEW_WINDOW_KEYS, comboOf, matches, whoHas } from "@/lib/shortcuts";
 import { FIND_EVENT, SELECT_ALL_EVENT } from "@/lib/signals";
 import { onStoreFailed } from "@/lib/storedValue";
 import type { OpenRequest, RecentEntry } from "@/lib/types";
+import { canOpenWindows, newWindow, windowFileOf } from "@/lib/windows";
 import type { Tab } from "@/screens/TabStrip";
 import { Home } from "@/screens/home/Home";
 import type { ToolId } from "@/screens/tools/ToolsScreen";
@@ -316,7 +317,13 @@ function Root() {
 	const { push, replace, back, close, reset, onLeave } = useNavActions();
 	// The list itself is only read in handlers (list()): a change of it
 	// does not draw Root.
-	const { remove, settle, list: recentList } = useRecentsActions();
+	const {
+		remove,
+		settle,
+		list: recentList,
+		flushPositions,
+		whenWritten,
+	} = useRecentsActions();
 	const recentsReady = useRecentsReady();
 	const settings = useSettingsOf("reopenLast", "shortcuts");
 	const settingsReady = useSettingsReady();
@@ -662,6 +669,48 @@ function Root() {
 		[open, remove, settle],
 	);
 
+	// --- more than one window (a computer) ---
+	const openWindow = useCallback(() => {
+		newWindow().catch(() => toast(t("Couldn't open a new window")));
+	}, []);
+	/** A tab moves to a window of its own. What it would lose is asked
+	 * about first, so a document is never left open in both; then where
+	 * the reader is goes into Recent files (the new window reads it from
+	 * there), the window opens on the file, and the tab closes. */
+	const moving = useRef(false);
+	const moveToWindow = useCallback(
+		(tab: Tab) => {
+			const file = windowFileOf(tab.request);
+			if (!file || moving.current) return;
+			const scopes = [docScope(tab.key)];
+			if (
+				screensRef.current.some(
+					(screen) => screen.kind === "viewer" && screen.key === tab.key,
+				)
+			)
+				scopes.push(...nonViewerScopes());
+			askLeave(
+				scopes,
+				() => {
+					if (moving.current) return;
+					moving.current = true;
+					flushPositions();
+					whenWritten()
+						.then(() => newWindow([file]))
+						.then(
+							() => dropTab(tab.key),
+							() => toast(t("Couldn't open a new window")),
+						)
+						.finally(() => {
+							moving.current = false;
+						});
+				},
+				showScope,
+			);
+		},
+		[dropTab, nonViewerScopes, showScope, flushPositions, whenWritten],
+	);
+
 	// --- side by side ---
 	const twoShown =
 		isDesktop &&
@@ -905,6 +954,13 @@ function Root() {
 				e.preventDefault();
 				if (!screensRef.current.some((s) => s.kind === "settings"))
 					push({ kind: "settings" });
+			} else if (
+				canOpenWindows &&
+				comboOf(e) === NEW_WINDOW_KEYS &&
+				!whoHas(NEW_WINDOW_KEYS, settings.shortcuts)
+			) {
+				e.preventDefault();
+				openWindow();
 			} else if (matches(e, "open")) {
 				e.preventDefault();
 				pick();
@@ -977,6 +1033,7 @@ function Root() {
 		deep,
 		moveTabTo,
 		push,
+		openWindow,
 		settings.shortcuts,
 	]);
 
@@ -1018,10 +1075,11 @@ function Root() {
 						if (!screensRef.current.some((s) => s.kind === "settings"))
 							push({ kind: "settings" });
 					},
+					newWindow: openWindow,
 				}),
 			)
 			.catch(() => {});
-	}, [lang, push, settings.shortcuts]);
+	}, [lang, push, openWindow, settings.shortcuts]);
 	const viewing = screens[screens.length - 1]?.kind === "viewer";
 	useEffect(() => {
 		if (!isTauri || !sharesFrame) return;
@@ -1249,6 +1307,7 @@ function Root() {
 				onSettings={onSettings}
 				onTools={onTools}
 				onNotes={onNotes}
+				onNewWindow={canOpenWindows ? openWindow : undefined}
 				onRenamed={renamedOpen}
 				lang={lang}
 				keys={settings.shortcuts}
@@ -1408,6 +1467,7 @@ function Root() {
 							onCloseOthers={(tab) => closeAround(tab, "others")}
 							onCloseAfter={(tab) => closeAround(tab, "after")}
 							onBeside={sideBySide.room ? sideBySide.beside : undefined}
+							onNewWindow={moveToWindow}
 						/>
 					</Suspense>
 				</ErrorBoundary>

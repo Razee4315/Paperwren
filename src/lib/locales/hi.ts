@@ -1344,4 +1344,9 @@ export const hi: Table = {
 		one: "दस्तावेज़ में {n} पृष्ठ है",
 		other: "दस्तावेज़ में {n} पृष्ठ हैं",
 	},
+	"New window": "नई विंडो",
+	"Open in new window": "नई विंडो में खोलें",
+	"Couldn't open a new window": "नई विंडो नहीं खुल सकी",
+	"Close the other Paperwren windows to install the update":
+		"अपडेट इंस्टॉल करने के लिए Paperwren की दूसरी विंडो बंद करें",
 };

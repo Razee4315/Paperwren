@@ -9,6 +9,7 @@ import {
 	resolveTheme,
 } from "@/lib/settings";
 import { setCustomShortcuts } from "@/lib/shortcuts";
+import { storeIsShared } from "@/lib/storeSync";
 import { type StoredValue, createStoredValue } from "@/lib/storedValue";
 import {
 	DEFAULT_SETTINGS,
@@ -98,6 +99,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 				normalize: normalizeSettings,
 				read: loadSettings,
 				delay: WRITE_AFTER,
+				// A computer's windows share the store: a change is made to the
+				// settings as they are there, and one another window made shows
+				// here too (storeSync).
+				shared: storeIsShared,
 			});
 			const values = saved.value;
 			// The keys every handler checks: set as the settings are read, so

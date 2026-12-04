@@ -1271,4 +1271,9 @@ export const zh: Table = {
 	"Something went wrong": "出错了",
 	"Your files are untouched.": "你的文件未被改动。",
 	"The document has {n} pages": "该文档共 {n} 页",
+	"New window": "新建窗口",
+	"Open in new window": "在新窗口中打开",
+	"Couldn't open a new window": "无法打开新窗口",
+	"Close the other Paperwren windows to install the update":
+		"请关闭其他 Paperwren 窗口以安装更新",
 };

@@ -1,4 +1,5 @@
 import { backend } from "./backend";
+import { onStoreChanged } from "./storeSync";
 
 /**
  * A value the app keeps in its store under one key (the settings, the
@@ -262,5 +263,7 @@ export function createStoredValue<T>(options: Options<T>): StoredValue<T> {
 		ready: () => ready.get(),
 		waiting: () => waiting.length > 0,
 	});
+	// Another window wrote it: what is shown here follows (storeSync).
+	if (options.shared) onStoreChanged(key, refresh);
 	return { value, ready, load, edit, commit, flush, refresh };
 }

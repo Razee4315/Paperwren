@@ -42,6 +42,10 @@ mod placement;
 mod save;
 mod store;
 mod trace;
+#[cfg_attr(mobile, allow(dead_code))]
+mod waiting;
+#[cfg_attr(mobile, allow(dead_code))]
+mod windows;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -51,6 +55,7 @@ use serde_json::Value;
 use tauri::Manager;
 
 use error::{AppError, AppResult};
+use waiting::Waiting;
 
 /// Size cap for managed copies before the oldest are evicted.
 const IMPORTS_MAX_BYTES: u64 = 250 * 1024 * 1024;
@@ -284,37 +289,9 @@ fn desktop_only() -> AppError {
     AppError::new(error::ErrorKind::Path, "not available on mobile")
 }
 
-/// Tells the window that documents are waiting in `Waiting`.
+/// Tells a window that documents are waiting for it in `Waiting`.
 #[cfg(desktop)]
 const OPEN_EVENT: &str = "paperwren-open";
-
-/// Documents the system handed the app that the window has not taken
-/// yet: the ones on the command line, the ones a second launch passed
-/// on, and, on macOS, the ones Finder asks for (which can arrive
-/// before the window is listening).
-struct Waiting(Mutex<Vec<String>>);
-
-impl Waiting {
-    fn at_launch() -> Self {
-        #[cfg(desktop)]
-        let files = open::launch_files(std::env::args_os().skip(1));
-        #[cfg(not(desktop))]
-        let files = Vec::new();
-        Self(Mutex::new(files))
-    }
-
-    fn take(&self) -> Vec<String> {
-        std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()))
-    }
-
-    #[cfg(desktop)]
-    fn add(&self, files: Vec<String>) {
-        self.0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .extend(files);
-    }
-}
 
 fn data_dir(app: &tauri::AppHandle, leaf: &str) -> AppResult<PathBuf> {
     Ok(app.path().app_data_dir()?.join(leaf))
@@ -353,10 +330,23 @@ async fn store_get(app: tauri::AppHandle, key: String) -> AppResult<Value> {
     blocking(move || store::get(&dir, &key)).await
 }
 
+/// Once written, a computer's other windows are told the key changed
+/// (windows.rs), so they read it again.
 #[tauri::command]
-async fn store_set(app: tauri::AppHandle, key: String, value: Value) -> AppResult<()> {
+async fn store_set(
+    app: tauri::AppHandle,
+    webview: tauri::Webview,
+    key: String,
+    value: Value,
+) -> AppResult<()> {
     let dir = data_dir(&app, "store")?;
-    blocking(move || store::set(&dir, &key, &value)).await
+    let written = key.clone();
+    blocking(move || store::set(&dir, &key, &value)).await?;
+    #[cfg(desktop)]
+    windows::store_written(&app, webview.label(), &written);
+    #[cfg(not(desktop))]
+    let _ = (webview, written);
+    Ok(())
 }
 
 #[tauri::command]
@@ -377,6 +367,11 @@ async fn imports_clear(app: tauri::AppHandle) -> AppResult<()> {
 
 #[tauri::command]
 async fn imports_remove(app: tauri::AppHandle, paths: Vec<String>) -> AppResult<u64> {
+    // Another window may have one of them open: they wait until one
+    // window is left, and the pruning at its next start.
+    if windows::several(&app) {
+        return Ok(0);
+    }
     let root = imports_dir(&app)?;
     blocking(move || {
         app.state::<RangeCache>().invalidate_all();
@@ -392,6 +387,10 @@ async fn imports_prune(
     app: tauri::AppHandle,
     keep: Vec<String>,
 ) -> AppResult<imports::PruneReport> {
+    // `keep` names what this window has open, not what the others do.
+    if windows::several(&app) {
+        return Ok(imports::PruneReport::default());
+    }
     let root = imports_dir(&app)?;
     blocking(move || {
         app.state::<RangeCache>().invalidate_all();
@@ -612,12 +611,12 @@ async fn file_size(app: tauri::AppHandle, path: String) -> AppResult<u64> {
 }
 
 /// Documents the app was asked to open (a double-clicked file, "Open
-/// with Paperwren") since the window last took them: each is handed
-/// over once. Empty on mobile, where the system delivers files through
-/// intents instead.
+/// with Paperwren", a new window's first tabs) since the asking window
+/// last took them: each is handed over once, to one window. Empty on
+/// mobile, where the system delivers files through intents instead.
 #[tauri::command]
-fn launch_files(waiting: tauri::State<'_, Waiting>) -> Vec<String> {
-    waiting.take()
+fn launch_files(webview: tauri::Webview, waiting: tauri::State<'_, Waiting>) -> Vec<String> {
+    waiting.take(webview.label())
 }
 
 /// Whether `PAPERWREN_TRACE` asks for start-up timings (trace.rs). The web
@@ -634,18 +633,20 @@ fn trace_mark(name: String) {
     trace::mark_web(&name);
 }
 
-/// Documents to open in the running app: keep them for the window,
-/// tell it, and bring it forward. With none, it is only brought
-/// forward (Paperwren started again from its icon).
+/// Documents to open in the running app: keep them for the window
+/// focused last (windows.rs), tell it, and bring it forward. With none,
+/// it is only brought forward (Paperwren started again from its icon).
 #[cfg(desktop)]
 fn hand_over(app: &tauri::AppHandle, files: Vec<String>) {
     use tauri::Emitter;
 
+    let label = windows::target(app);
     if !files.is_empty() {
-        app.state::<Waiting>().add(files);
-        let _ = app.emit(OPEN_EVENT, ());
+        app.state::<Waiting>().add(&label, files);
+        let target = tauri::EventTarget::webview_window(label.as_str());
+        let _ = app.emit_to(target, OPEN_EVENT, ());
     }
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_webview_window(&label) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -900,59 +901,23 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
+    #[cfg(desktop)]
+    let builder = builder.manage(windows::Windows::default());
     builder
         .manage(Waiting::at_launch())
         .manage(RangeCache::new())
         // The windows of the configuration exist by the time this runs.
         // On a computer the window starts hidden: it is put back where it
-        // was left, then shown (placement.rs).
+        // was left, then shown (placement.rs). Every window, this one and
+        // any opened later, is watched the same way (windows.rs).
         .setup(|_app| {
             trace::mark("window created");
             #[cfg(desktop)]
-            if let Some(window) = _app.get_webview_window("main") {
+            if let Some(window) = _app.get_webview_window(windows::MAIN) {
+                windows::watch(&window);
                 let store = data_dir(_app.handle(), "store").ok();
                 placement::open(&window, store.as_deref());
                 trace::mark("window shown");
-                // On Windows, minimizing a window leaves WebView2 visible, so
-                // Chromium keeps document.visibilityState == "visible" and runs
-                // timers/compositing in the background. Hiding only the child
-                // webview signals SetIsVisible(false) without hiding the window.
-                #[cfg(windows)]
-                {
-                    let hidden = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-                    let wv = window.clone();
-                    window.on_window_event(move |event| {
-                        use std::sync::atomic::Ordering;
-                        match event {
-                            tauri::WindowEvent::Resized(size) => {
-                                // Frameless Windows windows (`decorations: false`) report
-                                // their iconic strip size (e.g. 159x27) instead of 0x0 on
-                                // minimize, both well below the 320x480 minimum window size.
-                                let minimized = size.width <= 300
-                                    && size.height <= 100
-                                    && wv.is_minimized().unwrap_or(false);
-                                if minimized {
-                                    if !hidden.swap(true, Ordering::AcqRel) {
-                                        let _ = AsRef::<tauri::Webview<_>>::as_ref(&wv).hide();
-                                    }
-                                } else if hidden.load(Ordering::Acquire)
-                                    && !wv.is_minimized().unwrap_or(false)
-                                    && hidden.swap(false, Ordering::AcqRel)
-                                {
-                                    let _ = AsRef::<tauri::Webview<_>>::as_ref(&wv).show();
-                                }
-                            }
-                            tauri::WindowEvent::Focused(true)
-                                if hidden.load(Ordering::Acquire)
-                                    && !wv.is_minimized().unwrap_or(false)
-                                    && hidden.swap(false, Ordering::AcqRel) =>
-                            {
-                                let _ = AsRef::<tauri::Webview<_>>::as_ref(&wv).show();
-                            }
-                            _ => {}
-                        }
-                    });
-                }
             }
             Ok(())
         })
@@ -976,7 +941,9 @@ pub fn run() {
             rename_file,
             save_as,
             trace_enabled,
-            trace_mark
+            trace_mark,
+            windows::new_window,
+            windows::window_count
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

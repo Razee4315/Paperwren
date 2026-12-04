@@ -99,7 +99,7 @@ calls. Native mobile bridge and platform configuration are untouched.
 
 ## Custom commands and direct Rust calls
 
-The 16 app commands registered at `src-tauri/src/lib.rs` stay unrestricted by
+The 18 app commands registered at `src-tauri/src/lib.rs` stay unrestricted by
 plugin ACLs. There is no app ACL manifest; Tauri 2.7.4 macro code explicitly
 keeps all app handlers when no app manifest exists. No build.rs change is needed.
 
@@ -113,6 +113,7 @@ keeps all app handlers when no app manifest exists. No build.rs change is needed
 | `open_external`, `reveal_in_folder` | `src/lib/backend.ts:1246,1249` |
 | `rename_file`, `save_as` | `src/lib/backend.ts:1291,1276` |
 | `trace_enabled`, `trace_mark` | `src/lib/trace.ts:22,40` |
+| `new_window`, `window_count` | `src/lib/windows.ts:58,74` (desktop only; #109) |
 
 Rust registers dialog/fs, the navigation guard, and (on desktop)
 single-instance/updater/process at `src-tauri/src/lib.rs:878-889`.
@@ -125,6 +126,34 @@ no frontend emit/unminimize/show/focus grants are needed. `placement.rs:94-207`
 directly reads monitors/theme, sets position/size/background, centers/maximizes
 and shows the window. Pruning IPC wrappers does not remove these Rust APIs.
 
+## More than one window (#109)
+
+A computer can open more windows (`src-tauri/src/windows.rs`). Each new
+window is labelled `doc-<n>`, so `capabilities/desktop.json` now lists
+`"windows": ["main", "doc-*"]`. Without the `doc-*` pattern a second
+window gets no permissions at all, and that shows only in a packaged build.
+Mobile stays `["main"]`.
+
+No permission is added. The new calls use grants already listed:
+
+| Call | Permission | Use (file:line) |
+| --- | --- | --- |
+| `getCurrentWebviewWindow().listen(OPEN_EVENT)` | `core:event:allow-listen`, `core:event:allow-unlisten` | `src/lib/backend.ts:1260`. Listens on this window only, so a document handed to one window is not taken by another. |
+| `getCurrentWebviewWindow().listen(STORE_EVENT)` | same | `src/lib/storeSync.ts:93`. Hears another window's store writes. |
+| `getCurrentWindow().onFocusChanged` | same | `src/lib/macMenu.ts:164`. Puts this window's menu up when it gains focus (`:153-154`, existing grants). |
+| `getCurrentWebviewWindow().label` | none | `src/lib/windows.ts`, injected metadata. |
+
+`store_set` and `launch_files` now take the calling webview, so Rust knows
+which window wrote or asked. The frontend calls are unchanged. Rust emits
+`paperwren-store` to the other windows after a write, and
+`paperwren-open` to the window focused last. No frontend emit grant is needed.
+
+Click through on a CI build of each desktop: open a second window from Home's
+bar, Ctrl+Shift+N (Cmd+Shift+N, and File > New window on a Mac) and a tab's
+"Open in new window". In the second window, check minimise, maximise, drag,
+fullscreen, print, the pickers, closing with unsaved work, and that a document
+opened from the file manager lands in the window used last. Check for denied
+command errors in both windows.
 ## Validation and release gate
 
 Permission expansion against the installed ACL manifest gives **117 -> 29**
