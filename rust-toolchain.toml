@@ -1,0 +1,8 @@
+# The Rust release that builds Paperwren. A rebuild from source, such as
+# F-Droid's, then uses the same compiler as the published release.
+# The workflows install this version by name (dtolnay/rust-toolchain@master
+# with `toolchain:`), so change it there too. It sits at the repo root
+# because Gradle starts Cargo here for Android builds.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
