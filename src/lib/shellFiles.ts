@@ -11,9 +11,11 @@
  * folders on the way are called.
  *
  * Where a command refuses a path by its own rules (`kind: "path"`: a
- * type the app does not know, or on Windows a network share, which the
- * commands do not reach), the fs plugin is asked as before, within its
- * own scope. Any other failure (gone, locked, too large) is the answer.
+ * type the app does not know, or on Windows a path given as
+ * `\\server\share`, which the commands do not reach; a mapped network
+ * drive such as `Z:\` they do), the fs plugin is asked as before, within
+ * its own scope. Any other failure (gone, locked, too large) is the
+ * answer.
  */
 
 /** A document's size, and when it last changed (ms since 1970). */

@@ -6,6 +6,7 @@ import {
 	installUpdate,
 	useUpdateState,
 } from "@/lib/updates";
+import { askLeave } from "@/state/leave";
 import {
 	useSetting,
 	useSettingsReady,
@@ -20,8 +21,12 @@ const CHECK_AFTER_MS = 4000;
 
 /** A computer's updates: asks once whether to check for them, checks
  * at start when allowed, and offers a version it found. `paused` while
- * the welcome is on screen. */
-export function UpdateHost({ paused }: { paused: boolean }) {
+ * the welcome is on screen. `show` brings the document a leave question
+ * is about into view, as for closing the window. */
+export function UpdateHost({
+	paused,
+	show,
+}: { paused: boolean; show?: (scope: string) => void }) {
 	// Read narrow: this sits under every screen, and a change to any
 	// other setting must not draw it again.
 	const updates = useSetting("updates");
@@ -110,7 +115,11 @@ export function UpdateHost({ paused }: { paused: boolean }) {
 								{t("Later")}
 							</Button>
 							<Button
-								onClick={() => installUpdate()}
+								onClick={() =>
+									// Installing ends the app, as closing the window does:
+									// work that would be lost is asked about first.
+									askLeave(null, () => void installUpdate(), show)
+								}
 								disabled={installing}
 								aria-busy={installing || undefined}
 								data-testid="updates-install"

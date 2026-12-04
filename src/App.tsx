@@ -854,7 +854,20 @@ function Root() {
 
 	// The document the app was started with (double-click, "Open with
 	// Paperwren"), and on a Mac one opened that way while it runs.
-	useEffect(() => backend.onOpenFiles(openGiven), [openGiven]);
+	// One it was asked to open but cannot is said, not dropped without a
+	// word (one message at a time: the names go in one).
+	useEffect(
+		() =>
+			backend.onOpenFiles(openGiven, (names) =>
+				toast(
+					t("“{name}” could not be read.", {
+						name:
+							names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : ""),
+					}),
+				),
+			),
+		[openGiven],
+	);
 
 	// Drop a file anywhere on the window to open it.
 	const [dropping, setDropping] = useState(false);
@@ -1468,7 +1481,7 @@ function Root() {
 			<ToastHost />
 			<ErrorBoundary fallback={null}>
 				<Suspense fallback={null}>
-					<UpdateHost paused={welcome !== false} />
+					<UpdateHost paused={welcome !== false} show={showScope} />
 				</Suspense>
 			</ErrorBoundary>
 			<WindowControls />

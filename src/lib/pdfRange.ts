@@ -84,10 +84,17 @@ type Reader = {
 
 let coreApi: Promise<typeof import("@tauri-apps/api/core")> | null = null;
 
+/** Readers open on each path. Rust keeps one open file a path
+ * (`RangeCache`), so it is let go only when the last reader of that
+ * path closes: a document open in two places is not cut off. */
+const readersOn = new Map<string, number>();
+
 async function rustReader(path: string): Promise<Reader> {
 	if (!coreApi) coreApi = import("@tauri-apps/api/core");
 	const { invoke } = await coreApi;
 	const size = await invoke<number>("file_size", { path });
+	readersOn.set(path, (readersOn.get(path) ?? 0) + 1);
+	let closed = false;
 	return {
 		size,
 		piece: RUST_PIECE,
@@ -101,6 +108,20 @@ async function rustReader(path: string): Promise<Reader> {
 			return bytes instanceof ArrayBuffer
 				? new Uint8Array(bytes)
 				: Uint8Array.from(bytes);
+		},
+		// Rust kept the file open for the next piece; on Windows its folder
+		// could not be renamed, nor a USB drive ejected, until another PDF
+		// was read. Closing twice does nothing.
+		close() {
+			if (closed) return;
+			closed = true;
+			const left = (readersOn.get(path) ?? 1) - 1;
+			if (left > 0) {
+				readersOn.set(path, left);
+				return;
+			}
+			readersOn.delete(path);
+			invoke("close_file_range", { path }).catch(() => {});
 		},
 	};
 }
@@ -146,7 +167,10 @@ export async function streamSource(
 		reader = await rustReader(reopen.path);
 	} else return null;
 	const { size } = reader;
-	if (!Number.isFinite(size) || size <= 0) return null;
+	if (!Number.isFinite(size) || size <= 0) {
+		reader.close?.();
+		return null;
+	}
 
 	const readRange = async (offset: number, length: number) => {
 		const end = Math.min(size, offset + Math.max(0, length));
@@ -192,7 +216,35 @@ export async function streamSource(
 		return out;
 	};
 
-	return { size, readRange, readSample, close: reader.close };
+	return { size, readRange, readSample, close: () => reader.close?.() };
+}
+
+/**
+ * A source for the file when it is a PDF larger than `over`, else null
+ * and the caller reads it whole. Its first KiB is read to be sure it is a
+ * PDF (`isPdf`; the header may follow some junk). A source not handed on
+ * is closed here: asking for it opened the file (Rust's `RangeCache`, a
+ * phone's descriptor), and nothing else would close it.
+ */
+export async function largePdfSource(
+	reopen: Reopen,
+	isPdf: (head: ArrayBuffer) => boolean,
+	over: number = STREAM_OVER,
+): Promise<PdfStreamSource | null> {
+	const stream = await streamSource(reopen);
+	if (!stream) return null;
+	try {
+		if (stream.size > over) {
+			const head = (await stream.readRange(0, 1024)).slice()
+				.buffer as ArrayBuffer;
+			if (isPdf(head)) return stream;
+		}
+	} catch (err) {
+		stream.close?.();
+		throw err;
+	}
+	stream.close?.();
+	return null;
 }
 
 /** What `getDocument` is given for a streamed PDF. */

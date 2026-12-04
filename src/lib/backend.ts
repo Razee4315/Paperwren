@@ -138,9 +138,13 @@ interface Backend {
 	forgetFolder(folder: Folder): void;
 	/** Files the system asks the app to open (desktop: a double-clicked
 	 * document, "Open with Paperwren"): the ones it was started with,
-	 * and on a Mac the ones that come while it runs. Returns an
+	 * and on a Mac the ones that come while it runs. `refused` is told
+	 * the names of files it was asked to open but cannot. Returns an
 	 * unsubscribe. */
-	onOpenFiles(open: (requests: OpenRequest[]) => void): () => void;
+	onOpenFiles(
+		open: (requests: OpenRequest[]) => void,
+		refused?: (names: string[]) => void,
+	): () => void;
 	/** The pictures in the folder a picture was opened from, itself
 	 * included, in name order. Empty where the folder cannot be read (a
 	 * phone is handed one file, not the folder around it). */
@@ -1040,18 +1044,20 @@ async function requestForPicked(
 
 /** A file's size and date by its path. On a computer the app's own
  * command answers (shellFiles.ts: the fs plugin refused any path through
- * a dot folder on Linux and macOS, #107); on a phone, the fs plugin. */
-async function pathInfo(path: string): Promise<DocumentInfo> {
+ * a dot folder on Linux and macOS, #107), off the main thread, for a
+ * file of any type; on a phone, the fs plugin. Only where the command
+ * refuses the path (on Windows one given as `\\server\share`) is the fs
+ * plugin's `stat` asked, and only when `fallback` allows: that command
+ * runs on the main thread, and a share can take seconds to answer. */
+async function pathInfo(path: string, fallback = true): Promise<DocumentInfo> {
 	const plugin = async (): Promise<DocumentInfo> => {
 		const { stat } = await loadFs();
 		const found = await stat(path);
 		return { size: found.size, modified: found.mtime?.getTime() ?? null };
 	};
 	if (window.__paperwrenAndroid) return plugin();
-	return shellFirst(
-		() => invoke<DocumentInfo>("document_info", { path }),
-		plugin,
-	);
+	const shell = () => invoke<DocumentInfo>("document_info", { path });
+	return fallback ? shellFirst(shell, plugin) : shell();
 }
 
 /** A file whole by its path, on a computer: through the app's own
@@ -1074,13 +1080,15 @@ const imageExtensions = () => {
 };
 
 /** A desktop file as an open request. Its size is asked for so a very
- * large file can be warned about before it is read; a refused stat
- * leaves it unknown. */
+ * large file can be warned about before it is read; a refused ask
+ * leaves it unknown. Asked of the app's command only, never of the fs
+ * plugin's main-thread `stat`: a drop of many files asks for each at
+ * once, and the window froze while a slow drive answered. */
 async function requestForPath(path: string): Promise<OpenRequest> {
 	const name = path.split(/[\\/]/).pop() || path;
 	let size = 0;
 	try {
-		size = (await pathInfo(path)).size;
+		size = (await pathInfo(path, false)).size;
 	} catch {
 		// Unknown size: the read reports the real length.
 	}
@@ -1267,14 +1275,20 @@ const tauriBackend: Backend = {
 		if (folder.source.kind === "tree")
 			window.__paperwrenAndroidExtras?.releaseFolder(folder.source.uri);
 	},
-	onOpenFiles(open) {
+	onOpenFiles(open, refused) {
 		// Android delivers files through intents (see index.html).
 		if (window.__paperwrenAndroid) return () => {};
 		// The shell hands each waiting file over once, so a file is never
-		// opened twice however often it is asked.
+		// opened twice however often it is asked. Files it was asked to
+		// open but cannot (gone, a type the app does not open, on Windows a
+		// \\server\share path) are named, so the reader is told.
 		const take = () => {
-			invoke<string[]>("launch_files")
-				.then((paths) => Promise.all(paths.map(requestForPath)))
+			invoke<{ files: string[]; refused: string[] }>("launch_files")
+				.then(({ files, refused: names }) => {
+					if (names.length)
+						refused?.(names.map((path) => path.split(/[\\/]/).pop() || path));
+					return Promise.all(files.map(requestForPath));
+				})
 				.then((requests) => {
 					if (requests.length) open(requests);
 				})

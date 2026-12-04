@@ -16,7 +16,11 @@ import {
 	strayGrants,
 	updateEntry,
 } from "@/lib/recents";
-import { createStoredValue, storeFailed } from "@/lib/storedValue";
+import {
+	createStoredValue,
+	registerFlush,
+	storeFailed,
+} from "@/lib/storedValue";
 import { forgetThumb, moveThumb } from "@/lib/thumbs";
 import {
 	type Position,
@@ -586,6 +590,17 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			flushPositions();
 		};
 	}, [flushPositions]);
+
+	// And the app about to end without a word to the page (an update
+	// installing): the positions go in, and the write is waited for.
+	useEffect(
+		() =>
+			registerFlush(() => {
+				flushPositions();
+				return saved.current;
+			}),
+		[flushPositions],
+	);
 
 	const togglePin = useCallback<RecentsApi["togglePin"]>(
 		(id) =>

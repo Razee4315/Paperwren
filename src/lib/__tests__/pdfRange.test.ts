@@ -168,4 +168,93 @@ describe("pdfRange", () => {
 		transport.abort();
 		expect(close).toHaveBeenCalledTimes(1);
 	});
+
+	/** A phone's bridge over a file of `size` bytes whose head is `head`. */
+	function bridgeOver(size: number, head: string) {
+		const bytes = new TextEncoder().encode(head);
+		const closeRange = vi.fn();
+		const readRange = vi.fn(
+			(_target: string, offset: number, length: number) => {
+				const out = new Uint8Array(length);
+				out.set(bytes.subarray(offset, offset + length));
+				return toBase64(out);
+			},
+		);
+		mockWindow({ fileSize: () => size, readRange, closeRange });
+		return { closeRange, readRange };
+	}
+	// A PDF's first bytes, built from character codes (AGENTS.md).
+	const PDF_HEAD = String.fromCharCode(37, 80, 68, 70, 45);
+	const isPdf = (head: ArrayBuffer) =>
+		new TextDecoder().decode(new Uint8Array(head).subarray(0, 5)) === PDF_HEAD;
+
+	it("closes what it opened to ask when a file is read whole after all", async () => {
+		const uri = { kind: "uri", uri: "content://docs/small" } as const;
+		// Small: read whole. Asking for its size opened it on the phone.
+		let bridge = bridgeOver(1000, "x");
+		let mod = await import("../pdfRange");
+		expect(await mod.largePdfSource(uri, isPdf, 4096)).toBeNull();
+		expect(bridge.closeRange).toHaveBeenCalledWith("content://docs/small");
+
+		// Large, but not a PDF.
+		vi.resetModules();
+		bridge = bridgeOver(8192, "PK\u0003\u0004");
+		mod = await import("../pdfRange");
+		expect(await mod.largePdfSource(uri, isPdf, 4096)).toBeNull();
+		expect(bridge.closeRange).toHaveBeenCalledOnce();
+
+		// Empty: no source at all.
+		vi.resetModules();
+		bridge = bridgeOver(0, "");
+		mod = await import("../pdfRange");
+		expect(await mod.largePdfSource(uri, isPdf, 4096)).toBeNull();
+		expect(bridge.closeRange).toHaveBeenCalledOnce();
+
+		// Its head cannot be read: the error is the caller's, the file closed.
+		vi.resetModules();
+		bridge = bridgeOver(8192, "");
+		bridge.readRange.mockImplementation(() => null as unknown as string);
+		mod = await import("../pdfRange");
+		await expect(mod.largePdfSource(uri, isPdf, 4096)).rejects.toThrow(
+			"unreadable",
+		);
+		expect(bridge.closeRange).toHaveBeenCalledOnce();
+	});
+
+	it("hands on a large PDF open, for the viewer to close", async () => {
+		const bridge = bridgeOver(8192, PDF_HEAD);
+		const mod = await import("../pdfRange");
+		const source = await mod.largePdfSource(
+			{ kind: "uri", uri: "content://docs/big" },
+			isPdf,
+			4096,
+		);
+		expect(source?.size).toBe(8192);
+		expect(bridge.closeRange).not.toHaveBeenCalled();
+		source?.close?.();
+		expect(bridge.closeRange).toHaveBeenCalledWith("content://docs/big");
+	});
+
+	it("lets Rust close a file once the last reader of it closes", async () => {
+		mockWindow({}, true);
+		const invoke = vi.fn(async (command: string, _args?: unknown) =>
+			command === "file_size" ? 8192 : undefined,
+		);
+		vi.doMock("@tauri-apps/api/core", () => ({ invoke }));
+		const mod = await import("../pdfRange");
+		const path = { kind: "path", path: "/docs/big.pdf" } as const;
+		const first = await mod.streamSource(path);
+		const second = await mod.streamSource(path);
+		const closes = () =>
+			invoke.mock.calls.filter(([command]) => command === "close_file_range");
+
+		first?.close?.();
+		first?.close?.();
+		expect(closes()).toHaveLength(0);
+		second?.close?.();
+		expect(closes()).toEqual([["close_file_range", { path: "/docs/big.pdf" }]]);
+		second?.close?.();
+		expect(closes()).toHaveLength(1);
+		vi.doUnmock("@tauri-apps/api/core");
+	});
 });
