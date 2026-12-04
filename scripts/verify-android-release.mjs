@@ -8,20 +8,25 @@
  * 2. Every 64-bit .so is 16 KB page aligned (Play requirement for
  *    apps targeting Android 15+): each PT_LOAD segment must have
  *    p_align >= 16384.
- * 3. The APK's manifest requests no permissions,
+ * 3. Each APK's manifest requests no permissions,
  *    targets API >= 36, and has a version code (read with aapt2 when
  *    the build tools are available).
+ * 4. The arm64-only APK, when given, holds native code for arm64-v8a
+ *    and nothing else, 16 KB aligned. It is the smaller download for
+ *    side-loading and for catalogues with a size limit.
  *
- * Usage: node scripts/verify-android-release.mjs <app.aab> <app.apk>
+ * Usage: node scripts/verify-android-release.mjs <app.aab> <app.apk> [<arm64.apk>]
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { unzipSync } from "fflate";
 
-const [aabPath, apkPath] = process.argv.slice(2);
+const [aabPath, apkPath, arm64Path] = process.argv.slice(2);
 if (!aabPath || !apkPath) {
-	console.error("Usage: verify-android-release.mjs <app.aab> <app.apk>");
+	console.error(
+		"Usage: verify-android-release.mjs <app.aab> <app.apk> [<arm64.apk>]",
+	);
 	process.exit(1);
 }
 
@@ -77,6 +82,24 @@ for (const abi of REQUIRED_ABIS) {
 	if (!abis.has(abi)) problems.push(`AAB has no native code for ${abi}`);
 }
 
+// 4: the arm64-only APK carries one ABI, aligned like the bundle's.
+if (arm64Path) {
+	const apk = unzipSync(readFileSync(arm64Path), {
+		filter: (f) => f.name.startsWith("lib/") && f.name.endsWith(".so"),
+	});
+	const found = new Set();
+	for (const [name, bytes] of Object.entries(apk)) {
+		found.add(name.split("/")[1]);
+		const { is64, align } = elfLoadAlign(bytes);
+		if (!is64 || align < PAGE)
+			problems.push(`arm64 APK ${name}: PT_LOAD align ${align}`);
+	}
+	const list = [...found].sort().join(", ") || "none";
+	if (list !== "arm64-v8a")
+		problems.push(`arm64 APK should hold only arm64-v8a, has ${list}`);
+	else console.log("ok  arm64 APK holds arm64-v8a only");
+}
+
 // 3: manifest, via aapt2 from the newest installed build tools.
 function findAapt2() {
 	const home = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
@@ -99,31 +122,37 @@ const aapt2 = findAapt2();
 if (!aapt2) {
 	console.warn("warn  aapt2 not found: skipping manifest checks");
 } else {
-	const badging = execFileSync(aapt2, ["dump", "badging", apkPath], {
-		encoding: "utf8",
-		maxBuffer: 16 * 1024 * 1024,
-	});
-	const pkg = badging.match(
-		/package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'/,
-	);
-	const target = badging.match(/targetSdkVersion:'(\d+)'/);
-	const perms = [...badging.matchAll(/uses-permission: name='([^']+)'/g)].map(
-		(m) => m[1],
-	);
-	if (!pkg) problems.push("aapt2 could not read the package line");
-	else console.log(`ok  ${pkg[1]} versionName ${pkg[3]} versionCode ${pkg[2]}`);
-	if (!target || Number(target[1]) < MIN_TARGET_SDK)
-		problems.push(
-			`targetSdkVersion ${target?.[1] ?? "?"} is below Play's ${MIN_TARGET_SDK}`,
+	for (const path of [apkPath, arm64Path].filter(Boolean)) {
+		const badging = execFileSync(aapt2, ["dump", "badging", path], {
+			encoding: "utf8",
+			maxBuffer: 16 * 1024 * 1024,
+		});
+		const pkg = badging.match(
+			/package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'/,
 		);
-	else console.log(`ok  targetSdkVersion ${target[1]}`);
-	const extra = perms.filter((p) => !ALLOWED_PERMISSIONS.includes(p));
-	if (extra.length) problems.push(`Manifest requests: ${extra.join(", ")}`);
-	else console.log("ok  no permissions requested");
+		const target = badging.match(/targetSdkVersion:'(\d+)'/);
+		const perms = [...badging.matchAll(/uses-permission: name='([^']+)'/g)].map(
+			(m) => m[1],
+		);
+		console.log(`--  ${path}`);
+		if (!pkg) problems.push(`${path}: aapt2 could not read the package line`);
+		else
+			console.log(`ok  ${pkg[1]} versionName ${pkg[3]} versionCode ${pkg[2]}`);
+		if (!target || Number(target[1]) < MIN_TARGET_SDK)
+			problems.push(
+				`${path}: targetSdkVersion ${target?.[1] ?? "?"} is below Play's ${MIN_TARGET_SDK}`,
+			);
+		else console.log(`ok  targetSdkVersion ${target[1]}`);
+		const extra = perms.filter((p) => !ALLOWED_PERMISSIONS.includes(p));
+		if (extra.length)
+			problems.push(`${path}: manifest requests ${extra.join(", ")}`);
+		else console.log("ok  no permissions requested");
+	}
 }
 
 const mb = (p) => (statSync(p).size / 1024 / 1024).toFixed(1);
 console.log(`info AAB ${mb(aabPath)} MB, universal APK ${mb(apkPath)} MB`);
+if (arm64Path) console.log(`info arm64 APK ${mb(arm64Path)} MB`);
 
 if (problems.length) {
 	console.error(`\nRelease check failed:\n- ${problems.join("\n- ")}`);

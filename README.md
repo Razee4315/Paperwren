@@ -37,7 +37,7 @@ Grab the file for your device from the [latest release](https://github.com/Razee
 |---|---|---|
 | Windows 10 and 11 | `Paperwren_<version>_x64-setup.exe` or `.msi` | Double-click a document and it just opens |
 | Mac, Apple silicon or Intel | `Paperwren_<version>_universal.dmg` | Apple hasn't notarized it, so the first time, go to System Settings, Privacy & Security, and press Open Anyway |
-| Android 8 and later | `Paperwren-v<version>-android.apk` | Use "Open with" from any app, or share a file into it |
+| Android 8 and later | `Paperwren-v<version>-android.apk`, or the smaller `-android-arm64.apk` for 64-bit ARM phones, which is most of them | Use "Open with" from any app, or share a file into it |
 
 ## It opens the stuff people send you
 
