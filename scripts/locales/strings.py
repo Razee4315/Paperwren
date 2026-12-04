@@ -871,3 +871,7 @@ ROWS += ISSUE_FIXES_ROWS
 # Localized open-failure messages (separate named and unnamed templates).
 from audit_fixes import REPLACED as AUDIT_FIXES_REPLACED, ROWS as AUDIT_FIXES_ROWS
 ROWS = [row for row in ROWS if row[0] not in AUDIT_FIXES_REPLACED] + AUDIT_FIXES_ROWS
+
+# Android start fixes: no reopen after the page died, shared text.
+from android_lifecycle_batch import ROWS as ANDROID_LIFECYCLE_BATCH_ROWS
+ROWS += ANDROID_LIFECYCLE_BATCH_ROWS

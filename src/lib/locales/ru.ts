@@ -1414,4 +1414,7 @@ export const ru: Table = {
 		many: "В документе {n} страниц",
 		other: "В документе страниц: {n}",
 	},
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren пришлось перезапустить, поэтому последний документ не открыт снова",
+	"Couldn't open the shared text": "Не удалось открыть отправленный текст",
 };

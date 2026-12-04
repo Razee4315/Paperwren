@@ -1366,4 +1366,7 @@ export const ur: Table = {
 		one: "دستاویز میں {n} صفحہ ہے",
 		other: "دستاویز میں {n} صفحات ہیں",
 	},
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren کو دوبارہ شروع ہونا پڑا، اس لیے آخری دستاویز دوبارہ نہیں کھولی گئی",
+	"Couldn't open the shared text": "شیئر کیا گیا متن نہیں کھل سکا",
 };

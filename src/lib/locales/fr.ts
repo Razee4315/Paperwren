@@ -1397,4 +1397,7 @@ export const fr: Table = {
 		one: "Le document compte {n} page",
 		other: "Le document compte {n} pages",
 	},
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren a dû redémarrer et n'a donc pas rouvert le dernier document",
+	"Couldn't open the shared text": "Impossible d'ouvrir le texte partagé",
 };
