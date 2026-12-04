@@ -1,6 +1,7 @@
 import type { Update } from "@tauri-apps/plugin-updater";
 import { useSyncExternalStore } from "react";
 import { isDesktop, isTauri } from "./env";
+import { flushAllStores } from "./storedValue";
 
 /** A computer updates the app itself, from the GitHub release feed in
  * tauri.conf.json; a phone updates through its store. ?updates shows
@@ -80,13 +81,23 @@ const restart: Restart = async () =>
 	(await import("@tauri-apps/plugin-process")).relaunch();
 
 /** Download the version found, install it and start it. On Windows the
- * installer closes the app itself; elsewhere it restarts here. */
-export async function installUpdate(relaunch: Restart = restart) {
+ * installer closes the app itself, at once and with no word to the page
+ * (no `pagehide`), so what waits to be written (where the reader is, a
+ * setting, a mark) is written first and waited for (`flush`). Ask the
+ * leave guards before calling this (Updates.tsx): work not saved is lost
+ * as surely as by closing the window. */
+export async function installUpdate(
+	relaunch: Restart = restart,
+	flush: () => Promise<boolean> = flushAllStores,
+) {
 	const update = found;
 	if (!update || state.phase === "installing") return;
 	const version = update.version;
 	set({ phase: "installing", version, percent: null });
 	try {
+		// A write that fails here has said so itself (Try again); the
+		// update goes on, as closing the window would.
+		await flush().catch(() => false);
 		let total = 0;
 		let done = 0;
 		await update.downloadAndInstall(

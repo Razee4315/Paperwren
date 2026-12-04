@@ -647,3 +647,81 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** `PdfView.tsx` locks `resizeAnchor` early on window/orientation change, extends settle to 350 ms, accumulates width changes, uses non-negative resize offsets with a `currentPageNumber` fallback, syncs post-pinch settle, and cancels only on deliberate scroll/navigation (wheel, nav keys, >24 px drag, jumps). `SlidesView.tsx` and `DocxView.tsx` capture the steady slide/page + within-element fraction (or scroll ratio in DOCX reading view) immediately on resize, ignore clamped mid-rotation scroll events, and restore synchronously on scale commit plus a 350 ms settle check.
 - **Visible change:** yes — rotating between portrait and landscape (including after zooming) keeps the current page/slide across PDF, PPTX, and DOCX.
 - **Confirm on:** Vite dev server (checked in headless browser) and Android phone (PDF, PPTX, and DOCX at page 4+: portrait -> landscape -> zoom -> portrait).
+
+---
+
+## Documents in dot folders on Linux and macOS (`#107`)
+
+### Desktop reads go through the app's own commands (`fix/linux-dot-folder-open`)
+
+- **Before:** on a computer the page read a document with the fs plugin (`readFile`), took its size and date with `stat`, and listed the pictures beside it with `readDir`. On Linux and macOS, tauri-plugin-fs 2.7.1 matches its `**` scope with `require_literal_leading_dot` on, so it refused every path through a folder whose name starts with a dot. A document from ZapFast (`~/.cache/zapfast/media/...`), or from any `~/.cache`, `~/.var` or `~/.config` folder, opened from a file manager, "Open with" or Recent files, failed with "Couldn't read the file" and a **Locate file** button. PDFs over 8 MiB opened, because they stream through the Rust `read_file_range`. The changed-file notice and stepping to the next picture failed quietly for such files. Windows was not affected: the plugin turns the rule off there.
+- **Now:** on a computer the page reads a path, or a managed copy, through three app commands in `src-tauri/src/lib.rs`: `read_document` (the whole file as raw bytes, at most 250 MiB, refused before reading when larger), `document_info` (size and modified date, for the large-file warning and the changed-file notice) and `files_beside` (the pictures in the document's own folder, no deeper, hidden files skipped). Each checks the path with `readable()`, as `read_file_range` does: an absolute path to an existing file of a document type the app opens, on this computer, not one of the app's own files once links are resolved. The names of the folders on the way do not matter. `~/.ssh` and `~/.gnupg` stay closed: their files are not document types, and `requireLiteralLeadingDot` is left on. Where a command refuses a path by its own rules (a type the app does not open, or on Windows a network share), the page asks the fs plugin as before (`src/lib/shellFiles.ts`), so nothing that opened before stops opening. Android is unchanged: `content://` documents and managed copies are still read through the fs plugin.
+- **Visible change:** yes, on Linux and macOS: documents in dot folders open, reopen from Recent files after a restart, show the changed-file notice, and pictures there step to their neighbours. None on Windows or Android.
+- **Confirm on:**
+  - Linux (CI AppImage): `cp a.pdf ~/.cache/x.pdf && ./Paperwren.AppImage ~/.cache/x.pdf` opens a PDF under 8 MiB (it failed before), and one over 8 MiB still opens. A DOCX, an XLSX and a picture in `~/.cache/x/` open; the arrow keys step between two pictures there. Close the app and reopen each from Recent files. Change the PDF on disk and focus the window: the changed-file notice shows. A ZapFast attachment opens from ZapFast.
+  - macOS: a document in `~/.cache` or `~/.config` opens from Finder (Cmd+Shift+. shows hidden folders) and from Recent files after a restart.
+  - Windows release: documents open from a local folder, a mapped network drive and a `\\server\share` path. Open a large DOCX and XLSX and compare the open time with 1.11.0. Recent files, the changed-file notice and picture stepping still work.
+  - Android phone: no change expected. Open from another app and from the picker, and reopen from Recent files.
+- **Checked:** Vite dev server only, as a regression check (the browser backend does not use these commands): a PDF, a DOCX and a PNG still open.
+
+---
+
+## Desktop native fixes (December native audit)
+
+Found in the December native audit. Branch `fix/desktop-native-batch`, on top of the #107 fix. Checked in the Vite dev server only, where none of the native paths run; everything below needs a CI build.
+
+### Documents on a mapped network drive open again (Windows)
+
+- **Before:** since `c0f469a`, every document check in `src-tauri/src/open.rs` resolved the path (`canonicalize`) and refused the result unless it was on a drive letter. Windows resolves a file on a mapped drive (`Z:\report.pdf`) to `\\?\UNC\server\share\report.pdf`, so it was refused: a double-click or "Open with" opened nothing and said nothing, PDFs over 8 MiB failed to stream, and Open in default app, Show in folder, Rename and Browse this folder failed. After #107 the whole read fell back to the fs plugin, so small files opened, but the size, the changed-file notice and the pictures beside one went through the same check.
+- **Now:** the path as given must still be on a drive letter: a `\\server\share` path is refused before anything is reached, as before. Once resolved, a `\\?\UNC\` path is taken when the given path was on a drive letter (`resolved_on_this_computer`), since the reader connected that drive. The same holds for `list_folder` and `files_beside`. For Explorer, `shell_path` turns `\\?\UNC\server\share\x` into `\\server\share\x`.
+- **Visible change:** yes, on Windows with a mapped drive.
+- **Confirm on:** Windows release, with a share mapped as `Z:`: double-click a PDF and a DOCX there with the app closed and while it runs; open a PDF over 8 MiB; Open in default app, Show in folder (the file is selected), Rename; Browse this folder on `Z:\`; step between two pictures; change a file on disk and see the changed-file notice. A `\\server\share\x.pdf` path typed in "Open with" is still refused, now with a message (next entry).
+
+### A file a start cannot open is said (desktop)
+
+- **Before:** a file named on the command line (a double-click, "Open with", a second start) that the app would not open (gone, a type it does not open, a `\\server\share` path) was dropped without a word.
+- **Now:** `launch_files` answers `{ files, refused }`. The page opens the files and shows "“name” could not be read." for the refused ones (one message; up to three names in it). The string already existed; no new translation.
+- **Visible change:** yes, a message where there was nothing.
+- **Confirm on:** Windows release: "Open with" Paperwren on a file in `\\server\share\` (message), on a deleted file from a shortcut (message), and on a normal PDF (opens, no message). Linux: `Paperwren.AppImage missing.pdf`. Both with the app closed and while it runs.
+
+### Install and restart asks first and writes what waits (desktop)
+
+- **Before:** "Install and restart" called the updater at once. On Windows the installer ends the app with `exit(0)`, so no leave guard asked about a form being filled or pages in a new order, and no `pagehide` ran: a reading position not yet in Recent files, a setting changed within its write delay, or a mark made in the last 250 ms was lost.
+- **Now:** the button goes through `askLeave(null, …)` like closing the window, and brings the document a question is about into view. Before the download starts, `installUpdate` waits for `flushAllStores()` (`src/lib/storedValue.ts`): every stored value writes what waits, Recent files puts in the reading positions held apart and waits for its write, and each open document's marks are written and waited for. A failed write has said so itself; the update goes on.
+- **Visible change:** yes, with unsaved work: the "Leave without saving?" question shows first.
+- **Confirm on:** Windows release with a newer test release on the feed: scroll a PDF to page 30, press Install and restart within 5 s, and after the restart the PDF opens at page 30. With a half-filled form in Fill & sign, Install and restart asks first; Keep editing stays. macOS and Linux: the same, with the restart through `relaunch`.
+
+### A closed PDF lets go of its file (desktop and phone)
+
+- **Before:** `read_file_range` keeps up to 8 files open for the next piece of a large PDF, and closed them only when another PDF was read. Nothing told Rust a document had closed, and a PDF that turned out too small to stream (or not a PDF) left its file open after its size was asked. On Windows the folder of a closed PDF could not be renamed and a USB drive was "in use". On a phone, asking a `content://` document's size opened a descriptor that stayed open for a small PDF.
+- **Now:** a new app command, `close_file_range`, closes the file of one path; `file_size` and `close_file_range` also close files idle for 30 s. `pdfRange.ts` calls it when the last reader of a path closes. The viewer closes its stream when the document closes, is read again, or was closed while it opened; `largePdfSource` closes a source it does not hand on. On a phone the same close reaches the existing `closeRange` of the bridge; no Kotlin change.
+- **Visible change:** yes, on Windows: the folder and the drive are free once the PDF is closed.
+- **Confirm on:** Windows release: open a PDF over 8 MiB, close its tab, rename its folder in Explorer at once; open one from a USB drive, close it, eject. Reopen the same PDF in two tabs, close one: the other still turns pages. Phone: open a small and a large PDF from Files, close them; nothing else changes.
+
+### The save dialog belongs to the window (desktop)
+
+- **Before:** `save_as` opened the system save dialog with no parent window: on Windows it was not modal (the app could be used under it, and a second Save copy opened a second dialog), and on Linux it could open behind the window.
+- **Now:** the dialog is given the calling window as its parent (`set_parent`).
+- **Visible change:** yes: the save dialog stays over the app and the app waits for it.
+- **Confirm on:** Windows release and Linux (GNOME and KDE): Save a copy from Fill & sign and from Organize pages; the dialog is in front and the window does not take clicks under it on Windows.
+
+### A second start no longer waits on the disk on the main thread (desktop)
+
+- **Before:** a second start (a double-click while the app runs) and a macOS open event checked each file (`canonicalize`, `is_file`) on the main thread. On a sleeping network drive that froze the window for seconds, and on Windows the second start gave up after 10 s.
+- **Now:** the window is brought forward at once, while the second start's right to focus it holds; the files are checked with `spawn_blocking` and then handed over as before. macOS checks its open events the same way.
+- **Visible change:** only on a slow drive: the window comes forward at once and the tab follows.
+- **Confirm on:** Windows release: double-click several documents in Explorer while the app runs; they open as tabs and the window comes forward. With a mapped drive that has gone to sleep. macOS: open a document from Finder while the app runs. Linux: the same from the file manager.
+
+### Sizes come from the app's command, off the main thread (desktop)
+
+- **Before:** after #107 the size of a document being opened came from `document_info`, but where it refused a path (a type the app does not open, a `\\server\share` path), the page asked the fs plugin's `stat`, a command that runs on the main thread, once per file of a drop.
+- **Now:** `document_info` answers for a file of any type on this computer (not the app's own files, not a `\\server\share` path; a size and a date tell nothing the fs plugin's `stat` did not). Opening a file asks only `document_info`. The changed-file notice still falls back to `stat` for a `\\server\share` path, as before.
+- **Visible change:** no; a dropped file of an unknown type still gets the large-file warning.
+- **Confirm on:** Windows release: drop 20 files at once, among them a large `.iso`: the warning shows for it and the window does not stall.
+
+### Open and Show in folder leave no zombies (macOS and Linux)
+
+- **Before:** `open` and `xdg-open` were started and never waited for, so each Open in default app or Show in folder left a zombie process until the app ended.
+- **Now:** a thread waits for each one.
+- **Visible change:** no.
+- **Confirm on:** Linux: use Open in default app ten times, then `ps -o stat,cmd --ppid $(pgrep -f Paperwren)` shows no `Z` lines. macOS: the same with `ps`.

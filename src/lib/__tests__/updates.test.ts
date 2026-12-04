@@ -71,6 +71,47 @@ describe("updates", () => {
 		expect(seen).toEqual([100]);
 	});
 
+	it("writes what waits before the installer can end the app", async () => {
+		const update = fakeUpdate();
+		await checkForUpdate(true, async () => update);
+		const order: string[] = [];
+		vi.mocked(update.downloadAndInstall).mockImplementationOnce(async () => {
+			order.push("install");
+		});
+		let release = () => {};
+		const flush = vi.fn(
+			() =>
+				new Promise<boolean>((done) => {
+					release = () => {
+						order.push("flushed");
+						done(true);
+					};
+				}),
+		);
+		const relaunch = vi.fn(async () => {});
+		const installing = installUpdate(relaunch, flush);
+		// A second press while it runs does nothing.
+		await installUpdate(relaunch, flush);
+		expect(flush).toHaveBeenCalledOnce();
+		await Promise.resolve();
+		expect(update.downloadAndInstall).not.toHaveBeenCalled();
+		release();
+		await installing;
+		expect(order).toEqual(["flushed", "install"]);
+		expect(relaunch).toHaveBeenCalledOnce();
+	});
+
+	it("installs even when a write could not be made", async () => {
+		const update = fakeUpdate();
+		await checkForUpdate(true, async () => update);
+		const relaunch = vi.fn(async () => {});
+		await installUpdate(relaunch, async () => {
+			throw new Error("store gone");
+		});
+		expect(update.downloadAndInstall).toHaveBeenCalledOnce();
+		expect(relaunch).toHaveBeenCalledOnce();
+	});
+
 	it("says so when the install fails, and stays put", async () => {
 		await checkForUpdate(true, async () => fakeUpdate(true));
 		const relaunch = vi.fn(async () => {});
