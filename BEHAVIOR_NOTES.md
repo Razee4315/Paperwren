@@ -656,3 +656,10 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** the pads hand back the signature and whether to keep it; Fill & sign keeps it and shows the list the store returns. Keeping and forgetting use `commit`, so a write that fails is taken back and rejects. A failed keep says "Couldn't keep it on this device" with Try again; the signature is still used on this page. Chooser pictures are named "Signature 1", "Initials 2", "Stamp 3" and so on. The swatch is 20 px, the size of the icons beside it.
 - **Visible change:** yes. The chooser never lists more than is stored, and a failed keep is said at once.
 - **Confirm on:** checked in the Vite dev server in headless Chrome (desktop and phone layouts; a failing store made with a `localStorage.setItem` that throws). Windows release and phone: make 8 signatures, reload, the chooser shows the same list; More on a phone shows small swatches. Screen reader: each chooser picture is read with its own number.
+
+### A message no longer covers the hint's Cancel on a phone
+
+- **Before:** on a phone, Fill & sign's floating hint ("Tap where to sign", Cancel) sits just above the tools, where every message is shown. A message such as "Couldn't keep it on this device" covered Cancel for its 6 seconds, so a tap on Cancel did nothing until it went. The browser test for a failed keep (412 px wide) waited behind it and failed.
+- **Now:** while that hint is shown, messages sit above it (`--toast-bottom`, set with `body:has(...)` from `Tools.module.css`). Without `:has` (old WebViews) they sit where they always did.
+- **Visible change:** yes, on a phone only: a message shown with the hint is about 64 px higher.
+- **Confirm on:** checked in the Vite dev server in headless Chrome at 412 x 915 (the message's foot at 763 px, the hint's top at 792 px). Phone: with the hint up, any message shows above it and Cancel can still be tapped.
