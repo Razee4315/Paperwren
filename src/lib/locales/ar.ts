@@ -1413,4 +1413,7 @@ export const ar: Table = {
 	"Couldn't open a new window": "تعذّر فتح نافذة جديدة",
 	"Close the other Paperwren windows to install the update":
 		"أغلق نوافذ Paperwren الأخرى لتثبيت التحديث",
+	"Paperwren had to restart, so it did not reopen the last document":
+		"اضطُر Paperwren إلى إعادة التشغيل، لذا لم يُعِد فتح المستند الأخير",
+	"Couldn't open the shared text": "تعذّر فتح النص المُشارَك",
 };

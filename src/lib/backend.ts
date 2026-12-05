@@ -297,6 +297,10 @@ declare global {
 			/** Whether an incoming intent document is still on its way to the
 			 * page. Added after 1.8.1. */
 			incoming?(): boolean;
+			/** The page died the last time the app ran (the shell started
+			 * it again, or closed after a second time). True once, then
+			 * false. Added after 1.11.0. */
+			restartedAfterCrash?(): boolean;
 		};
 		/** MainActivity's answers to pickFolder / listFolder. */
 		__paperwrenSaved?: (token: string, result: unknown) => void;

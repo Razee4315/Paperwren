@@ -1402,4 +1402,7 @@ export const fr: Table = {
 	"Couldn't open a new window": "Impossible d'ouvrir une nouvelle fenêtre",
 	"Close the other Paperwren windows to install the update":
 		"Fermez les autres fenêtres de Paperwren pour installer la mise à jour",
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren a dû redémarrer et n'a donc pas rouvert le dernier document",
+	"Couldn't open the shared text": "Impossible d'ouvrir le texte partagé",
 };

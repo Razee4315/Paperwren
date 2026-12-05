@@ -211,6 +211,10 @@ function validateActivity(src) {
 		"fun decodePicture(base64: String, token: String)",
 		"fun saveAbort(token: String)",
 		"fun closeRange()",
+		// The share filter takes text/plain, and a shared link or quote
+		// comes as words, not a file: the activity must read them.
+		"Intent.EXTRA_TEXT",
+		"fun restartedAfterCrash()",
 		"__paperwrenDecoded",
 		"__paperwrenSpoken",
 		"__paperwrenVolumeKey",

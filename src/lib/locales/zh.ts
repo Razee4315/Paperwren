@@ -1276,4 +1276,7 @@ export const zh: Table = {
 	"Couldn't open a new window": "无法打开新窗口",
 	"Close the other Paperwren windows to install the update":
 		"请关闭其他 Paperwren 窗口以安装更新",
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren 已重新启动，因此没有重新打开上一个文档",
+	"Couldn't open the shared text": "无法打开分享的文本",
 };

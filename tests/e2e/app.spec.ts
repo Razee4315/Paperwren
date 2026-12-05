@@ -65,6 +65,46 @@ test("recents survive a reload and reopen", async ({ page }) => {
 	);
 });
 
+test("the last document is not reopened once after the page died", async ({
+	page,
+}) => {
+	// The Android shell says, once, that the page died last time.
+	await page.addInitScript(() => {
+		(
+			window as unknown as { __paperwrenAndroidExtras: Record<string, unknown> }
+		).__paperwrenAndroidExtras = {
+			restartedAfterCrash: () => {
+				const crashed = sessionStorage.getItem("crashed") === "1";
+				sessionStorage.removeItem("crashed");
+				return crashed;
+			},
+		};
+	});
+	await boot(page, { settings_v2: { reopenLast: true } });
+	await openFixture(page, "sample.pdf");
+	await expect(page.getByTestId("viewer")).toContainText(
+		"Paperwren test page 1 of 3",
+		{ timeout: 20_000 },
+	);
+	await page.getByTestId("viewer-back").click();
+	// An ordinary start reopens it.
+	await page.reload();
+	await expect(page.getByTestId("viewer")).toBeVisible({ timeout: 20_000 });
+	await page.getByTestId("viewer-back").click();
+	// After the page died it stays on Home, and says why.
+	await page.evaluate(() => sessionStorage.setItem("crashed", "1"));
+	await page.reload();
+	await expect(page.getByTestId("toast")).toContainText(
+		"did not reopen the last document",
+	);
+	await expect(page.getByTestId("home")).toBeVisible();
+	await expect(page.getByTestId("viewer")).toHaveCount(0);
+	await expect(page.getByTestId("recent").first()).toContainText("sample.pdf");
+	// Only that once.
+	await page.reload();
+	await expect(page.getByTestId("viewer")).toBeVisible({ timeout: 20_000 });
+});
+
 test("search, filter, pin and remove recents", async ({ page }) => {
 	await boot(page);
 	for (const f of ["sample.pdf", "sample.csv"]) {

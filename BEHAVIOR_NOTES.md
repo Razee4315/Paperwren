@@ -764,3 +764,35 @@ Desktop only. Android and iOS are unchanged. Checked only in the Vite dev server
 - **Now:** each window has its own unsaved-work guard and asks on close. Closing a window that is not the last ends only that window. Closing the last one ends the app, as before.
 - **Visible change:** no for one window.
 - **Confirm on:** every desktop release: close a second window with an unsaved tool; close the last window.
+
+## Android starts after the process was stopped (`fix/android-lifecycle-batch`, 2026-12-05)
+
+Found in the December native audit. Checked in the Vite dev server only where an entry says so; the Kotlin side compiles only in CI and nothing here has run on a phone. To stop the process the way Android does under memory pressure: put Paperwren in the background with Home, then `adb shell am kill app.paperwren.docs`, then return to it from recent apps. (`am kill` only stops a process in the background; `am force-stop` also clears the task and is not the same test.)
+
+### Full screen and volume keys after a re-created activity
+
+- **Before:** `onSaveInstanceState` saved `barsHidden` and `volumeKeysTurn`, and a re-created `onCreate` restored them and hid the bars again. The page itself starts afresh at Home after the process was stopped, and only a viewer (`Shell.tsx`) or a slide show (`Present.tsx`) ever turns them off. So Home could come back with no status or navigation bar, and the volume keys turned no page and changed no volume. A slide show's sideways lock (`SCREEN_ORIENTATION_SENSOR_LANDSCAPE`) could also stay on Home. This also replaces the "restored `onCreate`" part of the #106 full-screen entry above.
+- **Now:** only the picker and save tokens are saved and restored. A re-created activity sets `requestedOrientation` to `SCREEN_ORIENTATION_UNSPECIFIED`. A viewer that opens asks for the volume keys itself, as on any start; full screen starts off.
+- **Visible change:** yes, after the process was stopped: bars, volume keys and rotation work normally on Home.
+- **Confirm on:** phone. Turn on Settings > volume keys turn pages, open a PDF, press Full screen; start a slide show of a landscape PPTX. Each time: Home key, `adb shell am kill app.paperwren.docs`, return from recent apps. The status and navigation bars show, the volume keys change the volume on Home, and the screen turns freely.
+
+### The file another app opened is not opened again
+
+- **Before:** `onCreate` always called `handleIntent(intent, "started")`. After the process was stopped, Android re-creates the activity with the intent that first started it, so the file from WhatsApp or a file manager opened again over whatever the reader was doing, as a "started" document whose Back ends the app.
+- **Now:** `onCreate` handles the intent only when `savedInstanceState == null` and the start is not `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`; otherwise it clears the action. Recent-apps visibility follows the same rule: a new start that brings a document hides the task, a start from recent apps shows it, a re-creation keeps what it was.
+- **Visible change:** yes, after the process was stopped.
+- **Confirm on:** phone. Open a PDF from a file manager with Paperwren, Back to Home inside Paperwren (or open another file), Home key, `adb shell am kill app.paperwren.docs`, return from recent apps: the first file must not open again. Also check that "Open with" still opens a file on a cold start and while Paperwren runs.
+
+### Text shared without a file
+
+- **Before:** the Share filter takes `text/plain`, but `handleIntent` read only `EXTRA_STREAM`. Sharing a link or selected words to Paperwren opened Home, hidden from recent apps, with no message.
+- **Now:** an `ACTION_SEND` with no stream but with `EXTRA_TEXT` writes the text as UTF-8 to `filesDir/imports/<hash>/<name>.txt` and delivers that path, the way "Open with" copies arrived before #103. The page opens it as a managed copy (in Recent files, pruned like the rest). The name comes from `EXTRA_SUBJECT` with unsafe characters removed, or "Shared text". Back on it goes back to the sharing app, as for a shared file. A share with no text, or a failed write, says "Couldn't open the shared text" (native code `text`) and does not hide the task. `install-android.mjs check` now fails if `MainActivity.kt` stops reading `Intent.EXTRA_TEXT`.
+- **Visible change:** yes.
+- **Confirm on:** phone. Share a link from Chrome and selected text from a notes app to Paperwren: a .txt document opens named after the page or "Shared text", Back returns to the sender, and it is in Recent files. Dev server: a managed path delivered through `__paperwrenOpenFile` opens as text, and the `text` message shows (checked).
+
+### No reopen loop after the page died
+
+- **Before:** with "Reopen last document" on, a PDF that crashed the WebView renderer was opened again 400 ms after the restart. `onRendererGone` restarts once and closes the app on a second crash within a minute, but the next start reopened the same document again.
+- **Now:** every dead renderer also sets `rendererReopenSkip` in the shell's preferences. The next `onCreate` reads and clears it, and `extras.restartedAfterCrash()` answers true once. `App.tsx` (through `chooseReopen` in `src/lib/reopenLast.ts`) then leaves the last document closed and says "Paperwren had to restart, so it did not reopen the last document"; the shell's shorter "Paperwren had to restart" is not said on top of it. The shell is asked only when there is a document to reopen.
+- **Visible change:** yes, only after a renderer crash.
+- **Confirm on:** phone. Turn on "Reopen last document", open a PDF, then end the WebView's renderer: on a rooted phone or emulator, `adb shell ps -A | grep sandboxed_process` and `adb shell su 0 kill <pid>`; otherwise a PDF known to crash it. The app restarts at Home with the message and the PDF closed; the next start reopens it. A second crash within a minute closes the app; the next start must also leave the PDF closed. Dev server: checked with a fake bridge (reopen, skip with the message, reopen again).

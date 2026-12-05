@@ -875,3 +875,7 @@ ROWS = [row for row in ROWS if row[0] not in AUDIT_FIXES_REPLACED] + AUDIT_FIXES
 # Words for more than one window on a computer (#109).
 from multi_window import ROWS as MULTI_WINDOW_ROWS
 ROWS += MULTI_WINDOW_ROWS
+
+# Android start fixes: no reopen after the page died, shared text.
+from android_lifecycle_batch import ROWS as ANDROID_LIFECYCLE_BATCH_ROWS
+ROWS += ANDROID_LIFECYCLE_BATCH_ROWS

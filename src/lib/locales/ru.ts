@@ -1419,4 +1419,7 @@ export const ru: Table = {
 	"Couldn't open a new window": "Не удалось открыть новое окно",
 	"Close the other Paperwren windows to install the update":
 		"Закройте другие окна Paperwren, чтобы установить обновление",
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren пришлось перезапустить, поэтому последний документ не открыт снова",
+	"Couldn't open the shared text": "Не удалось открыть отправленный текст",
 };

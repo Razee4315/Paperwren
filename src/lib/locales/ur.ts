@@ -1371,4 +1371,7 @@ export const ur: Table = {
 	"Couldn't open a new window": "نئی ونڈو نہیں کھل سکی",
 	"Close the other Paperwren windows to install the update":
 		"اپ ڈیٹ انسٹال کرنے کے لیے Paperwren کی دوسری ونڈوز بند کریں",
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren کو دوبارہ شروع ہونا پڑا، اس لیے آخری دستاویز دوبارہ نہیں کھولی گئی",
+	"Couldn't open the shared text": "شیئر کیا گیا متن نہیں کھل سکا",
 };

@@ -11,6 +11,7 @@ import { isFullscreenKey } from "@/lib/keys";
 import { backToCaller } from "@/lib/navigation";
 import { holdOpen, onSaveRefused } from "@/lib/openFiles";
 import { idForReopen } from "@/lib/recents";
+import { chooseReopen, restartedAfterCrash } from "@/lib/reopenLast";
 import { NEW_WINDOW_KEYS, comboOf, matches, whoHas } from "@/lib/shortcuts";
 import { FIND_EVENT, SELECT_ALL_EVENT } from "@/lib/signals";
 import { onStoreFailed } from "@/lib/storedValue";
@@ -774,8 +775,13 @@ function Root() {
 	);
 
 	// Back to what was being read, if the reader asked for that and the
-	// app wasn't opened on a file of its own.
+	// app wasn't opened on a file of its own. Not after the page died
+	// last time on Android: the document may be what killed it, and
+	// opening it again would go round and round.
 	const resumed = useRef(false);
+	/** The reader was told the app restarted; the shell's own word for
+	 * it ("restarted") would only say less. */
+	const restartSaid = useRef(false);
 	const openRecentRef = useRef(openRecent);
 	openRecentRef.current = openRecent;
 	useEffect(() => {
@@ -787,12 +793,19 @@ function Root() {
 		}
 		const timer = window.setTimeout(() => {
 			resumed.current = true;
-			const busy = screensRef.current.some((x) => x.kind === "viewer");
-			if (busy || arriving()) return;
-			const last = [...recentList()]
-				.filter((entry) => !entry.unavailable)
-				.sort((a, b) => b.openedAt - a.openedAt)[0];
-			if (last) openRecentRef.current(last);
+			const choice = chooseReopen({
+				busy: screensRef.current.some((x) => x.kind === "viewer"),
+				arriving: arriving(),
+				recents: recentList(),
+				crashed: restartedAfterCrash,
+			});
+			if (choice.kind === "open") openRecentRef.current(choice.entry);
+			else if (choice.kind === "skip") {
+				restartSaid.current = true;
+				toast(
+					t("Paperwren had to restart, so it did not reopen the last document"),
+				);
+			}
 		}, 400);
 		return () => window.clearTimeout(timer);
 	}, [settingsReady, recentsReady, welcome, settings.reopenLast, recentList]);
@@ -1105,6 +1118,7 @@ function Root() {
 	// is said here.
 	useEffect(() => {
 		const say = (code: string) => {
+			if (code === "restarted" && restartSaid.current) return true;
 			toast(
 				code === "share"
 					? t("Couldn't share this file")
@@ -1114,7 +1128,9 @@ function Root() {
 							? t("Couldn't start printing")
 							: code === "restarted"
 								? t("Paperwren had to restart")
-								: t("Couldn't open that file"),
+								: code === "text"
+									? t("Couldn't open the shared text")
+									: t("Couldn't open that file"),
 			);
 			return true;
 		};
