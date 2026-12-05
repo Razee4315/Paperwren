@@ -47,7 +47,9 @@ jobs:
         run: npm test
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -79,7 +81,9 @@ jobs:
           fetch-depth: 0
 
       - name: Install Rust (for lockfile generation when missing)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
 
       - name: Check for changes and bump version
         id: bump
@@ -147,7 +151,9 @@ jobs:
           ref: ${{ needs.check-and-bump.outputs.commit }}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -217,8 +223,9 @@ jobs:
           ref: ${{ needs.check-and-bump.outputs.commit }}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: Rust cache
@@ -293,7 +300,9 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -342,7 +351,7 @@ jobs:
           prerelease: false
 
   android:
-    name: Android (Play AAB + APK)
+    name: Android (Play AAB + APKs)
     needs: [check-and-bump, desktop]
     if: needs.check-and-bump.outputs.should_release == 'true'
     runs-on: ubuntu-latest
@@ -362,8 +371,9 @@ jobs:
           ref: ${{ needs.check-and-bump.outputs.commit }}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       - name: Rust cache
@@ -481,10 +491,38 @@ jobs:
           cp "$AAB" "artifacts/Paperwren-v$VERSION-play$SUFFIX.aab"
           cp "$APK" "artifacts/Paperwren-v$VERSION-android$SUFFIX.apk"
           echo "aab=artifacts/Paperwren-v$VERSION-play$SUFFIX.aab" >> "$GITHUB_OUTPUT"
+          echo "apk=artifacts/Paperwren-v$VERSION-android$SUFFIX.apk" >> "$GITHUB_OUTPUT"
+          ls -la artifacts
+
+      # A second, smaller APK with arm64 code only, for side-loading and
+      # for catalogues with a size limit (IzzyOnDroid's is about 30 MB).
+      # With one target, Tauri's universal flavour holds just that ABI;
+      # the Test builds workflow builds its APK the same way. Gradle writes
+      # it over app-universal-release.apk, so this runs after the copy
+      # above. It keeps the same versionCode: it is a separate download,
+      # not a Play split.
+      - name: Build arm64-only APK
+        run: npx tauri android build --apk --target aarch64
+
+      - name: Collect arm64-only APK
+        id: collect_arm64
+        run: |
+          set -eo pipefail
+          OUT="src-tauri/gen/android/app/build/outputs"
+          APK=$(find "$OUT/apk" -name "app-universal-release.apk" | head -1 || true)
+          if [ -z "$APK" ]; then
+            echo "Missing arm64 APK under $OUT"
+            find "$OUT" -type f || true
+            exit 1
+          fi
+          VERSION="${{ needs.check-and-bump.outputs.version }}"
+          SUFFIX="${{ steps.signing.outputs.suffix }}"
+          cp "$APK" "artifacts/Paperwren-v$VERSION-android-arm64$SUFFIX.apk"
+          echo "apk=artifacts/Paperwren-v$VERSION-android-arm64$SUFFIX.apk" >> "$GITHUB_OUTPUT"
           ls -la artifacts
 
       - name: Verify release bundle (Play requirements)
-        run: node scripts/verify-android-release.mjs "${{ steps.collect.outputs.aab }}" artifacts/Paperwren-v*-android*.apk
+        run: node scripts/verify-android-release.mjs "${{ steps.collect.outputs.aab }}" "${{ steps.collect.outputs.apk }}" "${{ steps.collect_arm64.outputs.apk }}"
 
       - name: Upload bundles as workflow artifact
         uses: actions/upload-artifact@v7
@@ -493,7 +531,7 @@ jobs:
           path: artifacts/
           if-no-files-found: error
 
-      - name: Upload APK to release
+      - name: Upload APKs to release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.check-and-bump.outputs.version }}

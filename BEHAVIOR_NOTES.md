@@ -831,3 +831,26 @@ Found in the December native audit. Checked in the Vite dev server only where an
 - **Older apps:** a version 1.11 or older app reads a version 3 backup's plain notes and skips the locked ones (they have no `blocks`). On the same device, an older app (after a downgrade) shows a locked note's row as "Drawing" and cannot open it; the data stays sealed and opens again after updating.
 - **Visible change:** yes.
 - **Confirm on:** Windows release and phone: back up with a locked note, restore on a second device with no password, then with a different password, then cancel the password.
+
+## F-Droid readiness (`#25`, `chore/fdroid-readiness`)
+
+### Licence list credits OCR and the signature fonts (`#25`)
+
+- **Before:** Settings, About, Open-source licenses did not list Tesseract, its language files, or the handwriting fonts used for typed signatures, though all of them ship in the app.
+- **Now:** the list adds Tesseract (tesseract.js-core) and its tessdata_fast language data, both Apache-2.0, and Caveat, Dancing Script, Great Vibes and Patrick Hand, all SIL OFL 1.1. Patrick Hand arrives with another branch; until that merges the list credits one font more than ships.
+- **Visible change:** yes, six more rows in the licence list. The names are not translated, like the rest of the list.
+- **Confirm on:** Vite dev server (checked). Nothing platform-specific.
+
+### A second, arm64-only APK in each release (`#25`)
+
+- **Before:** the release job published one APK with arm64, armv7 and x86_64 code (78 MB for 1.11.0).
+- **Now:** after collecting that APK, the job builds again with `--target aarch64` only and publishes `Paperwren-v<version>-android-arm64.apk` beside it, with the same `versionCode`. `verify-android-release.mjs` checks it holds only arm64-v8a code, 16 KB aligned, and runs the manifest checks on both APKs. The Test builds workflow already builds its APK this way (26.3 MiB on 2026-12-02).
+- **Visible change:** one more file on the release page; the app is the same.
+- **Confirm on:** the next Release run (both APKs uploaded, verify step passes) and a phone (the arm64 APK installs and updates over the universal APK from the same release key).
+
+### Rust pinned to 1.100.1 (`#25`)
+
+- **Before:** every workflow installed the newest stable Rust on each run.
+- **Now:** `rust-toolchain.toml` names 1.100.1, the version CI used on 2026-12-02, and every workflow installs that version with `dtolnay/rust-toolchain@master` and `toolchain: 1.100.1`. A newer Rust is now a deliberate change to both.
+- **Visible change:** no.
+- **Confirm on:** CI (Test builds on every platform, and the next Release run). Local `cargo` with rustup will fetch 1.100.1 on first use.

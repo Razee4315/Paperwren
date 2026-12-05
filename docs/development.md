@@ -7,6 +7,7 @@ How to run it, test it, translate it and ship it. For what the app does, see [fe
 - [Development](#development)
 - [Architecture](#architecture)
 - [Builds and releases](#builds-and-releases)
+- [F-Droid and IzzyOnDroid](#f-droid-and-izzyondroid)
 
 ## Development
 
@@ -121,11 +122,59 @@ For an installable test build, open [Actions → Test builds](https://github.com
 
 Test builds keep the current version and never publish a release or upload to Google Play. The same workflow also runs on pull requests. From the CLI: `gh workflow run validate.yml --ref main`.
 
-Only run [Actions → Release](https://github.com/Razee4315/Paperwren/actions/workflows/release.yml) when a new version is wanted. Select `main` and **Run workflow**, or use `gh workflow run release.yml --ref main`. If the current version is already tagged and there are new commits, it bumps the patch version, then publishes Windows installers, a universal macOS app and disk image, an Android APK and a Play bundle. Other branches cannot release. With the upload keystore in the repository's secrets the bundle is signed for Google Play; without it the build falls back to a debug key and is only good for testing.
+Only run [Actions → Release](https://github.com/Razee4315/Paperwren/actions/workflows/release.yml) when a new version is wanted. Select `main` and **Run workflow**, or use `gh workflow run release.yml --ref main`. If the current version is already tagged and there are new commits, it bumps the patch version, then publishes Windows installers, a universal macOS app and disk image, two Android APKs and a Play bundle. `Paperwren-v<version>-android.apk` runs on every supported phone; `Paperwren-v<version>-android-arm64.apk` holds only 64-bit ARM code and is much smaller. Other branches cannot release. With the upload keystore in the repository's secrets the bundle is signed for Google Play; without it the build falls back to a debug key and is only good for testing.
 
 Installed copies on Windows and macOS update from that release. The pipeline signs their updates with the key in the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets; its public half is `plugins.updater.pubkey` in `tauri.conf.json`, and the release's `latest.json` is the feed. Without the key secret a release still ships, with a warning, but installed copies are not offered it. Keep the private key safe: an update signed with any other key is refused, so losing it means installed copies can no longer update.
 
+## F-Droid and IzzyOnDroid
 
-### Store metadata for F-Droid and IzzyOnDroid
+Nothing has been submitted to either catalogue yet (issue #25). This section says what is ready and what is still open.
 
-`fastlane/metadata/android/en-US/` holds the title, short and full description, icon, phone screenshots and one changelog per released version for F-Droid-style catalogues. A changelog is named after the Android `versionCode`, which Tauri derives from the version as `major * 1000000 + minor * 1000 + patch` (1.7.0 is `1007000`). Add `changelogs/<versionCode>.txt` (500 characters at most) for each release. The Play Store text is in `store/LISTING.md`.
+### Store metadata
+
+`fastlane/metadata/android/en-US/` holds the title, short and full description, icon, feature graphic, phone screenshots and one changelog per released version. Both catalogues read it from the repo. A changelog is named after the Android `versionCode`. No file in the repo states it: Tauri derives it from `version` in `tauri.conf.json` as `major * 1000000 + minor * 1000 + patch` (1.7.0 is `1007000`, 1.12.0 will be `1012000`). Add `changelogs/<versionCode>.txt` (500 characters at most) with each release. The Play Store text is in `store/LISTING.md`.
+
+### APKs
+
+Each release has two APKs with the same `versionCode`. `Paperwren-v<version>-android.apk` holds arm64, armv7 and x86_64 code, about 75 MiB. `Paperwren-v<version>-android-arm64.apk` holds arm64 only; the Test builds workflow's APK, built the same way, was 26.3 MiB on 2026-12-02. IzzyOnDroid's usual limit is 30 MB, so the arm64 APK is the one to offer there. One `versionCode` is fine for separate downloads. If F-Droid builds one APK per ABI, each needs its own code, which its recipe can set (for example by adding the ABI number to the end).
+
+### A clean Android build
+
+These are the steps `.github/workflows/release.yml` runs, on Ubuntu:
+
+1. Rust from `rust-toolchain.toml` (1.100.1) with the target `aarch64-linux-android` (add `armv7-linux-androideabi` and `x86_64-linux-android` for all three ABIs).
+2. Node 22, then `npm ci`.
+3. Java 17 (Temurin), the Android SDK, and NDK `28.2.13676358`. Set `ANDROID_HOME` and `NDK_HOME`. NDK r28 aligns native code to 16 KB pages, which Play requires.
+4. `npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons` and `npx tauri icon assets/brand/app-icon-foreground.svg --output .tauri-icons-android`.
+5. `npx tauri android init`. `src-tauri/gen/android` is generated, not tracked.
+6. `node scripts/patch-android-signing.mjs`, `node scripts/patch-android-icons.mjs`, `node scripts/install-android.mjs`.
+7. `npx tauri android build --apk --target aarch64`. The APK is `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`.
+
+Step 6's signing patch signs with `src-tauri/gen/android/keystore.properties` when it exists and with the debug key when it does not. A catalogue that signs with its own key should skip that one script; the APK is then unsigned.
+
+Reproducible builds are not done yet. Rust is pinned. Two things still change the output from one machine to the next:
+
+- Build paths. Rust writes source paths into the library. `--remap-path-prefix` fixes that, but `.cargo/config.toml` cannot hold it: the path differs per machine, and Tauri's Android build may set `RUSTFLAGS`, which replaces any flags in that file. A recipe can pass it, for example `RUSTFLAGS="--remap-path-prefix=$PWD=."`. Check that Tauri keeps it before relying on it.
+- Time stamps. Set `SOURCE_DATE_EPOCH` to the commit time. Nobody has compared two builds yet.
+
+### Prebuilt parts
+
+Some npm packages ship compiled WebAssembly or a model instead of source. A catalogue may ask about each one.
+
+| Part | Package | Licence | Source |
+|---|---|---|---|
+| OCR engine (wasm) | `tesseract.js-core` 7.0.0 | Apache-2.0 | github.com/naptha/tesseract.js-core |
+| OCR language files, `public/ocr/*.traineddata` | copied into the repo | Apache-2.0 | github.com/tesseract-ocr/tessdata_fast, commit `87416418657359cb625c412a48b6e1d6d41c29bd` |
+| HEIC decoder, libheif and libde265 (wasm) | `libheif-js` 1.23.5 | LGPL-3.0 | github.com/catdad-experiments/libheif-js |
+| Page finder model (`doccornernet_lean.ort`) and a trimmed ONNX Runtime (wasm) | `scanic-ml` 0.2.0 | MIT, see the open question below | github.com/marquaye/scanic |
+| Classic page finder (wasm inside `scanic.js`) | `scanic` 1.7.1 | MIT | github.com/marquaye/scanic |
+| PDF engine, with an OpenJPEG decoder (wasm inside the worker) | `pdfjs-dist` 4.10.38 | Apache-2.0 | github.com/mozilla/pdf.js |
+| Spreadsheet reader | `xlsx` 0.20.3, a tarball from cdn.sheetjs.com, not the npm registry | Apache-2.0 | git.sheetjs.com/SheetJS/sheetjs |
+
+The Tauri CLI in `@tauri-apps/cli` is also a prebuilt binary. F-Droid would build it from source with `cargo install tauri-cli --version <the same version> --locked`.
+
+### Open questions
+
+- **Scanner model licence.** The page finder's weights are labelled MIT, but the model was trained on datasets marked for research use. Options: ask the author, accept F-Droid's `NonFreeAssets` anti-feature label, or leave the model out of F-Droid builds. Without it the scanner falls back to scanic's classic finder (`findPage` in `src/lib/scan/detect.ts`), which missed pages the model found in testing.
+- **Signing keys.** Google Play, F-Droid, IzzyOnDroid and the GitHub APK may each be signed with a different key. Android will not update an app signed with one key from another source, so moving between them means uninstalling first, which removes saved data.
+- **A draft F-Droid recipe** is in `docs/fdroid/app.paperwren.docs.yml`. It has not been tried or submitted.
