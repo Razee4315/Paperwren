@@ -482,7 +482,6 @@ export const zh: Table = {
 	"Fill & sign": "填写并签名",
 	"Fill in its form, sign it, add text or a date":
 		"填写表单、签名、添加文字或日期",
-	"Forget this signature": "删除此签名",
 	Initials: "姓名缩写",
 	"Its author doesn't allow changes": "作者不允许更改",
 	"Keep editing": "继续编辑",
@@ -499,7 +498,6 @@ export const zh: Table = {
 	"No signature was found in that picture": "在这张图片中没有找到签名",
 	"Your stamp": "你的图章",
 	"New stamp": "新图章",
-	"Forget this stamp": "删除此图章",
 	"Forget kept stamps": "删除已保存的图章",
 	"Stamps forgotten": "已删除图章",
 	"Kept only on this device": "仅保存在此设备上",
@@ -1323,4 +1321,27 @@ export const zh: Table = {
 		"只有你的笔记密码能打开它，列表中不会显示它的任何文字。",
 	"{n} locked notes were left out: their password was not given.":
 		"有 {n} 条已锁定的笔记未恢复：未提供其密码。",
+	"Couldn't keep it on this device": "无法保存在此设备上",
+	"Signature {n}": "签名 {n}",
+	"Initials {n}": "姓名缩写 {n}",
+	"Stamp {n}": "图章 {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"已保存 {n} 个签名，已达上限。请从列表中删除一个以保存新的签名。",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"已保存 {n} 个姓名缩写，已达上限。请从列表中删除一个以保存新的。",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"已保存 {n} 个图章，已达上限。请从列表中删除一个以保存新的图章。",
+	"Signature forgotten": "已删除签名",
+	"Initials forgotten": "已删除姓名缩写",
+	"Stamp forgotten": "已删除图章",
+	"Forget {name}": "删除 {name}",
+	"Search your signatures": "搜索你的签名",
+	"Search your initials": "搜索你的姓名缩写",
+	"Search your stamps": "搜索你的图章",
+	"Name (optional)": "名称（可选）",
+	Handwriting: "手写",
+	Plain: "普通",
+	"Neat print": "工整手写",
+	Cursive: "连笔",
+	"Quick note": "随手记",
 };

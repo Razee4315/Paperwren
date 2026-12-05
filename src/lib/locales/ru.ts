@@ -536,7 +536,6 @@ export const ru: Table = {
 	"Fill & sign": "Заполнить и подписать",
 	"Fill in its form, sign it, add text or a date":
 		"Заполните форму, подпишите, добавьте текст или дату",
-	"Forget this signature": "Забыть эту подпись",
 	Initials: "Инициалы",
 	"Its author doesn't allow changes": "Автор не разрешает вносить изменения",
 	"Keep editing": "Продолжить редактирование",
@@ -555,7 +554,6 @@ export const ru: Table = {
 		"На этом изображении подпись не найдена",
 	"Your stamp": "Ваш штамп",
 	"New stamp": "Новый штамп",
-	"Forget this stamp": "Забыть этот штамп",
 	"Forget kept stamps": "Забыть сохранённые штампы",
 	"Stamps forgotten": "Штампы забыты",
 	"Kept only on this device": "Хранится только на этом устройстве",
@@ -1473,4 +1471,27 @@ export const ru: Table = {
 		other:
 			"{n} заблокированной заметки не восстановлены: пароль к ним не введён.",
 	},
+	"Couldn't keep it on this device": "Не удалось сохранить на этом устройстве",
+	"Signature {n}": "Подпись {n}",
+	"Initials {n}": "Инициалы {n}",
+	"Stamp {n}": "Штамп {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"Сохранено {n} подписей — это максимум. Забудьте одну из списка, чтобы сохранить другую.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"Сохранено {n} инициалов — это максимум. Забудьте одни из списка, чтобы сохранить другие.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"Сохранено {n} штампов — это максимум. Забудьте один из списка, чтобы сохранить другой.",
+	"Signature forgotten": "Подпись забыта",
+	"Initials forgotten": "Инициалы забыты",
+	"Stamp forgotten": "Штамп забыт",
+	"Forget {name}": "Забыть: {name}",
+	"Search your signatures": "Поиск по подписям",
+	"Search your initials": "Поиск по инициалам",
+	"Search your stamps": "Поиск по штампам",
+	"Name (optional)": "Имя (необязательно)",
+	Handwriting: "Почерк",
+	Plain: "Обычный",
+	"Neat print": "Аккуратный",
+	Cursive: "Курсив",
+	"Quick note": "Быстрая запись",
 };

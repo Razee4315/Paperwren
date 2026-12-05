@@ -1,5 +1,6 @@
 import { backend } from "@/lib/backend";
 import { t, tn } from "@/lib/i18n";
+import { PEN_INKS } from "@/lib/inks";
 import {
 	IDLE_LOCK,
 	holdSecureScreen,
@@ -77,7 +78,7 @@ interface Asking {
 	answer: (password: string | null) => Promise<boolean>;
 }
 
-const COLORS = ["#111111", "#1a3c8c", "#c0392b", "#1f8a4c"];
+const COLORS = PEN_INKS;
 const WIDTHS = [3, 6, 12];
 /** How long after the last change a note is written down. */
 const SAVE_AFTER = 500;

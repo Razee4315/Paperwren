@@ -9,7 +9,13 @@ import {
 } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import { boot, openFixture, pickTool, solidPng } from "./helpers";
+import {
+	boot,
+	keptSignatures,
+	openFixture,
+	pickTool,
+	solidPng,
+} from "./helpers";
 
 test.describe("rename", () => {
 	test("a file is renamed from its menu, keeping its extension", async ({
@@ -591,10 +597,8 @@ test.describe("fill & sign", () => {
 		await page.getByTestId("signature-done").click();
 		// Inspect the saved image itself: four separate blue strokes, with the
 		// two medium strokes equally thick despite being drawn at different zooms.
-		const widths = await page.evaluate(async () => {
-			const saved = JSON.parse(
-				localStorage.getItem("paperwren.signatures_v1") ?? "[]",
-			)[0];
+		const [saved] = await keptSignatures(page);
+		const widths = await page.evaluate(async (saved) => {
 			const image = new Image();
 			image.src = saved.src;
 			await image.decode();
@@ -623,7 +627,7 @@ test.describe("fill & sign", () => {
 				}
 			}
 			return runs;
-		});
+		}, saved);
 		expect(widths).toHaveLength(4);
 		expect(Math.abs(widths[0] - widths[2])).toBeLessThanOrEqual(1);
 		expect(widths[1]).toBeLessThan(widths[0] * 0.7);
@@ -678,10 +682,7 @@ test.describe("fill & sign", () => {
 			.toBeGreaterThan(100);
 		await page.getByTestId("signature-done").click();
 		await expect(page.getByTestId("signature-pad")).toHaveCount(0);
-		const kept = await page.evaluate(
-			() =>
-				JSON.parse(localStorage.getItem("paperwren.signatures_v1") ?? "[]")[0],
-		);
+		const [kept] = await keptSignatures(page);
 		expect(kept.initials).toBe(true);
 		expect(Math.max(kept.w, kept.h)).toBeGreaterThan(1000);
 	});
@@ -763,10 +764,7 @@ test.describe("fill & sign", () => {
 		await sign(page);
 		await page.getByTestId("signature-done").click();
 		await expect(page.getByTestId("fill-item")).toHaveCount(1);
-		const kept = await page.evaluate(
-			() =>
-				JSON.parse(localStorage.getItem("paperwren.signatures_v1") ?? "[]")[0],
-		);
+		const [kept] = await keptSignatures(page);
 		expect(Math.max(kept.w, kept.h)).toBeGreaterThan(1000);
 		const saved = await saveCopy(page);
 		const doc = await pdfjs.getDocument({
@@ -912,6 +910,65 @@ test.describe("fill & sign", () => {
 			const ops = await (await read.getPage(n)).getOperatorList();
 			expect(ops.fnArray).toContain(pdfjs.OPS.paintImageXObject);
 		}
+		await read.destroy();
+	});
+
+	test("typed text is saved in its handwriting face as real text, and other scripts as a picture", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await boot(page, {}, "?desktop");
+		await page.getByTestId("home-tool-sign").click();
+		await addFile(page, "features/form.pdf");
+		await page.getByTestId("tool-go").click();
+		const editor = page.getByTestId("fill-sign");
+		await expect(editor.getByTestId("fill-field")).toHaveCount(5);
+		await page.getByTestId("fill-face-neat").click();
+		await expect(page.getByTestId("fill-face-neat")).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+		const first = await editor.getByTestId("fill-page").first().boundingBox();
+		if (!first) throw new Error("no page");
+		const type = async (text: string, at: number) => {
+			await editor.getByTestId("fill-tool-text").click();
+			await page.mouse.click(
+				first.x + first.width * 0.1,
+				first.y + first.height * at,
+			);
+			await page.keyboard.type(text);
+			await page.keyboard.press("Enter");
+		};
+		await type("Approved by Ayesha Khan", 0.4);
+		await type("سلام دنیا", 0.47);
+		const words = editor.getByTestId("fill-item").locator("span[dir]");
+		await expect(words).toHaveCount(2);
+		// Shown as saved: the face for a line it writes, Plain for one it
+		// cannot.
+		const families = await words.evaluateAll((all) =>
+			all.map((el) => getComputedStyle(el).fontFamily),
+		);
+		expect(families[0]).toContain("Patrick Hand");
+		expect(families[1]).toContain("Helvetica");
+
+		const saved = await saveCopy(page);
+		const read = await pdfjs.getDocument({
+			data: saved.bytes.slice(),
+			verbosity: 0,
+		}).promise;
+		const one = await read.getPage(1);
+		const text = await one.getTextContent();
+		const line = text.items.find(
+			(i) => "str" in i && i.str === "Approved by Ayesha Khan",
+		);
+		if (!line || !("fontName" in line)) throw new Error("no typed line");
+		const ops = await one.getOperatorList();
+		expect(one.commonObjs.get(line.fontName).name).toContain("PatrickHand");
+		// The Urdu line is a picture of it, in its own order.
+		expect(text.items.some((i) => "str" in i && i.str.includes("سلام"))).toBe(
+			false,
+		);
+		expect(ops.fnArray).toContain(pdfjs.OPS.paintImageXObject);
 		await read.destroy();
 	});
 
@@ -2171,6 +2228,15 @@ test("editor keeps window controls separate and nested dialogs keep keyboard foc
 		"aria-checked",
 		"true",
 	);
+	// The face of typed text is the next stop, and the arrows choose.
+	await page.keyboard.press("Tab");
+	await expect(page.getByTestId("fill-face-plain")).toBeFocused();
+	await page.keyboard.press("End");
+	await expect(page.getByTestId("fill-face-quick")).toBeFocused();
+	await expect(page.getByTestId("fill-face-quick")).toHaveAttribute(
+		"aria-checked",
+		"true",
+	);
 	await page.keyboard.press("Tab");
 	await expect(editor.getByLabel("fullname")).toBeFocused();
 	await page.getByTestId("fill-close").focus();
@@ -2194,4 +2260,162 @@ test("kept signatures can be forgotten in Settings", async ({ page }) => {
 	await expect(page.getByText("Signatures forgotten")).toBeVisible();
 	await page.getByRole("button", { name: "Undo" }).click();
 	await expect(forget).toBeEnabled();
+});
+
+test("kept signatures move to their own keys, each with its own name, and a failed keep is said", async ({
+	page,
+}) => {
+	const png = "data:image/png;base64,iVBORw0KGgo=";
+	// Kept as 1.11 kept them: whole pictures in one value.
+	await boot(page, {
+		signatures_v1: Array.from({ length: 6 }, (_, i) => ({
+			id: `s${i}`,
+			src: `${png}${"A".repeat(i)}`,
+			w: 10,
+			h: 4,
+		})),
+	});
+	await page.getByTestId("home-tool-sign").click();
+	await addFile(page, "features/form.pdf");
+	await page.getByTestId("tool-go").click();
+	const editor = page.getByTestId("fill-sign");
+	await expect(editor.getByTestId("fill-field")).toHaveCount(5);
+	// Moved over, nothing lost, and the old value let go.
+	const moved = await keptSignatures(page, 6);
+	expect(moved.map((s) => s.id)).toEqual(["s0", "s1", "s2", "s3", "s4", "s5"]);
+	expect(moved.every((s, i) => s.src === `${png}${"A".repeat(i)}`)).toBe(true);
+	expect(
+		await page.evaluate(() => localStorage.getItem("paperwren.signatures_v1")),
+	).toBeNull();
+
+	const newSignature = async (typed: string, label?: string) => {
+		await editor.getByTestId("fill-tool-sign").click();
+		await page.getByTestId("signature-new").click();
+		await page.getByTestId("signature-type").click();
+		await page.getByTestId("signature-name").fill(typed);
+		if (label) await page.getByTestId("signature-label").fill(label);
+		await page.getByTestId("signature-done").click();
+		await expect(page.getByTestId("signature-pad")).toHaveCount(0);
+		await page
+			.getByTestId("fill-guidance")
+			.getByRole("button", { name: "Cancel", exact: true })
+			.click();
+	};
+	await newSignature("Ayesha Khan", "Work");
+	// Past the old limit of 6: none is dropped.
+	await expect.poll(async () => (await keptSignatures(page)).length).toBe(7);
+	expect((await keptSignatures(page))[0].name).toBe("Work");
+	await editor.getByTestId("fill-tool-sign").click();
+	const kept = page.getByTestId("signature-kept");
+	await expect(kept).toHaveCount(7);
+	// Each by its own name: the one given, or its place.
+	await expect(kept.first()).toHaveAccessibleName("Work");
+	for (let n = 2; n <= 7; n++)
+		await expect(kept.nth(n - 1)).toHaveAccessibleName(`Signature ${n}`);
+	// Seven: no search yet.
+	await expect(page.getByTestId("kept-search")).toHaveCount(0);
+
+	// Forget takes away one, and Undo puts it back where it was.
+	await page.getByRole("button", { name: "Forget Signature 7" }).click();
+	await expect(kept).toHaveCount(6);
+	await expect.poll(async () => (await keptSignatures(page)).length).toBe(6);
+	await expect(page.getByTestId("toast")).toContainText("Signature forgotten");
+	await page
+		.getByTestId("toast")
+		.getByRole("button", { name: "Undo", exact: true })
+		.click();
+	await expect(kept).toHaveCount(7);
+	expect((await keptSignatures(page, 7)).at(-1)?.id).toBe("s5");
+	// From the keys: arrows move between tiles, Delete forgets.
+	await kept.first().focus();
+	await page.keyboard.press("ArrowRight");
+	await expect(kept.nth(1)).toBeFocused();
+	await page.keyboard.press("End");
+	await expect(kept.last()).toBeFocused();
+	await page.keyboard.press("Home");
+	await expect(kept.first()).toBeFocused();
+	await page.keyboard.press("Delete");
+	await expect(kept).toHaveCount(6);
+	await expect(page.getByTestId("toast")).toContainText("Signature forgotten");
+	await page.keyboard.press("Escape");
+
+	// A store that refuses the list: said at once, and nothing listed.
+	await page.evaluate(() => {
+		const set = Storage.prototype.setItem;
+		Storage.prototype.setItem = function (key, value) {
+			if (key.includes("signatures"))
+				throw new DOMException("full", "QuotaExceededError");
+			return set.call(this, key, value);
+		};
+	});
+	await newSignature("Lena Park");
+	await expect(page.getByTestId("toast")).toContainText(
+		"Couldn't keep it on this device",
+	);
+	await editor.getByTestId("fill-tool-sign").click();
+	await expect(kept).toHaveCount(6);
+});
+
+test("a full list of signatures says how to make room, and the chooser can be searched", async ({
+	page,
+}) => {
+	const png = "data:image/png;base64,iVBORw0KGgo=";
+	const storage: Record<string, unknown> = {
+		signatures_v2: Array.from({ length: 50 }, (_, i) => ({
+			id: `f${i}`,
+			w: 10,
+			h: 4,
+			name: i === 3 ? "Bank" : undefined,
+			created: 50 - i,
+		})),
+	};
+	for (let i = 0; i < 50; i++) storage[`sig_f${i}`] = png;
+	await boot(page, storage);
+	await page.getByTestId("home-tool-sign").click();
+	await addFile(page, "features/form.pdf");
+	await page.getByTestId("tool-go").click();
+	const editor = page.getByTestId("fill-sign");
+	await expect(editor.getByTestId("fill-field")).toHaveCount(5);
+	await editor.getByTestId("fill-tool-sign").click();
+	const kept = page.getByTestId("signature-kept");
+	await expect(kept).toHaveCount(50);
+	// Pictures are read as their tiles come near: not all fifty at once.
+	expect(await kept.locator("img").count()).toBeLessThan(50);
+	const search = page.getByTestId("kept-search");
+	await expect(search).toHaveAttribute("spellcheck", "false");
+	await search.fill("bank");
+	await expect(kept).toHaveCount(1);
+	await expect(kept).toHaveAccessibleName("Bank");
+	await search.fill("nothing like it");
+	await expect(kept).toHaveCount(0);
+	await search.fill("");
+
+	// Full: the pad says so and does not offer to keep it.
+	await page.getByTestId("signature-new").click();
+	await expect(page.getByTestId("signature-full")).toContainText(
+		"50 signatures are kept, the most there can be. Forget one in the list to keep another.",
+	);
+	await expect(page.getByTestId("signature-keep")).toBeDisabled();
+	await expect(page.getByTestId("signature-keep")).not.toBeChecked();
+	await page.getByTestId("signature-type").click();
+	await page.getByTestId("signature-name").fill("Ayesha Khan");
+	await page.getByTestId("signature-done").click();
+	await expect(page.getByTestId("signature-pad")).toHaveCount(0);
+	// Used on this page, and nothing dropped to make room.
+	expect(
+		JSON.parse(
+			(await page.evaluate(() =>
+				localStorage.getItem("paperwren.signatures_v2"),
+			)) ?? "[]",
+		),
+	).toHaveLength(50);
+	// Initials have room of their own.
+	await page
+		.getByTestId("fill-guidance")
+		.getByRole("button", { name: "Cancel", exact: true })
+		.click();
+	await pickTool(page, "initials");
+	await expect(page.getByTestId("signature-pad")).toBeVisible();
+	await expect(page.getByTestId("signature-full")).toHaveCount(0);
+	await expect(page.getByTestId("signature-keep")).toBeChecked();
 });

@@ -530,7 +530,6 @@ export const fr: Table = {
 	"Fill & sign": "Remplir et signer",
 	"Fill in its form, sign it, add text or a date":
 		"Remplissez son formulaire, signez-le, ajoutez du texte ou une date",
-	"Forget this signature": "Oublier cette signature",
 	Initials: "Initiales",
 	"Its author doesn't allow changes":
 		"Son auteur n'autorise pas les modifications",
@@ -550,7 +549,6 @@ export const fr: Table = {
 		"Aucune signature trouvée dans cette image",
 	"Your stamp": "Votre tampon",
 	"New stamp": "Nouveau tampon",
-	"Forget this stamp": "Oublier ce tampon",
 	"Forget kept stamps": "Oublier les tampons gardés",
 	"Stamps forgotten": "Tampons oubliés",
 	"Kept only on this device": "Gardé uniquement sur cet appareil",
@@ -1454,4 +1452,27 @@ export const fr: Table = {
 		other:
 			"{n} notes verrouillées n'ont pas été reprises : leur mot de passe n'a pas été donné.",
 	},
+	"Couldn't keep it on this device": "Impossible de le garder sur cet appareil",
+	"Signature {n}": "Signature {n}",
+	"Initials {n}": "Initiales {n}",
+	"Stamp {n}": "Tampon {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} signatures sont gardées, le maximum possible. Oubliez-en une dans la liste pour en garder une autre.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} initiales sont gardées, le maximum possible. Oubliez-en une dans la liste pour en garder une autre.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} tampons sont gardés, le maximum possible. Oubliez-en un dans la liste pour en garder un autre.",
+	"Signature forgotten": "Signature oubliée",
+	"Initials forgotten": "Initiales oubliées",
+	"Stamp forgotten": "Tampon oublié",
+	"Forget {name}": "Oublier {name}",
+	"Search your signatures": "Rechercher dans vos signatures",
+	"Search your initials": "Rechercher dans vos initiales",
+	"Search your stamps": "Rechercher dans vos tampons",
+	"Name (optional)": "Nom (facultatif)",
+	Handwriting: "Écriture",
+	Plain: "Standard",
+	"Neat print": "Écriture soignée",
+	Cursive: "Cursive",
+	"Quick note": "Note rapide",
 };

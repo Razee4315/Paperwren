@@ -1,11 +1,7 @@
 import { formatDate, locale, msg, t } from "@/lib/i18n";
 import { inkFromPhoto, inkRgb, readPhoto } from "@/lib/inkFromPhoto";
-import {
-	type Signature,
-	clearShare,
-	inkFromPicture,
-	keepStamp,
-} from "@/lib/signatures";
+import { BLACK_INK, BLUE_INK } from "@/lib/inks";
+import { type Signature, clearShare, inkFromPicture } from "@/lib/signatures";
 import { Button, Dialog, toast } from "@/ui";
 import { Check, ImageUp } from "lucide-react";
 import {
@@ -32,9 +28,9 @@ type Shape = "box" | "round";
 
 const INKS: Array<[colour: string, label: string]> = [
 	["#c62828", msg("Red ink")],
-	["#1a3c8c", msg("Blue ink")],
+	[BLUE_INK, msg("Blue ink")],
 	["#2e7d32", msg("Green ink")],
-	["#111111", msg("Black ink")],
+	[BLACK_INK, msg("Black ink")],
 ];
 const FACE = '"Helvetica Neue", Helvetica, Arial, "Noto Sans", sans-serif';
 
@@ -131,10 +127,15 @@ function roundRect(
  * a scan whose white paper is made clear). It can be kept on this device.
  */
 export function StampPad({
+	full,
 	onDone,
 	onClose,
 }: {
-	onDone: (stamp: Signature) => void;
+	/** Said when as many stamps are kept as can be: it is used, not kept,
+	 * and this says how to make room. */
+	full?: string;
+	/** The stamp made, and whether to keep it on this device. */
+	onDone: (stamp: Signature, keep: boolean) => void;
 	onClose: () => void;
 }) {
 	const [way, setWay] = useState<Way>("make");
@@ -146,9 +147,10 @@ export function StampPad({
 	const [clearPaper, setClearPaper] = useState(true);
 	const [depth, setDepth] = useState(0);
 	const [oneInk, setOneInk] = useState(false);
-	const [keep, setKeep] = useState(true);
+	const [keep, setKeep] = useState(!full);
 
 	const tabsId = useId();
+	const fullId = useId();
 	const presets = [t("APPROVED"), t("PAID"), t("RECEIVED"), t("CONFIDENTIAL")];
 	const date = withDate
 		? formatDate(new Date(), { dateStyle: "medium" })
@@ -224,8 +226,7 @@ export function StampPad({
 				toast(t("No stamp was found in that picture"));
 				return;
 			}
-			if (keep) await keepStamp(stamp);
-			if (alive.current) onDone(stamp);
+			if (alive.current) onDone(stamp, keep);
 		} catch {
 			toast(t("Couldn't save a copy"));
 		} finally {
@@ -454,12 +455,19 @@ export function StampPad({
 			<label className={s.keep}>
 				<input
 					type="checkbox"
-					checked={keep}
+					checked={keep && !full}
+					disabled={!!full}
+					aria-describedby={full ? fullId : undefined}
 					onChange={(e) => setKeep(e.target.checked)}
 					data-testid="stamp-keep"
 				/>
 				{t("Keep it on this device for next time")}
 			</label>
+			{full && (
+				<p id={fullId} className={s.keepFull} data-testid="stamp-full">
+					{full}
+				</p>
+			)}
 		</Dialog>
 	);
 }

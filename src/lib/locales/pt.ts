@@ -524,7 +524,6 @@ export const pt: Table = {
 	"Fill & sign": "Preencher e assinar",
 	"Fill in its form, sign it, add text or a date":
 		"Preencha o formulário, assine, adicione texto ou uma data",
-	"Forget this signature": "Esquecer esta assinatura",
 	Initials: "Iniciais",
 	"Its author doesn't allow changes": "O autor não permite alterações",
 	"Keep editing": "Continuar editando",
@@ -543,7 +542,6 @@ export const pt: Table = {
 		"Nenhuma assinatura foi encontrada nessa imagem",
 	"Your stamp": "Seu carimbo",
 	"New stamp": "Novo carimbo",
-	"Forget this stamp": "Esquecer este carimbo",
 	"Forget kept stamps": "Esquecer os carimbos mantidos",
 	"Stamps forgotten": "Carimbos esquecidos",
 	"Kept only on this device": "Mantido somente neste dispositivo",
@@ -1442,4 +1440,28 @@ export const pt: Table = {
 		other:
 			"{n} notas bloqueadas ficaram de fora: a senha delas não foi informada.",
 	},
+	"Couldn't keep it on this device":
+		"Não foi possível guardar neste dispositivo",
+	"Signature {n}": "Assinatura {n}",
+	"Initials {n}": "Iniciais {n}",
+	"Stamp {n}": "Carimbo {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} assinaturas estão guardadas, o máximo possível. Esqueça uma da lista para guardar outra.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} iniciais estão guardadas, o máximo possível. Esqueça uma da lista para guardar outra.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} carimbos estão guardados, o máximo possível. Esqueça um da lista para guardar outro.",
+	"Signature forgotten": "Assinatura esquecida",
+	"Initials forgotten": "Iniciais esquecidas",
+	"Stamp forgotten": "Carimbo esquecido",
+	"Forget {name}": "Esquecer {name}",
+	"Search your signatures": "Pesquisar nas suas assinaturas",
+	"Search your initials": "Pesquisar nas suas iniciais",
+	"Search your stamps": "Pesquisar nos seus carimbos",
+	"Name (optional)": "Nome (opcional)",
+	Handwriting: "Letra",
+	Plain: "Normal",
+	"Neat print": "Letra caprichada",
+	Cursive: "Cursiva",
+	"Quick note": "Nota rápida",
 };

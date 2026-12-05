@@ -518,7 +518,6 @@ export const ur: Table = {
 	"Fill & sign": "پُر کریں اور دستخط کریں",
 	"Fill in its form, sign it, add text or a date":
 		"اس کا فارم بھریں، دستخط کریں، متن یا تاریخ لگائیں",
-	"Forget this signature": "یہ دستخط بھول جائیں",
 	Initials: "مخففات",
 	"Its author doesn't allow changes": "اس کا مصنف تبدیلیوں کی اجازت نہیں دیتا",
 	"Keep editing": "ترمیم جاری رکھیں",
@@ -535,7 +534,6 @@ export const ur: Table = {
 	"No signature was found in that picture": "اس تصویر میں کوئی دستخط نہیں ملا",
 	"Your stamp": "آپ کی مہر",
 	"New stamp": "نئی مہر",
-	"Forget this stamp": "یہ مہر بھول جائیں",
 	"Forget kept stamps": "رکھی گئی مہریں بھول جائیں",
 	"Stamps forgotten": "مہریں بھلا دی گئیں",
 	"Kept only on this device": "صرف اسی آلے پر رکھی گئی",
@@ -1421,4 +1419,27 @@ export const ur: Table = {
 		one: "{n} لاک شدہ نوٹ شامل نہیں کیا گیا: اس کا پاس ورڈ نہیں دیا گیا۔",
 		other: "{n} لاک شدہ نوٹس شامل نہیں کیے گئے: ان کا پاس ورڈ نہیں دیا گیا۔",
 	},
+	"Couldn't keep it on this device": "اسے اس ڈیوائس پر محفوظ نہیں رکھا جا سکا",
+	"Signature {n}": "دستخط {n}",
+	"Initials {n}": "مخففات {n}",
+	"Stamp {n}": "مہر {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} دستخط محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} مخففات محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} مہریں محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
+	"Signature forgotten": "دستخط بھلا دیا گیا",
+	"Initials forgotten": "مخففات بھلا دیے گئے",
+	"Stamp forgotten": "مہر بھلا دی گئی",
+	"Forget {name}": "{name} بھول جائیں",
+	"Search your signatures": "اپنے دستخط تلاش کریں",
+	"Search your initials": "اپنے مخففات تلاش کریں",
+	"Search your stamps": "اپنی مہریں تلاش کریں",
+	"Name (optional)": "نام (اختیاری)",
+	Handwriting: "لکھائی",
+	Plain: "سادہ",
+	"Neat print": "صاف لکھائی",
+	Cursive: "شکستہ",
+	"Quick note": "جلدی کی لکھائی",
 };

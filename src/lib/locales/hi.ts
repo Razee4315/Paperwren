@@ -510,7 +510,6 @@ export const hi: Table = {
 	"Fill & sign": "भरें और हस्ताक्षर करें",
 	"Fill in its form, sign it, add text or a date":
 		"इसका फ़ॉर्म भरें, हस्ताक्षर करें, टेक्स्ट या तारीख जोड़ें",
-	"Forget this signature": "यह हस्ताक्षर भूल जाएँ",
 	Initials: "आद्याक्षर",
 	"Its author doesn't allow changes": "इसके लेखक बदलाव की अनुमति नहीं देते",
 	"Keep editing": "बदलाव जारी रखें",
@@ -527,7 +526,6 @@ export const hi: Table = {
 	"No signature was found in that picture": "इस चित्र में कोई हस्ताक्षर नहीं मिला",
 	"Your stamp": "आपकी मुहर",
 	"New stamp": "नई मुहर",
-	"Forget this stamp": "यह मुहर भूल जाएँ",
 	"Forget kept stamps": "रखी गई मुहरें भूल जाएँ",
 	"Stamps forgotten": "मुहरें भुला दी गईं",
 	"Kept only on this device": "केवल इसी डिवाइस पर रखी गई",
@@ -1399,4 +1397,27 @@ export const hi: Table = {
 		one: "{n} लॉक किया गया नोट छोड़ दिया गया: उसका पासवर्ड नहीं दिया गया।",
 		other: "{n} लॉक किए गए नोट्स छोड़ दिए गए: उनका पासवर्ड नहीं दिया गया।",
 	},
+	"Couldn't keep it on this device": "इसे इस डिवाइस पर रखा नहीं जा सका",
+	"Signature {n}": "हस्ताक्षर {n}",
+	"Initials {n}": "आद्याक्षर {n}",
+	"Stamp {n}": "मुहर {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} हस्ताक्षर रखे हैं, जो अधिकतम सीमा है। दूसरा रखने के लिए सूची से एक भुला दें।",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} आद्याक्षर रखे हैं, जो अधिकतम सीमा है। दूसरा रखने के लिए सूची से एक भुला दें।",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} मुहरें रखी हैं, जो अधिकतम सीमा है। दूसरी रखने के लिए सूची से एक भुला दें।",
+	"Signature forgotten": "हस्ताक्षर भुला दिया गया",
+	"Initials forgotten": "आद्याक्षर भुला दिए गए",
+	"Stamp forgotten": "मुहर भुला दी गई",
+	"Forget {name}": "{name} भूल जाएँ",
+	"Search your signatures": "अपने हस्ताक्षर खोजें",
+	"Search your initials": "अपने आद्याक्षर खोजें",
+	"Search your stamps": "अपनी मुहरें खोजें",
+	"Name (optional)": "नाम (वैकल्पिक)",
+	Handwriting: "लिखावट",
+	Plain: "सादा",
+	"Neat print": "साफ़ लिखावट",
+	Cursive: "घसीट",
+	"Quick note": "झटपट लिखावट",
 };

@@ -530,7 +530,6 @@ export const ar: Table = {
 	"Fill & sign": "التعبئة والتوقيع",
 	"Fill in its form, sign it, add text or a date":
 		"املأ نموذجه، ووقّعه، وأضف نصًا أو تاريخًا",
-	"Forget this signature": "انسَ هذا التوقيع",
 	Initials: "الأحرف الأولى",
 	"Its author doesn't allow changes": "لا يسمح مؤلفه بإجراء تغييرات",
 	"Keep editing": "متابعة التعديل",
@@ -548,7 +547,6 @@ export const ar: Table = {
 	"No signature was found in that picture": "لم يُعثر على توقيع في هذه الصورة",
 	"Your stamp": "ختمك",
 	"New stamp": "ختم جديد",
-	"Forget this stamp": "انسَ هذا الختم",
 	"Forget kept stamps": "انسَ الأختام المحفوظة",
 	"Stamps forgotten": "نُسيت الأختام",
 	"Kept only on this device": "محفوظة على هذا الجهاز فقط",
@@ -1467,4 +1465,27 @@ export const ar: Table = {
 		many: "تُركت {n} ملاحظةً مقفلة: لم تُعطَ كلمة مرورها.",
 		other: "تُركت {n} ملاحظة مقفلة: لم تُعطَ كلمة مرورها.",
 	},
+	"Couldn't keep it on this device": "تعذّر الاحتفاظ به على هذا الجهاز",
+	"Signature {n}": "التوقيع {n}",
+	"Initials {n}": "الأحرف الأولى {n}",
+	"Stamp {n}": "ختم {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"تم الاحتفاظ بـ {n} توقيعًا، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"تم الاحتفاظ بـ {n} من الأحرف الأولى، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"تم الاحتفاظ بـ {n} ختمًا، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
+	"Signature forgotten": "نُسي التوقيع",
+	"Initials forgotten": "نُسيت الأحرف الأولى",
+	"Stamp forgotten": "نُسي الختم",
+	"Forget {name}": "انسَ {name}",
+	"Search your signatures": "ابحث في تواقيعك",
+	"Search your initials": "ابحث في أحرفك الأولى",
+	"Search your stamps": "ابحث في أختامك",
+	"Name (optional)": "الاسم (اختياري)",
+	Handwriting: "خط اليد",
+	Plain: "عادي",
+	"Neat print": "خط مرتب",
+	Cursive: "خط متصل",
+	"Quick note": "ملاحظة سريعة",
 };

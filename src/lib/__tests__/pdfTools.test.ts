@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import {
+	PDFDict,
 	PDFDocument,
 	PDFName,
 	PDFNumber,
@@ -118,6 +119,47 @@ describe("where a mark lands", () => {
 			expect(word?.v).toBeGreaterThan(0.7);
 			expect(word?.v).toBeLessThan(0.745);
 		}
+	});
+
+	it("writes text in a handwriting face as real text, on the same line", async () => {
+		const bytes = new Uint8Array(
+			readFileSync(
+				"node_modules/@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff",
+			),
+		);
+		const font = { name: "neat", bytes, ascent: 0.926, descent: 0.27 };
+		const at = { page: 0, x: 0.2, y: 0.7, w: 0.3, h: 0.04 };
+		const out = await fillAndSign(await pages(1), {
+			marks: [
+				{ ...at, kind: "text", text: "Ayesha Khan", color: "#1a3c8c", font },
+				{
+					...at,
+					y: 0.5,
+					kind: "text",
+					text: "Approved",
+					color: "#1a3c8c",
+					font,
+				},
+			],
+		});
+		const [page] = await read(out);
+		const word = page.words.find((w) => w.text === "Ayesha Khan");
+		expect(word).toBeTruthy();
+		expect(word?.u).toBeCloseTo(0.2, 1);
+		expect(word?.v).toBeGreaterThan(0.7);
+		expect(word?.v).toBeLessThan(0.745);
+		expect(page.words.some((w) => w.text === "Approved")).toBe(true);
+		// One subset of the face, named for it, embedded once.
+		const doc = await PDFDocument.load(out);
+		const names = doc.context
+			.enumerateIndirectObjects()
+			.map(([, o]) =>
+				o instanceof PDFDict ? String(o.get(PDFName.of("BaseFont")) ?? "") : "",
+			)
+			.filter((n) => n.includes("PatrickHand"));
+		expect(new Set(names).size).toBe(1);
+		// Only the letters used: far smaller than the 17 KB file.
+		expect(out.byteLength - (await pages(1)).byteLength).toBeLessThan(12_000);
 	});
 });
 
