@@ -327,6 +327,7 @@
 	scrollbar-width: none;
 }
 .chip {
+	position: relative;
 	flex-shrink: 0;
 	display: inline-flex;
 	align-items: center;
@@ -355,6 +356,18 @@
 }
 .chip[aria-pressed="true"] .dot {
 	background: var(--on-accent);
+}
+/* On a phone a chip takes a 44px tap, though it looks 34px tall. The
+ * row has the room above and below, inside its own scroll box, so the
+ * extra is not clipped. */
+:global(html:not(.desktop)) .chips {
+	margin-top: 11px;
+	padding-block: 5px;
+}
+:global(html:not(.desktop)) .chip::before {
+	content: "";
+	position: absolute;
+	inset: -6px 0; /* from inside the 1px border */
 }
 .count {
 	color: var(--text-3);

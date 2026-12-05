@@ -721,6 +721,18 @@ button.findCount {
 	color: var(--text);
 	transition: color var(--t-fast) var(--ease);
 }
+/* On a phone the bar's buttons take a 44px tap. The bar is 52px tall,
+ * so they fit. A phone held sideways sets its own sizes (above). */
+:global(html:not(.desktop)) .zoom,
+:global(html:not(.desktop)) .zoomValue,
+:global(html:not(.desktop)) .pill {
+	height: 44px;
+}
+:global(html:not(.desktop)) .zoom > button:first-child,
+:global(html:not(.desktop)) .zoom > button:last-child {
+	width: 44px;
+	height: 44px;
+}
 @media (hover: hover) {
 	.zoom > button:hover:not(:disabled) {
 		background: var(--surface-3);
