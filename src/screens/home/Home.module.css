@@ -824,3 +824,13 @@
 .chip:active .count {
 	color: var(--text);
 }
+
+/* A contrast theme draws its own plate behind text: on a Highlight fill
+ * that hides the HighlightText label. Both are already system colours
+ * (global.css), so they are kept as they are. */
+@media (forced-colors: active) {
+	.open,
+	.fab {
+		forced-color-adjust: none;
+	}
+}

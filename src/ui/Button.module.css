@@ -32,6 +32,14 @@
 .primary:active:not(:disabled) {
 	background: var(--accent-hover);
 }
+/* A contrast theme draws its own plate behind text: on a Highlight
+ * fill that hides HighlightText. The fill and the label are already
+ * system colours (global.css), so they are kept as they are. */
+@media (forced-colors: active) {
+	.primary:not(:disabled) {
+		forced-color-adjust: none;
+	}
+}
 @media (hover: hover) {
 	.primary:hover:not(:disabled) {
 		background: var(--accent-hover);
