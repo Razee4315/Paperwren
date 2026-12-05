@@ -1,5 +1,6 @@
 import { backend, requestForBytes } from "@/lib/backend";
 import { type CropChoice, cropOn } from "@/lib/crop";
+import { pageNumberIn, westernDigits } from "@/lib/digits";
 import { type DocMark, contentKeyAsync, fileSample } from "@/lib/docMarks";
 import { isDesktop } from "@/lib/env";
 import { explainFailure } from "@/lib/errors";
@@ -419,6 +420,8 @@ export default function PdfView({
 	const [passwordWrong, setPasswordWrong] = useState(false);
 	const [page, setPage] = useState(1);
 	const [pageLabel, setPageLabel] = useState<string | null>(null);
+	// The document's own page labels, one per page, as pdf.js took them.
+	const pageLabels = useRef<string[] | null>(null);
 	const [pages, setPages] = useState(0);
 	const [scaleLabel, setScaleLabel] = useState("");
 	const [scale, setScale] = useState(1);
@@ -1199,11 +1202,14 @@ export default function PdfView({
 					.then((labels) => {
 						if (cancelled || !labels) return;
 						v.setPageLabels(labels);
+						// pdf.js drops a list that does not match the page count.
+						pageLabels.current = labels.length === doc.numPages ? labels : null;
 						setPageLabel(v.currentPageLabel);
 					})
 					.catch(() => {});
 				cleanup = () => {
 					window.clearTimeout(saveTimer);
+					pageLabels.current = null;
 					v.cleanup();
 					// Letting go of the document is what takes the viewer's own
 					// listeners off the page: its "copy" listener on `document`, and
@@ -2980,11 +2986,16 @@ export default function PdfView({
 					pages={pages}
 					onGo={goTo}
 					label={pageLabel}
-					onGoText={(text) => {
-						cancelResize.current();
-						const v = pdfViewer.current;
-						// pdf.js takes a label or a plain number.
-						if (v) v.currentPageLabel = text;
+					pageFor={(text) => {
+						// The document's own label first ("iv"), then a plain
+						// number, as pdf.js reads them. Anything else is marked
+						// in the field, not quietly put back. "۳" is tried as "3"
+						// too, so it finds the same page.
+						const labels = pageLabels.current ?? [];
+						const typed = text.trim();
+						let at = labels.indexOf(typed);
+						if (at < 0) at = labels.indexOf(westernDigits(typed));
+						return at >= 0 ? at + 1 : pageNumberIn(typed, pages);
 					}}
 					testId="pdf"
 				/>

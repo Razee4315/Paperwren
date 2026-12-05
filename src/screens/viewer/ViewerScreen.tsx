@@ -41,6 +41,18 @@ import { type Pane, PaneContext } from "./pane";
 import { runWorker } from "./runWorker";
 import type { ViewerProps } from "./types";
 
+/** Formats that are zip archives inside. */
+const ZIP_FORMATS: ReadonlySet<FileFormat> = new Set<FileFormat>([
+	"docx",
+	"xlsx",
+	"pptx",
+	"odt",
+	"ods",
+	"odp",
+	"epub",
+	"cbz",
+]);
+
 // Each engine is its own chunk: opening a spreadsheet never loads pdf.js.
 const VIEWERS: Partial<Record<FileFormat, ComponentType<ViewerProps>>> = {};
 const pdf = lazy(() => import("./PdfView"));
@@ -281,7 +293,14 @@ function Viewer({
 	) => {
 		const format = sniffFormat(data, request.name);
 		if (format === "unknown") {
-			setFailure("unsupported");
+			// A .docx, .epub or other zip-based file whose archive cannot be
+			// read is damaged, most often cut short by a download. Calling it
+			// unsupported sent people looking for another app.
+			setFailure(
+				ZIP_FORMATS.has(formatFromName(request.name))
+					? "corrupt"
+					: "unsupported",
+			);
 			return;
 		}
 		present(format, size, data, undefined, passwordProtected);

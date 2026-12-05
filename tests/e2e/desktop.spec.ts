@@ -144,6 +144,33 @@ test.describe("the desktop layout", () => {
 		await expect(slide).toHaveValue("1");
 	});
 
+	test("the page field marks a page the PDF does not have", async ({
+		page,
+	}) => {
+		await boot(page, {}, DESKTOP);
+		await openFixture(page, "sample.pdf");
+		const field = page.getByTestId("pdf-page-field");
+		await expect(field).toHaveValue("1", { timeout: 20_000 });
+		// Not put back quietly: what was typed stays, marked, with why.
+		for (const typed of ["99", "abc", "0"]) {
+			await field.fill(typed);
+			await field.press("Enter");
+			await expect(field).toHaveAttribute("aria-invalid", "true");
+			await expect(field).toHaveValue(typed);
+			await expect(
+				page.getByText("Use a whole number, 1 or more."),
+			).toBeVisible();
+		}
+		// Digits from an Urdu or Arabic keyboard go to the page.
+		await field.fill("۳");
+		await field.press("Enter");
+		await expect(field).toHaveValue("3");
+		await expect(field).not.toHaveAttribute("aria-invalid", "true");
+		await field.fill("٢");
+		await field.press("Enter");
+		await expect(field).toHaveValue("2");
+	});
+
 	test("the keyboard keeps working after a click on the bar", async ({
 		page,
 	}) => {

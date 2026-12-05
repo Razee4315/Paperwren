@@ -873,3 +873,26 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 - **Now:** removing a mark from its menu or from the marks list (`takeOut` in `useDocMarks.ts`) gives the message an Undo that puts that same mark back, at the place it had in the list, as a new undo step. If the mark is there already (Ctrl+Z brought it back first), it does nothing. If another document is open in the same place by then (Mark up in Tools), it does nothing. Ctrl+Z and Ctrl+Y work as before. No stored copy is held for a mark, so nothing is released when the message goes.
 - **Visible change:** yes.
 - **Confirm on:** phone and Windows release, in the reader and in Tools > Mark up: remove a mark, make another, then Undo on the message.
+
+## Find and the page field (`fix/find-and-page-input`, 2026-12-05)
+
+### Find stays case-insensitive next to "İ"
+
+- **Before:** `folded()` in `src/lib/find.ts` lower-cased a block of text only when that kept its length, so offsets stayed right. "İ" (U+0130) lower-cases to "i" plus a combining dot, so any block holding one was searched as it was, case and all. In a text file or Word paragraph with "İzmir", "hello" missed "Hello" and "izmir" missed "İzmir". This hit the Word, text, slides, EPUB and sheet viewers.
+- **Now:** such a block has each "İ" folded to a plain "i" first and is then lower-cased, so its length and offsets stay the same. A scan of every code point found U+0130 to be the only character whose lower case is longer, and a unit test checks that.
+- **Visible change:** yes. Find counts and highlights every match in Turkish text.
+- **Confirm on:** Windows release and phone: Find in a .txt and a .docx with "İstanbul" or "İzmir"; Match case still tells "izmir" from "İzmir".
+
+### The PDF page field says when a page is not there; Eastern digits work
+
+- **Before:** in the desktop bar, the PDF page field passed whatever was typed to pdf.js as a page label. "99", "abc" or "0" went nowhere and the field quietly went back to the current page, while the Word, slides and picture fields marked the same input as wrong. In every viewer, digits typed on an Urdu, Persian or Arabic keyboard ("۳", "٣") were not read as a number: the PDF field stayed on page 1 with no message, and the other fields called them wrong. The phone dialog used a number field, which drops those digits.
+- **Now:** the field works out the page itself: the PDF's own label first ("iv"), then a whole number from 1 to the page count, with U+0660-0669 and U+06F0-06F9 read as 0-9 (`src/lib/digits.ts`). Anything else keeps what was typed, sets `aria-invalid` and shows the existing "Use a whole number, 1 or more." message, as the other viewers do. The phone dialog is a text field with a numeric keyboard and uses the same rule.
+- **Visible change:** yes.
+- **Confirm on:** Windows release (type 99, abc, 0, ۳ in the PDF page field; a PDF with roman page labels) and phone (the page dialog with an Urdu keyboard).
+
+### A damaged Office or EPUB file says it is damaged
+
+- **Before:** a .pptx, .docx, .epub or other zip-based file whose archive could not be read (most often a download cut short) was sniffed as "unknown" and shown as "Unsupported file", which sent people looking for another app.
+- **Now:** when the bytes are not recognised but the name is one of the zip-based formats Paperwren opens (docx, xlsx, pptx, odt, ods, odp, epub, cbz and their variants), the viewer shows the existing "File is damaged" message. A real .zip still says "Unsupported file".
+- **Visible change:** yes, the message.
+- **Confirm on:** Windows release and phone: open a .pptx and an .epub cut to half their size.
