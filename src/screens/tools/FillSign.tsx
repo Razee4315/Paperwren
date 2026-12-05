@@ -86,13 +86,13 @@ import {
 import { createPortal } from "react-dom";
 import { whole } from "../viewer/pdfCrop";
 import { CopyWarnings } from "./CopyWarnings";
-import { KeptPicker } from "./KeptPicker";
 import {
 	type Chosen,
 	DigitalIdFlow,
 	PICTURE_SHARE,
 	signatureAppearance,
 } from "./DigitalId";
+import { KeptPicker } from "./KeptPicker";
 import { FillPage, type Press, isTap } from "./PdfPageCanvas";
 import { SignaturePad } from "./SignaturePad";
 import { StampPad } from "./StampPad";
