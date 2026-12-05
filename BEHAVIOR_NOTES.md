@@ -647,3 +647,28 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** `PdfView.tsx` locks `resizeAnchor` early on window/orientation change, extends settle to 350 ms, accumulates width changes, uses non-negative resize offsets with a `currentPageNumber` fallback, syncs post-pinch settle, and cancels only on deliberate scroll/navigation (wheel, nav keys, >24 px drag, jumps). `SlidesView.tsx` and `DocxView.tsx` capture the steady slide/page + within-element fraction (or scroll ratio in DOCX reading view) immediately on resize, ignore clamped mid-rotation scroll events, and restore synchronously on scale commit plus a 350 ms settle check.
 - **Visible change:** yes — rotating between portrait and landscape (including after zooming) keeps the current page/slide across PDF, PPTX, and DOCX.
 - **Confirm on:** Vite dev server (checked in headless browser) and Android phone (PDF, PPTX, and DOCX at page 4+: portrait -> landscape -> zoom -> portrait).
+
+---
+
+## Tools polish from the December UI review (`ui/tools-polish`, 2026-12-05)
+
+### Organize pages: page actions only with pages selected
+
+- **Before:** the toolbar always showed Select all, Turn left, Turn right, Earlier, Later and Take out. With nothing selected, the turned-off Turn buttons kept their grey fill and looked more ready to press than Select all, and the turned-off Earlier and Later were close to the colour of a working button. Taking out pages or Reset pages from the keyboard left focus on nothing (the page body), because the focused button turned off or went away.
+- **Now:** with nothing selected the toolbar holds only Select all, with "Tap pages to select them" under it. Turn left, Turn right, Earlier, Later and Take out appear once a page is selected. Earlier and Later still turn off at the first and last place. Focus stays in the toolbar: after Take out or Reset pages it moves to Select all; when Earlier (or Later) reaches the end and turns off, it moves to Later (or Earlier). Arrow keys, Home and End move along the toolbar as before. On a phone the actions add two rows above the pages, so the view scrolls by the same amount when the first page is tapped in or the last tapped out, and the tapped page stays under the finger (dev server, 390 px wide: the page moved 0 px; without this it moved 100 px). Where nothing can scroll (a short page in a narrow desktop window) the pages still move down one row, 38 px.
+- **Visible change:** yes.
+- **Confirm on:** phone (tap a page near the top and one further down: the tapped page must not jump; then deselect it). Windows release with a keyboard (Tab to the toolbar, Select all, arrows, Take out, Reset pages: focus never lands on the page body). A screen reader: the new buttons are announced when reached.
+
+### Read text: page chips keep their numbers
+
+- **Before:** a page that had been read showed a tick in place of its number, so the reader could no longer tell which page was which. Its name stayed "Page 2".
+- **Now:** the chip keeps its number and the green fill of a read page, and gets a small tick badge at its lower corner (the strip clips its top edge). Its name is "Page 2, read" (a new string, in every language). On a phone (520 px wide or less, or a coarse pointer) the chips are 44 by 44 px instead of 30 by 30.
+- **Visible change:** yes.
+- **Confirm on:** phone (chips easy to tap, strip still fits above the words). TalkBack and NVDA read "Page 2, read". Windows high-contrast theme (the tick badge has an outline).
+
+### Tool text fields and choices
+
+- **Before:** a tool's text field (page numbers, watermark word, password and others using `.field`) showed focus only as a 1 px border colour change. The segmented choices (Compress "How small", Pictures "Page size") were 38 px tall on a phone.
+- **Now:** text fields show the app's 2 px accent focus ring (`:focus-visible`, offset 2 px) as well as the border colour. Segmented choices are 44 px tall at 520 px wide or less, or with a coarse pointer; desktop keeps 38 px. In the phone signature sheet, where the Draw, Type and Photo tabs are drawn 34 px tall to leave the pad room, an invisible area gives each a 44 px tall target without changing the look.
+- **Visible change:** yes.
+- **Confirm on:** phone (Compress choices, signature sheet tabs). Windows release (Tab into the Extract pages field and the Protect password field).
