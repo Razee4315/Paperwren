@@ -10,10 +10,10 @@ async function openReader(page: Page) {
 	).toBeVisible({ timeout: 20_000 });
 }
 
-/** Drag across the first line of the page, as a mouse does. */
-async function selectLine(page: Page) {
+/** Drag across a line of the page (the first by default), as a mouse does. */
+async function selectLine(page: Page, which = 0) {
 	const line = page.locator('.page[data-page-number="1"] .textLayer span');
-	const box = await line.first().boundingBox();
+	const box = await line.nth(which).boundingBox();
 	if (!box) throw new Error("no line");
 	const y = box.y + box.height / 2;
 	await page.mouse.move(box.x + 4, y);
@@ -68,6 +68,50 @@ test.describe("marking while reading", () => {
 		await expect(page.locator(".pw-marks-under rect")).toHaveCount(0);
 		await page.getByRole("button", { name: "Undo" }).click();
 		await expect(page.locator(".pw-marks-under rect")).toHaveCount(1);
+	});
+
+	test("Undo on a removed mark brings back that mark, not the newest", async ({
+		page,
+	}) => {
+		await boot(page, {}, "?desktop");
+		await openReader(page);
+		const marks = page.locator(".pw-marks-under rect");
+		await selectLine(page, 0);
+		await page.getByTestId("selection-color").first().click();
+		await expect(marks).toHaveCount(1);
+		await selectLine(page, 1);
+		await page.getByTestId("selection-color").first().click();
+		await expect(marks).toHaveCount(2);
+		// Remove the second, then make another before taking up the Undo.
+		const second = await marks.nth(1).boundingBox();
+		if (!second) throw new Error("no mark");
+		await page.mouse.click(second.x + 10, second.y + second.height / 2);
+		await page.getByTestId("mark-menu-remove").click();
+		await expect(marks).toHaveCount(1);
+		await selectLine(page, 1);
+		await page.getByTestId("selection-color").nth(1).click();
+		await expect(marks).toHaveCount(2);
+		await page.getByRole("button", { name: "Undo" }).click();
+		// The newest mark stays, and the removed one is back.
+		await expect(marks).toHaveCount(3);
+	});
+
+	test("Undo from the marks list brings back that mark", async ({ page }) => {
+		await boot(page, {}, "?desktop");
+		await openReader(page);
+		const marks = page.locator(".pw-marks-under rect");
+		await selectLine(page, 0);
+		await page.getByTestId("selection-color").first().click();
+		await page.getByTestId("side-toggle").click();
+		await page.getByTestId("side-tab-highlights").click();
+		await page.getByTestId("mark-card-remove").first().click();
+		await expect(marks).toHaveCount(0);
+		await selectLine(page, 1);
+		await page.getByTestId("selection-color").first().click();
+		await expect(marks).toHaveCount(1);
+		await page.getByRole("button", { name: "Undo" }).click();
+		await expect(marks).toHaveCount(2);
+		await expect(page.getByTestId("mark-card")).toHaveCount(2);
 	});
 
 	test("a saved copy carries them; the file is left alone", async ({

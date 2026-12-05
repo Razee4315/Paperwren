@@ -854,3 +854,22 @@ Found in the December native audit. Checked in the Vite dev server only where an
 - **Now:** `rust-toolchain.toml` names 1.100.1, the version CI used on 2026-12-02, and every workflow installs that version with `dtolnay/rust-toolchain@master` and `toolchain: 1.100.1`. A newer Rust is now a deliberate change to both.
 - **Visible change:** no.
 - **Confirm on:** CI (Test builds on every platform, and the next Release run). Local `cargo` with rustup will fetch 1.100.1 on first use.
+---
+
+## Undo scope (`fix/undo-scope`, 2026-12-05)
+
+Found in the December state review. Both fixes were checked in the Vite dev server in headless Chrome only.
+
+### Drawing Undo in a note takes back only the drawing
+
+- **Before:** each pen stroke or eraser touch kept a copy of every block of the note, and **Undo** put all of them back. Words typed after the last stroke were wiped: new note, type a line, add a drawing, draw a stroke, **Done**, type in the text block below, **Write by hand**, **Undo**: the block below was empty, and the autosave then kept it that way.
+- **Now:** a step keeps only the sketch that changed (its id, strokes and height), and **Undo** puts back only that sketch (`src/screens/notes/sketchUndo.ts`). Text blocks and other sketches are left as they are. A step whose sketch is gone is passed over. The steps still live in the open editor only, at most 50, and go when it closes, so a locked note's steps still go when Notes locks again.
+- **Visible change:** yes: text typed since is kept.
+- **Confirm on:** phone and Windows release: draw two strokes, type below the drawing, Undo twice: both strokes go and the text stays, also after leaving and opening the note again. Repeat on a locked note.
+
+### "Mark removed" Undo brings back that mark
+
+- **Before:** the message's **Undo** ran the reader's general undo, which takes back the newest change. Highlight A and B, remove B, highlight C, then press the message's Undo: C went and B did not come back.
+- **Now:** removing a mark from its menu or from the marks list (`takeOut` in `useDocMarks.ts`) gives the message an Undo that puts that same mark back, at the place it had in the list, as a new undo step. If the mark is there already (Ctrl+Z brought it back first), it does nothing. If another document is open in the same place by then (Mark up in Tools), it does nothing. Ctrl+Z and Ctrl+Y work as before. No stored copy is held for a mark, so nothing is released when the message goes.
+- **Visible change:** yes.
+- **Confirm on:** phone and Windows release, in the reader and in Tools > Mark up: remove a mark, make another, then Undo on the message.
