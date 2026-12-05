@@ -36,6 +36,7 @@ import {
 	renameWay,
 } from "./rename";
 import { createCheckedWriter } from "./serializedWriter";
+import { type DocumentInfo, asBytes, shellFirst } from "./shellFiles";
 import type { OpenRequest, Reopen } from "./types";
 
 export interface ImportsStats {
@@ -1037,6 +1038,41 @@ async function requestForPicked(
 	return requestForPath(picked);
 }
 
+/** A file's size and date by its path. On a computer the app's own
+ * command answers (shellFiles.ts: the fs plugin refused any path through
+ * a dot folder on Linux and macOS, #107); on a phone, the fs plugin. */
+async function pathInfo(path: string): Promise<DocumentInfo> {
+	const plugin = async (): Promise<DocumentInfo> => {
+		const { stat } = await loadFs();
+		const found = await stat(path);
+		return { size: found.size, modified: found.mtime?.getTime() ?? null };
+	};
+	if (window.__paperwrenAndroid) return plugin();
+	return shellFirst(
+		() => invoke<DocumentInfo>("document_info", { path }),
+		plugin,
+	);
+}
+
+/** A file whole by its path, on a computer: through the app's own
+ * command, as `pathInfo`. */
+function readPath(path: string): Promise<Uint8Array> {
+	return shellFirst(
+		async () =>
+			asBytes(await invoke<ArrayBuffer | number[]>("read_document", { path })),
+		async () => (await loadFs()).readFile(path),
+	);
+}
+
+/** The picture types, for asking the shell for the pictures beside one. */
+let pictureTypes: string[] | null = null;
+const imageExtensions = () => {
+	pictureTypes ??= PICKER_EXTENSIONS.filter(
+		(ext) => formatFromName(`x.${ext}`) === "image",
+	);
+	return pictureTypes;
+};
+
 /** A desktop file as an open request. Its size is asked for so a very
  * large file can be warned about before it is read; a refused stat
  * leaves it unknown. */
@@ -1044,8 +1080,7 @@ async function requestForPath(path: string): Promise<OpenRequest> {
 	const name = path.split(/[\\/]/).pop() || path;
 	let size = 0;
 	try {
-		const { stat } = await loadFs();
-		size = (await stat(path)).size;
+		size = (await pathInfo(path)).size;
 	} catch {
 		// Unknown size: the read reports the real length.
 	}
@@ -1279,14 +1314,30 @@ const tauriBackend: Backend = {
 		if (cut < 0) return [];
 		const folder = path.slice(0, cut + 1);
 		try {
-			const { readDir } = await loadFs();
-			return (await readDir(folder))
-				.filter((e) => e.isFile && formatFromName(e.name) === "image")
-				.map((e) => e.name)
-				.sort(compareNames)
+			// The shell lists the folder of a document it may read, even a
+			// dot folder (#107); the fs plugin where it refuses the path.
+			const found = await shellFirst(
+				() =>
+					invoke<Array<{ name: string; size: number }>>("files_beside", {
+						path,
+						extensions: imageExtensions(),
+					}),
+				async () => {
+					const { readDir } = await loadFs();
+					return (await readDir(folder))
+						.filter((e) => e.isFile)
+						.map((e) => ({ name: e.name, size: 0 }));
+				},
+			);
+			return found
+				.filter((e) => formatFromName(e.name) === "image")
+				.sort((a, b) => compareNames(a.name, b.name))
 				.slice(0, FOLDER_LIMITS.files)
-				.map((name) =>
-					request(name, true, 0, { kind: "path", path: folder + name }),
+				.map((e) =>
+					request(e.name, true, e.size, {
+						kind: "path",
+						path: folder + e.name,
+					}),
 				);
 		} catch {
 			return [];
@@ -1500,14 +1551,22 @@ const tauriBackend: Backend = {
 					if (streamed) return streamed;
 				}
 			}
-			const { readFile } = await loadFs();
-			const bytes = await readFile(target);
+			// A computer reads a path (or a managed copy) through the app's
+			// own command, which takes dot folders (#107); a phone reads
+			// content:// documents and its copies through the fs plugin.
+			const bytes =
+				reopen.kind !== "uri" && !window.__paperwrenAndroid
+					? await readPath(target)
+					: await (await loadFs()).readFile(target);
 			if (bytes.byteLength > MAX_WHOLE_READ_BYTES)
 				throw new OpenError("unreadable", "file too large");
 			return toArrayBuffer(bytes);
 		} catch (err) {
 			if (err instanceof OpenError) throw err;
-			throw new OpenError(classifyError(err), String(err));
+			throw new OpenError(
+				classifyError(err),
+				String((err as { message?: unknown } | null)?.message ?? err),
+			);
 		}
 	},
 	async stamp(reopen) {
@@ -1515,8 +1574,7 @@ const tauriBackend: Backend = {
 		// content the system hands over.
 		if (reopen.kind !== "path" || window.__paperwrenAndroid) return null;
 		try {
-			const { stat } = await loadFs();
-			return (await stat(reopen.path)).mtime?.getTime() ?? null;
+			return (await pathInfo(reopen.path)).modified;
 		} catch {
 			return null;
 		}

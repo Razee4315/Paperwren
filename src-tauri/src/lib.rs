@@ -1,8 +1,11 @@
 //! Paperwren core: storage for settings/recents and housekeeping for
-//! managed "Open with" copies. Reading a whole file goes through the fs
-//! plugin so one code path covers desktop paths and Android
-//! `content://` URIs. A large PDF is read a piece at a time instead
-//! (`read_file_range`), so it is never held whole in memory.
+//! managed "Open with" copies. On a computer a whole document is read
+//! here (`read_document`, `document_info`), not through the fs plugin:
+//! on Linux and macOS the plugin's `**` scope never matches a folder
+//! whose name starts with a dot, so a document in `~/.cache/...` could
+//! not be opened (#107). On a phone the fs plugin reads `content://`
+//! URIs and managed copies. A large PDF is read a piece at a time
+//! instead (`read_file_range`), so it is never held whole in memory.
 //!
 //! Security boundary: the storage commands touch only two
 //! directories the app owns (`app_data/store`, and `app_data/imports`
@@ -16,10 +19,12 @@
 //! document on show within its folder. Listing a folder the reader chose
 //! (`folder.rs`) reads names, sizes and dates only, as the fs plugin's
 //! read-dir and stat permissions already allow, in one call instead of
-//! one per file. Reading a piece of a document (`read_file_range`,
-//! `file_size`) takes, on a computer, the same validated document path
-//! as the hand-offs; on a phone, only a managed copy inside the imports
-//! directory, never another of the app's own files.
+//! one per file. Reading a document whole or a piece of it
+//! (`read_document`, `document_info`, `read_file_range`, `file_size`)
+//! and listing the files beside one (`files_beside`) take, on a
+//! computer, the same validated document path as the hand-offs; on a
+//! phone, only a managed copy inside the imports directory, never
+//! another of the app's own files.
 //!
 //! On a computer none of these takes a path inside the app's own
 //! folders (its data, settings, cache, and the webview's data there),
@@ -65,6 +70,21 @@ const RANGE_CACHE_CAP: usize = 8;
 
 /// Idle time after which a cached `read_file_range` handle is evicted.
 const RANGE_CACHE_IDLE: Duration = Duration::from_secs(30);
+
+/// The largest document `read_document` reads whole: the same 250 MiB as
+/// `MAX_WHOLE_READ_BYTES` in src/lib/formats.ts. A larger one is refused
+/// before any of it is read.
+const WHOLE_READ_MAX_BYTES: u64 = 250 * 1024 * 1024;
+
+/// How many files `files_beside` lists: the folder of the document
+/// itself, no deeper, and no more names than the page keeps
+/// (`FOLDER_LIMITS.files` in src/lib/backend.ts).
+#[cfg(desktop)]
+const BESIDE_LIMITS: folder::Limits = folder::Limits {
+    files: 2000,
+    folders: 1,
+    depth: 0,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct FileStamp {
@@ -492,7 +512,13 @@ fn is_private(real: &Path, private: &Private, copies: bool) -> bool {
 /// An error for a path inside the app's own folders (`is_private`).
 #[cfg(desktop)]
 fn not_private(app: &tauri::AppHandle, real: &Path, copies: bool) -> AppResult<()> {
-    if is_private(real, private_dirs(app), copies) {
+    refuse_private(real, private_dirs(app), copies)
+}
+
+/// `not_private` against folders the caller names (tests name their own).
+#[cfg(desktop)]
+fn refuse_private(real: &Path, private: &Private, copies: bool) -> AppResult<()> {
+    if is_private(real, private, copies) {
         return Err(AppError::new(
             error::ErrorKind::Path,
             "that is one of the app's own files",
@@ -565,9 +591,7 @@ async fn list_folder(
 fn readable(app: &tauri::AppHandle, path: &str) -> AppResult<PathBuf> {
     #[cfg(desktop)]
     {
-        let found = open::checked(path)?;
-        not_private(app, &found.real, true)?;
-        Ok(found.real)
+        readable_in(path, private_dirs(app))
     }
     #[cfg(not(desktop))]
     {
@@ -609,6 +633,138 @@ async fn file_size(app: tauri::AppHandle, path: String) -> AppResult<u64> {
         Ok(std::fs::metadata(&target)?.len())
     })
     .await
+}
+
+/// The desktop half of `readable`, against folders the caller names.
+/// Nothing here looks at the names of the folders on the way: a
+/// document under `~/.cache` or `~/.var` is read like any other (#107).
+/// What keeps `~/.ssh` and the like out is the document type, checked
+/// on the name given and on the file a link leads to (open.rs).
+#[cfg(desktop)]
+fn readable_in(path: &str, private: &Private) -> AppResult<PathBuf> {
+    let found = open::checked(path)?;
+    refuse_private(&found.real, private, true)?;
+    Ok(found.real)
+}
+
+/// The whole of the file at `path`, or an error when it is larger than
+/// `cap`. The length is taken from the open file, and the read stops one
+/// byte past `cap`, so a file that grows meanwhile is refused too, never
+/// read without bound.
+fn read_whole(path: &Path, cap: u64) -> AppResult<Vec<u8>> {
+    use std::io::Read;
+    let too_large = || AppError::new(error::ErrorKind::Io, "file too large");
+    let file = std::fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    if len > cap {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::with_capacity(len as usize);
+    file.take(cap + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > cap {
+        return Err(too_large());
+    }
+    Ok(bytes)
+}
+
+/// The whole of a document, as raw bytes (no JSON), up to
+/// `WHOLE_READ_MAX_BYTES`. Checked by `readable`, like
+/// `read_file_range`. On a computer the page reads every document this
+/// way: the fs plugin refused any path through a dot folder on Linux and
+/// macOS (#107). Read off the async workers.
+#[tauri::command]
+async fn read_document(app: tauri::AppHandle, path: String) -> AppResult<tauri::ipc::Response> {
+    let bytes = blocking(move || {
+        let target = readable(&app, &path)?;
+        read_whole(&target, WHOLE_READ_MAX_BYTES)
+    })
+    .await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// A document's size and when it last changed.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+struct DocumentInfo {
+    size: u64,
+    /// Milliseconds since 1970, as the fs plugin's `stat` gave `mtime`;
+    /// None where the system does not keep it.
+    modified: Option<u64>,
+}
+
+impl DocumentInfo {
+    fn of(meta: &std::fs::Metadata) -> Self {
+        Self {
+            size: meta.len(),
+            modified: meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64),
+        }
+    }
+}
+
+/// The size and date of a document `read_document` may read: the size
+/// to warn about a very large file before it is read, the date to see
+/// that it changed on disk.
+#[tauri::command]
+async fn document_info(app: tauri::AppHandle, path: String) -> AppResult<DocumentInfo> {
+    blocking(move || {
+        let target = readable(&app, &path)?;
+        Ok(DocumentInfo::of(&std::fs::metadata(&target)?))
+    })
+    .await
+}
+
+/// The files beside a document the page may read, in its own folder and
+/// no deeper, whose extension is one of `extensions` (and a type the app
+/// opens): for a picture, the others to step through. The folder is the
+/// one of the path as given, so the paths match the ones the page builds.
+#[cfg(desktop)]
+fn beside_in(
+    path: &str,
+    extensions: &std::collections::HashSet<String>,
+    private: &Private,
+) -> AppResult<Vec<folder::Found>> {
+    let found = open::checked(path)?;
+    refuse_private(&found.real, private, true)?;
+    let Some(dir) = found.path.parent() else {
+        return Err(AppError::new(error::ErrorKind::Path, "no folder"));
+    };
+    let real_dir = dir.canonicalize()?;
+    if !open::on_this_computer(&real_dir) {
+        return Err(AppError::new(
+            error::ErrorKind::Path,
+            "not a path on this computer",
+        ));
+    }
+    refuse_private(&real_dir, private, false)?;
+    folder::list(dir, extensions, BESIDE_LIMITS, &private.dirs)
+}
+
+/// The files beside a document (`beside_in`), read off the main thread.
+/// A computer only: a phone is handed one file, not the folder around it.
+#[tauri::command]
+async fn files_beside(
+    app: tauri::AppHandle,
+    path: String,
+    extensions: Vec<String>,
+) -> AppResult<Vec<folder::Found>> {
+    #[cfg(desktop)]
+    {
+        let extensions: std::collections::HashSet<String> = extensions
+            .into_iter()
+            .take(500)
+            .map(|e| e.to_ascii_lowercase())
+            .filter(|e| open::is_allowed_extension(e))
+            .collect();
+        blocking(move || beside_in(&path, &extensions, private_dirs(&app))).await
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, path, extensions);
+        Err(desktop_only())
+    }
 }
 
 /// Documents the app was asked to open (a double-clicked file, "Open
@@ -970,6 +1126,9 @@ pub fn run() {
             list_folder,
             read_file_range,
             file_size,
+            read_document,
+            document_info,
+            files_beside,
             launch_files,
             open_external,
             reveal_in_folder,
@@ -1051,6 +1210,137 @@ mod tests {
         // A not-yet-created save target inside a private folder still resolves as private.
         let planned = resolved(&root.join("app.data/store/new/file.pdf")).unwrap();
         assert!(is_private(&planned, &private, false));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn whole_reads_stop_at_the_cap() {
+        use super::{read_whole, DocumentInfo};
+        use crate::error::ErrorKind;
+        use std::fs;
+
+        let dir = std::env::temp_dir().join(format!("paperwren-whole-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("doc.txt");
+        fs::write(&file, b"0123456789").unwrap();
+
+        assert_eq!(read_whole(&file, 10).unwrap(), b"0123456789");
+        let err = read_whole(&file, 9).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Io);
+        assert!(err.message.contains("too large"), "{}", err.message);
+        let empty = dir.join("empty.txt");
+        fs::write(&empty, b"").unwrap();
+        assert!(read_whole(&empty, 10).unwrap().is_empty());
+        let gone = read_whole(&dir.join("gone.txt"), 10).unwrap_err();
+        assert_eq!(gone.kind, ErrorKind::NotFound);
+
+        let info = DocumentInfo::of(&fs::metadata(&file).unwrap());
+        assert_eq!(info.size, 10);
+        assert!(info.modified.is_some_and(|ms| ms > 0));
+        // The shape the page reads (`DocumentInfo` in src/lib/shellFiles.ts).
+        assert_eq!(
+            serde_json::to_value(DocumentInfo {
+                size: 3,
+                modified: None
+            })
+            .unwrap(),
+            serde_json::json!({ "size": 3, "modified": null })
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// #107: a document under a folder whose name starts with a dot
+    /// (ZapFast keeps attachments in `~/.cache/zapfast/media`) is read
+    /// like any other; what is not a document, and the app's own files,
+    /// are still refused.
+    #[cfg(desktop)]
+    #[test]
+    fn a_document_in_a_dot_folder_is_readable() {
+        use super::{read_whole, readable_in, resolved, Private, WHOLE_READ_MAX_BYTES};
+        use crate::error::ErrorKind;
+        use std::fs;
+
+        let root = std::env::temp_dir().join(format!("paperwren-dot-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let media = root.join(".cache").join("zapfast").join("media");
+        let keys = root.join(".ssh");
+        let data = root.join(".local").join("share").join("app.paperwren.docs");
+        let store = data.join("store");
+        let copies = data.join("imports").join("ab12");
+        for dir in [&media, &keys, &store, &copies] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        let doc = media.join("42-Invoice.pdf");
+        fs::write(&doc, b"document bytes").unwrap();
+        fs::write(keys.join("id_ed25519"), b"secret").unwrap();
+        fs::write(store.join("settings_v2.json"), b"{}").unwrap();
+        fs::write(copies.join("copy.pdf"), b"copy").unwrap();
+        let private = Private {
+            dirs: vec![resolved(&data).unwrap()],
+            imports: resolved(&data.join("imports")),
+        };
+        let text = |p: &std::path::Path| p.to_str().unwrap().to_owned();
+
+        let real = readable_in(&text(&doc), &private).unwrap();
+        assert_eq!(
+            read_whole(&real, WHOLE_READ_MAX_BYTES).unwrap(),
+            b"document bytes"
+        );
+        // A managed copy is the reader's document.
+        assert!(readable_in(&text(&copies.join("copy.pdf")), &private).is_ok());
+        // A key in a dot folder is no document type.
+        let key = readable_in(&text(&keys.join("id_ed25519")), &private).unwrap_err();
+        assert_eq!(key.kind, ErrorKind::Path);
+        // The app's own store, though `json` is a type the app shows.
+        let own = readable_in(&text(&store.join("settings_v2.json")), &private).unwrap_err();
+        assert_eq!(own.kind, ErrorKind::Path);
+        // A file that is gone says so, so Recent files can offer to find it.
+        let gone = readable_in(&text(&media.join("gone.pdf")), &private).unwrap_err();
+        assert_eq!(gone.kind, ErrorKind::NotFound);
+        let relative = readable_in(".cache/zapfast/media/42-Invoice.pdf", &private).unwrap_err();
+        assert_eq!(relative.kind, ErrorKind::Path);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn files_beside_a_document_in_a_dot_folder() {
+        use super::{beside_in, resolved, Private};
+        use crate::error::ErrorKind;
+        use std::collections::HashSet;
+        use std::fs;
+
+        let root = std::env::temp_dir().join(format!("paperwren-beside-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let media = root.join(".cache").join("zapfast").join("media");
+        let store = root.join("app.data").join("store");
+        fs::create_dir_all(media.join("sub")).unwrap();
+        fs::create_dir_all(&store).unwrap();
+        for name in ["a.png", "b.JPG", "c.txt", ".hidden.png", "notes"] {
+            fs::write(media.join(name), b"x").unwrap();
+        }
+        fs::write(media.join("sub").join("d.png"), b"x").unwrap();
+        fs::write(store.join("pic.png"), b"x").unwrap();
+        let private = Private {
+            dirs: vec![resolved(&root.join("app.data")).unwrap()],
+            imports: None,
+        };
+        let pictures: HashSet<String> = ["png", "jpg"].iter().map(|s| s.to_string()).collect();
+        let text = |p: &std::path::Path| p.to_str().unwrap().to_owned();
+
+        let opened = text(&media.join("a.png"));
+        let found = beside_in(&opened, &pictures, &private).unwrap();
+        let names: Vec<&str> = found.iter().map(|f| f.name.as_str()).collect();
+        // Its own folder only, no hidden file, only the types asked for.
+        assert_eq!(names, vec!["a.png", "b.JPG"]);
+        // The path is the folder as given, so it matches the opened one.
+        assert_eq!(found[0].path, opened);
+        // The opened file must itself be a document the page may read.
+        let none = beside_in(&text(&media.join("notes")), &pictures, &private).unwrap_err();
+        assert_eq!(none.kind, ErrorKind::Path);
+        let own = beside_in(&text(&store.join("pic.png")), &pictures, &private).unwrap_err();
+        assert_eq!(own.kind, ErrorKind::Path);
         let _ = fs::remove_dir_all(&root);
     }
 
