@@ -636,3 +636,31 @@ button.extra[aria-pressed="false"] {
 	color: var(--accent);
 	font-weight: 600;
 }
+
+/* Search results on the page in the app's own colours, as in every other
+ * viewer, not pdf.js's magenta and green. pdf.js reads these two
+ * variables on `.textLayer .highlight`; the current result also has
+ * `.selected`. The extra class outranks pdf_viewer.css in any order. */
+:global(.pdfViewer .textLayer .highlight) {
+	--highlight-bg-color: var(--highlight);
+	--highlight-selected-bg-color: var(--highlight-active);
+}
+/* In a contrast theme pdf.js turns them transparent and relies on a
+ * filter its own viewer sets, which we do not: the results vanished.
+ * Tint them with the system's highlight colour, and ring the current one. */
+@media (forced-colors: active) {
+	:global(.pdfViewer .textLayer .highlight) {
+		forced-color-adjust: none;
+		--highlight-bg-color: color-mix(in srgb, Highlight 35%, transparent);
+		--highlight-selected-bg-color: color-mix(
+			in srgb,
+			Highlight 60%,
+			transparent
+		);
+		--highlight-backdrop-filter: none;
+		--highlight-selected-backdrop-filter: none;
+	}
+	:global(.pdfViewer .textLayer .highlight.selected) {
+		outline: 2px solid Highlight;
+	}
+}
