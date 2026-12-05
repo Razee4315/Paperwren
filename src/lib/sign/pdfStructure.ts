@@ -43,10 +43,13 @@ function xrefBytes(object: PDFRawStream, columns: number): Uint8Array {
 	return decoded;
 }
 
-/** pdf-lib repairs cross-reference offsets while reading. Signing must refuse that repair. */
+/** pdf-lib repairs cross-reference offsets while reading. Signing must refuse that repair.
+ * `onSection` hears each section's offset and the objects it lists, so the
+ * signature check can tell which objects a later revision touched. */
 export function crossReferences(
 	pdf: Uint8Array,
 	doc: PDFDocument,
+	onSection?: (offset: number, objects: number[]) => void,
 ): { stream: boolean } {
 	const source = new TextDecoder("latin1").decode(pdf);
 	const end = source.match(/startxref\s+(\d+)\s+%%EOF\s*$/);
@@ -217,6 +220,7 @@ export function crossReferences(
 			doc.context.largestObjectNumber,
 			size.asNumber() - 1,
 		);
+		onSection?.(offset, [...current.keys()]);
 		// A hybrid stream supplements its table. Its trailer and Prev do not
 		// describe another revision (ISO 32000-1, 7.5.8.4).
 		if (supplement) return current;

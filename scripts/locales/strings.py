@@ -907,3 +907,7 @@ ROWS = [row for row in ROWS if row[0] not in MORE_SIGNATURES_RETIRED] + MORE_SIG
 # The face of typed text in Fill & sign: Plain or handwriting (#105).
 from handwriting_text import ROWS as HANDWRITING_TEXT_ROWS
 ROWS += HANDWRITING_TEXT_ROWS
+
+# Checking a PDF's signatures on this device.
+from signature_check import ROWS as SIGNATURE_CHECK_ROWS
+ROWS += SIGNATURE_CHECK_ROWS

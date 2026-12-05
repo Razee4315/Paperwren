@@ -1404,4 +1404,79 @@ export const zh: Table = {
 	"Neat print": "工整手写",
 	Cursive: "连笔",
 	"Quick note": "随手记",
+	Signatures: "签名",
+	Check: "检查",
+	"This PDF is digitally signed": "此 PDF 带有数字签名",
+	"Who signed it, and whether it changed since": "谁签的名，之后是否有改动",
+	"Checking signatures": "正在检查签名",
+	"This file is too large to check on this device.":
+		"此文件太大，无法在此设备上检查。",
+	"Couldn't check the signatures.": "无法检查签名。",
+	"This file's structure can't be read, so its signatures can't be checked.":
+		"无法读取此文件的结构，因此无法检查其签名。",
+	"No digital signatures were found in this PDF.":
+		"此 PDF 中没有找到数字签名。",
+	"{n} signatures, checked on this device": "{n} 个签名，已在此设备上检查",
+	"Paperwren checks whether a signed file was changed. It can't confirm who the signer is: it has no list of trusted certificate authorities, and it can't check whether a certificate was revoked, as it doesn't go online.":
+		"Paperwren 检查已签名的文件是否被改动。它无法确认签名者是谁：它没有受信任证书颁发机构的列表，也因为不联网而无法检查证书是否已被吊销。",
+	"Not changed since it was signed": "签名后未被改动",
+	"Changed after signing": "签名后被改动",
+	"Signed, then more was added": "签名后又添加了内容",
+	"Can't check this signature": "无法检查此签名",
+	"This signature has no signature data, so it proves nothing about who signed.":
+		"此签名不含签名数据，因此无法证明是谁签的名。",
+	"The part of the file this signature claims to cover doesn't match the file. This can be a sign of tampering.":
+		"此签名声称覆盖的文件部分与文件不符。这可能是被篡改的迹象。",
+	"It's stored in a way Paperwren can't check.":
+		"它的存储方式 Paperwren 无法检查。",
+	"It uses a method Paperwren can't check.":
+		"它使用了 Paperwren 无法检查的方法。",
+	"The signer's certificate is missing, or isn't the one the signature names.":
+		"签名者的证书缺失，或不是签名所指的那一张。",
+	"The signed part of the file was changed after signing. What it shows may not be what was signed.":
+		"文件中已签名的部分在签名后被改动。它显示的内容可能不是当初签名的内容。",
+	"The signature doesn't match what it signed. The file or the signature was changed.":
+		"签名与其签署的内容不符。文件或签名被改动过。",
+	"Another signature, or data for checking one, was added.":
+		"添加了另一个签名，或用于检查签名的数据。",
+	"Form fields were filled in or changed.": "表单字段被填写或更改。",
+	"Comments or marks were added or changed.": "添加或更改了批注或标记。",
+	"The file's details (such as its dates) were updated.":
+		"文件的详细信息（如日期）已更新。",
+	"Other changes were made that can change what the pages show.":
+		"还有其他改动，可能会改变页面显示的内容。",
+	"Paperwren can't tell what was changed.": "Paperwren 无法判断改动了什么。",
+	"The signer certified this document and allowed no changes.":
+		"签名者认证了此文档，且不允许任何改动。",
+	"The signer certified this document and allowed only filling in forms and signing.":
+		"签名者认证了此文档，只允许填写表单和签名。",
+	"The signer certified this document and allowed filling in forms, signing and comments.":
+		"签名者认证了此文档，允许填写表单、签名和批注。",
+	"The signed bytes are the bytes in this file.":
+		"已签名的字节就是此文件中的字节。",
+	"The part that was signed is unchanged. After signing, more was saved:":
+		"已签名的部分未被改动。签名后又保存了以下内容：",
+	"Not supported: {name}": "不支持：{name}",
+	"Nothing that changes the document was found.": "没有发现会改变文档的内容。",
+	"Changes were made that the signer didn't allow.": "存在签名者不允许的改动。",
+	"The signing time is inside the certificate's dates.":
+		"签名时间在证书有效期内。",
+	"The signing time is outside the certificate's dates.":
+		"签名时间不在证书有效期内。",
+	"A timestamp is attached, but it doesn't match.": "附有时间戳，但不匹配。",
+	"{time}, from {authority}": "{time}，来自 {authority}",
+	"Time stamped by": "时间戳颁发者",
+	"Signed by": "签名者",
+	Certificate: "证书",
+	Time: "时间",
+	"Signing time": "签名时间",
+	"As claimed by the signer's software": "由签名者的软件声明",
+	Timestamp: "时间戳",
+	"The time authority itself isn't confirmed on this device":
+		"时间戳机构本身未在此设备上得到确认",
+	Reason: "原因",
+	"Contact details": "联系方式",
+	Method: "方法",
+	Field: "字段",
+	"Document timestamp": "文档时间戳",
 };

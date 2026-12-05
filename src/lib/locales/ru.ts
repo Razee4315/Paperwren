@@ -1557,4 +1557,91 @@ export const ru: Table = {
 	"Neat print": "Аккуратный",
 	Cursive: "Курсив",
 	"Quick note": "Быстрая запись",
+	Signatures: "Подписи",
+	Check: "Проверить",
+	"This PDF is digitally signed": "Этот PDF подписан цифровой подписью",
+	"Who signed it, and whether it changed since":
+		"Кто подписал и менялся ли файл с тех пор",
+	"Checking signatures": "Проверка подписей",
+	"This file is too large to check on this device.":
+		"Этот файл слишком велик для проверки на этом устройстве.",
+	"Couldn't check the signatures.": "Не удалось проверить подписи.",
+	"This file's structure can't be read, so its signatures can't be checked.":
+		"Не удаётся прочитать структуру файла, поэтому его подписи нельзя проверить.",
+	"No digital signatures were found in this PDF.":
+		"В этом PDF не найдено цифровых подписей.",
+	"{n} signatures, checked on this device": {
+		one: "{n} подпись, проверена на этом устройстве",
+		few: "{n} подписи, проверены на этом устройстве",
+		many: "{n} подписей, проверены на этом устройстве",
+		other: "Подписей: {n}, проверены на этом устройстве",
+	},
+	"Paperwren checks whether a signed file was changed. It can't confirm who the signer is: it has no list of trusted certificate authorities, and it can't check whether a certificate was revoked, as it doesn't go online.":
+		"Paperwren проверяет, менялся ли подписанный файл. Он не может подтвердить, кто подписал: у него нет списка доверенных удостоверяющих центров, и он не может проверить, отозван ли сертификат, так как не выходит в интернет.",
+	"Not changed since it was signed": "Не менялся после подписания",
+	"Changed after signing": "Изменён после подписания",
+	"Signed, then more was added": "Подписан, затем добавлено ещё",
+	"Can't check this signature": "Эту подпись нельзя проверить",
+	"This signature has no signature data, so it proves nothing about who signed.":
+		"В этой подписи нет данных подписи, поэтому она ничего не доказывает о том, кто подписал.",
+	"The part of the file this signature claims to cover doesn't match the file. This can be a sign of tampering.":
+		"Часть файла, которую якобы покрывает эта подпись, не совпадает с файлом. Это может быть признаком подделки.",
+	"It's stored in a way Paperwren can't check.":
+		"Она сохранена в виде, который Paperwren не может проверить.",
+	"It uses a method Paperwren can't check.":
+		"В ней используется метод, который Paperwren не может проверить.",
+	"The signer's certificate is missing, or isn't the one the signature names.":
+		"Сертификата подписавшего нет, или это не тот, на который указывает подпись.",
+	"The signed part of the file was changed after signing. What it shows may not be what was signed.":
+		"Подписанная часть файла изменена после подписания. То, что он показывает, может отличаться от подписанного.",
+	"The signature doesn't match what it signed. The file or the signature was changed.":
+		"Подпись не соответствует тому, что подписано. Изменён файл или подпись.",
+	"Another signature, or data for checking one, was added.":
+		"Добавлена ещё одна подпись или данные для её проверки.",
+	"Form fields were filled in or changed.":
+		"Поля формы заполнены или изменены.",
+	"Comments or marks were added or changed.":
+		"Добавлены или изменены комментарии или пометки.",
+	"The file's details (such as its dates) were updated.":
+		"Обновлены сведения о файле (например, даты).",
+	"Other changes were made that can change what the pages show.":
+		"Внесены другие изменения, которые могут изменить то, что показывают страницы.",
+	"Paperwren can't tell what was changed.":
+		"Paperwren не может определить, что изменено.",
+	"The signer certified this document and allowed no changes.":
+		"Подписавший заверил этот документ и не разрешил изменений.",
+	"The signer certified this document and allowed only filling in forms and signing.":
+		"Подписавший заверил этот документ и разрешил только заполнять формы и подписывать.",
+	"The signer certified this document and allowed filling in forms, signing and comments.":
+		"Подписавший заверил этот документ и разрешил заполнять формы, подписывать и комментировать.",
+	"The signed bytes are the bytes in this file.":
+		"Подписанные байты совпадают с байтами этого файла.",
+	"The part that was signed is unchanged. After signing, more was saved:":
+		"Подписанная часть не изменилась. После подписания было сохранено ещё:",
+	"Not supported: {name}": "Не поддерживается: {name}",
+	"Nothing that changes the document was found.":
+		"Ничего, что меняет документ, не найдено.",
+	"Changes were made that the signer didn't allow.":
+		"Внесены изменения, которые подписавший не разрешал.",
+	"The signing time is inside the certificate's dates.":
+		"Время подписания входит в срок действия сертификата.",
+	"The signing time is outside the certificate's dates.":
+		"Время подписания не входит в срок действия сертификата.",
+	"A timestamp is attached, but it doesn't match.":
+		"Метка времени приложена, но не совпадает.",
+	"{time}, from {authority}": "{time}, от {authority}",
+	"Time stamped by": "Метка времени от",
+	"Signed by": "Подписал",
+	Certificate: "Сертификат",
+	Time: "Время",
+	"Signing time": "Время подписания",
+	"As claimed by the signer's software": "По данным программы подписавшего",
+	Timestamp: "Метка времени",
+	"The time authority itself isn't confirmed on this device":
+		"Сам центр меток времени на этом устройстве не подтверждается",
+	Reason: "Причина",
+	"Contact details": "Контактные данные",
+	Method: "Метод",
+	Field: "Поле",
+	"Document timestamp": "Метка времени документа",
 };

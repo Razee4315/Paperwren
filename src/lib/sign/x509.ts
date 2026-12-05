@@ -127,6 +127,9 @@ export function certificateSummary(
 	};
 }
 
+/** The names in a certificate's subject or issuer, for the signature check. */
+export const certificateName = name;
+
 export function validityAt(
 	summary: DigitalIdSummary,
 	now = new Date(),

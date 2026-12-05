@@ -1525,4 +1525,90 @@ export const pt: Table = {
 	"Neat print": "Letra caprichada",
 	Cursive: "Cursiva",
 	"Quick note": "Nota rápida",
+	Signatures: "Assinaturas",
+	Check: "Verificar",
+	"This PDF is digitally signed": "Este PDF tem assinatura digital",
+	"Who signed it, and whether it changed since":
+		"Quem assinou e se mudou desde então",
+	"Checking signatures": "Verificando as assinaturas",
+	"This file is too large to check on this device.":
+		"Este arquivo é grande demais para verificar neste dispositivo.",
+	"Couldn't check the signatures.":
+		"Não foi possível verificar as assinaturas.",
+	"This file's structure can't be read, so its signatures can't be checked.":
+		"Não é possível ler a estrutura deste arquivo, então as assinaturas não podem ser verificadas.",
+	"No digital signatures were found in this PDF.":
+		"Nenhuma assinatura digital foi encontrada neste PDF.",
+	"{n} signatures, checked on this device": {
+		one: "{n} assinatura, verificada neste dispositivo",
+		other: "{n} assinaturas, verificadas neste dispositivo",
+	},
+	"Paperwren checks whether a signed file was changed. It can't confirm who the signer is: it has no list of trusted certificate authorities, and it can't check whether a certificate was revoked, as it doesn't go online.":
+		"O Paperwren verifica se um arquivo assinado foi alterado. Ele não pode confirmar quem assinou: não tem uma lista de autoridades certificadoras confiáveis e não pode verificar se um certificado foi revogado, pois não se conecta à internet.",
+	"Not changed since it was signed": "Sem alterações desde a assinatura",
+	"Changed after signing": "Alterado depois da assinatura",
+	"Signed, then more was added": "Assinado, depois mais foi adicionado",
+	"Can't check this signature": "Não é possível verificar esta assinatura",
+	"This signature has no signature data, so it proves nothing about who signed.":
+		"Esta assinatura não tem dados de assinatura, então não prova nada sobre quem assinou.",
+	"The part of the file this signature claims to cover doesn't match the file. This can be a sign of tampering.":
+		"A parte do arquivo que esta assinatura diz cobrir não corresponde ao arquivo. Isso pode ser sinal de adulteração.",
+	"It's stored in a way Paperwren can't check.":
+		"Está armazenada de um jeito que o Paperwren não pode verificar.",
+	"It uses a method Paperwren can't check.":
+		"Usa um método que o Paperwren não pode verificar.",
+	"The signer's certificate is missing, or isn't the one the signature names.":
+		"O certificado de quem assinou está faltando ou não é o que a assinatura indica.",
+	"The signed part of the file was changed after signing. What it shows may not be what was signed.":
+		"A parte assinada do arquivo foi alterada depois da assinatura. O que ele mostra pode não ser o que foi assinado.",
+	"The signature doesn't match what it signed. The file or the signature was changed.":
+		"A assinatura não corresponde ao que assinou. O arquivo ou a assinatura foi alterado.",
+	"Another signature, or data for checking one, was added.":
+		"Outra assinatura, ou dados para verificar uma, foi adicionada.",
+	"Form fields were filled in or changed.":
+		"Campos do formulário foram preenchidos ou alterados.",
+	"Comments or marks were added or changed.":
+		"Comentários ou marcações foram adicionados ou alterados.",
+	"The file's details (such as its dates) were updated.":
+		"Os detalhes do arquivo (como as datas) foram atualizados.",
+	"Other changes were made that can change what the pages show.":
+		"Outras alterações foram feitas que podem mudar o que as páginas mostram.",
+	"Paperwren can't tell what was changed.":
+		"O Paperwren não consegue dizer o que foi alterado.",
+	"The signer certified this document and allowed no changes.":
+		"Quem assinou certificou este documento e não permitiu alterações.",
+	"The signer certified this document and allowed only filling in forms and signing.":
+		"Quem assinou certificou este documento e permitiu apenas preencher formulários e assinar.",
+	"The signer certified this document and allowed filling in forms, signing and comments.":
+		"Quem assinou certificou este documento e permitiu preencher formulários, assinar e comentar.",
+	"The signed bytes are the bytes in this file.":
+		"Os bytes assinados são os bytes deste arquivo.",
+	"The part that was signed is unchanged. After signing, more was saved:":
+		"A parte assinada não mudou. Depois da assinatura, mais foi salvo:",
+	"Not supported: {name}": "Sem suporte: {name}",
+	"Nothing that changes the document was found.":
+		"Nada que altere o documento foi encontrado.",
+	"Changes were made that the signer didn't allow.":
+		"Foram feitas alterações que quem assinou não permitiu.",
+	"The signing time is inside the certificate's dates.":
+		"O horário da assinatura está dentro das datas do certificado.",
+	"The signing time is outside the certificate's dates.":
+		"O horário da assinatura está fora das datas do certificado.",
+	"A timestamp is attached, but it doesn't match.":
+		"Há um carimbo de tempo anexado, mas ele não corresponde.",
+	"{time}, from {authority}": "{time}, de {authority}",
+	"Time stamped by": "Carimbo de tempo de",
+	"Signed by": "Assinado por",
+	Certificate: "Certificado",
+	Time: "Horário",
+	"Signing time": "Horário da assinatura",
+	"As claimed by the signer's software": "Conforme o programa de quem assinou",
+	Timestamp: "Carimbo de tempo",
+	"The time authority itself isn't confirmed on this device":
+		"A própria autoridade de carimbo de tempo não é confirmada neste dispositivo",
+	Reason: "Motivo",
+	"Contact details": "Dados de contato",
+	Method: "Método",
+	Field: "Campo",
+	"Document timestamp": "Carimbo de tempo do documento",
 };

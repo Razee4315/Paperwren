@@ -505,3 +505,53 @@ test("a Markdown table breaks between words, never inside one", async ({
 	});
 	expect(lines).toBe(1);
 });
+
+test("a signed PDF's signatures are checked when asked, and said in words", async ({
+	page,
+}) => {
+	await boot(page);
+	await openFixture(page, "signed/signed.pdf");
+	await expect(page.getByTestId("pdf-page")).toHaveText("1 / 3", {
+		timeout: 20_000,
+	});
+	// A small notice offers the check; nothing is checked on open.
+	await expect(page.getByTestId("toast")).toContainText(
+		"This PDF is digitally signed",
+	);
+	await expect(page.getByTestId("signatures")).toHaveCount(0);
+	await page.getByTestId("file-more").click();
+	await page.getByTestId("pdf-signatures").click();
+	const card = page.getByTestId("signature-check");
+	await expect(card).toHaveAttribute("data-state", "unchanged", {
+		timeout: 20_000,
+	});
+	await expect(card.getByTestId("signature-state")).toHaveText(
+		"Not changed since it was signed",
+	);
+	await expect(card.getByTestId("signature-signer")).toContainText(
+		"Paperwren Test Signer",
+	);
+	await expect(card.getByTestId("signature-issuer")).toHaveText(
+		"Made by its owner (self-signed)",
+	);
+	await expect(page.getByTestId("signatures")).toContainText(
+		"It can't confirm who the signer is",
+	);
+});
+
+test("a PDF changed after signing says so", async ({ page }) => {
+	await boot(page);
+	await openFixture(page, "signed/check-byte.pdf");
+	await expect(page.getByTestId("pdf-page")).toHaveText("1 / 3", {
+		timeout: 20_000,
+	});
+	await page.getByTestId("file-more").click();
+	await page.getByTestId("pdf-signatures").click();
+	const card = page.getByTestId("signature-check");
+	await expect(card).toHaveAttribute("data-state", "changed", {
+		timeout: 20_000,
+	});
+	await expect(card.getByTestId("signature-state")).toHaveText(
+		"Changed after signing",
+	);
+});
