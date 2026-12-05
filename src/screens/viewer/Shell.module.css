@@ -630,6 +630,11 @@ button.findCount {
 	height: 52px;
 	padding: 0 calc(8px + var(--safe-right)) 0 calc(8px + var(--safe-left));
 }
+/* A viewer with no page counter (a 3D model) has only the zoom: it
+ * keeps its place at the end. */
+.pager > :only-child {
+	margin-inline-start: auto;
+}
 .pill {
 	min-width: 88px;
 	height: 38px;

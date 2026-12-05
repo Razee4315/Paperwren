@@ -175,8 +175,9 @@
 	color: var(--accent);
 }
 @media (min-width: 600px) {
+	/* Six shortcuts: two full rows of three, not four and two. */
 	.toolGrid {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 	.toolShortcut {
 		flex-direction: column;
