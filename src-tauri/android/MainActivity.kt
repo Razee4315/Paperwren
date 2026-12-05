@@ -1639,6 +1639,17 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /** Locked notes are open: keep the window out of screenshots, screen
+     * recordings and the recent-apps picture, or let it be seen again. */
+    @JavascriptInterface
+    fun secureScreen(on: Boolean) {
+      if (!fromApp()) return
+      main.post {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      }
+    }
+
     /** Back on a file another app opened with Paperwren: back to that
      * app. Paperwren started for it ends and leaves Recents, as a
      * viewer should; one that was already running steps behind it and

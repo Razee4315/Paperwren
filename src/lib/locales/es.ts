@@ -1391,4 +1391,48 @@ export const es: Table = {
 	"Paperwren had to restart, so it did not reopen the last document":
 		"Paperwren tuvo que reiniciarse, así que no volvió a abrir el último documento",
 	"Couldn't open the shared text": "No se pudo abrir el texto compartido",
+	"Lock note": "Bloquear nota",
+	"Lock notes": "Bloquear notas",
+	"Locked note": "Nota bloqueada",
+	"Unlock notes": "Desbloquear notas",
+	Unlock: "Desbloquear",
+	"Remove the lock": "Quitar el bloqueo",
+	"Lock removed": "Bloqueo quitado",
+	"Note locked": "Nota bloqueada",
+	"Couldn't lock this note": "No se pudo bloquear esta nota",
+	"Couldn't remove the lock": "No se pudo quitar el bloqueo",
+	"Couldn't set the password": "No se pudo establecer la contraseña",
+	"Couldn't read your locked notes": "No se pudieron leer tus notas bloqueadas",
+	"Set a Notes password": "Establecer una contraseña para Notas",
+	"Set password": "Establecer contraseña",
+	"At least 6 characters": "Al menos 6 caracteres",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"Una sola contraseña bloquea cada nota que elijas. Las notas bloqueadas se abren juntas y se vuelven a bloquear al salir de Notas.",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"Si olvidas esta contraseña, tus notas bloqueadas no se podrán volver a leer. Paperwren no puede recuperarla por ti.",
+	"A short password only stops someone who picks up your unlocked device.":
+		"Una contraseña corta solo detiene a quien tome tu dispositivo desbloqueado.",
+	"Backups made before a note is locked keep it as plain text.":
+		"Las copias de seguridad hechas antes de bloquear una nota la guardan como texto sin cifrar.",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"Entiendo que, si olvido la contraseña, perderé mis notas bloqueadas.",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"Las notas bloqueadas se abren juntas y se vuelven a bloquear al salir de Notas, al dejar la aplicación en segundo plano o tras 5 minutos sin usarla.",
+	"Enter your Notes password to lock this note.":
+		"Escribe la contraseña de Notas para bloquear esta nota.",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"Escribe tu contraseña de Notas para que las notas bloqueadas de la copia se bloqueen aquí con ella.",
+	"Password of this backup": "Contraseña de esta copia de seguridad",
+	"The locked notes in this backup were locked with another password.":
+		"Las notas bloqueadas de esta copia se bloquearon con otra contraseña.",
+	"The PDF is not locked: anyone with the file can read it.":
+		"El PDF no está bloqueado: cualquiera que tenga el archivo puede leerlo.",
+	"Its words show in the list and in search again.":
+		"Su texto vuelve a verse en la lista y en la búsqueda.",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"Solo tu contraseña de Notas la abre, y la lista no muestra nada de su texto.",
+	"{n} locked notes were left out: their password was not given.": {
+		one: "{n} nota bloqueada quedó fuera: no se dio su contraseña.",
+		other: "{n} notas bloqueadas quedaron fuera: no se dio su contraseña.",
+	},
 };

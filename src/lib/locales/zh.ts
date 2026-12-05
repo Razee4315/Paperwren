@@ -1279,4 +1279,45 @@ export const zh: Table = {
 	"Paperwren had to restart, so it did not reopen the last document":
 		"Paperwren 已重新启动，因此没有重新打开上一个文档",
 	"Couldn't open the shared text": "无法打开分享的文本",
+	"Lock note": "锁定笔记",
+	"Lock notes": "立即锁定笔记",
+	"Locked note": "已锁定的笔记",
+	"Unlock notes": "解锁笔记",
+	Unlock: "解锁",
+	"Remove the lock": "取消锁定",
+	"Lock removed": "已取消锁定",
+	"Note locked": "笔记已锁定",
+	"Couldn't lock this note": "无法锁定此笔记",
+	"Couldn't remove the lock": "无法取消锁定",
+	"Couldn't set the password": "无法设置密码",
+	"Couldn't read your locked notes": "无法读取已锁定的笔记",
+	"Set a Notes password": "设置笔记密码",
+	"Set password": "设置密码",
+	"At least 6 characters": "至少 6 个字符",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"一个密码可锁定你选择的每条笔记。已锁定的笔记会一起解锁，离开“笔记”时会再次锁定。",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"如果忘记此密码，已锁定的笔记将无法再读取。Paperwren 无法为你找回密码。",
+	"A short password only stops someone who picks up your unlocked device.":
+		"短密码只能挡住拿起你未锁屏设备的人。",
+	"Backups made before a note is locked keep it as plain text.":
+		"在笔记锁定之前制作的备份仍以明文保存该笔记。",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"我明白忘记密码意味着已锁定的笔记将会丢失。",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"已锁定的笔记会一起解锁；离开“笔记”、将应用切到后台或闲置 5 分钟后会再次锁定。",
+	"Enter your Notes password to lock this note.": "输入笔记密码以锁定此笔记。",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"输入你的笔记密码，以便在此用它锁定备份中的已锁定笔记。",
+	"Password of this backup": "此备份的密码",
+	"The locked notes in this backup were locked with another password.":
+		"此备份中的已锁定笔记使用的是另一个密码。",
+	"The PDF is not locked: anyone with the file can read it.":
+		"PDF 不会被锁定：任何拿到该文件的人都能阅读。",
+	"Its words show in the list and in search again.":
+		"它的文字会重新显示在列表和搜索中。",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"只有你的笔记密码能打开它，列表中不会显示它的任何文字。",
+	"{n} locked notes were left out: their password was not given.":
+		"有 {n} 条已锁定的笔记未恢复：未提供其密码。",
 };

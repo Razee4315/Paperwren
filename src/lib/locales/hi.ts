@@ -1352,4 +1352,48 @@ export const hi: Table = {
 	"Paperwren had to restart, so it did not reopen the last document":
 		"Paperwren को फिर से शुरू करना पड़ा, इसलिए आख़िरी दस्तावेज़ फिर से नहीं खोला गया",
 	"Couldn't open the shared text": "साझा किया गया टेक्स्ट नहीं खुल सका",
+	"Lock note": "नोट लॉक करें",
+	"Lock notes": "नोट्स लॉक करें",
+	"Locked note": "लॉक किया गया नोट",
+	"Unlock notes": "नोट्स अनलॉक करें",
+	Unlock: "अनलॉक करें",
+	"Remove the lock": "लॉक हटाएँ",
+	"Lock removed": "लॉक हटा दिया गया",
+	"Note locked": "नोट लॉक हो गया",
+	"Couldn't lock this note": "यह नोट लॉक नहीं हो सका",
+	"Couldn't remove the lock": "लॉक हटाया नहीं जा सका",
+	"Couldn't set the password": "पासवर्ड सेट नहीं हो सका",
+	"Couldn't read your locked notes": "आपके लॉक किए गए नोट्स पढ़े नहीं जा सके",
+	"Set a Notes password": "नोट्स का पासवर्ड सेट करें",
+	"Set password": "पासवर्ड सेट करें",
+	"At least 6 characters": "कम से कम 6 अक्षर",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"एक ही पासवर्ड आपके चुने हर नोट को लॉक करता है। लॉक किए गए नोट्स एक साथ खुलते हैं और नोट्स से बाहर जाने पर फिर से लॉक हो जाते हैं।",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"अगर आप यह पासवर्ड भूल गए, तो आपके लॉक किए गए नोट्स फिर कभी पढ़े नहीं जा सकेंगे। Paperwren इसे आपके लिए वापस नहीं ला सकता।",
+	"A short password only stops someone who picks up your unlocked device.":
+		"छोटा पासवर्ड सिर्फ़ उसे रोकता है जो आपका खुला हुआ डिवाइस उठा ले।",
+	"Backups made before a note is locked keep it as plain text.":
+		"नोट लॉक होने से पहले बने बैकअप में वह सादे टेक्स्ट के रूप में रहता है।",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"मुझे पता है कि पासवर्ड भूलने का मतलब है कि मेरे लॉक किए गए नोट्स खो जाएँगे।",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"लॉक किए गए नोट्स एक साथ खुलते हैं, और नोट्स से बाहर जाने, ऐप को पीछे भेजने या 5 मिनट तक छोड़ देने पर फिर से लॉक हो जाते हैं।",
+	"Enter your Notes password to lock this note.":
+		"यह नोट लॉक करने के लिए अपने नोट्स का पासवर्ड डालें।",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"अपने नोट्स का पासवर्ड डालें, ताकि बैकअप के लॉक किए गए नोट्स यहाँ उसी से लॉक किए जा सकें।",
+	"Password of this backup": "इस बैकअप का पासवर्ड",
+	"The locked notes in this backup were locked with another password.":
+		"इस बैकअप के लॉक किए गए नोट्स किसी दूसरे पासवर्ड से लॉक किए गए थे।",
+	"The PDF is not locked: anyone with the file can read it.":
+		"PDF लॉक नहीं होती: फ़ाइल वाला कोई भी इसे पढ़ सकता है।",
+	"Its words show in the list and in search again.":
+		"इसके शब्द फिर से सूची और खोज में दिखेंगे।",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"इसे सिर्फ़ आपके नोट्स का पासवर्ड खोलता है, और सूची में इसका कोई शब्द नहीं दिखता।",
+	"{n} locked notes were left out: their password was not given.": {
+		one: "{n} लॉक किया गया नोट छोड़ दिया गया: उसका पासवर्ड नहीं दिया गया।",
+		other: "{n} लॉक किए गए नोट्स छोड़ दिए गए: उनका पासवर्ड नहीं दिया गया।",
+	},
 };

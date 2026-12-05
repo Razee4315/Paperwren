@@ -796,3 +796,38 @@ Found in the December native audit. Checked in the Vite dev server only where an
 - **Now:** every dead renderer also sets `rendererReopenSkip` in the shell's preferences. The next `onCreate` reads and clears it, and `extras.restartedAfterCrash()` answers true once. `App.tsx` (through `chooseReopen` in `src/lib/reopenLast.ts`) then leaves the last document closed and says "Paperwren had to restart, so it did not reopen the last document"; the shell's shorter "Paperwren had to restart" is not said on top of it. The shell is asked only when there is a document to reopen.
 - **Visible change:** yes, only after a renderer crash.
 - **Confirm on:** phone. Turn on "Reopen last document", open a PDF, then end the WebView's renderer: on a rooted phone or emulator, `adb shell ps -A | grep sandboxed_process` and `adb shell su 0 kill <pid>`; otherwise a PDF known to crash it. The app restarts at Home with the message and the PDF closed; the next start reopens it. A second crash within a minute closes the app; the next start must also leave the PDF closed. Dev server: checked with a fake bridge (reopen, skip with the message, reopen again).
+
+## Locked notes (`#108`, `feat/note-lock`)
+
+### Lock a note with one Notes password (`#108`)
+
+- **Before:** every note was plain JSON. The list `notes_v1` held each note's title and up to 4,000 characters of its words, and each note sat in `note_<id>`. Search ran over the list. Backups (version 2) were plain JSON. Android had no `FLAG_SECURE`, so the recent-apps picture showed an open note.
+- **Now:** a note's menu has **Lock note**. The first time, it asks for a Notes password (at least 6 characters, entered twice) and says plainly that a forgotten password means locked notes cannot be read again, that a short password only stops someone holding the unlocked device, and that backups made before a note was locked keep it as plain text. **Set password** stays off until the reader ticks "I understand". There is no recovery code.
+  - Crypto (`src/lib/noteCrypto.ts`): WebCrypto PBKDF2-SHA-256, a random 16-byte salt, 310,000 rounds, to a non-extractable AES-GCM-256 key held only in memory (`src/lib/noteLock.ts`). Each write has a fresh 12-byte IV, and the note id is the AES-GCM additional data. A sealed known word (the verifier) checks a password. Salt, rounds and verifier are a stored value, `notes_lock_v1` (`createStoredValue`, shared), which holds no secret.
+  - A locked note's `note_<id>` is `{id, locked: true, iv, data, updatedAt}`. Its list row keeps no title and no words (`title: "", text: ""`). The list shows "Locked note" with a lock icon, and search does not reach it.
+  - Order of writes: the note is marked as changing in `notes_lock_v1`, the sealed body is written, then the list row, then the mark is cleared. If the app stops in between, the next visit to Notes (`recoverLocks`) gives the row what its body calls for, so the list never keeps the words of a locked note. **Remove the lock** makes a note plain again the same way.
+  - "Note locked" and "Lock removed" are said only after both writes succeeded. A failure says "Couldn't lock this note" (or "Couldn't remove the lock") with Try again.
+- **Visible change:** yes.
+- **Confirm on:** Windows release, macOS, Linux and phone: set a password, lock a note, restart the app, unlock. Measure how long **Set password** and **Unlock** take on a low-end Android phone (310,000 rounds); in headless Chrome on the dev PC they took 0.36 s and 0.45 to 1.1 s.
+
+### Locked notes open together and lock again (`#108`)
+
+- **Before:** no session.
+- **Now:** tapping a locked row (or locking a note when Notes is locked) asks for the password once; then every locked note shows its title and words in the list and search finds them, in memory only. Notes locks again when the reader leaves the Notes screen, when another screen covers it, when the app is hidden (`visibilitychange`), after 5 minutes without a touch or a key, or with the lock button in the bar. Then the key, the opened list rows and an open locked note (with its undo steps) are dropped. An open locked note is written down first with the key it was opened with. If that last write fails, "Couldn't save this note" is shown, and the edits since the last save can be lost: privacy wins over keeping the editor open.
+- **Visible change:** yes.
+- **Confirm on:** phone: open a locked note, press Home, come back: Notes must be locked and the note closed. Desktop: minimise the window and restore it; leave Notes idle for 5 minutes.
+
+### Android keeps locked notes out of screenshots (`#108`)
+
+- **Before:** nothing.
+- **Now:** while locked notes are open (Notes unlocked with a locked note in the list, or a locked note open), the web layer calls `secureScreen(true)` on `__paperwrenAndroidExtras`; `MainActivity.kt` sets `FLAG_SECURE`, and clears it on `secureScreen(false)`. The bridge method checks the app origin like the others. An older shell has no such method, and nothing happens. Desktop has no equivalent here.
+- **Visible change:** yes, on Android: screenshots are refused and the recent-apps picture is blank while locked notes are open.
+- **Confirm on:** Android phone (the Kotlin compiles only in CI): open a locked note, take a screenshot, open recent apps; lock Notes and check screenshots work again.
+
+### Backup version 3 (`#108`)
+
+- **Before:** backups were version 2: every note plain, plus document marks.
+- **Now:** backups are version 3. Plain notes are as before. Locked notes stay sealed, and the file carries the lock they open with (salt, rounds, verifier; no secret). Making a backup needs no password. Restoring: a device with no Notes password takes the backup's lock and asks nothing (the backup's password then unlocks Notes); a device with the same lock takes the sealed notes as they are; a device with another password asks for the backup's password (and for its own if Notes is locked) and seals the notes again with its own key. Cancel leaves the backup's locked notes out and says how many. Version 2 backups restore as before. "Save as PDF" of a locked note is allowed; its menu says the PDF is not locked.
+- **Older apps:** a version 1.11 or older app reads a version 3 backup's plain notes and skips the locked ones (they have no `blocks`). On the same device, an older app (after a downgrade) shows a locked note's row as "Drawing" and cannot open it; the data stays sealed and opens again after updating.
+- **Visible change:** yes.
+- **Confirm on:** Windows release and phone: back up with a locked note, restore on a second device with no password, then with a different password, then cancel the password.

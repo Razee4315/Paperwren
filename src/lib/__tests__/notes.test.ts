@@ -119,7 +119,10 @@ describe("a backup", () => {
 		await saveNote(note);
 		const bytes = await backupNotes();
 		store.clear();
-		expect(await restoreNotes(bytes.slice().buffer)).toBe(1);
+		expect(await restoreNotes(bytes.slice().buffer)).toEqual({
+			added: 1,
+			left: 0,
+		});
 		expect(await loadNote(note.id)).toEqual(note);
 	});
 
@@ -133,7 +136,10 @@ describe("a backup", () => {
 			updatedAt: 200,
 		};
 		await saveNote(newer);
-		expect(await restoreNotes(bytes.slice().buffer)).toBe(0);
+		expect(await restoreNotes(bytes.slice().buffer)).toEqual({
+			added: 0,
+			left: 0,
+		});
 		expect(await loadNote(old.id)).toEqual(newer);
 	});
 

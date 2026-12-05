@@ -232,6 +232,66 @@ test.describe("notes", () => {
 		await page.getByTestId("note-delete-go").click();
 		await expect(page.getByTestId("notes-empty")).toBeVisible();
 	});
+
+	test("a locked note keeps its words out of the list and the store", async ({
+		page,
+	}) => {
+		await boot(page);
+		await page.getByTestId("home-notes").click();
+		await page.getByTestId("note-new").click();
+		await page.getByTestId("note-title").fill("Bank");
+		await page.getByTestId("note-text").first().fill("Hint: the river");
+		await page.getByTestId("note-more").click();
+		await page.getByTestId("note-lock").click();
+
+		// The password is set twice, and only once the loss is understood.
+		await page.getByTestId("notes-new-password").fill("wren-secret");
+		await page.getByTestId("notes-new-password-again").fill("wren-secret");
+		await expect(page.getByTestId("notes-set-password-go")).toBeDisabled();
+		await page.getByTestId("notes-password-understood").check();
+		await page.getByTestId("notes-set-password-go").click();
+		await expect(page.getByTestId("note-locked")).toBeVisible({
+			timeout: 20_000,
+		});
+		await page.getByTestId("note-back").click();
+
+		const row = page.getByTestId("note-row");
+		await expect(row).toHaveAttribute("data-locked", "true");
+		await page.getByTestId("notes-lock").click();
+		await expect(row).toContainText("Locked note");
+		await expect(row).not.toContainText("Bank");
+		await page.getByTestId("notes-search").fill("river");
+		await expect(row).toHaveCount(0);
+		await page.getByTestId("notes-search").fill("");
+
+		const kept = await page.evaluate(() =>
+			Object.keys(localStorage)
+				.filter((key) => key.startsWith("paperwren.note"))
+				.map((key) => localStorage.getItem(key))
+				.join("\n"),
+		);
+		expect(kept).not.toContain("river");
+		expect(kept).not.toContain("Bank");
+
+		await page.reload();
+		await page.getByTestId("home-notes").click();
+		await expect(row).toContainText("Locked note");
+		await row.click();
+		await page.getByTestId("notes-password").fill("not-the-one");
+		await page.getByTestId("notes-password-go").click();
+		await expect(page.getByTestId("notes-unlock")).toContainText(
+			"That password didn't work",
+			{ timeout: 20_000 },
+		);
+		await page.getByTestId("notes-password").fill("wren-secret");
+		await page.getByTestId("notes-password-go").click();
+		await expect(page.getByTestId("note-title")).toHaveValue("Bank", {
+			timeout: 20_000,
+		});
+		await expect(page.getByTestId("note-text").first()).toHaveValue(
+			"Hint: the river",
+		);
+	});
 });
 
 test.describe("more tools", () => {

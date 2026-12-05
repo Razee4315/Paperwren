@@ -1422,4 +1422,52 @@ export const ru: Table = {
 	"Paperwren had to restart, so it did not reopen the last document":
 		"Paperwren пришлось перезапустить, поэтому последний документ не открыт снова",
 	"Couldn't open the shared text": "Не удалось открыть отправленный текст",
+	"Lock note": "Заблокировать заметку",
+	"Lock notes": "Заблокировать заметки",
+	"Locked note": "Заблокированная заметка",
+	"Unlock notes": "Разблокировать заметки",
+	Unlock: "Разблокировать",
+	"Remove the lock": "Снять блокировку",
+	"Lock removed": "Блокировка снята",
+	"Note locked": "Заметка заблокирована",
+	"Couldn't lock this note": "Не удалось заблокировать заметку",
+	"Couldn't remove the lock": "Не удалось снять блокировку",
+	"Couldn't set the password": "Не удалось задать пароль",
+	"Couldn't read your locked notes":
+		"Не удалось прочитать заблокированные заметки",
+	"Set a Notes password": "Задать пароль для заметок",
+	"Set password": "Задать пароль",
+	"At least 6 characters": "Не менее 6 символов",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"Один пароль блокирует каждую выбранную вами заметку. Заблокированные заметки открываются вместе и снова блокируются, когда вы выходите из заметок.",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"Если вы забудете этот пароль, заблокированные заметки больше нельзя будет прочитать. Paperwren не сможет его восстановить.",
+	"A short password only stops someone who picks up your unlocked device.":
+		"Короткий пароль остановит только того, кто возьмёт ваше разблокированное устройство.",
+	"Backups made before a note is locked keep it as plain text.":
+		"В резервных копиях, сделанных до блокировки заметки, она остаётся открытым текстом.",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"Я понимаю, что если забуду пароль, заблокированные заметки будут потеряны.",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"Заблокированные заметки открываются вместе и снова блокируются, когда вы выходите из заметок, сворачиваете приложение или не пользуетесь им 5 минут.",
+	"Enter your Notes password to lock this note.":
+		"Введите пароль заметок, чтобы заблокировать эту заметку.",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"Введите пароль заметок, чтобы заблокированные заметки из копии были заблокированы здесь этим паролем.",
+	"Password of this backup": "Пароль этой резервной копии",
+	"The locked notes in this backup were locked with another password.":
+		"Заблокированные заметки в этой копии заблокированы другим паролем.",
+	"The PDF is not locked: anyone with the file can read it.":
+		"PDF не блокируется: его может прочитать любой, у кого есть файл.",
+	"Its words show in the list and in search again.":
+		"Её текст снова будет виден в списке и в поиске.",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"Её открывает только пароль заметок, а в списке не видно её текста.",
+	"{n} locked notes were left out: their password was not given.": {
+		one: "{n} заблокированная заметка не восстановлена: пароль к ней не введён.",
+		few: "{n} заблокированные заметки не восстановлены: пароль к ним не введён.",
+		many: "{n} заблокированных заметок не восстановлены: пароль к ним не введён.",
+		other:
+			"{n} заблокированной заметки не восстановлены: пароль к ним не введён.",
+	},
 };

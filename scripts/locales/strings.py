@@ -879,3 +879,7 @@ ROWS += MULTI_WINDOW_ROWS
 # Android start fixes: no reopen after the page died, shared text.
 from android_lifecycle_batch import ROWS as ANDROID_LIFECYCLE_BATCH_ROWS
 ROWS += ANDROID_LIFECYCLE_BATCH_ROWS
+
+# Locking notes with a Notes password (issue #108).
+from note_lock import ROWS as NOTE_LOCK_ROWS
+ROWS += NOTE_LOCK_ROWS

@@ -1374,4 +1374,48 @@ export const ur: Table = {
 	"Paperwren had to restart, so it did not reopen the last document":
 		"Paperwren کو دوبارہ شروع ہونا پڑا، اس لیے آخری دستاویز دوبارہ نہیں کھولی گئی",
 	"Couldn't open the shared text": "شیئر کیا گیا متن نہیں کھل سکا",
+	"Lock note": "نوٹ لاک کریں",
+	"Lock notes": "نوٹس لاک کریں",
+	"Locked note": "لاک شدہ نوٹ",
+	"Unlock notes": "نوٹس ان لاک کریں",
+	Unlock: "ان لاک کریں",
+	"Remove the lock": "لاک ہٹائیں",
+	"Lock removed": "لاک ہٹا دیا گیا",
+	"Note locked": "نوٹ لاک ہو گیا",
+	"Couldn't lock this note": "یہ نوٹ لاک نہیں ہو سکا",
+	"Couldn't remove the lock": "لاک نہیں ہٹایا جا سکا",
+	"Couldn't set the password": "پاس ورڈ سیٹ نہیں ہو سکا",
+	"Couldn't read your locked notes": "آپ کے لاک شدہ نوٹس نہیں پڑھے جا سکے",
+	"Set a Notes password": "نوٹس کا پاس ورڈ سیٹ کریں",
+	"Set password": "پاس ورڈ سیٹ کریں",
+	"At least 6 characters": "کم از کم 6 حروف",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"ایک ہی پاس ورڈ ہر اس نوٹ کو لاک کرتا ہے جو آپ چنیں۔ لاک شدہ نوٹس ایک ساتھ کھلتے ہیں اور نوٹس سے نکلنے پر دوبارہ لاک ہو جاتے ہیں۔",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"اگر آپ یہ پاس ورڈ بھول گئے تو آپ کے لاک شدہ نوٹس دوبارہ نہیں پڑھے جا سکیں گے۔ Paperwren اسے آپ کے لیے واپس نہیں لا سکتا۔",
+	"A short password only stops someone who picks up your unlocked device.":
+		"چھوٹا پاس ورڈ صرف اس شخص کو روکتا ہے جو آپ کا کھلا ہوا آلہ اٹھا لے۔",
+	"Backups made before a note is locked keep it as plain text.":
+		"نوٹ لاک کرنے سے پہلے بنائے گئے بیک اپ میں وہ سادہ متن کی صورت میں رہتا ہے۔",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"مجھے معلوم ہے کہ پاس ورڈ بھول جانے کا مطلب ہے کہ میرے لاک شدہ نوٹس ضائع ہو جائیں گے۔",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"لاک شدہ نوٹس ایک ساتھ کھلتے ہیں، اور نوٹس سے نکلنے، ایپ کو پس منظر میں بھیجنے یا 5 منٹ تک چھوڑ دینے پر دوبارہ لاک ہو جاتے ہیں۔",
+	"Enter your Notes password to lock this note.":
+		"یہ نوٹ لاک کرنے کے لیے اپنے نوٹس کا پاس ورڈ درج کریں۔",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"اپنے نوٹس کا پاس ورڈ درج کریں تاکہ بیک اپ کے لاک شدہ نوٹس یہاں اسی سے لاک کیے جا سکیں۔",
+	"Password of this backup": "اس بیک اپ کا پاس ورڈ",
+	"The locked notes in this backup were locked with another password.":
+		"اس بیک اپ کے لاک شدہ نوٹس کسی دوسرے پاس ورڈ سے لاک کیے گئے تھے۔",
+	"The PDF is not locked: anyone with the file can read it.":
+		"PDF لاک نہیں ہوتی: فائل رکھنے والا کوئی بھی اسے پڑھ سکتا ہے۔",
+	"Its words show in the list and in search again.":
+		"اس کے الفاظ فہرست اور تلاش میں پھر سے نظر آئیں گے۔",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"اسے صرف آپ کے نوٹس کا پاس ورڈ کھولتا ہے، اور فہرست میں اس کا کوئی لفظ نظر نہیں آتا۔",
+	"{n} locked notes were left out: their password was not given.": {
+		one: "{n} لاک شدہ نوٹ شامل نہیں کیا گیا: اس کا پاس ورڈ نہیں دیا گیا۔",
+		other: "{n} لاک شدہ نوٹس شامل نہیں کیے گئے: ان کا پاس ورڈ نہیں دیا گیا۔",
+	},
 };

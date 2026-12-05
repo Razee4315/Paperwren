@@ -1405,4 +1405,50 @@ export const fr: Table = {
 	"Paperwren had to restart, so it did not reopen the last document":
 		"Paperwren a dû redémarrer et n'a donc pas rouvert le dernier document",
 	"Couldn't open the shared text": "Impossible d'ouvrir le texte partagé",
+	"Lock note": "Verrouiller la note",
+	"Lock notes": "Verrouiller les notes",
+	"Locked note": "Note verrouillée",
+	"Unlock notes": "Déverrouiller les notes",
+	Unlock: "Déverrouiller",
+	"Remove the lock": "Retirer le verrou",
+	"Lock removed": "Verrou retiré",
+	"Note locked": "Note verrouillée",
+	"Couldn't lock this note": "Impossible de verrouiller cette note",
+	"Couldn't remove the lock": "Impossible de retirer le verrou",
+	"Couldn't set the password": "Impossible de définir le mot de passe",
+	"Couldn't read your locked notes":
+		"Impossible de lire vos notes verrouillées",
+	"Set a Notes password": "Définir un mot de passe pour les notes",
+	"Set password": "Définir le mot de passe",
+	"At least 6 characters": "Au moins 6 caractères",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"Un seul mot de passe verrouille chaque note que vous choisissez. Les notes verrouillées s'ouvrent ensemble et se verrouillent de nouveau quand vous quittez les notes.",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"Si vous oubliez ce mot de passe, vos notes verrouillées ne pourront plus être lues. Paperwren ne peut pas le retrouver pour vous.",
+	"A short password only stops someone who picks up your unlocked device.":
+		"Un mot de passe court n'arrête que quelqu'un qui prend votre appareil déverrouillé.",
+	"Backups made before a note is locked keep it as plain text.":
+		"Les sauvegardes faites avant le verrouillage d'une note la gardent en texte clair.",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"Je comprends qu'un mot de passe oublié signifie que mes notes verrouillées sont perdues.",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"Les notes verrouillées s'ouvrent ensemble et se verrouillent de nouveau quand vous quittez les notes, mettez l'application en arrière-plan ou la laissez 5 minutes.",
+	"Enter your Notes password to lock this note.":
+		"Saisissez le mot de passe des notes pour verrouiller cette note.",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"Saisissez votre mot de passe des notes pour que les notes verrouillées de la sauvegarde soient verrouillées ici avec lui.",
+	"Password of this backup": "Mot de passe de cette sauvegarde",
+	"The locked notes in this backup were locked with another password.":
+		"Les notes verrouillées de cette sauvegarde l'ont été avec un autre mot de passe.",
+	"The PDF is not locked: anyone with the file can read it.":
+		"Le PDF n'est pas verrouillé : toute personne qui a le fichier peut le lire.",
+	"Its words show in the list and in search again.":
+		"Son texte réapparaît dans la liste et dans la recherche.",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"Seul votre mot de passe des notes l'ouvre, et la liste n'en montre aucun mot.",
+	"{n} locked notes were left out: their password was not given.": {
+		one: "{n} note verrouillée n'a pas été reprise : son mot de passe n'a pas été donné.",
+		other:
+			"{n} notes verrouillées n'ont pas été reprises : leur mot de passe n'a pas été donné.",
+	},
 };
