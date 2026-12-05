@@ -161,6 +161,61 @@ test("find inside a Word document", async ({ page }) => {
 	await expect(page.getByTestId("find-count")).toHaveText("1 of 1");
 });
 
+test("closing find gives the focus back to the Find button", async ({
+	page,
+}) => {
+	await boot(page);
+	for (const [fixture, id] of [
+		["sample.pdf", "pdf-find"],
+		["sample.docx", "doc-find"],
+		["sample.txt", "text-find"],
+	]) {
+		await openFixture(page, fixture);
+		const button = page.getByTestId(id);
+		await expect(button).toBeVisible({ timeout: 20_000 });
+		// Esc closes the bar; the focus is not dropped on the page body.
+		await button.focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("find-input")).toBeFocused();
+		await page.keyboard.type("the");
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("find-input")).toHaveCount(0);
+		await expect(button).toBeFocused();
+		// So does the bar's own Close button.
+		await button.click();
+		await page.getByRole("button", { name: "Close find" }).click();
+		await expect(page.getByTestId("find-input")).toHaveCount(0);
+		await expect(button).toBeFocused();
+		await page.getByTestId("viewer-back").click();
+		await expect(page.getByTestId("home")).toBeVisible();
+	}
+});
+
+for (const language of ["en", "ar"]) {
+	test(`a section chip scrolls Settings on a phone (${language})`, async ({
+		page,
+	}) => {
+		// Narrow enough that the chips scroll sideways in their row.
+		await page.setViewportSize({ width: 390, height: 844 });
+		await boot(page, language === "en" ? {} : { settings_v2: { language } });
+		await page.getByTestId("open-settings").click();
+		await expect(page.getByTestId("settings")).toBeVisible();
+		const row = page.getByTestId("settings").locator("nav");
+		expect(
+			await row.evaluate((el) => el.scrollWidth > el.clientWidth),
+		).toBeTruthy();
+		for (const id of ["about", "files", "appearance"]) {
+			const chip = page.getByTestId(`section-${id}`);
+			await chip.click();
+			await expect(chip).toHaveAttribute("aria-current", "true");
+			// The section comes into view; centring the chip in its row must
+			// not stop that scroll.
+			await expect(page.locator(`#settings-${id}`)).toBeInViewport();
+			await expect(chip).toBeInViewport({ ratio: 1 });
+		}
+	});
+}
+
 test("slides show a counter", async ({ page }) => {
 	await boot(page);
 	await openFixture(page, "sample.pptx");

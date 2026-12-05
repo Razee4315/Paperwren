@@ -263,6 +263,15 @@ test.describe("the desktop layout", () => {
 		await expect(count).toHaveText("2 of 3");
 		await page.keyboard.press("Escape");
 		await expect(input).toHaveCount(0);
+		// The focus was on a button outside the bar: it stays there.
+		await expect(page.getByTestId("pdf-zoom-out")).toBeFocused();
+		// Opened from the keyboard, the bar hands the focus back on Esc.
+		await page.getByTestId("viewer-back").focus();
+		await page.keyboard.press("Control+f");
+		await expect(input).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(input).toHaveCount(0);
+		await expect(page.getByTestId("viewer-back")).toBeFocused();
 	});
 
 	test("select all takes the document, and a right click offers to find it", async ({
