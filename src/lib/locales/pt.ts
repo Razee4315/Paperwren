@@ -524,7 +524,6 @@ export const pt: Table = {
 	"Fill & sign": "Preencher e assinar",
 	"Fill in its form, sign it, add text or a date":
 		"Preencha o formulário, assine, adicione texto ou uma data",
-	"Forget this signature": "Esquecer esta assinatura",
 	Initials: "Iniciais",
 	"Its author doesn't allow changes": "O autor não permite alterações",
 	"Keep editing": "Continuar editando",
@@ -543,7 +542,6 @@ export const pt: Table = {
 		"Nenhuma assinatura foi encontrada nessa imagem",
 	"Your stamp": "Seu carimbo",
 	"New stamp": "Novo carimbo",
-	"Forget this stamp": "Esquecer este carimbo",
 	"Forget kept stamps": "Esquecer os carimbos mantidos",
 	"Stamps forgotten": "Carimbos esquecidos",
 	"Kept only on this device": "Mantido somente neste dispositivo",

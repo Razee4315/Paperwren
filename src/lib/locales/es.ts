@@ -525,7 +525,6 @@ export const es: Table = {
 	"Fill & sign": "Rellenar y firmar",
 	"Fill in its form, sign it, add text or a date":
 		"Rellena su formulario, fírmalo, añade texto o una fecha",
-	"Forget this signature": "Olvidar esta firma",
 	Initials: "Iniciales",
 	"Its author doesn't allow changes": "Su autor no permite cambios",
 	"Keep editing": "Seguir editando",
@@ -544,7 +543,6 @@ export const es: Table = {
 		"No se encontró ninguna firma en esa imagen",
 	"Your stamp": "Tu sello",
 	"New stamp": "Nuevo sello",
-	"Forget this stamp": "Olvidar este sello",
 	"Forget kept stamps": "Olvidar los sellos guardados",
 	"Stamps forgotten": "Sellos olvidados",
 	"Kept only on this device": "Guardado solo en este dispositivo",

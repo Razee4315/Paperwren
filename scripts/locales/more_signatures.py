@@ -2,6 +2,9 @@
 full list says how to make room, a grid with search, one forgotten with
 Undo, and an optional name. Same language order as strings.py."""
 
+# No longer used: each tile's bin is now "Forget {name}".
+RETIRED = {"Forget this signature", "Forget this stamp"}
+
 ROWS = [
     ("{n} signatures are kept, the most there can be. Forget one in the list to keep another.",
      "{n} دستخط محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",

@@ -482,7 +482,6 @@ export const zh: Table = {
 	"Fill & sign": "填写并签名",
 	"Fill in its form, sign it, add text or a date":
 		"填写表单、签名、添加文字或日期",
-	"Forget this signature": "删除此签名",
 	Initials: "姓名缩写",
 	"Its author doesn't allow changes": "作者不允许更改",
 	"Keep editing": "继续编辑",
@@ -499,7 +498,6 @@ export const zh: Table = {
 	"No signature was found in that picture": "在这张图片中没有找到签名",
 	"Your stamp": "你的图章",
 	"New stamp": "新图章",
-	"Forget this stamp": "删除此图章",
 	"Forget kept stamps": "删除已保存的图章",
 	"Stamps forgotten": "已删除图章",
 	"Kept only on this device": "仅保存在此设备上",

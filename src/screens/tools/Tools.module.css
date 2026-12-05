@@ -2313,6 +2313,11 @@
 .signFill[data-compact] .fillHint > svg {
 	display: none;
 }
+/* A message ("Couldn't keep it", Undo) sits above the floating hint, not
+ * on its Cancel. Without :has, it sits where it always did. */
+:global(body):has(.signFill[data-compact] .fillHint) {
+	--toast-bottom: calc(152px + var(--safe-bottom));
+}
 .signFill[data-compact] .cancelTool {
 	min-height: 36px;
 	padding: 0 12px;

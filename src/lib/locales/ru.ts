@@ -536,7 +536,6 @@ export const ru: Table = {
 	"Fill & sign": "Заполнить и подписать",
 	"Fill in its form, sign it, add text or a date":
 		"Заполните форму, подпишите, добавьте текст или дату",
-	"Forget this signature": "Забыть эту подпись",
 	Initials: "Инициалы",
 	"Its author doesn't allow changes": "Автор не разрешает вносить изменения",
 	"Keep editing": "Продолжить редактирование",
@@ -555,7 +554,6 @@ export const ru: Table = {
 		"На этом изображении подпись не найдена",
 	"Your stamp": "Ваш штамп",
 	"New stamp": "Новый штамп",
-	"Forget this stamp": "Забыть этот штамп",
 	"Forget kept stamps": "Забыть сохранённые штампы",
 	"Stamps forgotten": "Штампы забыты",
 	"Kept only on this device": "Хранится только на этом устройстве",

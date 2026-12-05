@@ -518,7 +518,6 @@ export const ur: Table = {
 	"Fill & sign": "پُر کریں اور دستخط کریں",
 	"Fill in its form, sign it, add text or a date":
 		"اس کا فارم بھریں، دستخط کریں، متن یا تاریخ لگائیں",
-	"Forget this signature": "یہ دستخط بھول جائیں",
 	Initials: "مخففات",
 	"Its author doesn't allow changes": "اس کا مصنف تبدیلیوں کی اجازت نہیں دیتا",
 	"Keep editing": "ترمیم جاری رکھیں",
@@ -535,7 +534,6 @@ export const ur: Table = {
 	"No signature was found in that picture": "اس تصویر میں کوئی دستخط نہیں ملا",
 	"Your stamp": "آپ کی مہر",
 	"New stamp": "نئی مہر",
-	"Forget this stamp": "یہ مہر بھول جائیں",
 	"Forget kept stamps": "رکھی گئی مہریں بھول جائیں",
 	"Stamps forgotten": "مہریں بھلا دی گئیں",
 	"Kept only on this device": "صرف اسی آلے پر رکھی گئی",

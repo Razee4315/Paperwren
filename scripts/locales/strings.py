@@ -878,5 +878,5 @@ from signature_list_truth import ROWS as SIGNATURE_LIST_TRUTH_ROWS
 ROWS += SIGNATURE_LIST_TRUTH_ROWS
 
 # Up to 50 signatures, initials and stamps each, in a grid (#102).
-from more_signatures import ROWS as MORE_SIGNATURES_ROWS
-ROWS += MORE_SIGNATURES_ROWS
+from more_signatures import RETIRED as MORE_SIGNATURES_RETIRED, ROWS as MORE_SIGNATURES_ROWS
+ROWS = [row for row in ROWS if row[0] not in MORE_SIGNATURES_RETIRED] + MORE_SIGNATURES_ROWS

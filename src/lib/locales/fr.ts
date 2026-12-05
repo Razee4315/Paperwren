@@ -530,7 +530,6 @@ export const fr: Table = {
 	"Fill & sign": "Remplir et signer",
 	"Fill in its form, sign it, add text or a date":
 		"Remplissez son formulaire, signez-le, ajoutez du texte ou une date",
-	"Forget this signature": "Oublier cette signature",
 	Initials: "Initiales",
 	"Its author doesn't allow changes":
 		"Son auteur n'autorise pas les modifications",
@@ -550,7 +549,6 @@ export const fr: Table = {
 		"Aucune signature trouvée dans cette image",
 	"Your stamp": "Votre tampon",
 	"New stamp": "Nouveau tampon",
-	"Forget this stamp": "Oublier ce tampon",
 	"Forget kept stamps": "Oublier les tampons gardés",
 	"Stamps forgotten": "Tampons oubliés",
 	"Kept only on this device": "Gardé uniquement sur cet appareil",

@@ -510,7 +510,6 @@ export const hi: Table = {
 	"Fill & sign": "भरें और हस्ताक्षर करें",
 	"Fill in its form, sign it, add text or a date":
 		"इसका फ़ॉर्म भरें, हस्ताक्षर करें, टेक्स्ट या तारीख जोड़ें",
-	"Forget this signature": "यह हस्ताक्षर भूल जाएँ",
 	Initials: "आद्याक्षर",
 	"Its author doesn't allow changes": "इसके लेखक बदलाव की अनुमति नहीं देते",
 	"Keep editing": "बदलाव जारी रखें",
@@ -527,7 +526,6 @@ export const hi: Table = {
 	"No signature was found in that picture": "इस चित्र में कोई हस्ताक्षर नहीं मिला",
 	"Your stamp": "आपकी मुहर",
 	"New stamp": "नई मुहर",
-	"Forget this stamp": "यह मुहर भूल जाएँ",
 	"Forget kept stamps": "रखी गई मुहरें भूल जाएँ",
 	"Stamps forgotten": "मुहरें भुला दी गईं",
 	"Kept only on this device": "केवल इसी डिवाइस पर रखी गई",

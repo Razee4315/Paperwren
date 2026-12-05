@@ -530,7 +530,6 @@ export const ar: Table = {
 	"Fill & sign": "التعبئة والتوقيع",
 	"Fill in its form, sign it, add text or a date":
 		"املأ نموذجه، ووقّعه، وأضف نصًا أو تاريخًا",
-	"Forget this signature": "انسَ هذا التوقيع",
 	Initials: "الأحرف الأولى",
 	"Its author doesn't allow changes": "لا يسمح مؤلفه بإجراء تغييرات",
 	"Keep editing": "متابعة التعديل",
@@ -548,7 +547,6 @@ export const ar: Table = {
 	"No signature was found in that picture": "لم يُعثر على توقيع في هذه الصورة",
 	"Your stamp": "ختمك",
 	"New stamp": "ختم جديد",
-	"Forget this stamp": "انسَ هذا الختم",
 	"Forget kept stamps": "انسَ الأختام المحفوظة",
 	"Stamps forgotten": "نُسيت الأختام",
 	"Kept only on this device": "محفوظة على هذا الجهاز فقط",
