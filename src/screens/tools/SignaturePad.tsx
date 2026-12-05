@@ -829,6 +829,8 @@ export function SignaturePad({
 										type="text"
 										value={name}
 										maxLength={MAX_NAME}
+										// Shown only when the label is hidden: a phone on its side.
+										placeholder={t("Name (optional)")}
 										spellCheck={false}
 										autoComplete="off"
 										data-no-focus=""

@@ -671,6 +671,12 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Visible change:** yes. More can be kept, a full list says so, and the chooser is a grid.
 - **Confirm on:** checked in the Vite dev server in headless Chrome, desktop and phone layouts: 10 v1 signatures moved to 10 picture keys and the v1 value removed; 50 tiles with 15 (desktop) or 10 (phone) pictures read; arrows, Home, End, Delete and Undo; search; a named signature; the full pad. Windows release (per-key files in the store folder; an update from 1.11 with 6 kept signatures and stamps moves them), phone (the grid, the keyboard not opening with the chooser), and a screen reader (tile names, the bin by touch).
 
+### The name field on a phone on its side
+
+- **Before:** in the signature pad on a phone on its side (height up to 500 px), the optional name field took a row of its own under the keep choice. The pad was pushed down to its 96 px floor and covered the keep checkbox.
+- **Now:** in that layout the name field sits in the keep row, 112 px wide, and its label is read out but shown as the field's placeholder. Upright and on desktop the label shows above the field as before, and the placeholder is not shown.
+- **Visible change:** yes, on a phone on its side only.
+- **Confirm on:** checked in the Vite dev server in headless Chrome: at 568 x 320 the pad is 101.5 px tall and the checkbox shows; at 740 x 360 it is 141.5 px. Phone on its side: draw, tick keep, type a name, Use it.
 
 ### Typed text in a handwriting face (`feat/handwriting-text`)
 
