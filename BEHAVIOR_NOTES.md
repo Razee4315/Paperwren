@@ -647,3 +647,10 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** `PdfView.tsx` locks `resizeAnchor` early on window/orientation change, extends settle to 350 ms, accumulates width changes, uses non-negative resize offsets with a `currentPageNumber` fallback, syncs post-pinch settle, and cancels only on deliberate scroll/navigation (wheel, nav keys, >24 px drag, jumps). `SlidesView.tsx` and `DocxView.tsx` capture the steady slide/page + within-element fraction (or scroll ratio in DOCX reading view) immediately on resize, ignore clamped mid-rotation scroll events, and restore synchronously on scale commit plus a 350 ms settle check.
 - **Visible change:** yes — rotating between portrait and landscape (including after zooming) keeps the current page/slide across PDF, PPTX, and DOCX.
 - **Confirm on:** Vite dev server (checked in headless browser) and Android phone (PDF, PPTX, and DOCX at page 4+: portrait -> landscape -> zoom -> portrait).
+
+## Large CSV opens sooner (`perf/csv-early-cut`)
+
+- **Before:** a CSV with more than 400,000 cells showed only the rows up to the budget, but SheetJS parsed the whole file first. A 100,000-row CSV took about 10 s to open in Node, most of it on cells that were thrown away.
+- **Now:** `parseWorkbook` scans the text first and tells SheetJS how many rows to read (`sheetRows`). The scan follows SheetJS's rules for separators, quotes, line ends and empty fields, and it is checked against the real parser on the first rows. If the two disagree, or the file starts with a `sep=` line, the whole file is parsed as before. Excel files and small CSVs are not affected.
+- **Visible change:** a big CSV opens about twice as fast. The grid shows the same rows and the same note about the rows left out as before.
+- **Confirm on:** desktop and Android with a CSV of 100,000 rows: it opens, shows the same cut note, and Find works in the rows shown. CI runs `csvCut.test.ts`.
