@@ -105,25 +105,25 @@ keeps all app handlers when no app manifest exists. No build.rs change is needed
 
 | Registered command | Frontend call |
 | --- | --- |
-| `store_get`, `store_set` | `src/lib/backend.ts:1596,1597` |
-| `imports_stats`, `imports_clear`, `imports_remove`, `imports_prune` | `src/lib/backend.ts:1598,1599,1601,1604` |
-| `list_folder` | `src/lib/backend.ts:970` |
+| `store_get`, `store_set` | `src/lib/backend.ts:1672,1673` |
+| `imports_stats`, `imports_clear`, `imports_remove`, `imports_prune` | `src/lib/backend.ts:1674,1675,1677,1680` |
+| `list_folder` | `src/lib/backend.ts:1011` |
 | `read_file_range`, `file_size`, `close_file_range` | `src/lib/pdfRange.ts:103,95,124` |
-| `read_document`, `document_info`, `files_beside` | `src/lib/backend.ts:1068,1059,1335` (desktop only; #107) |
-| `launch_files` | `src/lib/backend.ts:1286` (answers `{ files, refused }`) |
-| `open_external`, `reveal_in_folder` | `src/lib/backend.ts:1415,1418` |
-| `rename_file`, `save_as` | `src/lib/backend.ts:1505,1490` |
+| `read_document`, `document_info`, `files_beside` | `src/lib/backend.ts:1109,1100,1411` (desktop only; #107) |
+| `launch_files` | `src/lib/backend.ts:1358` (answers `{ files, refused }`) |
+| `open_external`, `reveal_in_folder` | `src/lib/backend.ts:1491,1494` |
+| `rename_file`, `save_as` | `src/lib/backend.ts:1581,1566` |
 | `trace_enabled`, `trace_mark` | `src/lib/trace.ts:22,40` |
 | `new_window`, `window_count` | `src/lib/windows.ts:58,74` (desktop only; #109) |
 
 Rust registers dialog/fs, the navigation guard, and (on desktop)
-single-instance/updater/process at `src-tauri/src/lib.rs:1176-1186`.
+single-instance/updater/process at `src-tauri/src/lib.rs:1166-1176`.
 Single-instance and `navigation-guard` have no frontend commands.
 `save_as` uses `app.dialog().file().set_parent(&window)` and
-`blocking_save_file()` (`lib.rs:1099`), so frontend `dialog:allow-save` is
+`blocking_save_file()` (`lib.rs:1089`), so frontend `dialog:allow-save` is
 unnecessary. Rust uses ordinary filesystem
 operations for storage/imports/folder/save, not plugin-fs IPC. `hand_over`
-(`lib.rs:894`) emits from Rust and directly unminimizes/shows/focuses the window;
+(`lib.rs:879`) emits from Rust to the window used last (windows.rs) and directly unminimizes/shows/focuses it;
 no frontend emit/unminimize/show/focus grants are needed. `placement.rs:94-207`
 directly reads monitors/theme, sets position/size/background, centers/maximizes
 and shows the window. Pruning IPC wrappers does not remove these Rust APIs.

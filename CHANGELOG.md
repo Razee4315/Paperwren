@@ -1,5 +1,21 @@
 # What's new
 
+## 1.12.0
+
+- Sign a PDF with a digital ID (.pfx or .p12) in Fill & sign, and check a signed PDF's signatures on the device: whether it changed after signing, who signed and when. Nothing goes online (#28, #91).
+- A PDF tool's copy now says when it will lose a digital signature, before you save.
+- Fill & sign keeps up to 50 signatures, 50 initials and 50 stamps, each with an optional name, and says when one could not be kept (#102).
+- Typed text in Fill & sign can be set in a handwriting face (Neat print, Cursive or Quick note) and saved as real, selectable text, in blue or black ink (#105).
+- Lock Notes behind a password. Locked notes are encrypted on the device and lock again when you leave Notes or after a while (#108).
+- Desktop: more than one window. New window, and Open in new window from a tab; files you open go to the window you used last (#109).
+- Linux and macOS: documents in folders whose names start with a dot (such as `~/.cache`) open again (#107).
+- Organize, Merge, Extract and Split keep a PDF's form fields, bookmarks, attached files and page labels, and Organize makes smaller copies. Images to PDF reads HEIC, TIFF and SVG.
+- Large CSV files open about twice as fast.
+- Desktop: documents on mapped network drives open, a file the app cannot open from Explorer or a file manager is named instead of ignored, and a closed PDF lets go of its file, so its folder can be renamed or its drive ejected.
+- Android: a clean start after the system ends the app in the background, text shared from other apps opens, and no reopen loop after a crash.
+- Undo, Find, page numbers in Arabic-Indic digits, Windows contrast themes, focus rings and phone layouts all got fixes.
+- An arm64-only Android APK is published with each release, and more licence credits are listed in Settings (#25).
+
 ## 1.11.0
 
 - Android: heavy scanned PDFs (such as CamScanner files) stay responsive instead of stalling on spinners or restarting the app, with tighter mobile image, canvas, and active page-cache limits and immediate bitmap cleanup.

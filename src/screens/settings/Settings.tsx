@@ -109,6 +109,8 @@ const LICENSES: Array<[string, string]> = [
 	// 3D models (.glb).
 	["three.js", "MIT"],
 	["pdf-lib (Cantoo fork)", "MIT"],
+	// Typed text saved in a handwriting face (handwriting.ts).
+	["fontkit (Cantoo fork)", "MIT"],
 	// The scanner's page finders and the runtime its network runs on.
 	["scanic", "MIT"],
 	["DocCornerNet (scanic-ml)", "MIT"],

@@ -1,0 +1,6 @@
+Sign PDFs with a digital ID and check signed PDFs on the device.
+Keep up to 50 signatures, initials and stamps; type text in a handwriting face.
+Lock Notes with a password.
+PDF tools keep forms, bookmarks and attachments; Images to PDF reads HEIC, TIFF and SVG.
+Android: clean starts after the app was closed in the background, and shared text opens.
+Large CSV files open faster.
