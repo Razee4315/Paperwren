@@ -2666,9 +2666,13 @@ async function placedBox(page: Page, pageIndex: number) {
 		.getByTestId("fill-page")
 		.nth(pageIndex)
 		.boundingBox();
-	const item = await page
-		.locator('[data-testid="fill-item"][data-kind="digital"]')
-		.boundingBox();
+	const placed = page.locator('[data-testid="fill-item"][data-kind="digital"]');
+	// A mark settles in from a little larger (pw-settle): measure it once
+	// it has, not on the way.
+	await placed.evaluate((el) =>
+		Promise.all(el.getAnimations().map((a) => a.finished)),
+	);
+	const item = await placed.boundingBox();
 	if (!sheet || !item) throw new Error("no placed signature");
 	return {
 		x: (item.x - sheet.x) / sheet.width,
