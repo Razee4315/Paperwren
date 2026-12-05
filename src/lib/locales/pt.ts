@@ -1384,4 +1384,50 @@ export const pt: Table = {
 		one: "O documento tem {n} página",
 		other: "O documento tem {n} páginas",
 	},
+	"Lock note": "Bloquear nota",
+	"Lock notes": "Bloquear notas",
+	"Locked note": "Nota bloqueada",
+	"Unlock notes": "Desbloquear notas",
+	Unlock: "Desbloquear",
+	"Remove the lock": "Remover o bloqueio",
+	"Lock removed": "Bloqueio removido",
+	"Note locked": "Nota bloqueada",
+	"Couldn't lock this note": "Não foi possível bloquear esta nota",
+	"Couldn't remove the lock": "Não foi possível remover o bloqueio",
+	"Couldn't set the password": "Não foi possível definir a senha",
+	"Couldn't read your locked notes":
+		"Não foi possível ler suas notas bloqueadas",
+	"Set a Notes password": "Definir uma senha para as Notas",
+	"Set password": "Definir senha",
+	"At least 6 characters": "Pelo menos 6 caracteres",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"Uma única senha bloqueia cada nota que você escolher. As notas bloqueadas abrem juntas e voltam a ser bloqueadas quando você sai das Notas.",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"Se você esquecer esta senha, suas notas bloqueadas não poderão ser lidas novamente. O Paperwren não pode recuperá-la para você.",
+	"A short password only stops someone who picks up your unlocked device.":
+		"Uma senha curta só impede quem pegar seu dispositivo desbloqueado.",
+	"Backups made before a note is locked keep it as plain text.":
+		"Backups feitos antes de uma nota ser bloqueada a mantêm como texto simples.",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"Entendo que, se eu esquecer a senha, perderei minhas notas bloqueadas.",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"As notas bloqueadas abrem juntas e voltam a ser bloqueadas quando você sai das Notas, deixa o app em segundo plano ou fica 5 minutos sem usá-lo.",
+	"Enter your Notes password to lock this note.":
+		"Digite a senha das Notas para bloquear esta nota.",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"Digite sua senha das Notas para que as notas bloqueadas do backup sejam bloqueadas aqui com ela.",
+	"Password of this backup": "Senha deste backup",
+	"The locked notes in this backup were locked with another password.":
+		"As notas bloqueadas deste backup foram bloqueadas com outra senha.",
+	"The PDF is not locked: anyone with the file can read it.":
+		"O PDF não fica bloqueado: qualquer pessoa com o arquivo pode lê-lo.",
+	"Its words show in the list and in search again.":
+		"O texto dela volta a aparecer na lista e na busca.",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"Só a sua senha das Notas a abre, e a lista não mostra nada do texto dela.",
+	"{n} locked notes were left out: their password was not given.": {
+		one: "{n} nota bloqueada ficou de fora: a senha dela não foi informada.",
+		other:
+			"{n} notas bloqueadas ficaram de fora: a senha delas não foi informada.",
+	},
 };

@@ -216,6 +216,10 @@ declare global {
 			printPage(jobName: string): boolean;
 			printFile(target: string, jobName: string): boolean;
 			keepAwake(on: boolean): void;
+			/** Keep the window out of screenshots and the recent-apps
+			 * picture (FLAG_SECURE) while locked notes are open, or let it
+			 * be seen again. Added after 1.11.0. */
+			secureScreen?(on: boolean): void;
 			/** Hide the status and navigation bars (a slide show), turning
 			 * the screen sideways for it when asked. Added after 1.0.4. */
 			immersive?(on: boolean, landscape: boolean): void;

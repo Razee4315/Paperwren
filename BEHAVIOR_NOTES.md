@@ -647,3 +647,60 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** `PdfView.tsx` locks `resizeAnchor` early on window/orientation change, extends settle to 350 ms, accumulates width changes, uses non-negative resize offsets with a `currentPageNumber` fallback, syncs post-pinch settle, and cancels only on deliberate scroll/navigation (wheel, nav keys, >24 px drag, jumps). `SlidesView.tsx` and `DocxView.tsx` capture the steady slide/page + within-element fraction (or scroll ratio in DOCX reading view) immediately on resize, ignore clamped mid-rotation scroll events, and restore synchronously on scale commit plus a 350 ms settle check.
 - **Visible change:** yes — rotating between portrait and landscape (including after zooming) keeps the current page/slide across PDF, PPTX, and DOCX.
 - **Confirm on:** Vite dev server (checked in headless browser) and Android phone (PDF, PPTX, and DOCX at page 4+: portrait -> landscape -> zoom -> portrait).
+
+---
+
+## Locked notes (`#108`, `feat/note-lock`)
+
+### Lock a note with one Notes password (`#108`)
+
+- **Before:** every note was plain JSON. The list `notes_v1` held each note's title and up to 4,000 characters of its words, and each note sat in `note_<id>`. Search ran over the list. Backups (version 2) were plain JSON. Android had no `FLAG_SECURE`, so the recent-apps picture showed an open note.
+- **Now:** a note's menu has **Lock note**. The first time, it asks for a Notes password (at least 6 characters, entered twice) and says plainly that a forgotten password means locked notes cannot be read again, that a short password only stops someone holding the unlocked device, and that backups made before a note was locked keep it as plain text. **Set password** stays off until the reader ticks "I understand". There is no recovery code.
+  - Crypto (`src/lib/noteCrypto.ts`): WebCrypto PBKDF2-SHA-256, a random 16-byte salt, 310,000 rounds, to a non-extractable AES-GCM-256 key held only in memory (`src/lib/noteLock.ts`). Each write has a fresh 12-byte IV, and the note id is the AES-GCM additional data. A sealed known word (the verifier) checks a password. Salt, rounds and verifier are a stored value, `notes_lock_v1` (`createStoredValue`, shared), which holds no secret.
+  - A locked note's `note_<id>` is `{id, locked: true, iv, data, updatedAt}`. Its list row keeps no title and no words (`title: "", text: ""`). The list shows "Locked note" with a lock icon, and search does not reach it.
+  - Order of writes: the note is marked as changing in `notes_lock_v1`, the sealed body is written, then the list row, then the mark is cleared. If the app stops in between, the next visit to Notes (`recoverLocks`) gives the row what its body calls for, so the list never keeps the words of a locked note. **Remove the lock** makes a note plain again the same way.
+  - "Note locked" and "Lock removed" are said only after both writes succeeded. A failure says "Couldn't lock this note" (or "Couldn't remove the lock") with Try again.
+- **Visible change:** yes.
+- **Confirm on:** Windows release, macOS, Linux and phone: set a password, lock a note, restart the app, unlock. Measure how long **Set password** and **Unlock** take on a low-end Android phone (310,000 rounds); in headless Chrome on the dev PC they took 0.36 s and 0.45 to 1.1 s.
+
+### Locked notes open together and lock again (`#108`)
+
+- **Before:** no session.
+- **Now:** tapping a locked row (or locking a note when Notes is locked) asks for the password once; then every locked note shows its title and words in the list and search finds them, in memory only. Notes locks again when the reader leaves the Notes screen, when another screen covers it, when the app is hidden (`visibilitychange`), after 5 minutes without a touch or a key, or with the lock button in the bar. Then the key, the opened list rows and an open locked note (with its undo steps) are dropped. An open locked note is written down first with the key it was opened with. If that last write fails, "Couldn't save this note" is shown, and the edits since the last save can be lost: privacy wins over keeping the editor open.
+- **Visible change:** yes.
+- **Confirm on:** phone: open a locked note, press Home, come back: Notes must be locked and the note closed. Desktop: minimise the window and restore it; leave Notes idle for 5 minutes.
+
+### Android keeps locked notes out of screenshots (`#108`)
+
+- **Before:** nothing.
+- **Now:** while locked notes are open (Notes unlocked with a locked note in the list, or a locked note open), the web layer calls `secureScreen(true)` on `__paperwrenAndroidExtras`; `MainActivity.kt` sets `FLAG_SECURE`, and clears it on `secureScreen(false)`. The bridge method checks the app origin like the others. An older shell has no such method, and nothing happens. Desktop has no equivalent here.
+- **Visible change:** yes, on Android: screenshots are refused and the recent-apps picture is blank while locked notes are open.
+- **Confirm on:** Android phone (the Kotlin compiles only in CI): open a locked note, take a screenshot, open recent apps; lock Notes and check screenshots work again.
+
+### Backup version 3 (`#108`)
+
+- **Before:** backups were version 2: every note plain, plus document marks.
+- **Now:** backups are version 3. Plain notes are as before. Locked notes stay sealed, and the file carries the lock they open with (salt, rounds, verifier; no secret). Making a backup needs no password. Restoring: a device with no Notes password takes the backup's lock and asks nothing (the backup's password then unlocks Notes); a device with the same lock takes the sealed notes as they are; a device with another password asks for the backup's password (and for its own if Notes is locked) and seals the notes again with its own key. Cancel leaves the backup's locked notes out and says how many. Version 2 backups restore as before. "Save as PDF" of a locked note is allowed; its menu says the PDF is not locked.
+- **Older apps:** a version 1.11 or older app reads a version 3 backup's plain notes and skips the locked ones (they have no `blocks`). On the same device, an older app (after a downgrade) shows a locked note's row as "Drawing" and cannot open it; the data stays sealed and opens again after updating.
+- **Visible change:** yes.
+- **Confirm on:** Windows release and phone: back up with a locked note, restore on a second device with no password, then with a different password, then cancel the password.
+
+---
+
+## Undo scope (`fix/undo-scope`, 2026-12-05)
+
+Found in the December state review. Both fixes were checked in the Vite dev server in headless Chrome only.
+
+### Drawing Undo in a note takes back only the drawing
+
+- **Before:** each pen stroke or eraser touch kept a copy of every block of the note, and **Undo** put all of them back. Words typed after the last stroke were wiped: new note, type a line, add a drawing, draw a stroke, **Done**, type in the text block below, **Write by hand**, **Undo**: the block below was empty, and the autosave then kept it that way.
+- **Now:** a step keeps only the sketch that changed (its id, strokes and height), and **Undo** puts back only that sketch (`src/screens/notes/sketchUndo.ts`). Text blocks and other sketches are left as they are. A step whose sketch is gone is passed over. The steps still live in the open editor only, at most 50, and go when it closes, so a locked note's steps still go when Notes locks again.
+- **Visible change:** yes: text typed since is kept.
+- **Confirm on:** phone and Windows release: draw two strokes, type below the drawing, Undo twice: both strokes go and the text stays, also after leaving and opening the note again. Repeat on a locked note.
+
+### "Mark removed" Undo brings back that mark
+
+- **Before:** the message's **Undo** ran the reader's general undo, which takes back the newest change. Highlight A and B, remove B, highlight C, then press the message's Undo: C went and B did not come back.
+- **Now:** removing a mark from its menu or from the marks list (`takeOut` in `useDocMarks.ts`) gives the message an Undo that puts that same mark back, at the place it had in the list, as a new undo step. If the mark is there already (Ctrl+Z brought it back first), it does nothing. If another document is open in the same place by then (Mark up in Tools), it does nothing. Ctrl+Z and Ctrl+Y work as before. No stored copy is held for a mark, so nothing is released when the message goes.
+- **Visible change:** yes.
+- **Confirm on:** phone and Windows release, in the reader and in Tools > Mark up: remove a mark, make another, then Undo on the message.
