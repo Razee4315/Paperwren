@@ -1271,4 +1271,6 @@ export const zh: Table = {
 	"Something went wrong": "出错了",
 	"Your files are untouched.": "你的文件未被改动。",
 	"The document has {n} pages": "该文档共 {n} 页",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"有些字段无法填写，因此未保存副本",
 };

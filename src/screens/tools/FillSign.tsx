@@ -824,7 +824,9 @@ export function FillSign({
 			toast(
 				err instanceof ToolError && err.reason === "password"
 					? t("This PDF's password is needed to save a copy")
-					: t("Couldn't save a copy"),
+					: err instanceof ToolError && err.reason === "fields"
+						? t("Some fields couldn't be filled in, so no copy was saved")
+						: t("Couldn't save a copy"),
 			);
 		} finally {
 			savingRef.current = false;

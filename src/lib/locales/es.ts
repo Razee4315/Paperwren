@@ -1383,4 +1383,6 @@ export const es: Table = {
 		one: "El documento tiene {n} página",
 		other: "El documento tiene {n} páginas",
 	},
+	"Some fields couldn't be filled in, so no copy was saved":
+		"Algunos campos no se pudieron rellenar, así que no se guardó ninguna copia",
 };

@@ -1414,4 +1414,6 @@ export const ru: Table = {
 		many: "В документе {n} страниц",
 		other: "В документе страниц: {n}",
 	},
+	"Some fields couldn't be filled in, so no copy was saved":
+		"Некоторые поля не удалось заполнить, поэтому копия не сохранена",
 };

@@ -1366,4 +1366,6 @@ export const ur: Table = {
 		one: "دستاویز میں {n} صفحہ ہے",
 		other: "دستاویز میں {n} صفحات ہیں",
 	},
+	"Some fields couldn't be filled in, so no copy was saved":
+		"کچھ خانے پُر نہیں ہو سکے، اس لیے کوئی کاپی محفوظ نہیں ہوئی",
 };

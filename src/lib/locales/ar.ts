@@ -1408,4 +1408,6 @@ export const ar: Table = {
 		many: "يحتوي المستند على {n} صفحة",
 		other: "يحتوي المستند على {n} صفحة",
 	},
+	"Some fields couldn't be filled in, so no copy was saved":
+		"تعذّر ملء بعض الحقول، لذا لم تُحفظ أي نسخة",
 };
