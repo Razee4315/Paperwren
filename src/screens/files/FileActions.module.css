@@ -61,6 +61,9 @@
 	background: var(--surface-2);
 	outline: none;
 }
-.input:focus {
+/* The border and a 1px shadow make a 2px ring. The border change alone
+ * is too faint to see (1.4 to 1.7:1). */
+.input:focus-visible {
 	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
 }

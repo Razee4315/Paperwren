@@ -404,6 +404,10 @@
 	.field[aria-invalid="true"] {
 		border: 2px solid Highlight;
 	}
+	/* Highlight fill, HighlightText label: keep both (see Button). */
+	.add {
+		forced-color-adjust: none;
+	}
 	.swatch {
 		forced-color-adjust: none;
 		border-color: Canvas;

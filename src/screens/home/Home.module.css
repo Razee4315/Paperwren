@@ -175,8 +175,9 @@
 	color: var(--accent);
 }
 @media (min-width: 600px) {
+	/* Six shortcuts: two full rows of three, not four and two. */
 	.toolGrid {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 	.toolShortcut {
 		flex-direction: column;
@@ -219,8 +220,11 @@
 		margin-bottom: 4px;
 	}
 }
+/* The field's own ring: a 1px border change alone is too faint to see
+ * (1.4 to 1.7:1), so the border and a 1px shadow make a 2px ring. */
 .search:focus-within {
 	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
 	color: var(--accent);
 }
 .search input {
@@ -324,6 +328,7 @@
 	scrollbar-width: none;
 }
 .chip {
+	position: relative;
 	flex-shrink: 0;
 	display: inline-flex;
 	align-items: center;
@@ -352,6 +357,18 @@
 }
 .chip[aria-pressed="true"] .dot {
 	background: var(--on-accent);
+}
+/* On a phone a chip takes a 44px tap, though it looks 34px tall. The
+ * row has the room above and below, inside its own scroll box, so the
+ * extra is not clipped. */
+:global(html:not(.desktop)) .chips {
+	margin-top: 11px;
+	padding-block: 5px;
+}
+:global(html:not(.desktop)) .chip::before {
+	content: "";
+	position: absolute;
+	inset: -6px 0; /* from inside the 1px border */
 }
 .count {
 	color: var(--text-3);
@@ -585,15 +602,27 @@
 	max-width: 330px;
 	margin-top: 4px;
 }
+/* The family colour is the dot, as on the filter chips; the letters
+ * are body text, so they read at 4.5:1 in every theme. */
 .fmt {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 	padding: 3px 9px;
 	border-radius: 6px;
 	font-size: 12px;
 	font-weight: 800;
 	letter-spacing: 0.03em;
-	color: var(--c);
+	color: var(--text-2);
 	background: var(--surface);
-	background: color-mix(in srgb, var(--c) 12%, var(--surface));
+	border: 1px solid var(--line);
+}
+.fmt::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	border-radius: 2px;
+	background: var(--c);
 }
 .privacy {
 	display: flex;
@@ -823,4 +852,14 @@
 }
 .chip:active .count {
 	color: var(--text);
+}
+
+/* A contrast theme draws its own plate behind text: on a Highlight fill
+ * that hides the HighlightText label. Both are already system colours
+ * (global.css), so they are kept as they are. */
+@media (forced-colors: active) {
+	.open,
+	.fab {
+		forced-color-adjust: none;
+	}
 }
