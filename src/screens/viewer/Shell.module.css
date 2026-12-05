@@ -66,8 +66,11 @@
 	text-align: center;
 	outline: none;
 }
-.pageField input:focus {
+/* Text fields: the border and a 1px shadow make a 2px ring. The border
+ * change alone is too faint to see (1.4 to 1.7:1). */
+.pageField input:focus-visible {
 	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
 }
 .title {
 	flex: 1;
@@ -469,8 +472,9 @@
 	background: var(--surface-2);
 	outline: none;
 }
-.find input:focus {
+.find input:focus-visible {
 	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
 }
 .findCount {
 	min-width: 64px;
@@ -647,8 +651,9 @@ button.findCount {
 	background: var(--surface-2);
 	outline: none;
 }
-.input:focus {
+.input:focus-visible {
 	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
 }
 .passwordHint {
 	margin-bottom: 12px;

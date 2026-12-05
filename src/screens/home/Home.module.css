@@ -219,8 +219,11 @@
 		margin-bottom: 4px;
 	}
 }
+/* The field's own ring: a 1px border change alone is too faint to see
+ * (1.4 to 1.7:1), so the border and a 1px shadow make a 2px ring. */
 .search:focus-within {
 	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
 	color: var(--accent);
 }
 .search input {
