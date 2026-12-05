@@ -588,15 +588,27 @@
 	max-width: 330px;
 	margin-top: 4px;
 }
+/* The family colour is the dot, as on the filter chips; the letters
+ * are body text, so they read at 4.5:1 in every theme. */
 .fmt {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 	padding: 3px 9px;
 	border-radius: 6px;
 	font-size: 12px;
 	font-weight: 800;
 	letter-spacing: 0.03em;
-	color: var(--c);
+	color: var(--text-2);
 	background: var(--surface);
-	background: color-mix(in srgb, var(--c) 12%, var(--surface));
+	border: 1px solid var(--line);
+}
+.fmt::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	border-radius: 2px;
+	background: var(--c);
 }
 .privacy {
 	display: flex;
