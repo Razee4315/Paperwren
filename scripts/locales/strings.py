@@ -864,6 +864,10 @@ ROWS += STATE_LOCAL_FIXES_ROWS
 from ux_motion import ROWS as UX_MOTION_ROWS
 ROWS += UX_MOTION_ROWS
 
+# The PDF tools say when a copy loses a digital signature (issue #91).
+from signature_loss_warning import ROWS as SIGNATURE_LOSS_WARNING_ROWS
+ROWS += SIGNATURE_LOSS_WARNING_ROWS
+
 # Highlights visibility toggle (issue #100).
 from issue_fixes import ROWS as ISSUE_FIXES_ROWS
 ROWS += ISSUE_FIXES_ROWS

@@ -62,6 +62,7 @@ import {
 	FileList,
 	Go,
 	PageThumb,
+	SignedNote,
 	type ToolFile,
 	usePdf,
 	useRun,
@@ -485,15 +486,20 @@ interface ToolProps {
 }
 
 /** `copy` is false for a tool whose result is not a copy of the PDF
- * (pictures of its pages), or that is about its password itself. */
+ * (pictures of its pages), or that is about its password itself.
+ * `rewrites` is false where no new PDF is written (pictures of its
+ * pages), or where the editor says it when saving (Fill & sign, Mark
+ * up); every other copy breaks a digital signature. */
 function OnePdf({
 	kit,
 	copy = true,
+	rewrites = true,
 	disabled = false,
 	onRemove,
 }: {
 	kit: ReturnType<typeof useToolFiles>;
 	copy?: boolean;
+	rewrites?: boolean;
 	disabled?: boolean;
 	onRemove?: (key: number) => void;
 }) {
@@ -507,6 +513,7 @@ function OnePdf({
 				onRemove={onRemove}
 			/>
 			{kit.dialog}
+			{rewrites && <SignedNote files={kit.files} />}
 			{copy && <CopyNote files={kit.files} />}
 		</>
 	);
@@ -547,7 +554,7 @@ function SignTool({ file, onOpen }: ToolProps) {
 	const signed = useSigned(picked?.bytes);
 	return (
 		<>
-			<OnePdf kit={kit} />
+			<OnePdf kit={kit} rewrites={false} />
 			<div className={s.signGuide}>
 				{doc && (
 					<div className={s.previewPage}>
@@ -626,7 +633,7 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 	const store = useDocMarks(key, picked?.name ?? "", !picked?.password);
 	return (
 		<>
-			<OnePdf kit={kit} />
+			<OnePdf kit={kit} rewrites={false} />
 			{picked && (
 				<Go
 					label={doc ? t("Open editor") : t("Opening…")}
@@ -1080,6 +1087,7 @@ function MergeTool({ file, onOpen }: ToolProps) {
 		<>
 			<FileList kit={kit} several addLabel={t("Add PDFs")} disabled={running} />
 			{kit.dialog}
+			<SignedNote files={kit.files} />
 			<CopyNote files={kit.files} />
 			{kit.files.length < 2 && (
 				<p className={s.hint}>{t("Add at least two PDFs to continue.")}</p>
@@ -1625,7 +1633,7 @@ function PicturesTool({ file, onOpen }: ToolProps) {
 	const wrongRange = !!which.trim() && !list;
 	return (
 		<>
-			<OnePdf kit={kit} copy={false} disabled={running} />
+			<OnePdf kit={kit} copy={false} rewrites={false} disabled={running} />
 			{picked && (
 				<>
 					<label className={s.label} htmlFor="tool-pictures-field">

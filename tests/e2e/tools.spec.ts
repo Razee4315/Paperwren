@@ -1809,6 +1809,87 @@ test.describe("PDF tools", () => {
 		}
 	});
 
+	// fixtures/signed/ holds real, intact signatures by a throwaway
+	// certificate (scripts/make-signed-fixtures.py).
+	const signedNote = (name: string) =>
+		`“${name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.`;
+
+	test("removing the password of a signed PDF says the copy won't keep the signature", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, "unlock");
+		await nextPick(page, "signed/signed-locked.pdf");
+		await page.getByTestId("tool-add").click();
+		await page.getByTestId("tool-password").fill("wren");
+		await page.getByTestId("tool-unlock").click();
+		await expect(listed(page)).toHaveText(["signed-locked.pdf"]);
+		// Said before anything is saved.
+		await expect(page.getByTestId("signed-note")).toHaveText(
+			signedNote("signed-locked.pdf"),
+		);
+		const out = await runTool(page);
+		expect(out.name).toBe("signed-locked (unlocked).pdf");
+		// What the note says is so: the copy opens freely, and its old byte
+		// range no longer ends where the signature's /Contents begins.
+		expect(Buffer.from(out.bytes).includes("/Encrypt")).toBe(false);
+		const text = Buffer.from(out.bytes).toString("latin1");
+		const range = /\/ByteRange\s*\[\s*0\s+(\d+)/.exec(text);
+		if (range) expect(text[Number(range[1])]).not.toBe("<");
+	});
+
+	test("every tool that writes a signed PDF anew says so before it runs", async ({
+		page,
+	}) => {
+		await boot(page);
+		await page.getByTestId("open-tools").click();
+		for (const tool of [
+			"compress",
+			"organize",
+			"extract",
+			"numbers",
+			"watermark",
+			"protect",
+		]) {
+			await page.getByTestId(`tool-${tool}`).click();
+			await nextPick(page, "signed/signed.pdf");
+			await page.getByTestId("tool-add").click();
+			await expect(listed(page)).toHaveText(["signed.pdf"]);
+			await expect(page.getByTestId("signed-note")).toHaveText(
+				signedNote("signed.pdf"),
+			);
+			await page.getByTestId("tools-back").click();
+		}
+		// Pictures of the pages are not a copy of the PDF; Fill & sign and
+		// Mark up say it in their own save dialog.
+		for (const tool of ["pictures", "sign", "markup"]) {
+			await page.getByTestId(`tool-${tool}`).click();
+			await nextPick(page, "signed/signed.pdf");
+			await page.getByTestId("tool-add").click();
+			await expect(listed(page)).toHaveText(["signed.pdf"]);
+			await expect(page.getByTestId("signed-note")).toHaveCount(0);
+			await page.getByTestId("tools-back").click();
+		}
+	});
+
+	test("merging names the signed PDF, and says nothing once it is taken out", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, "merge");
+		const note = page.getByTestId("signed-note");
+		await nextPicks(page, [fixtureFile("sample.pdf")]);
+		await page.getByTestId("tool-add").click();
+		await expect(listed(page)).toHaveText(["sample.pdf"]);
+		await expect(note).toHaveCount(0);
+		await nextPicks(page, [fixtureFile("signed/signed.pdf")]);
+		await page.getByTestId("tool-add").click();
+		await expect(listed(page)).toHaveText(["sample.pdf", "signed.pdf"]);
+		await expect(note).toHaveText(signedNote("signed.pdf"));
+		await page.getByTestId("tool-file-remove").nth(1).click();
+		await expect(note).toHaveCount(0);
+	});
+
 	test("mark up says it before a copy of a protected PDF is saved", async ({
 		page,
 	}) => {

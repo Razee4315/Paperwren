@@ -1343,6 +1343,8 @@ export const es: Table = {
 		"Ya hay un trabajo de impresión en curso",
 	"No results. Try different words or turn off search options.":
 		"Sin resultados. Prueba otras palabras o desactiva las opciones de búsqueda.",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"“{name}” tiene una firma digital. La copia no la mantendrá válida. El archivo original no cambia.",
 	"Hide highlights": "Ocultar resaltados",
 	"Show highlights": "Mostrar resaltados",
 	"Page {n}, read": "Página {n}, leída",

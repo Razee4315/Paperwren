@@ -1326,6 +1326,8 @@ export const ur: Table = {
 	"A print job is already in progress": "پرنٹ کا کام پہلے ہی جاری ہے",
 	"No results. Try different words or turn off search options.":
 		"کوئی نتیجہ نہیں ملا۔ دوسرے الفاظ آزمائیں یا تلاش کے اختیارات بند کریں۔",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"“{name}” پر ڈیجیٹل دستخط ہے۔ نقل میں وہ درست نہیں رہے گا۔ اصل فائل نہیں بدلتی۔",
 	"Hide highlights": "نمایاں چھپائیں",
 	"Show highlights": "نمایاں دکھائیں",
 	"Page {n}, read": "صفحہ {n}، پڑھا جا چکا",

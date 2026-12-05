@@ -1304,6 +1304,8 @@ export const hi: Table = {
 	"A print job is already in progress": "प्रिंट कार्य पहले से चल रहा है",
 	"No results. Try different words or turn off search options.":
 		"कोई परिणाम नहीं। दूसरे शब्द आज़माएँ या खोज विकल्प बंद करें।",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"“{name}” पर डिजिटल हस्ताक्षर है। प्रति में वह मान्य नहीं रहेगा। मूल फ़ाइल नहीं बदलती।",
 	"Hide highlights": "हाइलाइट छिपाएँ",
 	"Show highlights": "हाइलाइट दिखाएँ",
 	"Page {n}, read": "पृष्ठ {n}, पढ़ा जा चुका",

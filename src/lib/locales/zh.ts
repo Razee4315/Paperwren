@@ -1234,6 +1234,8 @@ export const zh: Table = {
 	"A print job is already in progress": "已有打印任务正在进行",
 	"No results. Try different words or turn off search options.":
 		"没有结果。请尝试其他词语或关闭搜索选项。",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"“{name}”带有数字签名。副本无法保持签名有效。原文件不会改变。",
 	"Hide highlights": "隐藏高亮",
 	"Show highlights": "显示高亮",
 	"Page {n}, read": "第 {n} 页，已读取",
