@@ -5,7 +5,6 @@ import {
 	type Signature,
 	inkBounds,
 	inkFromPicture,
-	keepSignature,
 	readPicture,
 } from "@/lib/signatures";
 import { Button, Dialog, IconButton, toast } from "@/ui";
@@ -114,7 +113,9 @@ export function SignaturePad({
 	ink?: string;
 	/** The ink picked here becomes that one too. */
 	onInk?: (ink: string) => void;
-	onDone: (signature: Signature) => void;
+	/** The signature made, and whether to keep it on this device: the
+	 * caller keeps it, and says so if that fails. */
+	onDone: (signature: Signature, keep: boolean) => void;
 	onClose: () => void;
 }) {
 	const [way, setWay] = useState<Way>("draw");
@@ -349,8 +350,7 @@ export function SignaturePad({
 				return;
 			}
 			const signature = { ...picture, initials: initials || undefined };
-			if (keep) await keepSignature(signature);
-			if (alive.current) onDone(signature);
+			if (alive.current) onDone(signature, keep);
 		} catch {
 			toast(t("Couldn't save a copy"));
 		} finally {

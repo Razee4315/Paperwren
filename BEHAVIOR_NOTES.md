@@ -647,3 +647,19 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** `PdfView.tsx` locks `resizeAnchor` early on window/orientation change, extends settle to 350 ms, accumulates width changes, uses non-negative resize offsets with a `currentPageNumber` fallback, syncs post-pinch settle, and cancels only on deliberate scroll/navigation (wheel, nav keys, >24 px drag, jumps). `SlidesView.tsx` and `DocxView.tsx` capture the steady slide/page + within-element fraction (or scroll ratio in DOCX reading view) immediately on resize, ignore clamped mid-rotation scroll events, and restore synchronously on scale commit plus a 350 ms settle check.
 - **Visible change:** yes — rotating between portrait and landscape (including after zooming) keeps the current page/slide across PDF, PPTX, and DOCX.
 - **Confirm on:** Vite dev server (checked in headless browser) and Android phone (PDF, PPTX, and DOCX at page 4+: portrait -> landscape -> zoom -> portrait).
+
+## Fill & sign kept signatures (`#102`, `#105`)
+
+### The chooser shows what is kept (`fix/signature-list-truth`)
+
+- **Before:** a new signature was added to the chooser's list in memory without the limit of 6, so after 8 new ones the chooser showed 8 while 6 were stored; after a reload it showed 6. One Forget on that list could take away two rows. `keep()` in `signatures.ts` ignored the result of its write, so a signature that could not be stored was still listed and nothing was said until a later write. Every picture in the chooser was called "Your signature". On a phone the two ink swatches in More were about 340 px wide (an `svg` with only a `viewBox`).
+- **Now:** the pads hand back the signature and whether to keep it; Fill & sign keeps it and shows the list the store returns. Keeping and forgetting use `commit`, so a write that fails is taken back and rejects. A failed keep says "Couldn't keep it on this device" with Try again; the signature is still used on this page. Chooser pictures are named "Signature 1", "Initials 2", "Stamp 3" and so on. The swatch is 20 px, the size of the icons beside it.
+- **Visible change:** yes. The chooser never lists more than is stored, and a failed keep is said at once.
+- **Confirm on:** checked in the Vite dev server in headless Chrome (desktop and phone layouts; a failing store made with a `localStorage.setItem` that throws). Windows release and phone: make 8 signatures, reload, the chooser shows the same list; More on a phone shows small swatches. Screen reader: each chooser picture is read with its own number.
+
+### A message no longer covers the hint's Cancel on a phone
+
+- **Before:** on a phone, Fill & sign's floating hint ("Tap where to sign", Cancel) sits just above the tools, where every message is shown. A message such as "Couldn't keep it on this device" covered Cancel for its 6 seconds, so a tap on Cancel did nothing until it went. The browser test for a failed keep (412 px wide) waited behind it and failed.
+- **Now:** while that hint is shown, messages sit above it (`--toast-bottom`, set with `body:has(...)` from `Tools.module.css`). Without `:has` (old WebViews) they sit where they always did.
+- **Visible change:** yes, on a phone only: a message shown with the hint is about 64 px higher.
+- **Confirm on:** checked in the Vite dev server in headless Chrome at 412 x 915 (the message's foot at 763 px, the hint's top at 792 px). Phone: with the hint up, any message shows above it and Cancel can still be tapped.

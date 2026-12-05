@@ -871,3 +871,8 @@ ROWS += ISSUE_FIXES_ROWS
 # Localized open-failure messages (separate named and unnamed templates).
 from audit_fixes import REPLACED as AUDIT_FIXES_REPLACED, ROWS as AUDIT_FIXES_ROWS
 ROWS = [row for row in ROWS if row[0] not in AUDIT_FIXES_REPLACED] + AUDIT_FIXES_ROWS
+
+# Kept signatures that say the truth: a failed keep is said, and each
+# kept picture has its own name (issue #102).
+from signature_list_truth import ROWS as SIGNATURE_LIST_TRUTH_ROWS
+ROWS += SIGNATURE_LIST_TRUTH_ROWS

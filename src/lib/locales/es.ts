@@ -1383,4 +1383,8 @@ export const es: Table = {
 		one: "El documento tiene {n} página",
 		other: "El documento tiene {n} páginas",
 	},
+	"Couldn't keep it on this device": "No se pudo guardar en este dispositivo",
+	"Signature {n}": "Firma {n}",
+	"Initials {n}": "Iniciales {n}",
+	"Stamp {n}": "Sello {n}",
 };

@@ -1397,4 +1397,8 @@ export const fr: Table = {
 		one: "Le document compte {n} page",
 		other: "Le document compte {n} pages",
 	},
+	"Couldn't keep it on this device": "Impossible de le garder sur cet appareil",
+	"Signature {n}": "Signature {n}",
+	"Initials {n}": "Initiales {n}",
+	"Stamp {n}": "Tampon {n}",
 };

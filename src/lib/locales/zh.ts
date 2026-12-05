@@ -1271,4 +1271,8 @@ export const zh: Table = {
 	"Something went wrong": "出错了",
 	"Your files are untouched.": "你的文件未被改动。",
 	"The document has {n} pages": "该文档共 {n} 页",
+	"Couldn't keep it on this device": "无法保存在此设备上",
+	"Signature {n}": "签名 {n}",
+	"Initials {n}": "姓名缩写 {n}",
+	"Stamp {n}": "图章 {n}",
 };

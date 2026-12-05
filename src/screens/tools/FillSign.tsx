@@ -15,6 +15,8 @@ import {
 	type Signature,
 	forgetSignature,
 	forgetStamp,
+	keepSignature,
+	keepStamp,
 	loadSignatures,
 	loadStamps,
 	pngBytes,
@@ -756,6 +758,28 @@ export function FillSign({
 		}
 	};
 
+	/** Keep a new one on this device. The chooser shows the list as the
+	 * store returns it, so it never shows one that was not kept; when it
+	 * cannot be written that is said at once, with Try again. It is
+	 * used for this page either way. */
+	const keepNew = async (kind: Kept, picture: Signature) => {
+		try {
+			if (kind === "stamp") {
+				const list = await keepStamp(picture);
+				if (alive.current) setStamps(list);
+			} else {
+				const list = await keepSignature(picture);
+				if (alive.current) setSignatures(list);
+			}
+		} catch {
+			if (alive.current)
+				toast(t("Couldn't keep it on this device"), {
+					label: t("Try again"),
+					run: () => void keepNew(kind, picture),
+				});
+		}
+	};
+
 	const save = async () => {
 		if (savingRef.current) return;
 		savingRef.current = true;
@@ -1221,7 +1245,14 @@ export function FillSign({
 							<SheetItem
 								key={colour}
 								icon={
-									<svg viewBox="0 0 20 20" aria-hidden="true">
+									// The size of the icons beside it: an svg with only a
+									// viewBox fills the row (about 300 px on a phone).
+									<svg
+										viewBox="0 0 20 20"
+										width={20}
+										height={20}
+										aria-hidden="true"
+									>
 										<circle
 											cx="10"
 											cy="10"
@@ -1279,7 +1310,7 @@ export function FillSign({
 					}}
 					testId="signature-chooser"
 				>
-					{keptForChooser.map((sig) => (
+					{keptForChooser.map((sig, i) => (
 						<div key={sig.id} className={s.kept}>
 							<button
 								type="button"
@@ -1291,9 +1322,17 @@ export function FillSign({
 									chooser === "stamp" ? "stamp-kept" : "signature-kept"
 								}
 							>
+								{/* Each its own name, so a screen reader can tell them
+								 * apart. */}
 								<img
 									src={sig.src}
-									alt={chooser === "stamp" ? t("Stamp") : t("Your signature")}
+									alt={
+										chooser === "stamp"
+											? t("Stamp {n}", { n: i + 1 })
+											: chooser === "initials"
+												? t("Initials {n}", { n: i + 1 })
+												: t("Signature {n}", { n: i + 1 })
+									}
 								/>
 							</button>
 							<IconButton
@@ -1337,11 +1376,8 @@ export function FillSign({
 						target.current = null;
 						setPadFor(null);
 					}}
-					onDone={(sig) => {
-						setSignatures((list) => [
-							sig,
-							...list.filter((x) => x.src !== sig.src),
-						]);
+					onDone={(sig, keepIt) => {
+						if (keepIt) void keepNew(padFor, sig);
 						signWith(sig, padFor);
 					}}
 				/>
@@ -1349,11 +1385,8 @@ export function FillSign({
 			{stampPad && (
 				<StampPad
 					onClose={() => setStampPad(false)}
-					onDone={(stamp) => {
-						setStamps((list) => [
-							stamp,
-							...list.filter((x) => x.src !== stamp.src),
-						]);
+					onDone={(stamp, keepIt) => {
+						if (keepIt) void keepNew("stamp", stamp);
 						stampWith(stamp);
 					}}
 				/>
