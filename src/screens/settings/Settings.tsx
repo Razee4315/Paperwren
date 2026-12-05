@@ -345,11 +345,19 @@ function SectionList({
 			`[data-testid="section-${current}"]`,
 		);
 		if (!row || !chip || row.scrollWidth <= row.clientWidth) return;
-		chip.scrollIntoView({
-			inline: "center",
-			block: "nearest",
-			behavior: scrollBehavior(),
-		});
+		// Scroll the row only. chip.scrollIntoView() also scrolls the page
+		// around it, and that stopped the smooth scroll to the section a
+		// chip had just started: on a phone the content did not move. The
+		// distance comes from the boxes on screen, so it is the same in a
+		// right-to-left language, where scrollLeft counts down from 0.
+		const box = row.getBoundingClientRect();
+		const at = chip.getBoundingClientRect();
+		const by =
+			at.left +
+			at.width / 2 -
+			(box.left + row.clientLeft + row.clientWidth / 2);
+		if (Math.abs(by) < 1) return;
+		row.scrollTo({ left: row.scrollLeft + by, behavior: scrollBehavior() });
 	}, [current]);
 	const go = (id: SectionId) => {
 		setCurrent(id);
