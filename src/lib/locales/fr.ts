@@ -1359,6 +1359,7 @@ export const fr: Table = {
 		"Aucun résultat. Essayez d’autres mots ou désactivez les options de recherche.",
 	"Hide highlights": "Masquer les surlignages",
 	"Show highlights": "Afficher les surlignages",
+	"Page {n}, read": "Page {n}, lue",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"« {name} » a été déplacé ou supprimé. Choisissez-le à nouveau pour mettre à jour ce fichier récent.",
 	"This file has been moved or deleted. Choose it again to update this recent.":
