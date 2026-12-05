@@ -1345,6 +1345,7 @@ export const es: Table = {
 		"Sin resultados. Prueba otras palabras o desactiva las opciones de búsqueda.",
 	"Hide highlights": "Ocultar resaltados",
 	"Show highlights": "Mostrar resaltados",
+	"Page {n}, read": "Página {n}, leída",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"“{name}” se ha movido o eliminado. Elígelo de nuevo para actualizar este reciente.",
 	"This file has been moved or deleted. Choose it again to update this recent.":

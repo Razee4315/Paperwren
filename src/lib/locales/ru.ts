@@ -1374,6 +1374,7 @@ export const ru: Table = {
 		"Нет результатов. Попробуйте другие слова или отключите параметры поиска.",
 	"Hide highlights": "Скрыть выделения",
 	"Show highlights": "Показать выделения",
+	"Page {n}, read": "Страница {n}, прочитана",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"«{name}» перемещён или удалён. Выберите его снова, чтобы обновить эту запись в недавних.",
 	"This file has been moved or deleted. Choose it again to update this recent.":

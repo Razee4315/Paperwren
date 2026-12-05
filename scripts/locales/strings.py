@@ -868,6 +868,10 @@ ROWS += UX_MOTION_ROWS
 from issue_fixes import ROWS as ISSUE_FIXES_ROWS
 ROWS += ISSUE_FIXES_ROWS
 
+# Tools polish from the December UI review.
+from ui_tools_polish import ROWS as UI_TOOLS_POLISH_ROWS
+ROWS += UI_TOOLS_POLISH_ROWS
+
 # Localized open-failure messages (separate named and unnamed templates).
 from audit_fixes import REPLACED as AUDIT_FIXES_REPLACED, ROWS as AUDIT_FIXES_ROWS
 ROWS = [row for row in ROWS if row[0] not in AUDIT_FIXES_REPLACED] + AUDIT_FIXES_ROWS

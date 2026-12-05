@@ -1470,14 +1470,55 @@ test.describe("PDF tools", () => {
 		await page.getByTestId("tool-file-remove").click();
 		await expect(page.getByTestId("leave")).toBeVisible();
 		await page.getByTestId("leave-discard").click();
+		// Discard lets the file go a task later (askLeave), so wait for it
+		// before addFile counts the list; counted early, it saw the old file.
+		await expect(page.getByTestId("tool-file")).toHaveCount(0);
 		await addFile(page, "features/form.pdf");
 		await expect(page.getByTestId("tool-page")).toHaveCount(2);
 		await expect(page.getByTestId("tool-page").first()).toHaveAttribute(
 			"aria-pressed",
 			"false",
 		);
-		await expect(page.getByTestId("tool-turn-right")).toBeDisabled();
+		await expect(page.getByTestId("tool-turn-right")).toHaveCount(0);
 		await expect(page.getByTestId("tool-go")).toBeDisabled();
+	});
+
+	test("organize shows page actions only with pages selected, and keeps focus", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, "organize");
+		await addFile(page, "sample.pdf");
+		await expect(page.getByTestId("tool-page")).toHaveCount(3);
+		const bar = page.getByRole("toolbar", { name: "Pages" });
+		// Nothing selected: only Select all, and the hint.
+		await expect(bar.getByRole("button")).toHaveCount(1);
+		await expect(bar.getByRole("button", { name: "Select all" })).toBeVisible();
+		await expect(page.getByText("Tap pages to select them")).toBeVisible();
+		// One page selected: the actions come.
+		await page.getByTestId("tool-page").nth(1).click();
+		await expect(page.getByTestId("tool-turn-right")).toBeEnabled();
+		await expect(page.getByTestId("tool-earlier")).toBeEnabled();
+		await expect(page.getByTestId("tool-delete")).toBeEnabled();
+		// Earlier to the front turns Earlier off; focus goes to Later.
+		await page.getByTestId("tool-earlier").focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("tool-earlier")).toBeDisabled();
+		await expect(bar.getByRole("button", { name: "Later" })).toBeFocused();
+		// Arrow keys still move along the toolbar.
+		await page.keyboard.press("Home");
+		await expect(bar.getByRole("button", { name: "Select all" })).toBeFocused();
+		// Take out by keyboard: its button goes, focus stays in the toolbar.
+		await page.getByTestId("tool-delete").focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("tool-page")).toHaveCount(2);
+		await expect(page.getByTestId("tool-delete")).toHaveCount(0);
+		await expect(bar.getByRole("button", { name: "Select all" })).toBeFocused();
+		// Reset pages by keyboard: the same.
+		await bar.getByRole("button", { name: "Reset pages" }).focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("tool-page")).toHaveCount(3);
+		await expect(bar.getByRole("button", { name: "Select all" })).toBeFocused();
 	});
 
 	test("pages are extracted, or split one to a file", async ({ page }) => {

@@ -1236,6 +1236,7 @@ export const zh: Table = {
 		"没有结果。请尝试其他词语或关闭搜索选项。",
 	"Hide highlights": "隐藏高亮",
 	"Show highlights": "显示高亮",
+	"Page {n}, read": "第 {n} 页，已读取",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"“{name}”已被移动或删除。请重新选择它以更新这条记录。",
 	"This file has been moved or deleted. Choose it again to update this recent.":

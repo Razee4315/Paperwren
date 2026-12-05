@@ -50,6 +50,7 @@ import {
 	lazy,
 	useContext,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -1199,6 +1200,52 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 	// the tool goes.
 	const [savedOrder, setSavedOrder] = useState<typeof order>(null);
 	useLeaveGuard(changed && order !== savedOrder);
+	// The page actions show only while pages are selected. When the
+	// button with keyboard focus goes away or turns off, focus moves to
+	// one that stays in the toolbar, never to the page.
+	const bar = useRef<HTMLDivElement>(null);
+	const refocus = useRef<string | null>(null);
+	const keepFocus = (selector: string) => {
+		if (bar.current?.contains(document.activeElement))
+			refocus.current = selector;
+	};
+	useLayoutEffect(() => {
+		const want = refocus.current;
+		if (!want) return;
+		refocus.current = null;
+		const there = bar.current?.querySelector<HTMLButtonElement>(want);
+		const to =
+			there && !there.disabled
+				? there
+				: bar.current?.querySelector<HTMLButtonElement>("[data-select]");
+		to?.focus();
+	});
+	// Tapping the first page in (or the last out) adds (or takes away) a
+	// row or two of actions above the pages. The view moves by as much,
+	// so the page just tapped stays under the finger.
+	// Measured on screen, not as a height: where the browser's own scroll
+	// anchoring has already kept the pages still, nothing more is moved.
+	const gridAt = useRef<number | null>(null);
+	/** Where the pages start on screen: the end of the hint above them. */
+	const gridTop = () =>
+		bar.current?.nextElementSibling?.getBoundingClientRect().bottom ?? null;
+	useLayoutEffect(() => {
+		const before = gridAt.current;
+		if (before === null) return;
+		gridAt.current = null;
+		const by = Math.round((gridTop() ?? before) - before);
+		if (!by) return;
+		// The screen scrolls on a phone; a desktop window scrolls the page.
+		const main = bar.current?.closest("main");
+		const box =
+			main && main.scrollHeight > main.clientHeight
+				? main
+				: document.scrollingElement;
+		box?.scrollBy({ top: by, behavior: "instant" });
+	});
+	const any = selected.size > 0;
+	const first = sel[0] === 0;
+	const last = sel[sel.length - 1] === pages.length - 1;
 	return (
 		<>
 			<OnePdf
@@ -1208,7 +1255,12 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 			/>
 			{doc && picked && (
 				<>
-					<div className={s.actions} role="toolbar" aria-label={t("Pages")}>
+					<div
+						ref={bar}
+						className={s.actions}
+						role="toolbar"
+						aria-label={t("Pages")}
+					>
 						<Button
 							variant="ghost"
 							onClick={() =>
@@ -1218,61 +1270,73 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 										: new Set(pages.map((_, i) => i)),
 								)
 							}
+							data-select=""
 						>
 							{selected.size === pages.length
 								? t("Select none")
 								: t("Select all")}
 						</Button>
-						<Button
-							variant="secondary"
-							disabled={!selected.size}
-							onClick={() => turn(-90)}
-						>
-							<RotateCcw size={18} />
-							{t("Turn left")}
-						</Button>
-						<Button
-							variant="secondary"
-							disabled={!selected.size}
-							onClick={() => turn(90)}
-							data-testid="tool-turn-right"
-						>
-							<RotateCw size={18} />
-							{t("Turn right")}
-						</Button>
-						<Button
-							variant="ghost"
-							disabled={!selected.size || sel[0] === 0}
-							onClick={() => shift(-1)}
-							data-testid="tool-earlier"
-						>
-							{t("Earlier")}
-						</Button>
-						<Button
-							variant="ghost"
-							disabled={
-								!selected.size || sel[sel.length - 1] === pages.length - 1
-							}
-							onClick={() => shift(1)}
-						>
-							{t("Later")}
-						</Button>
-						<Button
-							variant="danger"
-							disabled={!selected.size || selected.size === pages.length}
-							onClick={() => {
-								change(pages.filter((_, i) => !selected.has(i)));
-								setSelected(new Set());
-							}}
-							data-testid="tool-delete"
-						>
-							<Trash2 size={18} />
-							{t("Take out")}
-						</Button>
+						{/* Shown only with pages selected: turned off, they looked
+						 * more ready to press than Select all. */}
+						{any && (
+							<>
+								<Button variant="secondary" onClick={() => turn(-90)}>
+									<RotateCcw size={18} />
+									{t("Turn left")}
+								</Button>
+								<Button
+									variant="secondary"
+									onClick={() => turn(90)}
+									data-testid="tool-turn-right"
+								>
+									<RotateCw size={18} />
+									{t("Turn right")}
+								</Button>
+								<Button
+									variant="ghost"
+									disabled={first}
+									onClick={() => {
+										// At the front now: Later is the way back.
+										if (sel[0] === 1) keepFocus("[data-later]");
+										shift(-1);
+									}}
+									data-testid="tool-earlier"
+									data-earlier=""
+								>
+									{t("Earlier")}
+								</Button>
+								<Button
+									variant="ghost"
+									disabled={last}
+									onClick={() => {
+										if (sel[sel.length - 1] === pages.length - 2)
+											keepFocus("[data-earlier]");
+										shift(1);
+									}}
+									data-later=""
+								>
+									{t("Later")}
+								</Button>
+								<Button
+									variant="danger"
+									disabled={selected.size === pages.length}
+									onClick={() => {
+										keepFocus("[data-select]");
+										change(pages.filter((_, i) => !selected.has(i)));
+										setSelected(new Set());
+									}}
+									data-testid="tool-delete"
+								>
+									<Trash2 size={18} />
+									{t("Take out")}
+								</Button>
+							</>
+						)}
 						{changed && (
 							<Button
 								variant="ghost"
 								onClick={() => {
+									keepFocus("[data-select]");
 									setOrder(null);
 									setSelected(new Set());
 								}}
@@ -1290,14 +1354,16 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 						doc={doc}
 						order={pages}
 						selected={selected}
-						onToggle={(i) =>
+						onToggle={(i) => {
+							const only = selected.size === 1 && selected.has(i);
+							if (!selected.size || only) gridAt.current = gridTop();
 							setSelected((was) => {
 								const next = new Set(was);
 								if (next.has(i)) next.delete(i);
 								else next.add(i);
 								return next;
-							})
-						}
+							});
+						}}
 					/>
 				</>
 			)}

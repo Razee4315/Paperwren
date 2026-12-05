@@ -1346,6 +1346,7 @@ export const pt: Table = {
 		"Sem resultados. Tente outras palavras ou desative as opções de pesquisa.",
 	"Hide highlights": "Ocultar destaques",
 	"Show highlights": "Mostrar destaques",
+	"Page {n}, read": "Página {n}, lida",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"“{name}” foi movido ou excluído. Escolha-o novamente para atualizar este arquivo recente.",
 	"This file has been moved or deleted. Choose it again to update this recent.":

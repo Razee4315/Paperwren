@@ -557,13 +557,24 @@ export function ReadText({
 									type="button"
 									className={s.chip}
 									aria-current={page === shown ? "page" : undefined}
-									aria-label={t("Page {n}", { n: page + 1 })}
+									aria-label={
+										reads[page]
+											? t("Page {n}, read", { n: page + 1 })
+											: t("Page {n}", { n: page + 1 })
+									}
 									data-done={reads[page] ? "" : undefined}
 									data-now={working === page ? "" : undefined}
 									disabled={working !== null}
 									onClick={() => setShown(page)}
 								>
-									{reads[page] ? <Check size={12} /> : page + 1}
+									{/* The number stays, so a read page can still be found;
+									 * the fill and a small tick say it is read. */}
+									{page + 1}
+									{reads[page] && (
+										<span className={s.chipDone} aria-hidden="true">
+											<Check size={9} strokeWidth={3.5} />
+										</span>
+									)}
 								</button>
 							))}
 						</div>
