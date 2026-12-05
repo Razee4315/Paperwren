@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createStoredValue, onStoreFailed } from "../storedValue";
+import {
+	createStoredValue,
+	flushAllStores,
+	onStoreFailed,
+	registerFlush,
+} from "../storedValue";
 
 const store = new Map<string, unknown>();
 let failGet = false;
@@ -156,5 +161,81 @@ describe("createStoredValue", () => {
 			"commit_write_fail not kept",
 		);
 		expect(sv.value.get()).toEqual({ count: 0, label: "init" });
+	});
+});
+
+describe("flushAllStores", () => {
+	beforeEach(() => {
+		store.clear();
+		failGet = false;
+		failSet = false;
+		setSpy.mockClear();
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const writesOf = (key: string) =>
+		setSpy.mock.calls.filter(([written]) => written === key).length;
+
+	it("writes what waits in every store now, not after its delay", async () => {
+		const sv = createStoredValue({
+			key: "flush_all_now",
+			initial: { count: 0, label: "init" },
+			normalize,
+			delay: 60_000,
+		});
+		await sv.load();
+		sv.edit((v) => ({ ...v, count: 3 }));
+		expect(writesOf("flush_all_now")).toBe(0);
+
+		expect(await flushAllStores()).toBe(true);
+		expect(store.get("flush_all_now")).toEqual({ count: 3, label: "init" });
+		expect(writesOf("flush_all_now")).toBe(1);
+		// Not written a second time when the delay would have run out.
+		await vi.runAllTimersAsync();
+		expect(writesOf("flush_all_now")).toBe(1);
+	});
+
+	it("waits for the stores kept their own way, and says when one is not kept", async () => {
+		let done = false;
+		const stopKept = registerFlush(async () => {
+			await Promise.resolve();
+			done = true;
+			return true;
+		});
+		expect(await flushAllStores()).toBe(true);
+		expect(done).toBe(true);
+
+		const stopLost = registerFlush(async () => false);
+		const stopThrown = registerFlush(async () => {
+			throw new Error("gone");
+		});
+		// Never rejects: an update installing goes on.
+		await expect(flushAllStores()).resolves.toBe(false);
+
+		stopLost();
+		stopThrown();
+		expect(await flushAllStores()).toBe(true);
+		stopKept();
+	});
+
+	it("says a write that failed, and keeps its change for the next", async () => {
+		const sv = createStoredValue({
+			key: "flush_all_fails",
+			initial: { count: 0, label: "init" },
+			normalize,
+			delay: 60_000,
+		});
+		await sv.load();
+		sv.edit((v) => ({ ...v, count: 9 }));
+		failSet = true;
+		expect(await flushAllStores()).toBe(false);
+		expect(sv.value.get()).toEqual({ count: 9, label: "init" });
+		failSet = false;
+		expect(await flushAllStores()).toBe(true);
+		expect(store.get("flush_all_fails")).toEqual({ count: 9, label: "init" });
 	});
 });

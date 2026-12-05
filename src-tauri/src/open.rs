@@ -10,9 +10,11 @@
 //! type is checked on the path as given and again once links are
 //! resolved: a link named `doc.pdf` that leads to a program, or to a
 //! file of no document type, is refused. On Windows only a path on a
-//! drive of this computer is taken: a `\\server\share` path would make
-//! the system connect to that server, and sign in to it, before any
-//! check could look at the file.
+//! drive letter is taken: a `\\server\share` path would make the system
+//! connect to that server, and sign in to it, before any check could
+//! look at the file. A mapped network drive (`Z:\`) is a drive letter the
+//! reader connected already, so it is taken, though Windows names the
+//! resolved file `\\?\UNC\server\share\...` (`resolved_on_this_computer`).
 
 use std::path::{Path, PathBuf};
 
@@ -117,6 +119,34 @@ pub fn on_this_computer(path: &Path) -> bool {
     }
 }
 
+/// Whether `real`, where `given` leads once links are resolved, may be
+/// read. `given` must be on this computer (`on_this_computer`). On
+/// Windows `real` may then be on a drive letter, or a resolved
+/// `\\?\UNC\server\share` path: that is how Windows names a file on a
+/// mapped network drive (`Z:\report.pdf`). The reader connected that
+/// drive, so resolving it signs in to nothing new. A path given as
+/// `\\server\share` is still refused before it is reached. Read from
+/// the paths' text alone.
+pub fn resolved_on_this_computer(given: &Path, real: &Path) -> bool {
+    if !on_this_computer(given) {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        on_this_computer(real)
+            || matches!(
+                real.components().next(),
+                Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::VerbatimUNC(..))
+            )
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = real;
+        true
+    }
+}
+
 /// A document's path, checked: as the caller wrote it (`path`), and
 /// where it is once every link is resolved (`real`).
 #[derive(Debug)]
@@ -143,7 +173,7 @@ pub fn checked(path: &str) -> AppResult<Checked> {
         return Err(AppError::new(ErrorKind::Path, "not a document type"));
     }
     let real = std::fs::canonicalize(&candidate)?;
-    if !on_this_computer(&real) {
+    if !resolved_on_this_computer(&candidate, &real) {
         return Err(AppError::new(
             ErrorKind::Path,
             "not a path on this computer",
@@ -176,9 +206,9 @@ pub fn checked_for_hand_off(path: &str) -> AppResult<Checked> {
     Ok(found)
 }
 
-/// The documents named on the command line, in order. A file manager
-/// passes the double-clicked file as the first argument.
-pub fn launch_files<I, S>(args: I) -> Vec<String>
+/// What was named on the command line, in order (`Launch`). A file
+/// manager passes the double-clicked file as the first argument.
+pub fn launch_files<I, S>(args: I) -> Launch
 where
     I: IntoIterator<Item = S>,
     S: AsRef<std::ffi::OsStr>,
@@ -187,29 +217,46 @@ where
     launch_files_in(args, &cwd)
 }
 
-/// The documents among `args`, a name without a folder read from `cwd`
-/// (where the program was started: a second start passes its own).
-pub fn launch_files_in<I, S>(args: I, cwd: &Path) -> Vec<String>
+/// The arguments of a start, sorted: the documents to open, and the
+/// files that were named but cannot be (gone, of a type the app does
+/// not open, or on Windows a `\\server\share` path), so the page can
+/// say so instead of showing nothing. Flags (`-x`, `--x`) are neither.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Launch {
+    pub files: Vec<String>,
+    pub refused: Vec<String>,
+}
+
+/// What `args` name, a name without a folder read from `cwd` (where the
+/// program was started: a second start passes its own).
+pub fn launch_files_in<I, S>(args: I, cwd: &Path) -> Launch
 where
     I: IntoIterator<Item = S>,
     S: AsRef<std::ffi::OsStr>,
 {
-    args.into_iter()
-        .filter_map(|arg| {
-            let text = arg.as_ref().to_str()?;
-            if text.starts_with('-') {
-                return None;
-            }
-            let path = Path::new(text);
-            let full = if path.is_absolute() || cwd.as_os_str().is_empty() {
-                path.to_path_buf()
-            } else {
-                cwd.join(path)
-            };
-            let full = full.to_str()?.to_owned();
-            validated(&full).ok().map(|_| full)
-        })
-        .collect()
+    let mut launch = Launch::default();
+    for arg in args {
+        let arg = arg.as_ref();
+        let Some(text) = arg.to_str() else {
+            // Not text: the page could not name it either.
+            launch.refused.push(arg.to_string_lossy().into_owned());
+            continue;
+        };
+        if text.is_empty() || text.starts_with('-') {
+            continue;
+        }
+        let path = Path::new(text);
+        let full = if path.is_absolute() || cwd.as_os_str().is_empty() {
+            path.to_path_buf()
+        } else {
+            cwd.join(path)
+        };
+        match full.to_str() {
+            Some(full) if validated(full).is_ok() => launch.files.push(full.to_owned()),
+            _ => launch.refused.push(text.to_owned()),
+        }
+    }
+    launch
 }
 
 /// The documents among the URLs macOS asked the app to open. Finder
@@ -227,14 +274,23 @@ pub fn opened_files(urls: &[tauri::Url]) -> Vec<String> {
         .collect()
 }
 
-/// Strip Windows's `\\?\` verbatim prefix from a local drive path so
-/// `explorer.exe` and shell handlers accept it. Non-drive verbatim
-/// paths (UNC/device) and non-Windows paths are returned unchanged.
+/// Strip Windows's `\\?\` verbatim prefix so `explorer.exe` and shell
+/// handlers accept the path: `\\?\C:\x` becomes `C:\x`, and a file on a
+/// mapped network drive, `\\?\UNC\server\share\x`, becomes
+/// `\\server\share\x`. Device paths and non-Windows paths are returned
+/// unchanged.
 #[cfg(any(desktop, test))]
 pub fn shell_path(path: &Path) -> PathBuf {
     #[cfg(windows)]
     {
         if let Some(text) = path.to_str() {
+            if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+                // `\\?\UNC\` with no server after it is not a share.
+                if !rest.is_empty() && !rest.starts_with('\\') {
+                    return PathBuf::from(format!(r"\\{rest}"));
+                }
+                return path.to_path_buf();
+            }
             if let Some(rest) = text.strip_prefix(r"\\?\") {
                 let bytes = rest.as_bytes();
                 if bytes.len() >= 3
@@ -250,6 +306,20 @@ pub fn shell_path(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
+/// Wait for `open` or `xdg-open` to end, on a thread of its own. Each
+/// ends within moments, once it has handed the file on; a child nobody
+/// waits for stays in the process table as a zombie until the app ends,
+/// one more for each Open with or Show in folder. On Windows no wait is
+/// needed: dropping the child closes its handles.
+#[cfg(all(desktop, unix))]
+fn reap(mut child: std::process::Child) {
+    let _ =std::thread::Builder::new()
+        .name("paperwren-reap".into())
+        .spawn(move || {
+            let _ = child.wait();
+        });
+}
+
 /// Open the document in the system's default app for its type.
 #[cfg(desktop)]
 pub fn open_with_default(path: &Path) -> std::io::Result<()> {
@@ -263,11 +333,11 @@ pub fn open_with_default(path: &Path) -> std::io::Result<()> {
     }
     #[cfg(target_os = "macos")]
     {
-        Command::new("open").arg(path).spawn()?;
+        reap(Command::new("open").arg(path).spawn()?);
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        Command::new("xdg-open").arg(path).spawn()?;
+        reap(Command::new("xdg-open").arg(path).spawn()?);
     }
     Ok(())
 }
@@ -287,12 +357,12 @@ pub fn reveal(path: &Path) -> std::io::Result<()> {
     }
     #[cfg(target_os = "macos")]
     {
-        Command::new("open").arg("-R").arg(path).spawn()?;
+        reap(Command::new("open").arg("-R").arg(path).spawn()?);
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let folder = path.parent().unwrap_or(path);
-        Command::new("xdg-open").arg(folder).spawn()?;
+        reap(Command::new("xdg-open").arg(folder).spawn()?);
     }
     Ok(())
 }
@@ -364,7 +434,7 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn shell_path_strips_local_verbatim_prefix_only() {
+    fn shell_path_strips_the_verbatim_prefix() {
         assert_eq!(
             shell_path(Path::new(r"\\?\C:\Users\report.pdf")),
             PathBuf::from(r"C:\Users\report.pdf")
@@ -373,10 +443,70 @@ mod tests {
             shell_path(Path::new(r"C:\Users\report.pdf")),
             PathBuf::from(r"C:\Users\report.pdf")
         );
+        // A file on a mapped network drive, as Windows resolves it, in
+        // the form explorer.exe takes.
         assert_eq!(
-            shell_path(Path::new(r"\\?\UNC\server\share\report.pdf")),
-            PathBuf::from(r"\\?\UNC\server\share\report.pdf")
+            shell_path(Path::new(r"\\?\UNC\server\share\Reports\report.pdf")),
+            PathBuf::from(r"\\server\share\Reports\report.pdf")
         );
+        // Taken twice (lib.rs, then open_with_default): the same.
+        assert_eq!(
+            shell_path(&shell_path(Path::new(r"\\?\UNC\server\share\report.pdf"))),
+            PathBuf::from(r"\\server\share\report.pdf")
+        );
+        // No server: left as it is. A device stays a device.
+        assert_eq!(
+            shell_path(Path::new(r"\\?\UNC\")),
+            PathBuf::from(r"\\?\UNC\")
+        );
+        assert_eq!(
+            shell_path(Path::new(r"\\?\GLOBALROOT\Device\x.pdf")),
+            PathBuf::from(r"\\?\GLOBALROOT\Device\x.pdf")
+        );
+    }
+
+    /// A document on a mapped network drive (`Z:\`) resolves to
+    /// `\\?\UNC\server\share\...`: it is taken, as it was before c0f469a.
+    /// A path given as a share, or resolving to a device, is not.
+    #[cfg(windows)]
+    #[test]
+    fn a_mapped_network_drive_is_on_this_computer() {
+        let mapped = Path::new(r"Z:\Reports\report.pdf");
+        let long = Path::new(r"\\?\Z:\Reports\report.pdf");
+        let share = Path::new(r"\\?\UNC\server\share\Reports\report.pdf");
+        assert!(resolved_on_this_computer(mapped, share));
+        assert!(resolved_on_this_computer(long, share));
+        assert!(resolved_on_this_computer(
+            mapped,
+            Path::new(r"\\?\C:\Reports\report.pdf")
+        ));
+        // Given as a share: refused before anything is reached, whatever
+        // it resolved to.
+        for given in [
+            r"\\server\share\report.pdf",
+            r"\\?\UNC\server\share\report.pdf",
+            r"\\.\pipe\report.pdf",
+        ] {
+            assert!(!resolved_on_this_computer(Path::new(given), share), "{given}");
+        }
+        // A drive letter that leads to a device is not a document.
+        assert!(!resolved_on_this_computer(
+            mapped,
+            Path::new(r"\\.\pipe\report.pdf")
+        ));
+        assert!(!resolved_on_this_computer(
+            mapped,
+            Path::new(r"\\?\GLOBALROOT\Device\report.pdf")
+        ));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn elsewhere_a_resolved_path_is_on_this_computer() {
+        assert!(resolved_on_this_computer(
+            Path::new("/mnt/share/report.pdf"),
+            Path::new("/mnt/share/report.pdf")
+        ));
     }
 
     #[test]
@@ -468,7 +598,7 @@ mod tests {
         assert!(validated(text).is_ok());
         assert!(validated(dir.join("missing.txt").to_str().expect("utf-8")).is_err());
         // Only real documents among the launch arguments survive.
-        let found = launch_files(["--flag", text, "relative.pdf"]);
+        let found = launch_files(["--flag", text, "relative.pdf"]).files;
         assert_eq!(found, vec![text.to_owned()]);
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -481,10 +611,41 @@ mod tests {
         let full = dir.join("notes.txt").to_str().expect("utf-8").to_owned();
         // A file manager passes the whole path; a shell may pass only the
         // name, read from the folder the second start ran in.
-        let found = launch_files_in(["notes.txt", "-psn_0_1", "missing.txt"], &dir);
+        let found = launch_files_in(["notes.txt", "-psn_0_1", "missing.txt"], &dir).files;
         assert_eq!(found, vec![full.clone()]);
-        let whole = launch_files_in([full.as_str()], Path::new(""));
+        let whole = launch_files_in([full.as_str()], Path::new("")).files;
         assert_eq!(whole, vec![full.clone()]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A file named at a start that cannot be opened is kept, so the page
+    /// can say so; a flag is not a file.
+    #[test]
+    fn a_start_keeps_the_files_it_could_not_open() {
+        let dir = std::env::temp_dir().join(format!("paperwren-refused-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::fs::write(dir.join("notes.txt"), b"hello").expect("write");
+        std::fs::write(dir.join("tool.exe"), b"MZ").expect("write");
+        let full = dir.join("notes.txt").to_str().expect("utf-8").to_owned();
+        let launch = launch_files_in(
+            [
+                "--flag",
+                "-psn_0_1",
+                "",
+                "notes.txt",
+                "missing.pdf",
+                "tool.exe",
+            ],
+            &dir,
+        );
+        assert_eq!(launch.files, vec![full]);
+        assert_eq!(launch.refused, vec!["missing.pdf", "tool.exe"]);
+        #[cfg(windows)]
+        {
+            let share = launch_files_in([r"\\server\share\report.pdf"], &dir);
+            assert!(share.files.is_empty());
+            assert_eq!(share.refused, vec![r"\\server\share\report.pdf"]);
+        }
         std::fs::remove_dir_all(&dir).ok();
     }
 

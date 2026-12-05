@@ -5,7 +5,7 @@ import {
 	saveMarks,
 	watchMarks,
 } from "@/lib/docMarks";
-import { storeFailed } from "@/lib/storedValue";
+import { registerFlush, storeFailed } from "@/lib/storedValue";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** A step that can be undone: the marks as they were. */
@@ -57,6 +57,8 @@ export function useDocMarks(
 	const saveGen = useRef(0);
 	const flushedGen = useRef(0);
 	const inFlight = useRef(0);
+	/** The writes on their way, for flushAllStores to wait on. */
+	const writing = useRef(new Set<Promise<void>>());
 	const pendingFollow = useRef(false);
 	const followRef = useRef<(() => void) | null>(null);
 	const timer = useRef(0);
@@ -72,7 +74,7 @@ export function useDocMarks(
 		const sameDoc = current.current.key === doc.key;
 		if (sameDoc && gen !== undefined) flushedGen.current = gen;
 		inFlight.current++;
-		saveMarks(
+		const run = saveMarks(
 			{
 				key: doc.key,
 				name: doc.name,
@@ -109,6 +111,7 @@ export function useDocMarks(
 			)
 			.finally(() => {
 				inFlight.current = Math.max(0, inFlight.current - 1);
+				writing.current.delete(run);
 				if (
 					inFlight.current === 0 &&
 					!unsaved.current &&
@@ -118,6 +121,7 @@ export function useDocMarks(
 					followRef.current?.();
 				}
 			});
+		writing.current.add(run);
 	}, []);
 
 	const flush = useCallback(() => {
@@ -260,6 +264,19 @@ export function useDocMarks(
 			window.removeEventListener("focus", follow);
 		};
 	}, [key, persist]);
+
+	// Written now, and waited for, when the app is about to end without
+	// a word to the page (an update installing).
+	useEffect(
+		() =>
+			registerFlush(async () => {
+				flushRef.current();
+				await Promise.all([...writing.current]);
+				// Marks of a file opened with a password are never kept.
+				return !unsaved.current || !current.current.persist;
+			}),
+		[],
+	);
 
 	// Written before the document goes, and whenever the app is put away.
 	useEffect(() => {

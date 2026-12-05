@@ -138,6 +138,14 @@ impl RangeCache {
         entries.clear();
     }
 
+    /// Close the files not read for `RANGE_CACHE_IDLE`. Without this an
+    /// idle file stayed open until the next piece of any PDF was read: on
+    /// Windows its folder could not be renamed, nor a USB drive ejected.
+    fn prune_idle_at(&self, now: Instant) {
+        let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        prune_idle(&mut entries, now);
+    }
+
     fn read_range<F>(
         &self,
         path: &str,
@@ -311,16 +319,18 @@ const OPEN_EVENT: &str = "paperwren-open";
 /// Documents the system handed the app that the window has not taken
 /// yet: the ones on the command line, the ones a second launch passed
 /// on, and, on macOS, the ones Finder asks for (which can arrive
-/// before the window is listening).
-struct Waiting(Mutex<Vec<String>>);
+/// before the window is listening). `refused` holds the files a start
+/// named that cannot be opened (open.rs `Launch`), so the page can say
+/// so instead of showing nothing.
+struct Waiting(Mutex<Vec<String>>, Mutex<Vec<String>>);
 
 impl Waiting {
     fn at_launch() -> Self {
         #[cfg(desktop)]
-        let files = open::launch_files(std::env::args_os().skip(1));
+        let open::Launch { files, refused } = open::launch_files(std::env::args_os().skip(1));
         #[cfg(not(desktop))]
-        let files = Vec::new();
-        Self(Mutex::new(files))
+        let (files, refused) = (Vec::new(), Vec::new());
+        Self(Mutex::new(files), Mutex::new(refused))
     }
 
     fn take(&self) -> Vec<String> {
@@ -330,6 +340,18 @@ impl Waiting {
     #[cfg(desktop)]
     fn add(&self, files: Vec<String>) {
         self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(files);
+    }
+
+    fn take_refused(&self) -> Vec<String> {
+        std::mem::take(&mut *self.1.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    #[cfg(desktop)]
+    fn refuse(&self, files: Vec<String>) {
+        self.1
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .extend(files);
@@ -562,7 +584,8 @@ async fn list_folder(
                 ));
             }
             let real = root.canonicalize()?;
-            if !open::on_this_computer(&real) {
+            // A mapped network drive resolves to `\\?\UNC\...` (open.rs).
+            if !open::resolved_on_this_computer(&root, &real) {
                 return Err(AppError::new(
                     error::ErrorKind::Path,
                     "not a path on this computer",
@@ -625,12 +648,31 @@ async fn read_file_range(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-/// The size of a document `read_file_range` may read.
+/// The size of a document `read_file_range` may read. Asked once as a
+/// document opens, so files left idle by documents read before are
+/// closed here too.
 #[tauri::command]
 async fn file_size(app: tauri::AppHandle, path: String) -> AppResult<u64> {
     blocking(move || {
+        app.state::<RangeCache>().prune_idle_at(Instant::now());
         let target = readable(&app, &path)?;
         Ok(std::fs::metadata(&target)?.len())
+    })
+    .await
+}
+
+/// The page is done reading `path` a piece at a time (the document
+/// closed, or it is read whole after all): the open file kept for it
+/// (`RangeCache`) is closed now, not at the next read of another PDF.
+/// On Windows a file held open keeps its folder from being renamed and
+/// a USB drive from being ejected. Nothing is checked: it only closes.
+#[tauri::command]
+async fn close_file_range(app: tauri::AppHandle, path: String) -> AppResult<()> {
+    blocking(move || {
+        let cache = app.state::<RangeCache>();
+        cache.invalidate_path(Path::new(&path));
+        cache.prune_idle_at(Instant::now());
+        Ok(())
     })
     .await
 }
@@ -704,16 +746,57 @@ impl DocumentInfo {
     }
 }
 
-/// The size and date of a document `read_document` may read: the size
-/// to warn about a very large file before it is read, the date to see
-/// that it changed on disk.
+/// The size and date of a file the reader opened: the size to warn about
+/// a very large file before it is read, the date to see that it changed
+/// on disk. On a computer any type is answered (`statable_in`), so a
+/// dropped file of a type the app does not know is still warned about,
+/// and the page never needs the fs plugin's `stat`, which runs on the
+/// main thread. On a phone, only what `readable` takes.
 #[tauri::command]
 async fn document_info(app: tauri::AppHandle, path: String) -> AppResult<DocumentInfo> {
     blocking(move || {
+        #[cfg(desktop)]
+        let target = statable_in(&path, private_dirs(&app))?;
+        #[cfg(not(desktop))]
         let target = readable(&app, &path)?;
         Ok(DocumentInfo::of(&std::fs::metadata(&target)?))
     })
     .await
+}
+
+/// A file whose size and date may be told: an absolute path to an
+/// existing file on this computer (a mapped network drive too, never a
+/// path given as `\\server\share`), not one of the app's own once links
+/// are resolved. Its type is not asked: a size and a date say nothing a
+/// file's bytes would, and the fs plugin's `stat` already answers the
+/// page for any path outside the app's own folders.
+#[cfg(desktop)]
+fn statable_in(path: &str, private: &Private) -> AppResult<PathBuf> {
+    let given = PathBuf::from(path);
+    if !given.is_absolute() {
+        return Err(AppError::new(
+            error::ErrorKind::Path,
+            "path is not absolute",
+        ));
+    }
+    if !open::on_this_computer(&given) {
+        return Err(AppError::new(
+            error::ErrorKind::Path,
+            "not a path on this computer",
+        ));
+    }
+    let real = given.canonicalize()?;
+    if !open::resolved_on_this_computer(&given, &real) {
+        return Err(AppError::new(
+            error::ErrorKind::Path,
+            "not a path on this computer",
+        ));
+    }
+    if !real.is_file() {
+        return Err(AppError::new(error::ErrorKind::NotFound, "no such file"));
+    }
+    refuse_private(&real, private, true)?;
+    Ok(real)
 }
 
 /// The files beside a document the page may read, in its own folder and
@@ -732,7 +815,7 @@ fn beside_in(
         return Err(AppError::new(error::ErrorKind::Path, "no folder"));
     };
     let real_dir = dir.canonicalize()?;
-    if !open::on_this_computer(&real_dir) {
+    if !open::resolved_on_this_computer(dir, &real_dir) {
         return Err(AppError::new(
             error::ErrorKind::Path,
             "not a path on this computer",
@@ -771,9 +854,23 @@ async fn files_beside(
 /// with Paperwren") since the window last took them: each is handed
 /// over once. Empty on mobile, where the system delivers files through
 /// intents instead.
+///
+/// `refused` names the files a start asked for that cannot be opened (gone,
+/// a type the app does not open, a `\\server\share` path), each once, so
+/// the page says so instead of opening nothing without a word.
 #[tauri::command]
-fn launch_files(waiting: tauri::State<'_, Waiting>) -> Vec<String> {
-    waiting.take()
+fn launch_files(waiting: tauri::State<'_, Waiting>) -> Launched {
+    Launched {
+        files: waiting.take(),
+        refused: waiting.take_refused(),
+    }
+}
+
+/// What `launch_files` answers.
+#[derive(serde::Serialize)]
+struct Launched {
+    files: Vec<String>,
+    refused: Vec<String>,
 }
 
 /// Whether `PAPERWREN_TRACE` asks for start-up timings (trace.rs). The web
@@ -812,20 +909,43 @@ fn hand_over(app: &tauri::AppHandle, files: Vec<String>) {
 /// document in Explorer or a file manager, on Windows and Linux): that
 /// second start ends at once and hands its documents here, so they
 /// open as tabs in this window instead of in a second one.
+///
+/// This runs on the main thread, and on Windows the second start waits
+/// for it (10 s at most, then it gives up). Checking each file reaches
+/// the disk, which on a slow or sleeping network drive takes seconds, so
+/// the window is brought forward at once, while the second start's right
+/// to focus it holds, and the files are checked off the main thread.
 #[cfg(desktop)]
 fn second_launch(app: &tauri::AppHandle, argv: Vec<String>, cwd: String) {
-    let cwd = std::path::Path::new(&cwd);
-    let files = open::launch_files_in(argv.into_iter().skip(1), cwd);
-    hand_over(app, files);
+    hand_over(app, Vec::new());
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Emitter;
+        let launch = open::launch_files_in(argv.into_iter().skip(1), Path::new(&cwd));
+        if !launch.refused.is_empty() {
+            app.state::<Waiting>().refuse(launch.refused);
+            if launch.files.is_empty() {
+                let _ = app.emit(OPEN_EVENT, ());
+            }
+        }
+        if !launch.files.is_empty() {
+            hand_over(&app, launch.files);
+        }
+    });
 }
 
-/// macOS asked the app to open documents.
+/// macOS asked the app to open documents. The event comes on the main
+/// thread; the files are checked off it (see `second_launch`).
 #[cfg(target_os = "macos")]
 fn opened(app: &tauri::AppHandle, urls: &[tauri::Url]) {
-    let files = open::opened_files(urls);
-    if !files.is_empty() {
-        hand_over(app, files);
-    }
+    let urls = urls.to_vec();
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let files = open::opened_files(&urls);
+        if !files.is_empty() {
+            hand_over(&app, files);
+        }
+    });
 }
 
 /// Open a document in the system's default app for its type. The
@@ -927,9 +1047,13 @@ fn percent_decoded(text: &str) -> Option<String> {
 /// async workers via `blocking(...)`; the bytes are copied only once a
 /// valid, non-open, non-private destination has been chosen, so cancels
 /// and rejected picks never allocate a second copy.
+///
+/// The dialog belongs to the window that asked (`window`): on Windows it
+/// is modal to it, and on Linux it opens over it, not behind.
 #[tauri::command]
 async fn save_as(
     app: tauri::AppHandle,
+    window: tauri::Window,
     request: tauri::ipc::Request<'_>,
 ) -> AppResult<Option<String>> {
     #[cfg(desktop)]
@@ -962,7 +1086,11 @@ async fn save_as(
             .map(|list| save::open_paths(&list))
             .unwrap_or_default();
         use tauri_plugin_dialog::DialogExt;
-        let mut dialog = app.dialog().file().set_file_name(&name);
+        let mut dialog = app
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_file_name(&name);
         if let Some(ext) = save::extension_of(&name) {
             dialog = dialog.add_filter(ext.to_uppercase(), &[ext.as_str()]);
         }
@@ -1007,7 +1135,7 @@ async fn save_as(
     }
     #[cfg(not(desktop))]
     {
-        let _ = (app, request);
+        let _ = (app, window, request);
         Err(desktop_only())
     }
 }
@@ -1135,7 +1263,8 @@ pub fn run() {
             rename_file,
             save_as,
             trace_enabled,
-            trace_mark
+            trace_mark,
+            close_file_range
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
@@ -1344,6 +1473,48 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// `document_info` tells the size of a file of any type the reader
+    /// opened (so a very large one is warned about), never of the app's
+    /// own files, and is not asked to reach a share.
+    #[cfg(desktop)]
+    #[test]
+    fn the_size_of_any_file_the_reader_opened() {
+        use super::{resolved, statable_in, Private};
+        use crate::error::ErrorKind;
+        use std::fs;
+
+        let root = std::env::temp_dir().join(format!("paperwren-stat-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let data = root.join("app.data");
+        fs::create_dir_all(data.join("store")).unwrap();
+        fs::create_dir_all(root.join("Downloads")).unwrap();
+        let disk = root.join("Downloads").join("disk.iso");
+        fs::write(&disk, b"0123456789").unwrap();
+        fs::write(data.join("store").join("settings_v2.json"), b"{}").unwrap();
+        let private = Private {
+            dirs: vec![resolved(&data).unwrap()],
+            imports: None,
+        };
+        let text = |p: &std::path::Path| p.to_str().unwrap().to_owned();
+
+        let real = statable_in(&text(&disk), &private).unwrap();
+        assert_eq!(fs::metadata(real).unwrap().len(), 10);
+        let own = statable_in(&text(&data.join("store").join("settings_v2.json")), &private);
+        assert_eq!(own.unwrap_err().kind, ErrorKind::Path);
+        let folder = statable_in(&text(&root.join("Downloads")), &private);
+        assert_eq!(folder.unwrap_err().kind, ErrorKind::NotFound);
+        let gone = statable_in(&text(&root.join("gone.iso")), &private);
+        assert_eq!(gone.unwrap_err().kind, ErrorKind::NotFound);
+        let relative = statable_in("Downloads/disk.iso", &private);
+        assert_eq!(relative.unwrap_err().kind, ErrorKind::Path);
+        #[cfg(windows)]
+        {
+            let share = statable_in(r"\\server\share\disk.iso", &private);
+            assert_eq!(share.unwrap_err().kind, ErrorKind::Path);
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn navigation_allowlist_restricts_origins() {
         use super::navigation_allowed_for;
@@ -1468,6 +1639,57 @@ mod tests {
         assert_eq!(cache.0.lock().unwrap().len(), RANGE_CACHE_CAP);
 
         cache.invalidate_all();
+        assert_eq!(cache.0.lock().unwrap().len(), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A closed document lets go of its file at once (`close_file_range`),
+    /// and a file left idle is closed by the next size query, not only by
+    /// the next read of another PDF.
+    #[test]
+    fn range_cache_lets_go_of_a_closed_or_idle_file() {
+        use super::{RangeCache, RANGE_CACHE_IDLE};
+        use std::fs;
+        use std::path::{Path, PathBuf};
+        use std::time::{Duration, Instant};
+
+        let dir = std::env::temp_dir().join(format!("paperwren-close-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.pdf");
+        let b = dir.join("b.pdf");
+        fs::write(&a, b"aaaa").unwrap();
+        fs::write(&b, b"bbbb").unwrap();
+        let resolve = |p: &str| -> crate::error::AppResult<PathBuf> {
+            Ok(PathBuf::from(p).canonicalize()?)
+        };
+        let cache = RangeCache::new();
+        let t0 = Instant::now();
+        let (a_text, b_text) = (a.to_str().unwrap(), b.to_str().unwrap());
+
+        cache.read_range_at(a_text, 0, 4, t0, resolve).unwrap();
+        cache.read_range_at(b_text, 0, 4, t0, resolve).unwrap();
+        assert_eq!(cache.0.lock().unwrap().len(), 2);
+
+        // The page closes `a` by the path it read it with.
+        cache.invalidate_path(Path::new(a_text));
+        let left: Vec<String> = cache
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|e| e.raw_path.clone())
+            .collect();
+        assert_eq!(left, vec![b_text.to_owned()]);
+        // Closing it again, or a path never read, changes nothing.
+        cache.invalidate_path(Path::new(a_text));
+        cache.invalidate_path(&dir.join("never.pdf"));
+        assert_eq!(cache.0.lock().unwrap().len(), 1);
+
+        // Still in use: kept. Idle past RANGE_CACHE_IDLE: closed.
+        cache.prune_idle_at(t0 + RANGE_CACHE_IDLE);
+        assert_eq!(cache.0.lock().unwrap().len(), 1);
+        cache.prune_idle_at(t0 + RANGE_CACHE_IDLE + Duration::from_secs(1));
         assert_eq!(cache.0.lock().unwrap().len(), 0);
         let _ = fs::remove_dir_all(&dir);
     }
