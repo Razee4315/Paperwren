@@ -1,6 +1,7 @@
 import { backend } from "@/lib/backend";
 import { t, tn } from "@/lib/i18n";
 import {
+	NOTES_KEY,
 	type Note,
 	type NoteBlock,
 	type NoteStroke,
@@ -17,6 +18,7 @@ import {
 	restoreNotes,
 	saveNote,
 } from "@/lib/notes";
+import { onStoreChanged } from "@/lib/storeSync";
 import { withFeedback } from "@/lib/taskFeedback";
 import { relativeTime } from "@/lib/time";
 import { announceSaved } from "@/screens/tools/saved";
@@ -79,6 +81,20 @@ export function NotesScreen() {
 			alive.current = false;
 		};
 	}, []);
+
+	// A note kept or deleted in another window of a computer: the list
+	// follows.
+	useEffect(
+		() =>
+			onStoreChanged(NOTES_KEY, () => {
+				loadNotes()
+					.then((list) => {
+						if (alive.current) setNotes(list);
+					})
+					.catch(() => {});
+			}),
+		[],
+	);
 
 	const opening = useRef(0);
 	useEffect(

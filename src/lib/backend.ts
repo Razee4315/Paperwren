@@ -1300,10 +1300,14 @@ const tauriBackend: Backend = {
 		// waiting, and they open as tabs. Listening comes first, then the
 		// files that came before it (the ones the app was started with)
 		// are asked for once: one call to the shell at start, not two.
+		// This window's word only: on a computer with more than one window
+		// the shell keeps files for the one focused last, and tells it.
 		let stop = () => {};
 		let cancelled = false;
-		import("@tauri-apps/api/event")
-			.then(({ listen }) => listen(OPEN_EVENT, take))
+		import("@tauri-apps/api/webviewWindow")
+			.then(({ getCurrentWebviewWindow }) =>
+				getCurrentWebviewWindow().listen(OPEN_EVENT, take),
+			)
 			.then(
 				(unlisten) => {
 					if (cancelled) return unlisten();

@@ -29,6 +29,7 @@ import {
 	toast,
 } from "@/ui";
 import {
+	AppWindow,
 	ArrowRight,
 	ArrowUpDown,
 	BookOpen,
@@ -272,6 +273,7 @@ export function Home({
 	onSettings,
 	onTools,
 	onNotes,
+	onNewWindow,
 	onRenamed,
 }: {
 	/** Another screen covers Home; skip Home's subtree once it has settled. */
@@ -283,6 +285,8 @@ export function Home({
 	onSettings: () => void;
 	onTools: (tool?: ToolId) => void;
 	onNotes: () => void;
+	/** Open another window (a computer: lib/windows). */
+	onNewWindow?: () => void;
 	/** A recent was renamed (`from` its old id): a tab showing it follows. */
 	onRenamed?: (
 		from: string,
@@ -474,6 +478,16 @@ export function Home({
 						<Plus size={16} strokeWidth={2.5} />
 						{t("Open file")}
 					</button>
+				)}
+				{onNewWindow && (
+					<IconButton
+						label={t("New window")}
+						shortcut="Ctrl+Shift+N"
+						onClick={onNewWindow}
+						data-testid="new-window"
+					>
+						<AppWindow size={19} />
+					</IconButton>
 				)}
 				<IconButton
 					label={t("Settings")}

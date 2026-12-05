@@ -1366,4 +1366,9 @@ export const ur: Table = {
 		one: "دستاویز میں {n} صفحہ ہے",
 		other: "دستاویز میں {n} صفحات ہیں",
 	},
+	"New window": "نئی ونڈو",
+	"Open in new window": "نئی ونڈو میں کھولیں",
+	"Couldn't open a new window": "نئی ونڈو نہیں کھل سکی",
+	"Close the other Paperwren windows to install the update":
+		"اپ ڈیٹ انسٹال کرنے کے لیے Paperwren کی دوسری ونڈوز بند کریں",
 };

@@ -1343,3 +1343,64 @@ test.describe("full screen from a maximised window (#86)", () => {
 		await expect.poll(wide).toBeGreaterThan(before - 2);
 	});
 });
+
+test.describe("more than one window (#109)", () => {
+	test.use({ viewport: { width: 1280, height: 800 } });
+
+	/** Stand in for the shell: record each window asked for. */
+	const askForWindows = (page: Page) =>
+		page.addInitScript(() => {
+			window.__paperwrenTestWindows = [];
+		});
+	const asked = (page: Page) =>
+		page.evaluate(() => window.__paperwrenTestWindows ?? []);
+
+	test("Home's button and Ctrl+Shift+N open a new window", async ({ page }) => {
+		await askForWindows(page);
+		await boot(page, {}, DESKTOP);
+		const button = page.locator("header").getByTestId("new-window");
+		await expect(button).toHaveAccessibleName(/New window/);
+		await button.click();
+		await expect.poll(() => asked(page)).toEqual([[]]);
+		await page.keyboard.press("Control+Shift+N");
+		await expect.poll(() => asked(page)).toEqual([[], []]);
+		// The key is listed with the others.
+		await page.getByTestId("open-settings").click();
+		await page.getByTestId("shortcuts-open").click();
+		const keys = page.getByTestId("shortcuts");
+		await expect(keys).toContainText("New window");
+		await expect(keys).toContainText("Ctrl+Shift+N");
+	});
+
+	test("a tab moves to a new window from its menu", async ({ page }) => {
+		await askForWindows(page);
+		await boot(page, {}, DESKTOP);
+		await openFixture(page, "sample.pdf");
+		await expect(page.getByTestId("pdf-page-field")).toHaveValue("1", {
+			timeout: 20_000,
+		});
+		await page.evaluate((b64) => {
+			const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+			window.__paperwrenTestFile = new File([bytes], "sample.txt");
+		}, readFileSync("fixtures/sample.txt").toString("base64"));
+		await page.keyboard.press("Control+o");
+		const tabs = page.getByTestId("tab");
+		await expect(tabs).toHaveText(["sample.pdf", "sample.txt"]);
+
+		await tabs.nth(0).click({ button: "right" });
+		await page.getByTestId("tab-menu-new-window").click();
+		await expect.poll(async () => (await asked(page)).length).toBe(1);
+		const [files] = await asked(page);
+		expect(files).toHaveLength(1);
+		// The tab left this window; the other stays on show.
+		await expect(page.getByTestId("tab-strip")).toHaveCount(0);
+		await expect(page.getByTestId("text-scroll")).toContainText(
+			"quick brown fox",
+		);
+	});
+
+	test("a phone has no New window", async ({ page }) => {
+		await boot(page);
+		await expect(page.getByTestId("new-window")).toHaveCount(0);
+	});
+});

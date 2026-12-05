@@ -1,4 +1,8 @@
-import { loadRecents, protectedManagedPaths } from "@/state/recents";
+import {
+	applyChanges,
+	loadRecents,
+	protectedManagedPaths,
+} from "@/state/recents";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { androidSaved, backend, requestForSaved } from "../backend";
 import {
@@ -472,5 +476,23 @@ describe("recents load failure and undo-prune protection", () => {
 			[],
 		);
 		expect(protectedAfterSettle).toEqual(["open/live.pdf", "a/current.pdf"]);
+	});
+});
+
+describe("two windows writing recents (#109)", () => {
+	it("applies this window's changes onto the list another window wrote", () => {
+		// This window read [1, 2]; the other window then opened 3 and wrote.
+		const stored = [entry(3), entry(1), entry(2)];
+		const changes = [
+			(prev: RecentEntry[]) => recordOpen(prev, entry(4), 50, 50).list,
+			(prev: RecentEntry[]) => prev.filter((e) => e.id !== entry(2).id),
+		];
+		const next = applyChanges(stored, changes);
+		expect(next.map((e) => e.name)).toEqual(["f4.pdf", "f3.pdf", "f1.pdf"]);
+	});
+
+	it("keeps the list as it was when there is nothing to apply", () => {
+		const stored = [entry(1)];
+		expect(applyChanges(stored, [])).toBe(stored);
 	});
 });

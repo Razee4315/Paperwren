@@ -1408,4 +1408,9 @@ export const ar: Table = {
 		many: "يحتوي المستند على {n} صفحة",
 		other: "يحتوي المستند على {n} صفحة",
 	},
+	"New window": "نافذة جديدة",
+	"Open in new window": "فتح في نافذة جديدة",
+	"Couldn't open a new window": "تعذّر فتح نافذة جديدة",
+	"Close the other Paperwren windows to install the update":
+		"أغلق نوافذ Paperwren الأخرى لتثبيت التحديث",
 };

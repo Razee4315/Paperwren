@@ -99,7 +99,7 @@ calls. Native mobile bridge and platform configuration are untouched.
 
 ## Custom commands and direct Rust calls
 
-The 20 app commands registered at `src-tauri/src/lib.rs` stay unrestricted by
+The 22 app commands registered at `src-tauri/src/lib.rs` stay unrestricted by
 plugin ACLs. There is no app ACL manifest; Tauri 2.7.4 macro code explicitly
 keeps all app handlers when no app manifest exists. No build.rs change is needed.
 
@@ -114,6 +114,7 @@ keeps all app handlers when no app manifest exists. No build.rs change is needed
 | `open_external`, `reveal_in_folder` | `src/lib/backend.ts:1415,1418` |
 | `rename_file`, `save_as` | `src/lib/backend.ts:1505,1490` |
 | `trace_enabled`, `trace_mark` | `src/lib/trace.ts:22,40` |
+| `new_window`, `window_count` | `src/lib/windows.ts:58,74` (desktop only; #109) |
 
 Rust registers dialog/fs, the navigation guard, and (on desktop)
 single-instance/updater/process at `src-tauri/src/lib.rs:1176-1186`.
