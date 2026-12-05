@@ -24,6 +24,7 @@
 
 import type * as XLSXNamespace from "xlsx";
 import { cellKey } from "./cellPack";
+import { delimitedRowsNeeded } from "./csvCut";
 import {
 	type CellStyle,
 	type CondLook,
@@ -458,9 +459,26 @@ export function parseWorkbook(
 		// `cellStyles` is what makes the parser keep the file's column
 		// widths, row heights and hidden rows and columns; without it
 		// every column comes out at the default width.
+		// A big CSV stops at the row where the cell budget runs out, the
+		// same cut the grid makes below, instead of parsing every cell.
+		let sheetRows: number | undefined;
+		if (typeof data === "string") {
+			try {
+				sheetRows = delimitedRowsNeeded(
+					XLSX,
+					data,
+					MAX_POPULATED_CELLS,
+					MAX_COLS,
+					MAX_ROWS,
+				);
+			} catch {
+				sheetRows = undefined;
+			}
+		}
 		wb = XLSX.read(data, {
 			type: typeof data === "string" ? "string" : "array",
 			cellStyles: true,
+			...(sheetRows ? { sheetRows } : {}),
 		});
 	} catch (e) {
 		return { ok: false, reason: "corrupt", detail: String(e) };

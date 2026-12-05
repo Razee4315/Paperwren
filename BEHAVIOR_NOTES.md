@@ -1056,3 +1056,10 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 - **Visible change:** yes, a new sheet, notice and More tile.
 - **Checked in the dev server** (headless Chrome): every `fixtures/signed/` file and the signed files in `fixtures/digital-id/`. pyHanko 0.38.2 (no trust roots) agrees on each verdict: intact and valid where the app says not changed, not intact or not valid where it says changed, coverage unclear where it says can't check, and a later revision where it says more was added.
 - **Confirm on:** Adobe Acrobat Reader, the same fixtures (its Signature panel should agree: changed, unchanged, "modified after signing" for added). An e-Aadhaar PDF on an Android phone, opened with its password: expect "Not changed since it was signed", UIDAI's signer and issuer names, and the claimed time. A streamed file over 100 MB on Windows. A Windows, macOS and Linux release build: the worker chunk loads from the packaged app, and the More tile and Sheet open on a phone.
+
+## Large CSV opens sooner (`perf/csv-early-cut`)
+
+- **Before:** a CSV with more than 400,000 cells showed only the rows up to the budget, but SheetJS parsed the whole file first. A 100,000-row CSV took about 10 s to open in Node, most of it on cells that were thrown away.
+- **Now:** `parseWorkbook` scans the text first and tells SheetJS how many rows to read (`sheetRows`). The scan follows SheetJS's rules for separators, quotes, line ends and empty fields, and it is checked against the real parser on the first rows. If the two disagree, or the file starts with a `sep=` line, the whole file is parsed as before. Excel files and small CSVs are not affected.
+- **Visible change:** a big CSV opens about twice as fast. The grid shows the same rows and the same note about the rows left out as before.
+- **Confirm on:** desktop and Android with a CSV of 100,000 rows: it opens, shows the same cut note, and Find works in the rows shown. CI runs `csvCut.test.ts`.
