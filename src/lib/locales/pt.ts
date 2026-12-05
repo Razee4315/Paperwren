@@ -1384,4 +1384,6 @@ export const pt: Table = {
 		one: "O documento tem {n} página",
 		other: "O documento tem {n} páginas",
 	},
+	"Some fields couldn't be filled in, so no copy was saved":
+		"Alguns campos não puderam ser preenchidos, então nenhuma cópia foi salva",
 };

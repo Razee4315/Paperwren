@@ -1344,4 +1344,6 @@ export const hi: Table = {
 		one: "दस्तावेज़ में {n} पृष्ठ है",
 		other: "दस्तावेज़ में {n} पृष्ठ हैं",
 	},
+	"Some fields couldn't be filled in, so no copy was saved":
+		"कुछ खाने भरे नहीं जा सके, इसलिए कोई कॉपी सहेजी नहीं गई",
 };

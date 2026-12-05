@@ -871,3 +871,7 @@ ROWS += ISSUE_FIXES_ROWS
 # Localized open-failure messages (separate named and unnamed templates).
 from audit_fixes import REPLACED as AUDIT_FIXES_REPLACED, ROWS as AUDIT_FIXES_ROWS
 ROWS = [row for row in ROWS if row[0] not in AUDIT_FIXES_REPLACED] + AUDIT_FIXES_ROWS
+
+# Fill & sign: values that could not be written.
+from pdf_tools_fidelity import ROWS as PDF_TOOLS_FIDELITY_ROWS
+ROWS += PDF_TOOLS_FIDELITY_ROWS

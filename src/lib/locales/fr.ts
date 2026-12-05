@@ -1397,4 +1397,6 @@ export const fr: Table = {
 		one: "Le document compte {n} page",
 		other: "Le document compte {n} pages",
 	},
+	"Some fields couldn't be filled in, so no copy was saved":
+		"Certains champs n'ont pas pu être remplis, donc aucune copie n'a été enregistrée",
 };
