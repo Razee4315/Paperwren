@@ -153,6 +153,12 @@
 	color: var(--text-3);
 	white-space: nowrap;
 }
+/* The keys are written left to right in every language (dir="ltr"), so
+ * their own inline start is the left: in a right-to-left menu the gap
+ * belongs on their right, beside the item's name. */
+:global([dir="rtl"]) .itemKeys {
+	margin-inline: 0 16px;
+}
 
 .dialogWrap {
 	position: fixed;
@@ -465,9 +471,21 @@
 .toast span {
 	flex: 1;
 }
+/* A sheet or dialog open on a phone fills the foot of the screen, and the
+ * message would sit on it: it goes to the top while one is open, kept
+ * slim to fit the 48px a full-height sheet leaves above its title and
+ * Close button. */
+:global(html:not(.desktop)) .toast[data-over] {
+	top: calc(6px + var(--safe-top));
+	bottom: auto;
+	padding-block: 4px;
+}
 .toastAction {
 	font-weight: 800;
 	color: var(--accent-soft);
+	/* A finger's size on a phone, without making the message taller. */
+	min-height: 44px;
+	margin-block: -8px;
 	padding: 6px 10px;
 	border-radius: var(--r-s);
 }
@@ -482,6 +500,8 @@
 	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
 :global(html.desktop) .toastAction {
+	min-height: 0;
+	margin-block: 0;
 	padding: 4px 10px;
 	font-weight: 700;
 }

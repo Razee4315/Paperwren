@@ -647,3 +647,40 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** `PdfView.tsx` locks `resizeAnchor` early on window/orientation change, extends settle to 350 ms, accumulates width changes, uses non-negative resize offsets with a `currentPageNumber` fallback, syncs post-pinch settle, and cancels only on deliberate scroll/navigation (wheel, nav keys, >24 px drag, jumps). `SlidesView.tsx` and `DocxView.tsx` capture the steady slide/page + within-element fraction (or scroll ratio in DOCX reading view) immediately on resize, ignore clamped mid-rotation scroll events, and restore synchronously on scale commit plus a 350 ms settle check.
 - **Visible change:** yes — rotating between portrait and landscape (including after zooming) keeps the current page/slide across PDF, PPTX, and DOCX.
 - **Confirm on:** Vite dev server (checked in headless browser) and Android phone (PDF, PPTX, and DOCX at page 4+: portrait -> landscape -> zoom -> portrait).
+
+## Keyboard, viewer and toast fixes from the December UI review (`ui/keyboard-viewer`)
+
+### Settings section chips on a phone
+
+- **Before:** on a phone the row of section chips is wider than the screen. Tapping a chip marked it current and started a smooth scroll to the section, then centred the chip with `chip.scrollIntoView()`. That call scrolls every scroller around the chip, the page included, and it stopped the section scroll at once: the chip lit up and the content stayed where it was (measured at 390 px: content `scrollTop` 0 after tapping About). With reduced motion it worked, because the jump finished first.
+- **Now:** the chip is centred by scrolling the row alone (`row.scrollTo`, with `scrollBehavior()`). The distance is taken from the boxes on screen, so it is right in a right-to-left language, where `scrollLeft` counts down from 0.
+- **Visible change:** yes. A chip takes you to its section on a phone, in English and Arabic.
+- **Confirm on:** phone (tap each chip, with and without system animations; Arabic or Urdu). Checked in the dev server at 390 by 844, English and Arabic, motion and reduced motion.
+
+### Focus after closing Find
+
+- **Before:** Esc or the bar's Close button removed the field that had the focus, so the focus fell to the page body; the next Tab started from the top of the window. Same in every viewer, from the Find button or Ctrl+F.
+- **Now:** the find bar remembers what had the focus when it opened and gives it back when it closes, if that is still on screen and not under a dialog; otherwise the viewer's Find button gets it. If the focus had already moved out of the bar (to a zoom button, say), it is left there.
+- **Visible change:** yes, for keyboard and screen reader users.
+- **Confirm on:** Windows release (PDF, Word, text; Find button and Ctrl+F; side by side) and phone with a hardware keyboard. Checked in the dev server for PDF, DOCX and TXT, desktop and phone layouts.
+
+### PDF search colours
+
+- **Before:** PDF search results used pdf.js's own colours (magenta, and green for the current one), unlike every other viewer. In a Windows contrast theme pdf.js makes them transparent and relies on a filter set by its own viewer app, which Paperwren does not use, so the results could not be seen at all.
+- **Now:** PDF results use `--highlight` and `--highlight-active`, as the other viewers do, in all five themes. In forced colours they are tinted with the system `Highlight` colour, and the current one has a `Highlight` outline.
+- **Visible change:** yes.
+- **Confirm on:** Windows release in a contrast theme. Checked in the dev server in all five themes and with forced colours emulated.
+
+### Messages over an open sheet on a phone
+
+- **Before:** a message (toast) sits 88 px above the foot of a phone screen, above the open sheet's layer. With a sheet open (the viewer's More sheet fills the screen) the message covered the sheet's items. The Undo button was 33 px tall.
+- **Now:** while a sheet or dialog is open, the message moves to the top of a phone screen, in the 48 px a full-height sheet leaves above its title, and is slimmer there. Undo is at least 44 px tall on a phone without making the message taller. Desktop is unchanged: its menus hang from the top bar, and its message stays at the foot.
+- **Visible change:** yes, on phones.
+- **Confirm on:** phone (remove a recent with Undo, then open a sheet while the message shows; notch and status bar insets). Checked in the dev server at 390 by 844.
+
+### Shortcut keys in a right-to-left menu
+
+- **Before:** in Arabic, Persian, Urdu or Hebrew the desktop More menu showed "Ctrl+]" as "[+Ctrl", because the keys took the menu's direction.
+- **Now:** the keys are always laid out left to right (`dir="ltr"`), with the gap kept on the side of the item's name.
+- **Visible change:** yes, in right-to-left languages on a desktop.
+- **Confirm on:** Windows release in Arabic. Checked in the dev server.

@@ -16,6 +16,7 @@ import {
 	useLayoutEffect,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { IconButton } from "./Button";
@@ -25,6 +26,20 @@ import s from "./Overlay.module.css";
 /** Open sheets and dialogs; the app is inert while there is one. */
 let modals = 0;
 let appInert = false;
+
+/** Told when the first layer opens or the last one closes: the toast
+ * moves out of a sheet's way while one is open. */
+const modalWatchers = new Set<() => void>();
+function watchModals(on: () => void) {
+	modalWatchers.add(on);
+	return () => {
+		modalWatchers.delete(on);
+	};
+}
+const anyModal = () => modals > 0;
+function modalsChanged() {
+	for (const on of modalWatchers) on();
+}
 
 /** True while a sheet, menu or dialog is open over the app. */
 export const modalOpen = () => modals - leaving > 0;
@@ -138,6 +153,7 @@ export function useModalFocus(
 		const app = document.getElementById("root");
 		const depth = ++modals;
 		notifyModalDepth(modals);
+		if (depth === 1) modalsChanged();
 		own.current = depth;
 		let left = false;
 		let gone = false;
@@ -201,6 +217,7 @@ export function useModalFocus(
 			if (left) leaving--;
 			const remaining = --modals;
 			notifyModalDepth(remaining);
+			if (remaining === 0) modalsChanged();
 			if (remaining === 0 && appInert) {
 				app?.removeAttribute("inert");
 				appInert = false;
@@ -508,7 +525,9 @@ export function SheetItem({
 				{hint && <span className={s.itemHint}>{hint}</span>}
 			</span>
 			{shortcut && isDesktop && (
-				<kbd className={s.itemKeys}>{keys(shortcut)}</kbd>
+				<kbd className={s.itemKeys} dir="ltr">
+					{keys(shortcut)}
+				</kbd>
 			)}
 		</button>
 	);
@@ -755,6 +774,9 @@ export function ToastHost() {
 	const [held, setHeld] = useState(false);
 	const visual = useRef<HTMLDivElement>(null);
 	useExitPresence(visual, current?.key);
+	// On a phone a sheet fills the foot of the screen, where the message
+	// sits: while one is open the message goes to the top instead.
+	const over = useSyncExternalStore(watchModals, anyModal);
 	const end = useCallback((gone: ToastState, acted: boolean) => {
 		if (!acted) gone.action?.onExpire?.();
 		const next = waiting.current.shift() ?? null;
@@ -825,6 +847,7 @@ export function ToastHost() {
 					ref={visual}
 					className={s.toast}
 					key={current.key}
+					data-over={over ? "" : undefined}
 					onPointerEnter={() => setHeld(true)}
 					onPointerLeave={() => setHeld(false)}
 					onFocus={() => setHeld(true)}
