@@ -65,6 +65,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PasswordDialog, SetPasswordDialog } from "./LockDialogs";
 import s from "./Notes.module.css";
 import { type Pen, Sketch } from "./Sketch";
+import { type SketchStep, sketchStep, undoSketch } from "./sketchUndo";
 
 /** A password a restore is waiting for, or the one that opens Notes. */
 interface Asking {
@@ -534,7 +535,7 @@ function NoteEditor({
 		width: WIDTHS[0],
 		erase: false,
 	});
-	const [undoable, setUndoable] = useState<NoteBlock[][]>([]);
+	const [undoable, setUndoable] = useState<SketchStep[]>([]);
 	const [menu, setMenu] = useState(false);
 	const [deleting, setDeleting] = useState(false);
 	const latest = useRef(note);
@@ -693,16 +694,18 @@ function NoteEditor({
 		setPen((was) => ({ ...was, erase: false }));
 	};
 
+	// Undo keeps only the sketch that changed, and puts back only that
+	// sketch: words typed since stay as they are.
 	const changeInk = (id: string, strokes: NoteStroke[], height: number) => {
-		setUndoable((list) => [...list.slice(-49), latest.current.blocks]);
+		const step = sketchStep(latest.current.blocks, id);
+		if (step) setUndoable((list) => [...list.slice(-49), step]);
 		setBlock(id, { strokes, height });
 	};
 
 	const undo = () => {
-		const last = undoable[undoable.length - 1];
-		if (!last) return;
-		setUndoable(undoable.slice(0, -1));
-		update({ blocks: last });
+		const back = undoSketch(latest.current.blocks, undoable);
+		setUndoable(back.steps);
+		if (back.blocks) update({ blocks: back.blocks });
 	};
 
 	const exportPdf = async () => {

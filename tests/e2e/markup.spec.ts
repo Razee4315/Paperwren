@@ -214,6 +214,40 @@ test.describe("notes", () => {
 		expect((await download).suggestedFilename()).toBe("Lecture 4.pdf");
 	});
 
+	test("drawing Undo leaves words typed since", async ({ page }) => {
+		await boot(page);
+		await page.getByTestId("home-notes").click();
+		await page.getByTestId("note-new").click();
+		await page.getByTestId("note-text").first().fill("Before the drawing");
+		await page.getByTestId("note-add-drawing").click();
+		const sheet = await page.getByTestId("note-sketch").boundingBox();
+		if (!sheet) throw new Error("no sheet");
+		await page.mouse.move(sheet.x + 40, sheet.y + 40);
+		await page.mouse.down();
+		await page.mouse.move(sheet.x + 120, sheet.y + 90, { steps: 4 });
+		await page.mouse.up();
+		const strokes = page.locator('[data-testid="note-sketch"] path');
+		await expect(strokes).toHaveCount(1);
+		await page.getByTestId("note-draw-done").click();
+		await page.getByTestId("note-text").last().fill("After the drawing");
+		await page.getByTestId("note-draw").click();
+		await page.getByTestId("note-undo").click();
+		await expect(strokes).toHaveCount(0);
+		await expect(page.getByTestId("note-text").last()).toHaveValue(
+			"After the drawing",
+		);
+		await expect(page.getByTestId("note-undo")).toBeDisabled();
+
+		// And it is written down that way.
+		await page.getByTestId("note-draw-done").click();
+		await page.getByTestId("note-back").click();
+		await page.getByTestId("note-row").click();
+		await expect(page.getByTestId("note-text").last()).toHaveValue(
+			"After the drawing",
+		);
+		await expect(strokes).toHaveCount(0);
+	});
+
 	test("an empty note leaves nothing behind", async ({ page }) => {
 		await boot(page);
 		await page.getByTestId("home-notes").click();
