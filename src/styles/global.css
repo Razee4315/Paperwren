@@ -847,8 +847,10 @@ pre.pw-paged-paper,
 		outline: 2px solid Highlight !important;
 		outline-offset: -2px;
 	}
+	/* A switch shows its state in its own track (Misc.module.css); filling
+	 * the whole row would hide the knob and read as a selected row. */
 	:is(button, [role="tab"], [role="radio"]):where(
-			:not([style*="background"])
+			:not([style*="background"]):not([role="switch"])
 		):is(
 			[aria-selected="true"],
 			[aria-pressed="true"],
@@ -864,7 +866,7 @@ pre.pw-paged-paper,
 		outline: 2px solid ButtonText;
 		outline-offset: -2px;
 	}
-	:focus-visible:where(:not([style*="background"])):is(
+	:focus-visible:where(:not([style*="background"]):not([role="switch"])):is(
 			[aria-selected="true"],
 			[aria-pressed="true"],
 			[aria-checked="true"],
