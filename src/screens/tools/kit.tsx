@@ -41,6 +41,9 @@ export interface ToolFile {
 	password?: string;
 	/** PDFs: what a copy of it will not keep, to say before saving one. */
 	protection?: Protection | null;
+	/** Pictures: its pages as JPEG or PNG, read when it came in, so a
+	 * picture nothing here can read is refused then (pagePictures). */
+	pictures?: Array<{ bytes: Uint8Array; type: "jpg" | "png" }>;
 	/** Where it was read from, so a copy is never saved over it. */
 	reopen?: Reopen;
 }
@@ -150,6 +153,20 @@ export function useToolFiles(
 					bytes,
 					reopen: request.reopen,
 				};
+				if (takes === "image") {
+					// Read now: a HEIC, TIFF or SVG this device cannot draw is
+					// refused here, not after "Make a PDF".
+					const { pagePictures } = await import("./pagePictures");
+					const pictures = await pagePictures(bytes, request.name).catch(
+						() => null,
+					);
+					if (!alive.current) return;
+					if (!pictures) {
+						toast(t("{name} isn't a picture", { name: request.name }));
+						return;
+					}
+					file.pictures = pictures;
+				}
 				if (format === "pdf" && takes !== "image") {
 					let tried: string | undefined;
 					const { ToolError, pdfInfo, pdfProtection } = await import(
@@ -419,12 +436,15 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 			return saved;
 		} catch (err) {
 			if (!alive.current) return null;
+			const said = err as { reason?: unknown; file?: unknown } | null;
 			const message =
-				err instanceof Error &&
-				"reason" in err &&
-				(err as { reason?: unknown }).reason === "password"
+				err instanceof Error && said?.reason === "password"
 					? t("This PDF's password is needed to save a copy")
-					: t("Couldn't save a copy");
+					: err instanceof Error &&
+							said?.reason === "unread" &&
+							typeof said.file === "string"
+						? t("{name} couldn't be read", { name: said.file })
+						: t("Couldn't save a copy");
 			setError(message);
 			toast(message);
 			return null;

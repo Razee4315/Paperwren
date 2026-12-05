@@ -283,6 +283,27 @@ Contents: [start-up and window](#start-up-and-window), [memory and tabs](#memory
 - **Checked in the dev server** (headless Chrome, desktop and phone width): every tool above with `fixtures/signed/signed.pdf`, Remove a password with `fixtures/signed/signed-locked.pdf` (password "wren"), Merge with one signed and one plain PDF, and Read text with a signed scan (Cancel, then Save).
 - **Confirm on:** a phone (the line wraps under the file list in each tool), and a large signed PDF (the scan yields between slices; the panel stays usable while it runs). Right-to-left languages: the file name inside the quoted sentence.
 
+### What a copy of a PDF keeps (December state review; `fix/pdf-tools-fidelity`)
+
+- **Before:** Organize, Merge, Extract and Split built a new file with pdf-lib's `copyPages`, which moves pages only. The copy lost the form's field list (the fields still showed, but Fill & sign could not write them and still said "Saved as"), bookmarks, attached files, page labels, layers, language and title. Fill & sign skipped any field pdf-lib could not find without a word.
+- **Now:** Organize changes the file itself (`organizePdf`, `src/lib/pdfKeep.ts`): pages reordered, turned and taken out in one flat page list; everything else stays. Fields, bookmarks, links, named destinations and an opening view that pointed at a page taken out go with it, and so do objects only those pages used. Merge, Extract and Split copy pages with their own copier, which points links and fields at the copied pages instead of pulling in pages left out. They rebuild the form's field list from the widgets on the pages taken; a field name another file already uses gets `_2` (then `_3`...), so two merged forms fill in apart. Bookmarks to the pages taken, attached files, page labels and layers come along; the first file gives the title, author, subject, keywords and language. Not carried by Merge, Extract and Split: tags for assistive technology, document-level scripts, the opening view. Fill & sign lists a field the form leaves out when its widget is on a page (copies made by older versions fill in again), accepts a list's export value and a radio button's on-state name, and refuses to save with "Some fields couldn't be filled in, so no copy was saved" if any value still cannot be written. Read-only fields were already never offered.
+- **Visible change:** yes. Copies keep their fields, bookmarks and attachments, and a copy with pages taken out is smaller.
+- **Confirm on:** Windows release and phone: organize, merge, extract and split a filled-in form, a PDF with bookmarks and one with an attached file, then open the copy in Paperwren and in another reader (Acrobat, a browser) and fill in the copy. A signed PDF still loses its signature in any copy, as before.
+
+### Images to PDF takes HEIC, TIFF and SVG (December state review; `fix/pdf-tools-fidelity`)
+
+- **Before:** any file the sniffer called a picture was added, then anything other than JPEG or PNG went through `createImageBitmap` with no type. HEIC (on Android and Windows), multi-page TIFF and SVG failed with "Couldn't save a copy".
+- **Now:** each picture is read when it is added, the way the picture viewer reads it (`src/screens/tools/pagePictures.ts`): a TIFF gives a page for each of its pages, an SVG is drawn with its longer side at 2,000 px into a PNG, a HEIC the webview cannot draw goes to Android's decoder or to libheif in a worker. A picture none of these can read is refused when it is added, with "{name} isn't a picture". A read that fails later says "{name} couldn't be read".
+- **Visible change:** yes.
+- **Confirm on:** phone (HEIC from the camera through Android's decoder; a large TIFF scan), Windows release (HEIC through libheif). Checked in the dev server in headless Chrome only.
+
+### Arabic-Indic digits in page fields (December state review; `fix/pdf-tools-fidelity`)
+
+- **Before:** Extract, Pictures and Watermark page lists and the page numbers "Start at" field refused ٠-٩ and ۰-۹, so an Urdu or Arabic keyboard could not name a page.
+- **Now:** they read as 0-9, and the Arabic comma separates pages like a comma, as the compress size field already did.
+- **Visible change:** yes.
+- **Confirm on:** phone with an Urdu or Arabic keyboard.
+
 ---
 
 ## Settings

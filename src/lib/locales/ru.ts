@@ -1644,4 +1644,6 @@ export const ru: Table = {
 	Method: "Метод",
 	Field: "Поле",
 	"Document timestamp": "Метка времени документа",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"Некоторые поля не удалось заполнить, поэтому копия не сохранена",
 };

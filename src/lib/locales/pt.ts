@@ -1611,4 +1611,6 @@ export const pt: Table = {
 	Method: "Método",
 	Field: "Campo",
 	"Document timestamp": "Carimbo de tempo do documento",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"Alguns campos não puderam ser preenchidos, então nenhuma cópia foi salva",
 };

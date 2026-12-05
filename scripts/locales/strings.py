@@ -911,3 +911,7 @@ ROWS += HANDWRITING_TEXT_ROWS
 # Checking a PDF's signatures on this device.
 from signature_check import ROWS as SIGNATURE_CHECK_ROWS
 ROWS += SIGNATURE_CHECK_ROWS
+
+# Fill & sign: values that could not be written.
+from pdf_tools_fidelity import ROWS as PDF_TOOLS_FIDELITY_ROWS
+ROWS += PDF_TOOLS_FIDELITY_ROWS

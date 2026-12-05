@@ -1183,9 +1183,11 @@ export function FillSign({
 			toast(
 				err instanceof ToolError && err.reason === "password"
 					? t("This PDF's password is needed to save a copy")
-					: held
-						? t("Couldn't sign the copy")
-						: t("Couldn't save a copy"),
+					: err instanceof ToolError && err.reason === "fields"
+						? t("Some fields couldn't be filled in, so no copy was saved")
+						: held
+							? t("Couldn't sign the copy")
+							: t("Couldn't save a copy"),
 			);
 		} finally {
 			savingRef.current = false;
@@ -1795,7 +1797,11 @@ export function FillSign({
 					testId="signature-chooser"
 				>
 					<KeptPicker
-						kind={chooser === "stamp" || chooser === "initials" ? chooser : "signature"}
+						kind={
+							chooser === "stamp" || chooser === "initials"
+								? chooser
+								: "signature"
+						}
 						list={keptForChooser}
 						current={chooser === "stamp" ? chosenStamp?.id : chosen?.id}
 						forgetting={forgetting}
@@ -1844,7 +1850,8 @@ export function FillSign({
 						setPadFor(null);
 					}}
 					onDone={(sig, keepIt) => {
-						if (keepIt) void keepNew(padFor === "digital" ? "sign" : padFor, sig);
+						if (keepIt)
+							void keepNew(padFor === "digital" ? "sign" : padFor, sig);
 						signWith(sig, padFor);
 					}}
 				/>

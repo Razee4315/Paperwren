@@ -1604,4 +1604,6 @@ export const es: Table = {
 	Method: "Método",
 	Field: "Campo",
 	"Document timestamp": "Marca de tiempo del documento",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"Algunos campos no se pudieron rellenar, así que no se guardó ninguna copia",
 };

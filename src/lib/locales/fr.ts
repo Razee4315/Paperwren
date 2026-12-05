@@ -1622,4 +1622,6 @@ export const fr: Table = {
 	Method: "Méthode",
 	Field: "Champ",
 	"Document timestamp": "Horodatage du document",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"Certains champs n'ont pas pu être remplis, donc aucune copie n'a été enregistrée",
 };

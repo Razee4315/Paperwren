@@ -1479,4 +1479,6 @@ export const zh: Table = {
 	Method: "方法",
 	Field: "字段",
 	"Document timestamp": "文档时间戳",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"有些字段无法填写，因此未保存副本",
 };

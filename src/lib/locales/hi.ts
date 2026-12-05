@@ -1565,4 +1565,6 @@ export const hi: Table = {
 	Method: "तरीका",
 	Field: "फ़ील्ड",
 	"Document timestamp": "दस्तावेज़ का टाइमस्टैम्प",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"कुछ खाने भरे नहीं जा सके, इसलिए कोई कॉपी सहेजी नहीं गई",
 };

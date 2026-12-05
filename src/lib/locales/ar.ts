@@ -1634,4 +1634,6 @@ export const ar: Table = {
 	Method: "الطريقة",
 	Field: "الحقل",
 	"Document timestamp": "ختم زمني للمستند",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"تعذّر ملء بعض الحقول، لذا لم تُحفظ أي نسخة",
 };

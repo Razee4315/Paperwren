@@ -63,7 +63,6 @@ import {
 	Go,
 	PageThumb,
 	SignedNote,
-	type ToolFile,
 	usePdf,
 	useRun,
 	useToolFiles,
@@ -115,9 +114,20 @@ function standardText(text: string): boolean {
 	return /^[ -~\u00a0-\u00ff–—‘’“”•…€]*$/.test(text);
 }
 
+/** Arabic-Indic and Persian digits as 0-9: an Urdu or Arabic keyboard
+ * types them, and the reader means the same number. */
+function plainDigits(text: string): string {
+	return text
+		.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
+		.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+}
+
+/** Kept in step with parsePages in lib/pdfTools, which the tests read:
+ * importing that here would load the PDF tools with the hub. */
 function parsePages(text: string, count: number): number[] | null {
 	const out: number[] = [];
-	for (const part of text.split(/[,;\s]+/).filter(Boolean)) {
+	const plain = plainDigits(text).replace(/[،؛]/g, ",");
+	for (const part of plain.split(/[,;\s]+/).filter(Boolean)) {
 		const m = /^(\d*)\s*[-–]\s*(\d*)$/.exec(part) ?? /^(\d+)$/.exec(part);
 		if (!m) return null;
 		const from = Number(m[1] || 1);
@@ -1383,12 +1393,12 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 				onClick={async () => {
 					const savingOrder = order;
 					const done = await run(async () => {
-						const { buildPdf } = await import("@/lib/pdfTools");
+						const { organizePdf } = await import("@/lib/pdfTools");
 						return {
 							name: copyName(picked.name, t("organized")),
-							bytes: await buildPdf(
-								[picked],
-								pages.map((p) => ({ file: 0, page: p.page, turn: p.turn })),
+							bytes: await organizePdf(
+								picked,
+								pages.map((p) => ({ page: p.page, turn: p.turn })),
 							),
 							mime: PDF,
 						};
@@ -1414,7 +1424,7 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 	// A range still being typed ("1-", "3,") is not called wrong until the
 	// field is left; one that cannot become right ("9" of 3 pages) is
 	// said at once, as the disabled button needs a reason.
-	const unfinished = /[-,\s]$/.test(which);
+	const unfinished = /[-,\s،؛]$/.test(which);
 	const wrongRange = !!which && !list && (touched || !unfinished);
 	return (
 		<>
@@ -1471,9 +1481,7 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 				onClick={() =>
 					run(async () => {
 						if (!list) throw new Error("no pages");
-						const { buildPdf, open: openPdfDoc } = await import(
-							"@/lib/pdfTools"
-						);
+						const { buildPdf, splitPdf } = await import("@/lib/pdfTools");
 						if (!each)
 							return {
 								name: copyName(picked.name, t("pages")),
@@ -1484,20 +1492,13 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 								mime: PDF,
 							};
 						const [stem] = splitName(picked.name);
-						const [{ PDFDocument }, { zipSync }] = await Promise.all([
-							import("@cantoo/pdf-lib"),
+						const [{ zipSync }, split] = await Promise.all([
 							import("fflate"),
+							splitPdf(picked, list),
 						]);
-						const source = await openPdfDoc(picked.bytes, picked.password);
 						const parts: Record<string, Uint8Array> = {};
-						for (const page of list) {
-							const out = await PDFDocument.create();
-							const [copied] = await out.copyPages(source, [page]);
-							if (!copied) continue;
-							out.addPage(copied);
-							parts[`${stem} - ${t("page {n}", { n: page + 1 })}.pdf`] =
-								await out.save();
-						}
+						for (const { page, bytes } of split)
+							parts[`${stem} - ${t("page {n}", { n: page + 1 })}.pdf`] = bytes;
 						return {
 							name: copyName(picked.name, t("pages"), ".zip"),
 							bytes: zipSync(parts, { level: 0 }),
@@ -1508,36 +1509,6 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 			/>
 		</>
 	);
-}
-
-/** A picture's pixels as a JPEG or a PNG, the two a PDF can hold: a
- * JPEG or PNG is kept as it is; anything else is drawn into a JPEG. */
-async function asPageImage(
-	file: ToolFile,
-): Promise<{ bytes: Uint8Array; type: "jpg" | "png" }> {
-	const b = file.bytes;
-	if (b[0] === 0xff && b[1] === 0xd8) return { bytes: b, type: "jpg" };
-	if (b[0] === 0x89 && b[1] === 0x50) return { bytes: b, type: "png" };
-	const bitmap = await createImageBitmap(new Blob([b as BlobPart]));
-	const canvas = document.createElement("canvas");
-	try {
-		canvas.width = bitmap.width;
-		canvas.height = bitmap.height;
-		const ctx = canvas.getContext("2d");
-		if (!ctx) throw new Error("no canvas");
-		ctx.fillStyle = "#fff";
-		ctx.fillRect(0, 0, canvas.width, canvas.height);
-		ctx.drawImage(bitmap, 0, 0);
-		const blob = await new Promise<Blob | null>((done) =>
-			canvas.toBlob(done, "image/jpeg", 0.92),
-		);
-		if (!blob) throw new Error("no picture");
-		return { bytes: new Uint8Array(await blob.arrayBuffer()), type: "jpg" };
-	} finally {
-		bitmap.close();
-		canvas.width = 0;
-		canvas.height = 0;
-	}
 }
 
 function ImagesTool({ file, onOpen }: ToolProps) {
@@ -1599,12 +1570,18 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 				running={running}
 				onClick={() =>
 					run(async () => {
-						const { imagesToPdf } = await import("@/lib/pdfTools");
+						const [{ imagesToPdf }, { pagePictures }] = await Promise.all([
+							import("@/lib/pdfTools"),
+							import("./pagePictures"),
+						]);
 						const pictures: Array<{ bytes: Uint8Array; type: "jpg" | "png" }> =
 							[];
-						for (const item of kit.files) {
-							pictures.push(await asPageImage(item));
-						}
+						// Read when each came in; a TIFF gives a page for each of its own.
+						for (const item of kit.files)
+							pictures.push(
+								...(item.pictures ??
+									(await pagePictures(item.bytes, item.name))),
+							);
 						return {
 							name: copyName(kit.files[0].name, t("pictures"), ".pdf"),
 							bytes: await imagesToPdf(pictures, paper, {
@@ -1753,7 +1730,8 @@ function NumbersTool({ file, onOpen }: ToolProps) {
 	const fullPattern = standardText(words) ? words : "{n} / {total}";
 	const pattern = style === "n" ? "{n}" : fullPattern;
 	// A whole number from 1, as typed.
-	const first = /^\d{1,6}$/.test(start.trim()) ? Number(start) : 0;
+	const startAt = plainDigits(start.trim());
+	const first = /^\d{1,6}$/.test(startAt) ? Number(startAt) : 0;
 	return (
 		<>
 			<OnePdf kit={kit} disabled={running} />

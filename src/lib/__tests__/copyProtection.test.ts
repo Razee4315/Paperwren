@@ -13,9 +13,11 @@ import {
 	compressPdf,
 	cropCopy,
 	fillAndSign,
+	organizePdf,
 	pdfInfo,
 	pdfProtection,
 	protect,
+	splitPdf,
 	unlock,
 } from "../pdfTools";
 import { copyNote } from "../protection";
@@ -58,9 +60,18 @@ const TOOLS: Array<
 	[string, (bytes: Uint8Array, password?: string) => Promise<Uint8Array>]
 > = [
 	[
-		"merge, split, extract and organize",
+		"merge and extract",
 		(bytes, password) =>
 			buildPdf([{ bytes, password }], [{ file: 0, page: 0 }]),
+	],
+	[
+		"split",
+		async (bytes, password) =>
+			(await splitPdf({ bytes, password }, [0]))[0].bytes,
+	],
+	[
+		"organize",
+		(bytes, password) => organizePdf({ bytes, password }, [{ page: 0 }]),
 	],
 	["crop a copy", (bytes, password) => cropCopy(bytes, [null], { password })],
 	["page numbers", (bytes, password) => addPageNumbers(bytes, { password })],

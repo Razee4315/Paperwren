@@ -1636,6 +1636,40 @@ test.describe("PDF tools", () => {
 		expect([jpegs[0][0], jpegs[0][1]]).toEqual([0xff, 0xd8]);
 	});
 
+	test("a HEIC, each page of a TIFF and an SVG become pages; a picture nothing reads is refused", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, "images");
+		// A HEIC the webview cannot draw goes to libheif; the TIFF has two
+		// pages; the SVG is drawn, not handed over as it is.
+		await addFile(page, "features/photo.heic");
+		await addFile(page, "features/scan.tif");
+		await addFile(page, "features/drawing.svg");
+		// A HEIC header with nothing after it is said when it comes in,
+		// not after Make a PDF.
+		const broken = new Uint8Array(256);
+		broken.set([0, 0, 0, 24], 0);
+		broken.set(new TextEncoder().encode("ftypheic\0\0\0\0mif1heic"), 4);
+		await nextPick(page, broken, "broken.heic");
+		await page.getByTestId("tool-add").click();
+		await expect(page.getByTestId("toast")).toContainText(
+			"broken.heic isn't a picture",
+		);
+		await expect(page.getByTestId("tool-file")).toHaveCount(3);
+		await page.getByTestId("tool-paper-fit").click();
+		const made = await runTool(page);
+		expect(made.name).toBe("photo (pictures).pdf");
+		const doc = await PDFDocument.load(made.bytes);
+		expect(doc.getPageCount()).toBe(4);
+		// Each page is its picture's own shape: 160×120, 200×260 twice,
+		// and the 3:2 drawing.
+		const shapes = doc
+			.getPages()
+			.map((p) => Math.round((p.getWidth() / p.getHeight()) * 100) / 100);
+		expect(shapes).toEqual([1.33, 0.77, 0.77, 1.5]);
+	});
+
 	test("page numbers and a watermark", async ({ page }) => {
 		await boot(page);
 		await openTool(page, "numbers");
