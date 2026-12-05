@@ -1468,4 +1468,90 @@ export const ar: Table = {
 		many: "يحتوي المستند على {n} صفحة",
 		other: "يحتوي المستند على {n} صفحة",
 	},
+	Signatures: "التوقيعات",
+	Check: "تحقّق",
+	"This PDF is digitally signed": "هذا الملف PDF موقَّع رقميًا",
+	"Who signed it, and whether it changed since": "من وقّعه، وهل تغيّر بعد ذلك",
+	"Checking signatures": "جارٍ التحقق من التوقيعات",
+	"This file is too large to check on this device.":
+		"هذا الملف أكبر من أن يُتحقَّق منه على هذا الجهاز.",
+	"Couldn't check the signatures.": "تعذّر التحقق من التوقيعات.",
+	"This file's structure can't be read, so its signatures can't be checked.":
+		"تتعذّر قراءة بنية هذا الملف، لذا لا يمكن التحقق من توقيعاته.",
+	"No digital signatures were found in this PDF.":
+		"لم يُعثر على توقيعات رقمية في هذا الملف PDF.",
+	"{n} signatures, checked on this device": {
+		one: "توقيع واحد، تم التحقق منه على هذا الجهاز",
+		two: "توقيعان، تم التحقق منهما على هذا الجهاز",
+		few: "{n} توقيعات، تم التحقق منها على هذا الجهاز",
+		many: "{n} توقيعًا، تم التحقق منها على هذا الجهاز",
+		other: "{n} توقيع، تم التحقق منها على هذا الجهاز",
+	},
+	"Paperwren checks whether a signed file was changed. It can't confirm who the signer is: it has no list of trusted certificate authorities, and it can't check whether a certificate was revoked, as it doesn't go online.":
+		"يتحقق Paperwren مما إذا كان الملف الموقَّع قد تغيّر. لا يمكنه تأكيد هوية الموقِّع: فليست لديه قائمة بجهات إصدار الشهادات الموثوقة، ولا يمكنه التحقق من إلغاء شهادة لأنه لا يتصل بالإنترنت.",
+	"Not changed since it was signed": "لم يتغيّر منذ توقيعه",
+	"Changed after signing": "تغيّر بعد التوقيع",
+	"Signed, then more was added": "وُقّع، ثم أُضيف المزيد",
+	"Can't check this signature": "لا يمكن التحقق من هذا التوقيع",
+	"This signature has no signature data, so it proves nothing about who signed.":
+		"لا يحتوي هذا التوقيع على بيانات توقيع، لذا لا يثبت شيئًا عمّن وقّع.",
+	"The part of the file this signature claims to cover doesn't match the file. This can be a sign of tampering.":
+		"الجزء الذي يدّعي هذا التوقيع أنه يغطيه لا يطابق الملف. قد يكون هذا علامة على التلاعب.",
+	"It's stored in a way Paperwren can't check.":
+		"إنه مخزَّن بطريقة لا يستطيع Paperwren التحقق منها.",
+	"It uses a method Paperwren can't check.":
+		"يستخدم طريقة لا يستطيع Paperwren التحقق منها.",
+	"The signer's certificate is missing, or isn't the one the signature names.":
+		"شهادة الموقِّع مفقودة، أو ليست الشهادة التي يذكرها التوقيع.",
+	"The signed part of the file was changed after signing. What it shows may not be what was signed.":
+		"تغيّر الجزء الموقَّع من الملف بعد التوقيع. قد لا يكون ما يعرضه هو ما وُقّع عليه.",
+	"The signature doesn't match what it signed. The file or the signature was changed.":
+		"لا يطابق التوقيع ما وقّع عليه. تغيّر الملف أو التوقيع.",
+	"Another signature, or data for checking one, was added.":
+		"أُضيف توقيع آخر، أو بيانات للتحقق من توقيع.",
+	"Form fields were filled in or changed.": "مُلئت حقول النموذج أو تغيّرت.",
+	"Comments or marks were added or changed.":
+		"أُضيفت تعليقات أو علامات أو تغيّرت.",
+	"The file's details (such as its dates) were updated.":
+		"حُدّثت تفاصيل الملف (مثل تواريخه).",
+	"Other changes were made that can change what the pages show.":
+		"أُجريت تغييرات أخرى قد تغيّر ما تعرضه الصفحات.",
+	"Paperwren can't tell what was changed.":
+		"لا يستطيع Paperwren معرفة ما الذي تغيّر.",
+	"The signer certified this document and allowed no changes.":
+		"صدّق الموقِّع على هذا المستند ولم يسمح بأي تغييرات.",
+	"The signer certified this document and allowed only filling in forms and signing.":
+		"صدّق الموقِّع على هذا المستند وسمح فقط بملء النماذج والتوقيع.",
+	"The signer certified this document and allowed filling in forms, signing and comments.":
+		"صدّق الموقِّع على هذا المستند وسمح بملء النماذج والتوقيع والتعليقات.",
+	"The signed bytes are the bytes in this file.":
+		"البايتات الموقَّعة هي البايتات الموجودة في هذا الملف.",
+	"The part that was signed is unchanged. After signing, more was saved:":
+		"الجزء الموقَّع لم يتغيّر. بعد التوقيع، حُفظ المزيد:",
+	"Not supported: {name}": "غير مدعوم: {name}",
+	"Nothing that changes the document was found.":
+		"لم يُعثر على شيء يغيّر المستند.",
+	"Changes were made that the signer didn't allow.":
+		"أُجريت تغييرات لم يسمح بها الموقِّع.",
+	"The signing time is inside the certificate's dates.":
+		"وقت التوقيع ضمن تواريخ الشهادة.",
+	"The signing time is outside the certificate's dates.":
+		"وقت التوقيع خارج تواريخ الشهادة.",
+	"A timestamp is attached, but it doesn't match.":
+		"هناك ختم زمني مرفق، لكنه لا يطابق.",
+	"{time}, from {authority}": "{time}، من {authority}",
+	"Time stamped by": "خُتم زمنيًا بواسطة",
+	"Signed by": "وقّعه",
+	Certificate: "الشهادة",
+	Time: "الوقت",
+	"Signing time": "وقت التوقيع",
+	"As claimed by the signer's software": "كما يذكره برنامج الموقِّع",
+	Timestamp: "الختم الزمني",
+	"The time authority itself isn't confirmed on this device":
+		"لا يُتحقَّق من جهة الختم الزمني نفسها على هذا الجهاز",
+	Reason: "السبب",
+	"Contact details": "بيانات الاتصال",
+	Method: "الطريقة",
+	Field: "الحقل",
+	"Document timestamp": "ختم زمني للمستند",
 };

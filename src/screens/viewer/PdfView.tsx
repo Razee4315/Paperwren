@@ -51,6 +51,7 @@ import {
 	BookOpenText,
 	Crop,
 	FileDown,
+	FileSignature,
 	Highlighter,
 	ImageDown,
 	Layers as LayersIcon,
@@ -171,6 +172,7 @@ const FillSign = lazy(() =>
 const MarkUp = lazy(() =>
 	import("@/screens/tools/MarkUp").then((m) => ({ default: m.MarkUp })),
 );
+const Signatures = lazy(() => import("./Signatures"));
 const ReadText = lazy(() =>
 	import("@/screens/tools/ReadText").then((m) => ({ default: m.ReadText })),
 );
@@ -264,6 +266,8 @@ const ASK_PAGES_OVER = 10;
 
 /** The files already said to restrict copying, this run. */
 const toldNoCopy = new Set<string>();
+/** The files already said to carry signatures, this run. */
+const toldSigned = new Set<string>();
 
 /** pdf.js's RenderingStates.FINISHED. */
 const RENDERED = 3;
@@ -526,6 +530,10 @@ export default function PdfView({
 	const [offer, setOffer] = useState<"scan" | "sign" | null>(null);
 	const [refused, setRefused] = useState<string[]>([]);
 	const [signed, setSigned] = useState<boolean | null>(null);
+	// The file says it holds signatures (its form's SigFlags), so the
+	// Signatures check is offered. Nothing is checked until asked.
+	const [signedHint, setSignedHint] = useState(false);
+	const [signaturesOpen, setSignaturesOpen] = useState(false);
 	const signedRef = useRef<boolean | null>(null);
 	signedRef.current = signed;
 	const docSizeRef = useRef(0);
@@ -636,6 +644,8 @@ export default function PdfView({
 		setRights({ mark: true, fill: true });
 		setProtection(null);
 		setSigned(null);
+		setSignedHint(false);
+		setSignaturesOpen(false);
 		const drawn = new Promise<void>((resolve) => {
 			firstDraw.current = resolve;
 		});
@@ -800,6 +810,23 @@ export default function PdfView({
 							if (noCopy && !toldNoCopy.has(nameRef.current)) {
 								toldNoCopy.add(nameRef.current);
 								toast(t("This PDF restricts copying"));
+							}
+							// pdf.js reads the form's SigFlags: a hint, not a check.
+							// The notice offers the check; it runs only if asked.
+							const hasSignatures = meta.IsSignaturesPresent === true;
+							setSignedHint(hasSignatures);
+							if (
+								hasSignatures &&
+								shownRef.current &&
+								!toldSigned.has(nameRef.current)
+							) {
+								toldSigned.add(nameRef.current);
+								toast(t("This PDF is digitally signed"), {
+									label: t("Check"),
+									run: () => {
+										if (alive && shownRef.current) setSignaturesOpen(true);
+									},
+								});
 							}
 							setDetails(
 								rows.filter((row): row is [string, string] => !!row[1]),
@@ -2433,6 +2460,19 @@ export default function PdfView({
 						{t("More PDF tools")}
 					</SheetTile>
 				)}
+				{(signedHint || signed === true) && (
+					<SheetTile
+						icon={<FileSignature size={20} />}
+						hint={t("Who signed it, and whether it changed since")}
+						onClick={() => {
+							close();
+							setSignaturesOpen(true);
+						}}
+						testId="pdf-signatures"
+					>
+						{t("Signatures")}
+					</SheetTile>
+				)}
 				<SheetTile
 					icon={<ImageDown size={20} />}
 					hint={t("Page {n}, as a picture of its own", { n: page })}
@@ -2786,6 +2826,17 @@ export default function PdfView({
 		});
 		setExtra(null);
 	};
+	// The file as it is on disk, for the signature check: read a piece at
+	// a time when it is streamed, else copied back from pdf.js's worker.
+	const readFile = useCallback(
+		() =>
+			stream
+				? stream.readRange(0, stream.size)
+				: doc
+					? doc.getData()
+					: Promise.reject(new Error("closed")),
+		[stream, doc],
+	);
 	const openAttachment = (item: Attachment) => {
 		setExtra(null);
 		file?.openOver?.(requestForBytes(item.name, item.bytes));
@@ -3501,6 +3552,24 @@ export default function PdfView({
 						)}
 						{extra === "layers" && (
 							<LayerList items={layers} onToggle={toggleLayer} />
+						)}
+					</Sheet>
+
+					<Sheet
+						open={signaturesOpen}
+						title={t("Signatures")}
+						onClose={() => setSignaturesOpen(false)}
+						wide
+						testId="pdf-signatures-sheet"
+					>
+						{signaturesOpen && doc && (
+							<Suspense fallback={null}>
+								<Signatures
+									read={readFile}
+									size={docSizeRef.current}
+									password={passwordRef.current}
+								/>
+							</Suspense>
 						)}
 					</Sheet>
 				</Shell>

@@ -1427,4 +1427,89 @@ export const ur: Table = {
 		one: "دستاویز میں {n} صفحہ ہے",
 		other: "دستاویز میں {n} صفحات ہیں",
 	},
+	Signatures: "دستخطیں",
+	Check: "جانچیں",
+	"This PDF is digitally signed": "اس PDF پر ڈیجیٹل دستخط ہیں",
+	"Who signed it, and whether it changed since":
+		"کس نے دستخط کیے، اور کیا اس کے بعد یہ بدلی",
+	"Checking signatures": "دستخط جانچے جا رہے ہیں",
+	"This file is too large to check on this device.":
+		"یہ فائل اس ڈیوائس پر جانچنے کے لیے بہت بڑی ہے۔",
+	"Couldn't check the signatures.": "دستخط نہیں جانچے جا سکے۔",
+	"This file's structure can't be read, so its signatures can't be checked.":
+		"اس فائل کی ساخت پڑھی نہیں جا سکتی، اس لیے اس کے دستخط نہیں جانچے جا سکتے۔",
+	"No digital signatures were found in this PDF.":
+		"اس PDF میں کوئی ڈیجیٹل دستخط نہیں ملا۔",
+	"{n} signatures, checked on this device": {
+		one: "{n} دستخط، اس ڈیوائس پر جانچا گیا",
+		other: "{n} دستخط، اس ڈیوائس پر جانچے گئے",
+	},
+	"Paperwren checks whether a signed file was changed. It can't confirm who the signer is: it has no list of trusted certificate authorities, and it can't check whether a certificate was revoked, as it doesn't go online.":
+		"Paperwren جانچتا ہے کہ دستخط شدہ فائل بدلی گئی یا نہیں۔ یہ تصدیق نہیں کر سکتا کہ دستخط کرنے والا کون ہے: اس کے پاس قابلِ اعتماد سرٹیفکیٹ جاری کرنے والوں کی فہرست نہیں، اور یہ آن لائن نہیں جاتا اس لیے یہ نہیں جانچ سکتا کہ کوئی سرٹیفکیٹ منسوخ ہوا یا نہیں۔",
+	"Not changed since it was signed": "دستخط کے بعد سے نہیں بدلی",
+	"Changed after signing": "دستخط کے بعد بدلی گئی",
+	"Signed, then more was added": "دستخط ہوئے، پھر مزید شامل کیا گیا",
+	"Can't check this signature": "یہ دستخط نہیں جانچا جا سکتا",
+	"This signature has no signature data, so it proves nothing about who signed.":
+		"اس دستخط میں دستخط کا ڈیٹا نہیں، اس لیے یہ کچھ ثابت نہیں کرتا کہ کس نے دستخط کیے۔",
+	"The part of the file this signature claims to cover doesn't match the file. This can be a sign of tampering.":
+		"فائل کا جو حصہ یہ دستخط ڈھانپنے کا دعویٰ کرتا ہے وہ فائل سے میل نہیں کھاتا۔ یہ چھیڑ چھاڑ کی نشانی ہو سکتی ہے۔",
+	"It's stored in a way Paperwren can't check.":
+		"یہ اس طرح محفوظ ہے جسے Paperwren نہیں جانچ سکتا۔",
+	"It uses a method Paperwren can't check.":
+		"یہ ایسا طریقہ استعمال کرتا ہے جسے Paperwren نہیں جانچ سکتا۔",
+	"The signer's certificate is missing, or isn't the one the signature names.":
+		"دستخط کرنے والے کا سرٹیفکیٹ موجود نہیں، یا وہ نہیں جس کا دستخط میں ذکر ہے۔",
+	"The signed part of the file was changed after signing. What it shows may not be what was signed.":
+		"فائل کا دستخط شدہ حصہ دستخط کے بعد بدلا گیا۔ جو یہ دکھاتی ہے، ممکن ہے وہ نہ ہو جس پر دستخط ہوئے تھے۔",
+	"The signature doesn't match what it signed. The file or the signature was changed.":
+		"دستخط اس سے میل نہیں کھاتا جس پر یہ کیا گیا۔ فائل یا دستخط بدلا گیا۔",
+	"Another signature, or data for checking one, was added.":
+		"ایک اور دستخط، یا دستخط جانچنے کا ڈیٹا، شامل کیا گیا۔",
+	"Form fields were filled in or changed.": "فارم کے خانے بھرے یا بدلے گئے۔",
+	"Comments or marks were added or changed.":
+		"تبصرے یا نشانات شامل یا تبدیل کیے گئے۔",
+	"The file's details (such as its dates) were updated.":
+		"فائل کی تفصیلات (جیسے اس کی تاریخیں) تازہ کی گئیں۔",
+	"Other changes were made that can change what the pages show.":
+		"دوسری تبدیلیاں کی گئیں جو صفحات پر دکھنے والی چیز بدل سکتی ہیں۔",
+	"Paperwren can't tell what was changed.":
+		"Paperwren نہیں بتا سکتا کہ کیا بدلا گیا۔",
+	"The signer certified this document and allowed no changes.":
+		"دستخط کرنے والے نے اس دستاویز کی تصدیق کی اور کسی تبدیلی کی اجازت نہیں دی۔",
+	"The signer certified this document and allowed only filling in forms and signing.":
+		"دستخط کرنے والے نے اس دستاویز کی تصدیق کی اور صرف فارم بھرنے اور دستخط کرنے کی اجازت دی۔",
+	"The signer certified this document and allowed filling in forms, signing and comments.":
+		"دستخط کرنے والے نے اس دستاویز کی تصدیق کی اور فارم بھرنے، دستخط کرنے اور تبصروں کی اجازت دی۔",
+	"The signed bytes are the bytes in this file.":
+		"دستخط شدہ بائٹس وہی ہیں جو اس فائل میں ہیں۔",
+	"The part that was signed is unchanged. After signing, more was saved:":
+		"جس حصے پر دستخط ہوئے وہ نہیں بدلا۔ دستخط کے بعد مزید محفوظ کیا گیا:",
+	"Not supported: {name}": "تعاون یافتہ نہیں: {name}",
+	"Nothing that changes the document was found.":
+		"ایسا کچھ نہیں ملا جو دستاویز کو بدلتا ہو۔",
+	"Changes were made that the signer didn't allow.":
+		"ایسی تبدیلیاں کی گئیں جن کی دستخط کرنے والے نے اجازت نہیں دی تھی۔",
+	"The signing time is inside the certificate's dates.":
+		"دستخط کا وقت سرٹیفکیٹ کی تاریخوں کے اندر ہے۔",
+	"The signing time is outside the certificate's dates.":
+		"دستخط کا وقت سرٹیفکیٹ کی تاریخوں سے باہر ہے۔",
+	"A timestamp is attached, but it doesn't match.":
+		"ٹائم اسٹیمپ لگا ہے، لیکن میل نہیں کھاتا۔",
+	"{time}, from {authority}": "{time}، از {authority}",
+	"Time stamped by": "ٹائم اسٹیمپ دینے والا",
+	"Signed by": "دستخط کنندہ",
+	Certificate: "سرٹیفکیٹ",
+	Time: "وقت",
+	"Signing time": "دستخط کا وقت",
+	"As claimed by the signer's software":
+		"جیسا دستخط کرنے والے کے سافٹ ویئر نے بتایا",
+	Timestamp: "ٹائم اسٹیمپ",
+	"The time authority itself isn't confirmed on this device":
+		"وقت دینے والے ادارے کی خود اس ڈیوائس پر تصدیق نہیں ہوتی",
+	Reason: "وجہ",
+	"Contact details": "رابطے کی تفصیلات",
+	Method: "طریقہ",
+	Field: "خانہ",
+	"Document timestamp": "دستاویز کا ٹائم اسٹیمپ",
 };

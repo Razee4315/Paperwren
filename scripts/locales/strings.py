@@ -874,3 +874,7 @@ ROWS += ISSUE_FIXES_ROWS
 # Localized open-failure messages (separate named and unnamed templates).
 from audit_fixes import REPLACED as AUDIT_FIXES_REPLACED, ROWS as AUDIT_FIXES_ROWS
 ROWS = [row for row in ROWS if row[0] not in AUDIT_FIXES_REPLACED] + AUDIT_FIXES_ROWS
+
+# Checking a PDF's signatures on this device.
+from signature_check import ROWS as SIGNATURE_CHECK_ROWS
+ROWS += SIGNATURE_CHECK_ROWS

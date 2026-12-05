@@ -1,0 +1,129 @@
+/* The Signatures panel: one card per signature, its state in words. */
+
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 4px 0 8px;
+	font-size: 14px;
+	line-height: 1.45;
+}
+
+.waiting {
+	display: flex;
+	justify-content: center;
+	min-height: 160px;
+	align-items: center;
+}
+
+.message {
+	margin: 0;
+	color: var(--text);
+}
+
+.count {
+	margin: 0;
+	color: var(--text-2);
+	font-size: 13px;
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px 14px;
+	border-radius: var(--r-m);
+	background: var(--surface-2);
+	/* The state is said in words; the edge only repeats it. */
+	border-inline-start: 4px solid var(--line-control);
+}
+.card[data-state="unchanged"] {
+	border-inline-start-color: var(--success);
+}
+.card[data-state="changed"] {
+	border-inline-start-color: var(--danger);
+}
+
+.state {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin: 0;
+	font-size: 15px;
+	font-weight: 700;
+	color: var(--text);
+}
+.state > svg {
+	flex-shrink: 0;
+	margin-top: 1px;
+	color: var(--text-2);
+}
+.card[data-state="unchanged"] .state > svg {
+	color: var(--success);
+}
+.card[data-state="changed"] .state,
+.card[data-state="changed"] .state > svg {
+	color: var(--danger);
+}
+
+.why {
+	margin: 0;
+	color: var(--text);
+}
+
+.added {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding-inline-start: 20px;
+	color: var(--text);
+}
+
+.facts {
+	display: grid;
+	gap: 6px;
+	margin: 4px 0 0;
+}
+.facts > div {
+	display: grid;
+	grid-template-columns: minmax(96px, auto) minmax(0, 1fr);
+	gap: 12px;
+}
+.facts dt {
+	color: var(--text-2);
+}
+.facts dd {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.first {
+	color: var(--text);
+}
+.more {
+	color: var(--text-3);
+	font-size: 13px;
+}
+
+.note {
+	margin: 4px 0 0;
+	color: var(--text-2);
+	font-size: 13px;
+}
+
+@media (forced-colors: active) {
+	.card {
+		border: 1px solid CanvasText;
+		border-inline-start: 4px solid CanvasText;
+	}
+	.card[data-state="unchanged"],
+	.card[data-state="changed"] {
+		border-inline-start-color: CanvasText;
+	}
+	.state > svg {
+		color: CanvasText;
+	}
+}
