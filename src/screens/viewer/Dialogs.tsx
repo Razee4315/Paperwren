@@ -232,7 +232,8 @@ export function PageJump(props: PageJumpProps) {
 	);
 }
 
-/** Asks for the password of a protected file (PDF, Office). */
+/** Asks for the password of a protected file (PDF, Office), or of a
+ * digital ID. */
 export function PasswordDialog({
 	open,
 	name,
@@ -240,6 +241,10 @@ export function PasswordDialog({
 	onSubmit,
 	onCancel,
 	testId,
+	title,
+	action,
+	allowEmpty = false,
+	busy = false,
 }: {
 	open: boolean;
 	name: string;
@@ -248,11 +253,20 @@ export function PasswordDialog({
 	onSubmit: (password: string) => void;
 	onCancel: () => void;
 	testId: string;
+	/** In place of "Password protected". */
+	title?: string;
+	/** The button's word, in place of "Open". */
+	action?: string;
+	/** No password is a password too (some digital IDs have none). */
+	allowEmpty?: boolean;
+	/** The password is being tried. */
+	busy?: boolean;
 }) {
 	const [password, setPassword] = useState("");
 	// A long password typed blind on a phone is easy to get wrong.
 	const [shown, setShown] = useState(false);
 	const hintId = useId();
+	const ready = (allowEmpty || !!password) && !busy;
 
 	useEffect(() => {
 		if (!open) {
@@ -262,7 +276,7 @@ export function PasswordDialog({
 	}, [open]);
 
 	const submit = () => {
-		if (!password) return;
+		if (!ready) return;
 		const value = password;
 		setPassword("");
 		setShown(false);
@@ -278,7 +292,7 @@ export function PasswordDialog({
 	return (
 		<Dialog
 			open={open}
-			title={t("Password protected")}
+			title={title ?? t("Password protected")}
 			onClose={cancel}
 			actions={
 				<>
@@ -287,10 +301,11 @@ export function PasswordDialog({
 					</Button>
 					<Button
 						onClick={submit}
-						disabled={!password}
+						disabled={!ready}
+						aria-busy={busy || undefined}
 						data-testid={`${testId}-unlock`}
 					>
-						{t("Open")}
+						{busy ? t("Opening…") : (action ?? t("Open"))}
 					</Button>
 				</>
 			}
@@ -317,9 +332,11 @@ export function PasswordDialog({
 							className={s.input}
 							type={shown ? "text" : "password"}
 							autoComplete="off"
+							autoCorrect="off"
 							autoCapitalize="off"
 							spellCheck={false}
 							value={password}
+							readOnly={busy}
 							onChange={(e) => setPassword(e.target.value)}
 							aria-invalid={wrong || undefined}
 							aria-describedby={hintId}
