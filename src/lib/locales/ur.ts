@@ -1328,6 +1328,7 @@ export const ur: Table = {
 		"کوئی نتیجہ نہیں ملا۔ دوسرے الفاظ آزمائیں یا تلاش کے اختیارات بند کریں۔",
 	"Hide highlights": "نمایاں چھپائیں",
 	"Show highlights": "نمایاں دکھائیں",
+	"Page {n}, read": "صفحہ {n}، پڑھا جا چکا",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"“{name}” منتقل یا حذف ہو چکی ہے۔ اس اندراج کو تازہ کرنے کے لیے اسے دوبارہ چنیں۔",
 	"This file has been moved or deleted. Choose it again to update this recent.":

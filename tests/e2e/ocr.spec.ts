@@ -107,6 +107,11 @@ test.describe("read text", () => {
 		});
 		// A PDF's own words need no reading, and no searchable copy.
 		await expect(page.getByTestId("read-save-pdf")).toHaveCount(0);
+		// A read page keeps its number, and says it is read.
+		const chips = page.getByTestId("read-pages").getByRole("button");
+		await expect(chips).toHaveCount(3);
+		await expect(chips.nth(1)).toHaveAccessibleName("Page 2, read");
+		await expect(chips.nth(1)).toHaveText("2");
 		const saved = page.waitForEvent("download");
 		await page.getByTestId("read-save-text").click();
 		const file = await saved;

@@ -161,6 +161,7 @@
 	flex: none;
 }
 .chip {
+	position: relative;
 	flex: none;
 	display: grid;
 	place-items: center;
@@ -189,6 +190,33 @@
 }
 .chip[aria-current="page"] {
 	box-shadow: 0 0 0 1.5px var(--accent);
+}
+/* A read page keeps its number; a tick at the corner says it is read.
+ * At the bottom, since the strip scrolls and clips its top edge. */
+.chipDone {
+	position: absolute;
+	bottom: -4px;
+	inset-inline-end: -4px;
+	display: grid;
+	place-items: center;
+	width: 14px;
+	height: 14px;
+	border: 1.5px solid var(--surface);
+	border-radius: 50%;
+	background: var(--accent);
+	color: var(--on-accent);
+}
+/* A finger needs 44px. */
+@media (max-width: 520px), (pointer: coarse) {
+	.strip {
+		gap: 8px;
+	}
+	.chip {
+		min-width: 44px;
+		height: 44px;
+		border-radius: var(--r-m);
+		font-size: 14px;
+	}
 }
 
 /* --- the words --- */
@@ -489,6 +517,9 @@
 }
 
 @media (forced-colors: active) {
+	.chipDone {
+		border-color: currentColor;
+	}
 	.lineBox[data-lit] {
 		outline: 2px solid Highlight;
 	}

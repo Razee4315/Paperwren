@@ -1306,6 +1306,7 @@ export const hi: Table = {
 		"कोई परिणाम नहीं। दूसरे शब्द आज़माएँ या खोज विकल्प बंद करें।",
 	"Hide highlights": "हाइलाइट छिपाएँ",
 	"Show highlights": "हाइलाइट दिखाएँ",
+	"Page {n}, read": "पृष्ठ {n}, पढ़ा जा चुका",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"“{name}” हटा दी गई है या कहीं और ले जाई गई है। इस प्रविष्टि को अपडेट करने के लिए इसे फिर से चुनें।",
 	"This file has been moved or deleted. Choose it again to update this recent.":

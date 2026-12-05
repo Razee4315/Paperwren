@@ -1367,6 +1367,7 @@ export const ar: Table = {
 		"لا توجد نتائج. جرّب كلمات مختلفة أو أوقف خيارات البحث.",
 	"Hide highlights": "إخفاء التمييزات",
 	"Show highlights": "إظهار التمييزات",
+	"Page {n}, read": "الصفحة {n}، تمت قراءتها",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"“{name}” نُقل أو حُذف. اختره مجددًا لتحديث هذا العنصر.",
 	"This file has been moved or deleted. Choose it again to update this recent.":
