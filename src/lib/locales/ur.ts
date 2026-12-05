@@ -518,7 +518,6 @@ export const ur: Table = {
 	"Fill & sign": "پُر کریں اور دستخط کریں",
 	"Fill in its form, sign it, add text or a date":
 		"اس کا فارم بھریں، دستخط کریں، متن یا تاریخ لگائیں",
-	"Forget this signature": "یہ دستخط بھول جائیں",
 	Initials: "مخففات",
 	"Its author doesn't allow changes": "اس کا مصنف تبدیلیوں کی اجازت نہیں دیتا",
 	"Keep editing": "ترمیم جاری رکھیں",
@@ -535,7 +534,6 @@ export const ur: Table = {
 	"No signature was found in that picture": "اس تصویر میں کوئی دستخط نہیں ملا",
 	"Your stamp": "آپ کی مہر",
 	"New stamp": "نئی مہر",
-	"Forget this stamp": "یہ مہر بھول جائیں",
 	"Forget kept stamps": "رکھی گئی مہریں بھول جائیں",
 	"Stamps forgotten": "مہریں بھلا دی گئیں",
 	"Kept only on this device": "صرف اسی آلے پر رکھی گئی",
@@ -1317,6 +1315,67 @@ export const ur: Table = {
 		"Paperwren کو اس فائل کا نام بدلنے کی اجازت نہیں",
 	"That's the file you have open. Choose another name.":
 		"یہ وہی فائل ہے جو آپ نے کھول رکھی ہے۔ کوئی اور نام چنیں۔",
+	"This certified PDF cannot accept a new visible signature safely. Choose signing without a visible mark, or use an existing signature field.":
+		"اس تصدیق شدہ PDF پر نیا نمایاں دستخط محفوظ طریقے سے شامل نہیں ہو سکتا۔ بغیر نمایاں نشان کے دستخط کریں یا موجودہ دستخط کا خانہ استعمال کریں۔",
+	"This signature field has signing rules or locks that Paperwren can't safely follow.":
+		"اس دستخط کے خانے میں ایسے قواعد یا پابندیاں ہیں جن پر Paperwren محفوظ طریقے سے عمل نہیں کر سکتی۔",
+	"This file has no integrity check, so it can't be told whether it was changed.":
+		"اس فائل میں سالمیت کی جانچ نہیں، اس لیے یہ معلوم نہیں ہو سکتا کہ اسے بدلا گیا ہے یا نہیں۔",
+	"Choose your digital ID (.pfx or .p12)":
+		"اپنی ڈیجیٹل آئی ڈی منتخب کریں (.pfx یا .p12)",
+	"Digital IDs": "ڈیجیٹل آئی ڈیز",
+	"All files": "تمام فائلیں",
+	"Sign with a digital ID": "ڈیجیٹل آئی ڈی سے دستخط کریں",
+	"Digital ID": "ڈیجیٹل آئی ڈی",
+	"Digital ID password": "ڈیجیٹل آئی ڈی کا پاس ورڈ",
+	Continue: "جاری رکھیں",
+	"Signed as": "دستخط کنندہ",
+	"Issued by": "جاری کنندہ",
+	"Made by its owner (self-signed)": "اس کے مالک نے خود بنایا (سیلف سائنڈ)",
+	"Valid from {from} to {until}": "{from} سے {until} تک درست",
+	"This certificate expired on {date}. Readers will show the signature as not valid.":
+		"اس سرٹیفکیٹ کی میعاد {date} کو ختم ہو گئی۔ PDF کھولنے والی ایپس دستخط کو غیر درست دکھائیں گی۔",
+	"This certificate isn't valid until {date}. Readers will show the signature as not valid.":
+		"یہ سرٹیفکیٹ {date} سے پہلے درست نہیں۔ PDF کھولنے والی ایپس دستخط کو غیر درست دکھائیں گی۔",
+	"This certificate isn't meant for signing documents. Readers may not accept the signature.":
+		"یہ سرٹیفکیٹ دستاویزات پر دستخط کے لیے نہیں بنا۔ ہو سکتا ہے PDF کھولنے والی ایپس دستخط قبول نہ کریں۔",
+	"Readers show who signed only if they've been told to trust this certificate.":
+		"PDF کھولنے والی ایپس دستخط کنندہ کا نام تبھی دکھاتی ہیں جب انہیں اس سرٹیفکیٹ پر بھروسا کرنے کا کہا گیا ہو۔",
+	"Whether the signature is trusted is decided by the app that opens the PDF, not by Paperwren.":
+		"دستخط قابلِ بھروسا ہے یا نہیں، یہ PDF کھولنے والی ایپ طے کرتی ہے، Paperwren نہیں۔",
+	"There's no timestamp: the signing time comes from this device's clock.":
+		"اس میں ٹائم اسٹیمپ نہیں: دستخط کا وقت اس ڈیوائس کی گھڑی سے لیا جاتا ہے۔",
+	"Show it on the page": "صفحے پر دکھائیں",
+	"No mark on the page": "صفحے پر کوئی نشان نہیں",
+	"Sign anyway": "پھر بھی دستخط کریں",
+	"Use a different digital ID": "کوئی اور ڈیجیٹل آئی ڈی استعمال کریں",
+	"Digitally signed by {name}": "{name} کے ڈیجیٹل دستخط",
+	"This file isn't a digital ID.": "یہ فائل ڈیجیٹل آئی ڈی نہیں ہے۔",
+	"This digital ID is protected in a way Paperwren can't open. Export it again with AES-256 or TripleDES.":
+		"یہ ڈیجیٹل آئی ڈی ایسے طریقے سے محفوظ ہے جسے Paperwren نہیں کھول سکتی۔ اسے AES-256 یا TripleDES کے ساتھ دوبارہ ایکسپورٹ کریں۔",
+	"This file has a certificate but no private key, so it can't sign. Export it again with the private key included.":
+		"اس فائل میں سرٹیفکیٹ ہے مگر پرائیویٹ کی نہیں، اس لیے اس سے دستخط نہیں ہو سکتے۔ اسے پرائیویٹ کی سمیت دوبارہ ایکسپورٹ کریں۔",
+	"Paperwren signs with RSA and ECDSA keys (P-256, P-384, P-521). This digital ID uses another kind.":
+		"Paperwren صرف RSA اور ECDSA کیز (P-256, P-384, P-521) سے دستخط کرتی ہے۔ یہ ڈیجیٹل آئی ڈی کسی اور قسم کی کی استعمال کرتی ہے۔",
+	"The key and the certificate in this file don't belong together.":
+		"اس فائل کی کی اور سرٹیفکیٹ ایک دوسرے کے نہیں ہیں۔",
+	"This PDF is locked with a password. Remove the password first (Remove a password), then sign that copy.":
+		"یہ PDF پاس ورڈ سے مقفل ہے۔ پہلے “پاس ورڈ ہٹائیں” سے پاس ورڈ ہٹا دیں، پھر اس نقل پر دستخط کریں۔",
+	"This PDF was certified by its author with no changes allowed, so it can't be signed again.":
+		"اس PDF کے مصنف نے اسے کسی تبدیلی کی اجازت کے بغیر سرٹیفائی کیا ہے، اس لیے اس پر دوبارہ دستخط نہیں ہو سکتے۔",
+	"This PDF's structure is damaged or ambiguous, so it can't be signed safely.":
+		"اس PDF کی ساخت خراب یا غیر واضح ہے، اس لیے اس پر محفوظ طریقے سے دستخط نہیں ہو سکتے۔",
+	"Couldn't sign the copy": "نقل پر دستخط نہیں ہو سکے",
+	"Your digital signature will be added when you save.":
+		"محفوظ کرتے وقت آپ کا ڈیجیٹل دستخط شامل ہو جائے گا۔",
+	"Save a signed copy": "دستخط شدہ نقل محفوظ کریں",
+	"Signing…": "دستخط ہو رہے ہیں…",
+	"Signed as {name}. There's no timestamp: the time comes from this device's clock.":
+		"{name} کے طور پر دستخط۔ اس میں ٹائم اسٹیمپ نہیں: وقت اس ڈیوائس کی گھڑی سے لیا جاتا ہے۔",
+	"The earlier signature stays valid: only your digital signature is added.":
+		"پہلا دستخط درست رہتا ہے: صرف آپ کا ڈیجیٹل دستخط شامل ہوتا ہے۔",
+	"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.":
+		"جس PDF پر پہلے سے دستخط ہوں اس میں صرف ڈیجیٹل دستخط شامل ہو سکتا ہے، تاکہ پہلا دستخط درست رہے۔ پہلے اپنی باقی تبدیلیاں ہٹائیں۔",
 	"The copy will open without a password. To lock it again, use Add a password.":
 		'کاپی بغیر پاس ورڈ کے کھل جائے گی۔ اسے دوبارہ مقفل کرنے کے لیے "پاس ورڈ لگائیں" استعمال کریں۔',
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
@@ -1326,8 +1385,11 @@ export const ur: Table = {
 	"A print job is already in progress": "پرنٹ کا کام پہلے ہی جاری ہے",
 	"No results. Try different words or turn off search options.":
 		"کوئی نتیجہ نہیں ملا۔ دوسرے الفاظ آزمائیں یا تلاش کے اختیارات بند کریں۔",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"“{name}” پر ڈیجیٹل دستخط ہے۔ نقل میں وہ درست نہیں رہے گا۔ اصل فائل نہیں بدلتی۔",
 	"Hide highlights": "نمایاں چھپائیں",
 	"Show highlights": "نمایاں دکھائیں",
+	"Page {n}, read": "صفحہ {n}، پڑھا جا چکا",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"“{name}” منتقل یا حذف ہو چکی ہے۔ اس اندراج کو تازہ کرنے کے لیے اسے دوبارہ چنیں۔",
 	"This file has been moved or deleted. Choose it again to update this recent.":
@@ -1366,4 +1428,166 @@ export const ur: Table = {
 		one: "دستاویز میں {n} صفحہ ہے",
 		other: "دستاویز میں {n} صفحات ہیں",
 	},
+	"New window": "نئی ونڈو",
+	"Open in new window": "نئی ونڈو میں کھولیں",
+	"Couldn't open a new window": "نئی ونڈو نہیں کھل سکی",
+	"Close the other Paperwren windows to install the update":
+		"اپ ڈیٹ انسٹال کرنے کے لیے Paperwren کی دوسری ونڈوز بند کریں",
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren کو دوبارہ شروع ہونا پڑا، اس لیے آخری دستاویز دوبارہ نہیں کھولی گئی",
+	"Couldn't open the shared text": "شیئر کیا گیا متن نہیں کھل سکا",
+	"Lock note": "نوٹ لاک کریں",
+	"Lock notes": "نوٹس لاک کریں",
+	"Locked note": "لاک شدہ نوٹ",
+	"Unlock notes": "نوٹس ان لاک کریں",
+	Unlock: "ان لاک کریں",
+	"Remove the lock": "لاک ہٹائیں",
+	"Lock removed": "لاک ہٹا دیا گیا",
+	"Note locked": "نوٹ لاک ہو گیا",
+	"Couldn't lock this note": "یہ نوٹ لاک نہیں ہو سکا",
+	"Couldn't remove the lock": "لاک نہیں ہٹایا جا سکا",
+	"Couldn't set the password": "پاس ورڈ سیٹ نہیں ہو سکا",
+	"Couldn't read your locked notes": "آپ کے لاک شدہ نوٹس نہیں پڑھے جا سکے",
+	"Set a Notes password": "نوٹس کا پاس ورڈ سیٹ کریں",
+	"Set password": "پاس ورڈ سیٹ کریں",
+	"At least 6 characters": "کم از کم 6 حروف",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"ایک ہی پاس ورڈ ہر اس نوٹ کو لاک کرتا ہے جو آپ چنیں۔ لاک شدہ نوٹس ایک ساتھ کھلتے ہیں اور نوٹس سے نکلنے پر دوبارہ لاک ہو جاتے ہیں۔",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"اگر آپ یہ پاس ورڈ بھول گئے تو آپ کے لاک شدہ نوٹس دوبارہ نہیں پڑھے جا سکیں گے۔ Paperwren اسے آپ کے لیے واپس نہیں لا سکتا۔",
+	"A short password only stops someone who picks up your unlocked device.":
+		"چھوٹا پاس ورڈ صرف اس شخص کو روکتا ہے جو آپ کا کھلا ہوا آلہ اٹھا لے۔",
+	"Backups made before a note is locked keep it as plain text.":
+		"نوٹ لاک کرنے سے پہلے بنائے گئے بیک اپ میں وہ سادہ متن کی صورت میں رہتا ہے۔",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"مجھے معلوم ہے کہ پاس ورڈ بھول جانے کا مطلب ہے کہ میرے لاک شدہ نوٹس ضائع ہو جائیں گے۔",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"لاک شدہ نوٹس ایک ساتھ کھلتے ہیں، اور نوٹس سے نکلنے، ایپ کو پس منظر میں بھیجنے یا 5 منٹ تک چھوڑ دینے پر دوبارہ لاک ہو جاتے ہیں۔",
+	"Enter your Notes password to lock this note.":
+		"یہ نوٹ لاک کرنے کے لیے اپنے نوٹس کا پاس ورڈ درج کریں۔",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"اپنے نوٹس کا پاس ورڈ درج کریں تاکہ بیک اپ کے لاک شدہ نوٹس یہاں اسی سے لاک کیے جا سکیں۔",
+	"Password of this backup": "اس بیک اپ کا پاس ورڈ",
+	"The locked notes in this backup were locked with another password.":
+		"اس بیک اپ کے لاک شدہ نوٹس کسی دوسرے پاس ورڈ سے لاک کیے گئے تھے۔",
+	"The PDF is not locked: anyone with the file can read it.":
+		"PDF لاک نہیں ہوتی: فائل رکھنے والا کوئی بھی اسے پڑھ سکتا ہے۔",
+	"Its words show in the list and in search again.":
+		"اس کے الفاظ فہرست اور تلاش میں پھر سے نظر آئیں گے۔",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"اسے صرف آپ کے نوٹس کا پاس ورڈ کھولتا ہے، اور فہرست میں اس کا کوئی لفظ نظر نہیں آتا۔",
+	"{n} locked notes were left out: their password was not given.": {
+		one: "{n} لاک شدہ نوٹ شامل نہیں کیا گیا: اس کا پاس ورڈ نہیں دیا گیا۔",
+		other: "{n} لاک شدہ نوٹس شامل نہیں کیے گئے: ان کا پاس ورڈ نہیں دیا گیا۔",
+	},
+	"Couldn't keep it on this device": "اسے اس ڈیوائس پر محفوظ نہیں رکھا جا سکا",
+	"Signature {n}": "دستخط {n}",
+	"Initials {n}": "مخففات {n}",
+	"Stamp {n}": "مہر {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} دستخط محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} مخففات محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"{n} مہریں محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
+	"Signature forgotten": "دستخط بھلا دیا گیا",
+	"Initials forgotten": "مخففات بھلا دیے گئے",
+	"Stamp forgotten": "مہر بھلا دی گئی",
+	"Forget {name}": "{name} بھول جائیں",
+	"Search your signatures": "اپنے دستخط تلاش کریں",
+	"Search your initials": "اپنے مخففات تلاش کریں",
+	"Search your stamps": "اپنی مہریں تلاش کریں",
+	"Name (optional)": "نام (اختیاری)",
+	Handwriting: "لکھائی",
+	Plain: "سادہ",
+	"Neat print": "صاف لکھائی",
+	Cursive: "شکستہ",
+	"Quick note": "جلدی کی لکھائی",
+	Signatures: "دستخطیں",
+	Check: "جانچیں",
+	"This PDF is digitally signed": "اس PDF پر ڈیجیٹل دستخط ہیں",
+	"Who signed it, and whether it changed since":
+		"کس نے دستخط کیے، اور کیا اس کے بعد یہ بدلی",
+	"Checking signatures": "دستخط جانچے جا رہے ہیں",
+	"This file is too large to check on this device.":
+		"یہ فائل اس ڈیوائس پر جانچنے کے لیے بہت بڑی ہے۔",
+	"Couldn't check the signatures.": "دستخط نہیں جانچے جا سکے۔",
+	"This file's structure can't be read, so its signatures can't be checked.":
+		"اس فائل کی ساخت پڑھی نہیں جا سکتی، اس لیے اس کے دستخط نہیں جانچے جا سکتے۔",
+	"No digital signatures were found in this PDF.":
+		"اس PDF میں کوئی ڈیجیٹل دستخط نہیں ملا۔",
+	"{n} signatures, checked on this device": {
+		one: "{n} دستخط، اس ڈیوائس پر جانچا گیا",
+		other: "{n} دستخط، اس ڈیوائس پر جانچے گئے",
+	},
+	"Paperwren checks whether a signed file was changed. It can't confirm who the signer is: it has no list of trusted certificate authorities, and it can't check whether a certificate was revoked, as it doesn't go online.":
+		"Paperwren جانچتا ہے کہ دستخط شدہ فائل بدلی گئی یا نہیں۔ یہ تصدیق نہیں کر سکتا کہ دستخط کرنے والا کون ہے: اس کے پاس قابلِ اعتماد سرٹیفکیٹ جاری کرنے والوں کی فہرست نہیں، اور یہ آن لائن نہیں جاتا اس لیے یہ نہیں جانچ سکتا کہ کوئی سرٹیفکیٹ منسوخ ہوا یا نہیں۔",
+	"Not changed since it was signed": "دستخط کے بعد سے نہیں بدلی",
+	"Changed after signing": "دستخط کے بعد بدلی گئی",
+	"Signed, then more was added": "دستخط ہوئے، پھر مزید شامل کیا گیا",
+	"Can't check this signature": "یہ دستخط نہیں جانچا جا سکتا",
+	"This signature has no signature data, so it proves nothing about who signed.":
+		"اس دستخط میں دستخط کا ڈیٹا نہیں، اس لیے یہ کچھ ثابت نہیں کرتا کہ کس نے دستخط کیے۔",
+	"The part of the file this signature claims to cover doesn't match the file. This can be a sign of tampering.":
+		"فائل کا جو حصہ یہ دستخط ڈھانپنے کا دعویٰ کرتا ہے وہ فائل سے میل نہیں کھاتا۔ یہ چھیڑ چھاڑ کی نشانی ہو سکتی ہے۔",
+	"It's stored in a way Paperwren can't check.":
+		"یہ اس طرح محفوظ ہے جسے Paperwren نہیں جانچ سکتا۔",
+	"It uses a method Paperwren can't check.":
+		"یہ ایسا طریقہ استعمال کرتا ہے جسے Paperwren نہیں جانچ سکتا۔",
+	"The signer's certificate is missing, or isn't the one the signature names.":
+		"دستخط کرنے والے کا سرٹیفکیٹ موجود نہیں، یا وہ نہیں جس کا دستخط میں ذکر ہے۔",
+	"The signed part of the file was changed after signing. What it shows may not be what was signed.":
+		"فائل کا دستخط شدہ حصہ دستخط کے بعد بدلا گیا۔ جو یہ دکھاتی ہے، ممکن ہے وہ نہ ہو جس پر دستخط ہوئے تھے۔",
+	"The signature doesn't match what it signed. The file or the signature was changed.":
+		"دستخط اس سے میل نہیں کھاتا جس پر یہ کیا گیا۔ فائل یا دستخط بدلا گیا۔",
+	"Another signature, or data for checking one, was added.":
+		"ایک اور دستخط، یا دستخط جانچنے کا ڈیٹا، شامل کیا گیا۔",
+	"Form fields were filled in or changed.": "فارم کے خانے بھرے یا بدلے گئے۔",
+	"Comments or marks were added or changed.":
+		"تبصرے یا نشانات شامل یا تبدیل کیے گئے۔",
+	"The file's details (such as its dates) were updated.":
+		"فائل کی تفصیلات (جیسے اس کی تاریخیں) تازہ کی گئیں۔",
+	"Other changes were made that can change what the pages show.":
+		"دوسری تبدیلیاں کی گئیں جو صفحات پر دکھنے والی چیز بدل سکتی ہیں۔",
+	"Paperwren can't tell what was changed.":
+		"Paperwren نہیں بتا سکتا کہ کیا بدلا گیا۔",
+	"The signer certified this document and allowed no changes.":
+		"دستخط کرنے والے نے اس دستاویز کی تصدیق کی اور کسی تبدیلی کی اجازت نہیں دی۔",
+	"The signer certified this document and allowed only filling in forms and signing.":
+		"دستخط کرنے والے نے اس دستاویز کی تصدیق کی اور صرف فارم بھرنے اور دستخط کرنے کی اجازت دی۔",
+	"The signer certified this document and allowed filling in forms, signing and comments.":
+		"دستخط کرنے والے نے اس دستاویز کی تصدیق کی اور فارم بھرنے، دستخط کرنے اور تبصروں کی اجازت دی۔",
+	"The signed bytes are the bytes in this file.":
+		"دستخط شدہ بائٹس وہی ہیں جو اس فائل میں ہیں۔",
+	"The part that was signed is unchanged. After signing, more was saved:":
+		"جس حصے پر دستخط ہوئے وہ نہیں بدلا۔ دستخط کے بعد مزید محفوظ کیا گیا:",
+	"Not supported: {name}": "تعاون یافتہ نہیں: {name}",
+	"Nothing that changes the document was found.":
+		"ایسا کچھ نہیں ملا جو دستاویز کو بدلتا ہو۔",
+	"Changes were made that the signer didn't allow.":
+		"ایسی تبدیلیاں کی گئیں جن کی دستخط کرنے والے نے اجازت نہیں دی تھی۔",
+	"The signing time is inside the certificate's dates.":
+		"دستخط کا وقت سرٹیفکیٹ کی تاریخوں کے اندر ہے۔",
+	"The signing time is outside the certificate's dates.":
+		"دستخط کا وقت سرٹیفکیٹ کی تاریخوں سے باہر ہے۔",
+	"A timestamp is attached, but it doesn't match.":
+		"ٹائم اسٹیمپ لگا ہے، لیکن میل نہیں کھاتا۔",
+	"{time}, from {authority}": "{time}، از {authority}",
+	"Time stamped by": "ٹائم اسٹیمپ دینے والا",
+	"Signed by": "دستخط کنندہ",
+	Certificate: "سرٹیفکیٹ",
+	Time: "وقت",
+	"Signing time": "دستخط کا وقت",
+	"As claimed by the signer's software":
+		"جیسا دستخط کرنے والے کے سافٹ ویئر نے بتایا",
+	Timestamp: "ٹائم اسٹیمپ",
+	"The time authority itself isn't confirmed on this device":
+		"وقت دینے والے ادارے کی خود اس ڈیوائس پر تصدیق نہیں ہوتی",
+	Reason: "وجہ",
+	"Contact details": "رابطے کی تفصیلات",
+	Method: "طریقہ",
+	Field: "خانہ",
+	"Document timestamp": "دستاویز کا ٹائم اسٹیمپ",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"کچھ خانے پُر نہیں ہو سکے، اس لیے کوئی کاپی محفوظ نہیں ہوئی",
 };

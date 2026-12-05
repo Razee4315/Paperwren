@@ -1,5 +1,6 @@
 import { backend, requestForBytes } from "@/lib/backend";
 import { type CropChoice, cropOn } from "@/lib/crop";
+import { pageNumberIn, westernDigits } from "@/lib/digits";
 import { type DocMark, contentKeyAsync, fileSample } from "@/lib/docMarks";
 import { isDesktop } from "@/lib/env";
 import { explainFailure } from "@/lib/errors";
@@ -51,6 +52,7 @@ import {
 	BookOpenText,
 	Crop,
 	FileDown,
+	FileSignature,
 	Highlighter,
 	ImageDown,
 	Layers as LayersIcon,
@@ -171,6 +173,7 @@ const FillSign = lazy(() =>
 const MarkUp = lazy(() =>
 	import("@/screens/tools/MarkUp").then((m) => ({ default: m.MarkUp })),
 );
+const Signatures = lazy(() => import("./Signatures"));
 const ReadText = lazy(() =>
 	import("@/screens/tools/ReadText").then((m) => ({ default: m.ReadText })),
 );
@@ -264,6 +267,8 @@ const ASK_PAGES_OVER = 10;
 
 /** The files already said to restrict copying, this run. */
 const toldNoCopy = new Set<string>();
+/** The files already said to carry signatures, this run. */
+const toldSigned = new Set<string>();
 
 /** pdf.js's RenderingStates.FINISHED. */
 const RENDERED = 3;
@@ -419,6 +424,8 @@ export default function PdfView({
 	const [passwordWrong, setPasswordWrong] = useState(false);
 	const [page, setPage] = useState(1);
 	const [pageLabel, setPageLabel] = useState<string | null>(null);
+	// The document's own page labels, one per page, as pdf.js took them.
+	const pageLabels = useRef<string[] | null>(null);
 	const [pages, setPages] = useState(0);
 	const [scaleLabel, setScaleLabel] = useState("");
 	const [scale, setScale] = useState(1);
@@ -526,6 +533,10 @@ export default function PdfView({
 	const [offer, setOffer] = useState<"scan" | "sign" | null>(null);
 	const [refused, setRefused] = useState<string[]>([]);
 	const [signed, setSigned] = useState<boolean | null>(null);
+	// The file says it holds signatures (its form's SigFlags), so the
+	// Signatures check is offered. Nothing is checked until asked.
+	const [signedHint, setSignedHint] = useState(false);
+	const [signaturesOpen, setSignaturesOpen] = useState(false);
 	const signedRef = useRef<boolean | null>(null);
 	signedRef.current = signed;
 	const docSizeRef = useRef(0);
@@ -636,6 +647,8 @@ export default function PdfView({
 		setRights({ mark: true, fill: true });
 		setProtection(null);
 		setSigned(null);
+		setSignedHint(false);
+		setSignaturesOpen(false);
 		const drawn = new Promise<void>((resolve) => {
 			firstDraw.current = resolve;
 		});
@@ -800,6 +813,23 @@ export default function PdfView({
 							if (noCopy && !toldNoCopy.has(nameRef.current)) {
 								toldNoCopy.add(nameRef.current);
 								toast(t("This PDF restricts copying"));
+							}
+							// pdf.js reads the form's SigFlags: a hint, not a check.
+							// The notice offers the check; it runs only if asked.
+							const hasSignatures = meta.IsSignaturesPresent === true;
+							setSignedHint(hasSignatures);
+							if (
+								hasSignatures &&
+								shownRef.current &&
+								!toldSigned.has(nameRef.current)
+							) {
+								toldSigned.add(nameRef.current);
+								toast(t("This PDF is digitally signed"), {
+									label: t("Check"),
+									run: () => {
+										if (alive && shownRef.current) setSignaturesOpen(true);
+									},
+								});
 							}
 							setDetails(
 								rows.filter((row): row is [string, string] => !!row[1]),
@@ -1199,11 +1229,14 @@ export default function PdfView({
 					.then((labels) => {
 						if (cancelled || !labels) return;
 						v.setPageLabels(labels);
+						// pdf.js drops a list that does not match the page count.
+						pageLabels.current = labels.length === doc.numPages ? labels : null;
 						setPageLabel(v.currentPageLabel);
 					})
 					.catch(() => {});
 				cleanup = () => {
 					window.clearTimeout(saveTimer);
+					pageLabels.current = null;
 					v.cleanup();
 					// Letting go of the document is what takes the viewer's own
 					// listeners off the page: its "copy" listener on `document`, and
@@ -2433,6 +2466,19 @@ export default function PdfView({
 						{t("More PDF tools")}
 					</SheetTile>
 				)}
+				{(signedHint || signed === true) && (
+					<SheetTile
+						icon={<FileSignature size={20} />}
+						hint={t("Who signed it, and whether it changed since")}
+						onClick={() => {
+							close();
+							setSignaturesOpen(true);
+						}}
+						testId="pdf-signatures"
+					>
+						{t("Signatures")}
+					</SheetTile>
+				)}
 				<SheetTile
 					icon={<ImageDown size={20} />}
 					hint={t("Page {n}, as a picture of its own", { n: page })}
@@ -2786,6 +2832,17 @@ export default function PdfView({
 		});
 		setExtra(null);
 	};
+	// The file as it is on disk, for the signature check: read a piece at
+	// a time when it is streamed, else copied back from pdf.js's worker.
+	const readFile = useCallback(
+		() =>
+			stream
+				? stream.readRange(0, stream.size)
+				: doc
+					? doc.getData()
+					: Promise.reject(new Error("closed")),
+		[stream, doc],
+	);
 	const openAttachment = (item: Attachment) => {
 		setExtra(null);
 		file?.openOver?.(requestForBytes(item.name, item.bytes));
@@ -2980,11 +3037,16 @@ export default function PdfView({
 					pages={pages}
 					onGo={goTo}
 					label={pageLabel}
-					onGoText={(text) => {
-						cancelResize.current();
-						const v = pdfViewer.current;
-						// pdf.js takes a label or a plain number.
-						if (v) v.currentPageLabel = text;
+					pageFor={(text) => {
+						// The document's own label first ("iv"), then a plain
+						// number, as pdf.js reads them. Anything else is marked
+						// in the field, not quietly put back. "۳" is tried as "3"
+						// too, so it finds the same page.
+						const labels = pageLabels.current ?? [];
+						const typed = text.trim();
+						let at = labels.indexOf(typed);
+						if (at < 0) at = labels.indexOf(westernDigits(typed));
+						return at >= 0 ? at + 1 : pageNumberIn(typed, pages);
 					}}
 					testId="pdf"
 				/>
@@ -3501,6 +3563,24 @@ export default function PdfView({
 						)}
 						{extra === "layers" && (
 							<LayerList items={layers} onToggle={toggleLayer} />
+						)}
+					</Sheet>
+
+					<Sheet
+						open={signaturesOpen}
+						title={t("Signatures")}
+						onClose={() => setSignaturesOpen(false)}
+						wide
+						testId="pdf-signatures-sheet"
+					>
+						{signaturesOpen && doc && (
+							<Suspense fallback={null}>
+								<Signatures
+									read={readFile}
+									size={docSizeRef.current}
+									password={passwordRef.current}
+								/>
+							</Suspense>
 						)}
 					</Sheet>
 				</Shell>

@@ -1393,12 +1393,51 @@ export function FindBar({
 	const shellActive = useContext(ShellActiveContext);
 	const isActive = active ?? shellActive;
 	const input = useRef<HTMLInputElement>(null);
+	const bar = useRef<HTMLDivElement>(null);
+	// What had the focus before the bar took it: closing gives it back.
+	const opener = useRef<Element | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: focus only when the bar first opens
 	useEffect(() => {
 		if (!isActive) return;
+		// (A second run, as React's strict mode does, finds the field.)
+		if (!bar.current?.contains(document.activeElement))
+			opener.current = document.activeElement;
 		input.current?.focus();
 		input.current?.select();
 	}, []);
+	// Closing the bar (Esc or its Close button) removes the element that had
+	// the focus, which left it on the page body: the next Tab started from
+	// the top of the window. Give it back to what opened the bar, else to
+	// the viewer's Find button. Read while the bar is still on screen; move
+	// the focus once it has gone.
+	const giveBack = useRef<HTMLElement[]>([]);
+	useLayoutEffect(() => {
+		const root = bar.current;
+		return () => {
+			giveBack.current = [];
+			const at = document.activeElement;
+			// The focus went somewhere else on purpose: leave it there.
+			if (!root || (at && at !== document.body && !root.contains(at))) return;
+			const before = opener.current;
+			const button = root.parentElement?.querySelector<HTMLElement>(
+				'button[data-testid$="-find"]',
+			);
+			for (const el of [before, button])
+				if (el instanceof HTMLElement && el !== document.body)
+					giveBack.current.push(el);
+		};
+	}, []);
+	useEffect(
+		() => () => {
+			const at = document.activeElement;
+			if (at && at !== document.body) return;
+			const to = giveBack.current.find(
+				(el) => el.isConnected && !el.closest("[inert]"),
+			);
+			to?.focus({ preventScroll: true });
+		},
+		[],
+	);
 
 	// While the bar is open its keys work from anywhere in the window:
 	// Escape closes it, F3 and Ctrl+G step through the matches, Ctrl+F
@@ -1436,6 +1475,7 @@ export function FindBar({
 			: "";
 	return (
 		<div
+			ref={bar}
 			className={s.find}
 			// biome-ignore lint/a11y/useSemanticElements: <search> is not yet in the React DOM typings
 			role="search"

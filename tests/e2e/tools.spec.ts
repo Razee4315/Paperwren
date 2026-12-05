@@ -1,7 +1,10 @@
-import { readFileSync } from "node:fs";
+import { X509Certificate, createHash, verify } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import {
 	PDFDocument,
+	PDFName,
 	concatTransformationMatrix,
 	drawObject,
 	popGraphicsState,
@@ -9,7 +12,13 @@ import {
 } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import { boot, openFixture, pickTool, solidPng } from "./helpers";
+import {
+	boot,
+	keptSignatures,
+	openFixture,
+	pickTool,
+	solidPng,
+} from "./helpers";
 
 test.describe("rename", () => {
 	test("a file is renamed from its menu, keeping its extension", async ({
@@ -591,10 +600,8 @@ test.describe("fill & sign", () => {
 		await page.getByTestId("signature-done").click();
 		// Inspect the saved image itself: four separate blue strokes, with the
 		// two medium strokes equally thick despite being drawn at different zooms.
-		const widths = await page.evaluate(async () => {
-			const saved = JSON.parse(
-				localStorage.getItem("paperwren.signatures_v1") ?? "[]",
-			)[0];
+		const [saved] = await keptSignatures(page);
+		const widths = await page.evaluate(async (saved) => {
 			const image = new Image();
 			image.src = saved.src;
 			await image.decode();
@@ -623,7 +630,7 @@ test.describe("fill & sign", () => {
 				}
 			}
 			return runs;
-		});
+		}, saved);
 		expect(widths).toHaveLength(4);
 		expect(Math.abs(widths[0] - widths[2])).toBeLessThanOrEqual(1);
 		expect(widths[1]).toBeLessThan(widths[0] * 0.7);
@@ -678,10 +685,7 @@ test.describe("fill & sign", () => {
 			.toBeGreaterThan(100);
 		await page.getByTestId("signature-done").click();
 		await expect(page.getByTestId("signature-pad")).toHaveCount(0);
-		const kept = await page.evaluate(
-			() =>
-				JSON.parse(localStorage.getItem("paperwren.signatures_v1") ?? "[]")[0],
-		);
+		const [kept] = await keptSignatures(page);
 		expect(kept.initials).toBe(true);
 		expect(Math.max(kept.w, kept.h)).toBeGreaterThan(1000);
 	});
@@ -763,10 +767,7 @@ test.describe("fill & sign", () => {
 		await sign(page);
 		await page.getByTestId("signature-done").click();
 		await expect(page.getByTestId("fill-item")).toHaveCount(1);
-		const kept = await page.evaluate(
-			() =>
-				JSON.parse(localStorage.getItem("paperwren.signatures_v1") ?? "[]")[0],
-		);
+		const [kept] = await keptSignatures(page);
 		expect(Math.max(kept.w, kept.h)).toBeGreaterThan(1000);
 		const saved = await saveCopy(page);
 		const doc = await pdfjs.getDocument({
@@ -912,6 +913,65 @@ test.describe("fill & sign", () => {
 			const ops = await (await read.getPage(n)).getOperatorList();
 			expect(ops.fnArray).toContain(pdfjs.OPS.paintImageXObject);
 		}
+		await read.destroy();
+	});
+
+	test("typed text is saved in its handwriting face as real text, and other scripts as a picture", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await boot(page, {}, "?desktop");
+		await page.getByTestId("home-tool-sign").click();
+		await addFile(page, "features/form.pdf");
+		await page.getByTestId("tool-go").click();
+		const editor = page.getByTestId("fill-sign");
+		await expect(editor.getByTestId("fill-field")).toHaveCount(5);
+		await page.getByTestId("fill-face-neat").click();
+		await expect(page.getByTestId("fill-face-neat")).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+		const first = await editor.getByTestId("fill-page").first().boundingBox();
+		if (!first) throw new Error("no page");
+		const type = async (text: string, at: number) => {
+			await editor.getByTestId("fill-tool-text").click();
+			await page.mouse.click(
+				first.x + first.width * 0.1,
+				first.y + first.height * at,
+			);
+			await page.keyboard.type(text);
+			await page.keyboard.press("Enter");
+		};
+		await type("Approved by Ayesha Khan", 0.4);
+		await type("سلام دنیا", 0.47);
+		const words = editor.getByTestId("fill-item").locator("span[dir]");
+		await expect(words).toHaveCount(2);
+		// Shown as saved: the face for a line it writes, Plain for one it
+		// cannot.
+		const families = await words.evaluateAll((all) =>
+			all.map((el) => getComputedStyle(el).fontFamily),
+		);
+		expect(families[0]).toContain("Patrick Hand");
+		expect(families[1]).toContain("Helvetica");
+
+		const saved = await saveCopy(page);
+		const read = await pdfjs.getDocument({
+			data: saved.bytes.slice(),
+			verbosity: 0,
+		}).promise;
+		const one = await read.getPage(1);
+		const text = await one.getTextContent();
+		const line = text.items.find(
+			(i) => "str" in i && i.str === "Approved by Ayesha Khan",
+		);
+		if (!line || !("fontName" in line)) throw new Error("no typed line");
+		const ops = await one.getOperatorList();
+		expect(one.commonObjs.get(line.fontName).name).toContain("PatrickHand");
+		// The Urdu line is a picture of it, in its own order.
+		expect(text.items.some((i) => "str" in i && i.str.includes("سلام"))).toBe(
+			false,
+		);
+		expect(ops.fnArray).toContain(pdfjs.OPS.paintImageXObject);
 		await read.destroy();
 	});
 
@@ -1470,14 +1530,55 @@ test.describe("PDF tools", () => {
 		await page.getByTestId("tool-file-remove").click();
 		await expect(page.getByTestId("leave")).toBeVisible();
 		await page.getByTestId("leave-discard").click();
+		// Discard lets the file go a task later (askLeave), so wait for it
+		// before addFile counts the list; counted early, it saw the old file.
+		await expect(page.getByTestId("tool-file")).toHaveCount(0);
 		await addFile(page, "features/form.pdf");
 		await expect(page.getByTestId("tool-page")).toHaveCount(2);
 		await expect(page.getByTestId("tool-page").first()).toHaveAttribute(
 			"aria-pressed",
 			"false",
 		);
-		await expect(page.getByTestId("tool-turn-right")).toBeDisabled();
+		await expect(page.getByTestId("tool-turn-right")).toHaveCount(0);
 		await expect(page.getByTestId("tool-go")).toBeDisabled();
+	});
+
+	test("organize shows page actions only with pages selected, and keeps focus", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, "organize");
+		await addFile(page, "sample.pdf");
+		await expect(page.getByTestId("tool-page")).toHaveCount(3);
+		const bar = page.getByRole("toolbar", { name: "Pages" });
+		// Nothing selected: only Select all, and the hint.
+		await expect(bar.getByRole("button")).toHaveCount(1);
+		await expect(bar.getByRole("button", { name: "Select all" })).toBeVisible();
+		await expect(page.getByText("Tap pages to select them")).toBeVisible();
+		// One page selected: the actions come.
+		await page.getByTestId("tool-page").nth(1).click();
+		await expect(page.getByTestId("tool-turn-right")).toBeEnabled();
+		await expect(page.getByTestId("tool-earlier")).toBeEnabled();
+		await expect(page.getByTestId("tool-delete")).toBeEnabled();
+		// Earlier to the front turns Earlier off; focus goes to Later.
+		await page.getByTestId("tool-earlier").focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("tool-earlier")).toBeDisabled();
+		await expect(bar.getByRole("button", { name: "Later" })).toBeFocused();
+		// Arrow keys still move along the toolbar.
+		await page.keyboard.press("Home");
+		await expect(bar.getByRole("button", { name: "Select all" })).toBeFocused();
+		// Take out by keyboard: its button goes, focus stays in the toolbar.
+		await page.getByTestId("tool-delete").focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("tool-page")).toHaveCount(2);
+		await expect(page.getByTestId("tool-delete")).toHaveCount(0);
+		await expect(bar.getByRole("button", { name: "Select all" })).toBeFocused();
+		// Reset pages by keyboard: the same.
+		await bar.getByRole("button", { name: "Reset pages" }).focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("tool-page")).toHaveCount(3);
+		await expect(bar.getByRole("button", { name: "Select all" })).toBeFocused();
 	});
 
 	test("pages are extracted, or split one to a file", async ({ page }) => {
@@ -1533,6 +1634,40 @@ test.describe("PDF tools", () => {
 		const jpegs = Object.values(unzipSync(shots.bytes));
 		expect(jpegs).toHaveLength(3);
 		expect([jpegs[0][0], jpegs[0][1]]).toEqual([0xff, 0xd8]);
+	});
+
+	test("a HEIC, each page of a TIFF and an SVG become pages; a picture nothing reads is refused", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, "images");
+		// A HEIC the webview cannot draw goes to libheif; the TIFF has two
+		// pages; the SVG is drawn, not handed over as it is.
+		await addFile(page, "features/photo.heic");
+		await addFile(page, "features/scan.tif");
+		await addFile(page, "features/drawing.svg");
+		// A HEIC header with nothing after it is said when it comes in,
+		// not after Make a PDF.
+		const broken = new Uint8Array(256);
+		broken.set([0, 0, 0, 24], 0);
+		broken.set(new TextEncoder().encode("ftypheic\0\0\0\0mif1heic"), 4);
+		await nextPick(page, broken, "broken.heic");
+		await page.getByTestId("tool-add").click();
+		await expect(page.getByTestId("toast")).toContainText(
+			"broken.heic isn't a picture",
+		);
+		await expect(page.getByTestId("tool-file")).toHaveCount(3);
+		await page.getByTestId("tool-paper-fit").click();
+		const made = await runTool(page);
+		expect(made.name).toBe("photo (pictures).pdf");
+		const doc = await PDFDocument.load(made.bytes);
+		expect(doc.getPageCount()).toBe(4);
+		// Each page is its picture's own shape: 160×120, 200×260 twice,
+		// and the 3:2 drawing.
+		const shapes = doc
+			.getPages()
+			.map((p) => Math.round((p.getWidth() / p.getHeight()) * 100) / 100);
+		expect(shapes).toEqual([1.33, 0.77, 0.77, 1.5]);
 	});
 
 	test("page numbers and a watermark", async ({ page }) => {
@@ -1766,6 +1901,87 @@ test.describe("PDF tools", () => {
 			await expect(page.getByTestId("copy-note")).toHaveCount(0);
 			await page.getByTestId("tools-back").click();
 		}
+	});
+
+	// fixtures/signed/ holds real, intact signatures by a throwaway
+	// certificate (scripts/make-signed-fixtures.py).
+	const signedNote = (name: string) =>
+		`“${name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.`;
+
+	test("removing the password of a signed PDF says the copy won't keep the signature", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, "unlock");
+		await nextPick(page, "signed/signed-locked.pdf");
+		await page.getByTestId("tool-add").click();
+		await page.getByTestId("tool-password").fill("wren");
+		await page.getByTestId("tool-unlock").click();
+		await expect(listed(page)).toHaveText(["signed-locked.pdf"]);
+		// Said before anything is saved.
+		await expect(page.getByTestId("signed-note")).toHaveText(
+			signedNote("signed-locked.pdf"),
+		);
+		const out = await runTool(page);
+		expect(out.name).toBe("signed-locked (unlocked).pdf");
+		// What the note says is so: the copy opens freely, and its old byte
+		// range no longer ends where the signature's /Contents begins.
+		expect(Buffer.from(out.bytes).includes("/Encrypt")).toBe(false);
+		const text = Buffer.from(out.bytes).toString("latin1");
+		const range = /\/ByteRange\s*\[\s*0\s+(\d+)/.exec(text);
+		if (range) expect(text[Number(range[1])]).not.toBe("<");
+	});
+
+	test("every tool that writes a signed PDF anew says so before it runs", async ({
+		page,
+	}) => {
+		await boot(page);
+		await page.getByTestId("open-tools").click();
+		for (const tool of [
+			"compress",
+			"organize",
+			"extract",
+			"numbers",
+			"watermark",
+			"protect",
+		]) {
+			await page.getByTestId(`tool-${tool}`).click();
+			await nextPick(page, "signed/signed.pdf");
+			await page.getByTestId("tool-add").click();
+			await expect(listed(page)).toHaveText(["signed.pdf"]);
+			await expect(page.getByTestId("signed-note")).toHaveText(
+				signedNote("signed.pdf"),
+			);
+			await page.getByTestId("tools-back").click();
+		}
+		// Pictures of the pages are not a copy of the PDF; Fill & sign and
+		// Mark up say it in their own save dialog.
+		for (const tool of ["pictures", "sign", "markup"]) {
+			await page.getByTestId(`tool-${tool}`).click();
+			await nextPick(page, "signed/signed.pdf");
+			await page.getByTestId("tool-add").click();
+			await expect(listed(page)).toHaveText(["signed.pdf"]);
+			await expect(page.getByTestId("signed-note")).toHaveCount(0);
+			await page.getByTestId("tools-back").click();
+		}
+	});
+
+	test("merging names the signed PDF, and says nothing once it is taken out", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, "merge");
+		const note = page.getByTestId("signed-note");
+		await nextPicks(page, [fixtureFile("sample.pdf")]);
+		await page.getByTestId("tool-add").click();
+		await expect(listed(page)).toHaveText(["sample.pdf"]);
+		await expect(note).toHaveCount(0);
+		await nextPicks(page, [fixtureFile("signed/signed.pdf")]);
+		await page.getByTestId("tool-add").click();
+		await expect(listed(page)).toHaveText(["sample.pdf", "signed.pdf"]);
+		await expect(note).toHaveText(signedNote("signed.pdf"));
+		await page.getByTestId("tool-file-remove").nth(1).click();
+		await expect(note).toHaveCount(0);
 	});
 
 	test("mark up says it before a copy of a protected PDF is saved", async ({
@@ -2049,6 +2265,15 @@ test("editor keeps window controls separate and nested dialogs keep keyboard foc
 		"aria-checked",
 		"true",
 	);
+	// The face of typed text is the next stop, and the arrows choose.
+	await page.keyboard.press("Tab");
+	await expect(page.getByTestId("fill-face-plain")).toBeFocused();
+	await page.keyboard.press("End");
+	await expect(page.getByTestId("fill-face-quick")).toBeFocused();
+	await expect(page.getByTestId("fill-face-quick")).toHaveAttribute(
+		"aria-checked",
+		"true",
+	);
 	await page.keyboard.press("Tab");
 	await expect(editor.getByLabel("fullname")).toBeFocused();
 	await page.getByTestId("fill-close").focus();
@@ -2072,4 +2297,1014 @@ test("kept signatures can be forgotten in Settings", async ({ page }) => {
 	await expect(page.getByText("Signatures forgotten")).toBeVisible();
 	await page.getByRole("button", { name: "Undo" }).click();
 	await expect(forget).toBeEnabled();
+});
+
+test("kept signatures move to their own keys, each with its own name, and a failed keep is said", async ({
+	page,
+}) => {
+	const png = "data:image/png;base64,iVBORw0KGgo=";
+	// Kept as 1.11 kept them: whole pictures in one value.
+	await boot(page, {
+		signatures_v1: Array.from({ length: 6 }, (_, i) => ({
+			id: `s${i}`,
+			src: `${png}${"A".repeat(i)}`,
+			w: 10,
+			h: 4,
+		})),
+	});
+	await page.getByTestId("home-tool-sign").click();
+	await addFile(page, "features/form.pdf");
+	await page.getByTestId("tool-go").click();
+	const editor = page.getByTestId("fill-sign");
+	await expect(editor.getByTestId("fill-field")).toHaveCount(5);
+	// Moved over, nothing lost, and the old value let go.
+	const moved = await keptSignatures(page, 6);
+	expect(moved.map((s) => s.id)).toEqual(["s0", "s1", "s2", "s3", "s4", "s5"]);
+	expect(moved.every((s, i) => s.src === `${png}${"A".repeat(i)}`)).toBe(true);
+	expect(
+		await page.evaluate(() => localStorage.getItem("paperwren.signatures_v1")),
+	).toBeNull();
+
+	const newSignature = async (typed: string, label?: string) => {
+		await editor.getByTestId("fill-tool-sign").click();
+		await page.getByTestId("signature-new").click();
+		await page.getByTestId("signature-type").click();
+		await page.getByTestId("signature-name").fill(typed);
+		if (label) await page.getByTestId("signature-label").fill(label);
+		await page.getByTestId("signature-done").click();
+		await expect(page.getByTestId("signature-pad")).toHaveCount(0);
+		await page
+			.getByTestId("fill-guidance")
+			.getByRole("button", { name: "Cancel", exact: true })
+			.click();
+	};
+	await newSignature("Ayesha Khan", "Work");
+	// Past the old limit of 6: none is dropped.
+	await expect.poll(async () => (await keptSignatures(page)).length).toBe(7);
+	expect((await keptSignatures(page))[0].name).toBe("Work");
+	await editor.getByTestId("fill-tool-sign").click();
+	const kept = page.getByTestId("signature-kept");
+	await expect(kept).toHaveCount(7);
+	// Each by its own name: the one given, or its place.
+	await expect(kept.first()).toHaveAccessibleName("Work");
+	for (let n = 2; n <= 7; n++)
+		await expect(kept.nth(n - 1)).toHaveAccessibleName(`Signature ${n}`);
+	// Seven: no search yet.
+	await expect(page.getByTestId("kept-search")).toHaveCount(0);
+
+	// Forget takes away one, and Undo puts it back where it was.
+	await page.getByRole("button", { name: "Forget Signature 7" }).click();
+	await expect(kept).toHaveCount(6);
+	await expect.poll(async () => (await keptSignatures(page)).length).toBe(6);
+	await expect(page.getByTestId("toast")).toContainText("Signature forgotten");
+	await page
+		.getByTestId("toast")
+		.getByRole("button", { name: "Undo", exact: true })
+		.click();
+	await expect(kept).toHaveCount(7);
+	expect((await keptSignatures(page, 7)).at(-1)?.id).toBe("s5");
+	// From the keys: arrows move between tiles, Delete forgets.
+	await kept.first().focus();
+	await page.keyboard.press("ArrowRight");
+	await expect(kept.nth(1)).toBeFocused();
+	await page.keyboard.press("End");
+	await expect(kept.last()).toBeFocused();
+	await page.keyboard.press("Home");
+	await expect(kept.first()).toBeFocused();
+	await page.keyboard.press("Delete");
+	await expect(kept).toHaveCount(6);
+	await expect(page.getByTestId("toast")).toContainText("Signature forgotten");
+	await page.keyboard.press("Escape");
+
+	// A store that refuses the list: said at once, and nothing listed.
+	await page.evaluate(() => {
+		const set = Storage.prototype.setItem;
+		Storage.prototype.setItem = function (key, value) {
+			if (key.includes("signatures"))
+				throw new DOMException("full", "QuotaExceededError");
+			return set.call(this, key, value);
+		};
+	});
+	await newSignature("Lena Park");
+	await expect(page.getByTestId("toast")).toContainText(
+		"Couldn't keep it on this device",
+	);
+	await editor.getByTestId("fill-tool-sign").click();
+	await expect(kept).toHaveCount(6);
+});
+
+test("a full list of signatures says how to make room, and the chooser can be searched", async ({
+	page,
+}) => {
+	const png = "data:image/png;base64,iVBORw0KGgo=";
+	const storage: Record<string, unknown> = {
+		signatures_v2: Array.from({ length: 50 }, (_, i) => ({
+			id: `f${i}`,
+			w: 10,
+			h: 4,
+			name: i === 3 ? "Bank" : undefined,
+			created: 50 - i,
+		})),
+	};
+	for (let i = 0; i < 50; i++) storage[`sig_f${i}`] = png;
+	await boot(page, storage);
+	await page.getByTestId("home-tool-sign").click();
+	await addFile(page, "features/form.pdf");
+	await page.getByTestId("tool-go").click();
+	const editor = page.getByTestId("fill-sign");
+	await expect(editor.getByTestId("fill-field")).toHaveCount(5);
+	await editor.getByTestId("fill-tool-sign").click();
+	const kept = page.getByTestId("signature-kept");
+	await expect(kept).toHaveCount(50);
+	// Pictures are read as their tiles come near: not all fifty at once.
+	expect(await kept.locator("img").count()).toBeLessThan(50);
+	const search = page.getByTestId("kept-search");
+	await expect(search).toHaveAttribute("spellcheck", "false");
+	await search.fill("bank");
+	await expect(kept).toHaveCount(1);
+	await expect(kept).toHaveAccessibleName("Bank");
+	await search.fill("nothing like it");
+	await expect(kept).toHaveCount(0);
+	await search.fill("");
+
+	// Full: the pad says so and does not offer to keep it.
+	await page.getByTestId("signature-new").click();
+	await expect(page.getByTestId("signature-full")).toContainText(
+		"50 signatures are kept, the most there can be. Forget one in the list to keep another.",
+	);
+	await expect(page.getByTestId("signature-keep")).toBeDisabled();
+	await expect(page.getByTestId("signature-keep")).not.toBeChecked();
+	await page.getByTestId("signature-type").click();
+	await page.getByTestId("signature-name").fill("Ayesha Khan");
+	await page.getByTestId("signature-done").click();
+	await expect(page.getByTestId("signature-pad")).toHaveCount(0);
+	// Used on this page, and nothing dropped to make room.
+	expect(
+		JSON.parse(
+			(await page.evaluate(() =>
+				localStorage.getItem("paperwren.signatures_v2"),
+			)) ?? "[]",
+		),
+	).toHaveLength(50);
+	// Initials have room of their own.
+	await page
+		.getByTestId("fill-guidance")
+		.getByRole("button", { name: "Cancel", exact: true })
+		.click();
+	await pickTool(page, "initials");
+	await expect(page.getByTestId("signature-pad")).toBeVisible();
+	await expect(page.getByTestId("signature-full")).toHaveCount(0);
+	await expect(page.getByTestId("signature-keep")).toBeChecked();
+});
+
+/** Hand the next digital ID picked a fixture of fixtures/digital-id. */
+async function nextDigitalId(page: Page, fixture: string) {
+	const b64 = readFileSync(`fixtures/digital-id/${fixture}`).toString("base64");
+	await page.evaluate(
+		({ b64, name }) => {
+			const data = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+			window.__paperwrenTestDigitalId = new File([data], name);
+		},
+		{ b64, name: fixture },
+	);
+}
+
+/** The PDF's text as bytes, for finding its dictionaries. */
+const latin1 = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1");
+
+/** Every /ByteRange in the file, as numbers. */
+function byteRanges(bytes: Uint8Array) {
+	return [
+		...latin1(bytes).matchAll(
+			/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g,
+		),
+	].map((m) => m.slice(1, 5).map(Number));
+}
+
+/** One DER element: its tag, where it starts, where its content starts
+ * and where it ends. Read here without the app's own reader, so the
+ * check does not lean on the code it checks. */
+interface Element {
+	tag: number;
+	start: number;
+	body: number;
+	end: number;
+}
+function element(der: Uint8Array, at: number): Element {
+	const tag = der[at];
+	let length = der[at + 1];
+	let body = at + 2;
+	if (length & 0x80) {
+		const count = length & 0x7f;
+		length = 0;
+		for (let i = 0; i < count; i++) length = length * 256 + der[body++];
+	}
+	if (body + length > der.length) throw new Error("DER runs past its end");
+	return { tag, start: at, body, end: body + length };
+}
+function children(der: Uint8Array, parent: Element): Element[] {
+	const out: Element[] = [];
+	for (let at = parent.body; at < parent.end; ) {
+		const child = element(der, at);
+		out.push(child);
+		at = child.end;
+	}
+	return out;
+}
+const hex = (der: Uint8Array, node: Element) =>
+	Buffer.from(der.subarray(node.body, node.end)).toString("hex");
+
+const HASHES: Record<string, string> = {
+	"608648016503040201": "sha256",
+	"608648016503040202": "sha384",
+	"608648016503040203": "sha512",
+};
+const MESSAGE_DIGEST = "2a864886f70d010904";
+
+/**
+ * Check the signature at `index` of a signed PDF: its byte range covers
+ * everything but its own /Contents, the digest in its CMS is that of
+ * those bytes, and the signature over its signed attributes verifies
+ * with the public key of the fixture certificate `pem`.
+ */
+function checkSignature(pdf: Uint8Array, index: number, pem: string) {
+	const text = latin1(pdf);
+	const [start, a, b, rest] = byteRanges(pdf)[index];
+	expect(start).toBe(0);
+	expect(text[a]).toBe("<");
+	expect(text[b - 1]).toBe(">");
+	expect(b + rest).toBeLessThanOrEqual(pdf.length);
+	const padded = Uint8Array.from(Buffer.from(text.slice(a + 1, b - 1), "hex"));
+	const info = element(padded, 0);
+	expect(padded.subarray(info.end).every((n) => n === 0)).toBe(true);
+	const cms = padded.subarray(0, info.end);
+	const content = Buffer.concat([
+		pdf.subarray(0, a),
+		pdf.subarray(b, b + rest),
+	]);
+	const [type, wrapped] = children(cms, element(cms, 0));
+	expect(hex(cms, type)).toBe("2a864886f70d010702");
+	const signedData = children(cms, children(cms, wrapped)[0]);
+	const signerInfos = signedData[signedData.length - 1];
+	expect(signerInfos.tag).toBe(0x31);
+	const signer = children(cms, children(cms, signerInfos)[0]);
+	const hash = HASHES[hex(cms, children(cms, signer[2])[0])];
+	expect(hash).toBeTruthy();
+	const attributes = signer[3];
+	expect(attributes.tag).toBe(0xa0);
+	const digest = children(cms, attributes)
+		.map((attribute) => children(cms, attribute))
+		.find(([id]) => hex(cms, id) === MESSAGE_DIGEST);
+	if (!digest) throw new Error("no message digest");
+	const stored = children(cms, digest[1])[0];
+	expect(hex(cms, stored)).toBe(createHash(hash).update(content).digest("hex"));
+	// The signature is over the attributes as a SET, not as [0].
+	const signed = Buffer.from(cms.subarray(attributes.start, attributes.end));
+	signed[0] = 0x31;
+	const signature = signer[5];
+	expect(signature.tag).toBe(4);
+	const key = new X509Certificate(readFileSync(`fixtures/digital-id/${pem}`))
+		.publicKey;
+	expect(
+		verify(hash, signed, key, cms.subarray(signature.body, signature.end)),
+	).toBe(true);
+	// And not over anything else.
+	signed[signed.length - 1] ^= 1;
+	expect(
+		verify(hash, signed, key, cms.subarray(signature.body, signature.end)),
+	).toBe(false);
+	return { cms, content, covers: b + rest === pdf.length };
+}
+
+/** Keep a signed copy, with each signature's CMS and the bytes it
+ * covers, for checking with other tools (PAPERWREN_SIGN_OUT=dir). */
+function emit(name: string, pdf: Uint8Array) {
+	const out = process.env.PAPERWREN_SIGN_OUT;
+	if (!out) return;
+	mkdirSync(out, { recursive: true });
+	writeFileSync(join(out, `${name}.pdf`), pdf);
+	byteRanges(pdf).forEach(([, a, b, rest], i) => {
+		const text = latin1(pdf);
+		const padded = Buffer.from(text.slice(a + 1, b - 1), "hex");
+		writeFileSync(
+			join(out, `${name}-${i + 1}.cms`),
+			padded.subarray(0, element(padded, 0).end),
+		);
+		writeFileSync(
+			join(out, `${name}-${i + 1}.ranges`),
+			Buffer.concat([pdf.subarray(0, a), pdf.subarray(b, b + rest)]),
+		);
+	});
+}
+
+type Matrix = number[];
+const times = (m: Matrix, n: Matrix): Matrix => [
+	m[0] * n[0] + m[2] * n[1],
+	m[1] * n[0] + m[3] * n[1],
+	m[0] * n[2] + m[2] * n[3],
+	m[1] * n[2] + m[3] * n[3],
+	m[0] * n[4] + m[2] * n[5] + m[4],
+	m[1] * n[4] + m[3] * n[5] + m[5],
+];
+
+/**
+ * Where pdf.js shows the digital signature's picture on page `n`, as
+ * fractions of the page as shown (from the top left), and which way the
+ * picture's up and right point on the screen.
+ */
+async function shownSignature(bytes: Uint8Array, n: number) {
+	const doc = await pdfjs.getDocument({ data: bytes.slice(), verbosity: 0 })
+		.promise;
+	const page = await doc.getPage(n);
+	const view = page.getViewport({ scale: 1 });
+	const ops = await page.getOperatorList({
+		annotationMode: pdfjs.AnnotationMode.ENABLE,
+	});
+	let found: { rect: number[]; total: Matrix } | null = null;
+	for (let i = 0; i < ops.fnArray.length; i++) {
+		if (ops.fnArray[i] !== pdfjs.OPS.beginAnnotation) continue;
+		const end = ops.fnArray.indexOf(pdfjs.OPS.endAnnotation, i);
+		if (!ops.fnArray.slice(i, end).includes(pdfjs.OPS.paintImageXObject))
+			continue;
+		const [, rect, transform, matrix] = ops.argsArray[i] as [
+			string,
+			number[],
+			Matrix,
+			Matrix,
+		];
+		found = {
+			rect,
+			total: times(view.transform, times(transform, matrix)),
+		};
+	}
+	await doc.destroy();
+	if (!found) throw new Error("no signature picture on the page");
+	const corners = [
+		[found.rect[0], found.rect[1]],
+		[found.rect[2], found.rect[3]],
+	].map(([x, y]) => view.convertToViewportPoint(x, y));
+	const xs = corners.map(([x]) => x / view.width);
+	const ys = corners.map(([, y]) => y / view.height);
+	const [a, b, c, d] = found.total;
+	return {
+		box: {
+			x: Math.min(...xs),
+			y: Math.min(...ys),
+			w: Math.abs(xs[1] - xs[0]),
+			h: Math.abs(ys[1] - ys[0]),
+		},
+		// The picture's own up (0, 1) and right (1, 0), on the screen.
+		up: [Math.sign(Math.round(c * 100)), Math.sign(Math.round(d * 100))],
+		right: [Math.sign(Math.round(a * 100)), Math.sign(Math.round(b * 100))],
+	};
+}
+
+/** Where the digital signature sits on its page in the editor, as
+ * fractions of the page shown. */
+async function placedBox(page: Page, pageIndex: number) {
+	const sheet = await page
+		.getByTestId("fill-page")
+		.nth(pageIndex)
+		.boundingBox();
+	const placed = page.locator('[data-testid="fill-item"][data-kind="digital"]');
+	// A mark settles in from a little larger (pw-settle): measure it once
+	// it has, not on the way.
+	await placed.evaluate((el) =>
+		Promise.all(el.getAnimations().map((a) => a.finished)),
+	);
+	const item = await placed.boundingBox();
+	if (!sheet || !item) throw new Error("no placed signature");
+	return {
+		x: (item.x - sheet.x) / sheet.width,
+		y: (item.y - sheet.y) / sheet.height,
+		w: item.width / sheet.width,
+		h: item.height / sheet.height,
+	};
+}
+
+function expectSameBox(
+	got: { x: number; y: number; w: number; h: number },
+	want: { x: number; y: number; w: number; h: number },
+) {
+	for (const key of ["x", "y", "w", "h"] as const)
+		expect(Math.abs(got[key] - want[key])).toBeLessThan(0.02);
+}
+
+/** Everything the app keeps in the browser: both storages, and every
+ * record of every database (blobs by their size). */
+async function kept(page: Page) {
+	return page.evaluate(async () => {
+		const out: string[] = [];
+		for (const store of [localStorage, sessionStorage])
+			for (let i = 0; i < store.length; i++) {
+				const key = store.key(i) ?? "";
+				out.push(`${key}=${store.getItem(key)}`);
+			}
+		for (const { name } of await indexedDB.databases()) {
+			if (!name) continue;
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const open = indexedDB.open(name);
+				open.onsuccess = () => resolve(open.result);
+				open.onerror = () => reject(open.error);
+			});
+			for (const store of Array.from(db.objectStoreNames)) {
+				const all = await new Promise<unknown[]>((resolve, reject) => {
+					const read = db.transaction(store).objectStore(store).getAll();
+					read.onsuccess = () => resolve(read.result);
+					read.onerror = () => reject(read.error);
+				});
+				for (const value of all)
+					out.push(
+						`${name}/${store}:${
+							value instanceof Blob
+								? `blob ${value.size}`
+								: JSON.stringify(value)
+						}`,
+					);
+			}
+			db.close();
+		}
+		if ("caches" in window) out.push(`caches:${(await caches.keys()).length}`);
+		return out;
+	});
+}
+
+/** Choose a digital ID in Fill & sign: a wrong password first, then the
+ * right one, and the summary of whose it is. */
+async function chooseDigitalId(
+	page: Page,
+	{
+		fixture = "rsa-aes256.p12",
+		password = "wren",
+		signer = "Test Signer rsa",
+	} = {},
+) {
+	await nextDigitalId(page, fixture);
+	await page.getByTestId("fill-tool-digital").click();
+	const field = page.getByTestId("digital-id-password");
+	await expect(field).toBeVisible();
+	await expect(
+		page.getByText(`Enter the password for “${fixture}”.`),
+	).toBeVisible();
+	await field.fill("sparrow");
+	await page.getByTestId("digital-id-unlock").click();
+	await expect(
+		page.getByText("That password didn't work. Try again."),
+	).toBeVisible();
+	await expect(field).toHaveValue("");
+	await field.fill(password);
+	await page.getByTestId("digital-id-unlock").click();
+	const summary = page.getByTestId("digital-id-summary");
+	await expect(summary).toBeVisible();
+	await expect(page.getByTestId("digital-id-name")).toHaveText(signer);
+	await expect(summary).toContainText("Paperwren Tests");
+	await expect(summary).toContainText("signer@example.invalid");
+	await expect(page.getByTestId("digital-id-issuer")).toHaveText(
+		"Paperwren Test Issuer, Paperwren Tests",
+	);
+	await expect(page.getByTestId("digital-id-valid")).toContainText("2045");
+	await expect(page.getByTestId("digital-id-warning")).toHaveCount(0);
+	await expect(summary).toContainText(
+		"Whether the signature is trusted is decided by the app that opens the PDF, not by Paperwren.",
+	);
+	await expect(summary).toContainText("There's no timestamp");
+	await expect(page.getByTestId("digital-id-continue")).toHaveText("Continue");
+	return summary;
+}
+
+async function openForm(page: Page, fixture = "features/form.pdf") {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await boot(page, {}, "?desktop");
+	await openTool(page, "sign");
+	await addFile(page, fixture);
+	await page.getByTestId("tool-go").click();
+	const editor = page.getByTestId("fill-sign");
+	await expect(editor).toBeVisible();
+	return editor;
+}
+
+/** Open a signed copy in the viewer, as a reader would, and keep a
+ * picture of the page for looking at. */
+async function viewSigned(
+	page: Page,
+	bytes: Uint8Array,
+	pages: number,
+	shot: string,
+	pageNo = 1,
+) {
+	const errors: string[] = [];
+	page.on("pageerror", (err) => errors.push(err.message));
+	await page.goto("/?desktop");
+	await expect(page.getByTestId("home")).toBeVisible();
+	await page.evaluate((b64) => {
+		const data = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+		window.__paperwrenTestFile = new File([data], "signed.pdf");
+	}, Buffer.from(bytes).toString("base64"));
+	await page.getByTestId("open-file").click();
+	await expect(page.getByTestId("pdf-page")).toHaveText(`/ ${pages}`, {
+		timeout: 20_000,
+	});
+	if (pageNo > 1) {
+		const target = page.locator(`[data-page-number="${pageNo}"]`).first();
+		if (await target.count()) await target.scrollIntoViewIfNeeded();
+	}
+	// The pages are drawn a moment after they are laid out.
+	await page.waitForTimeout(1500);
+	await page.screenshot({ path: test.info().outputPath(`${shot}.png`) });
+	expect(errors).toEqual([]);
+}
+
+/**
+ * A one-page PDF laid out as a linearized ("fast web view") file is: the
+ * last startxref names a short first-page section near the start, whose
+ * /Prev points forward to the main section at the end.
+ */
+function linearized(): Uint8Array {
+	const bodies = [
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>",
+		"<< /Length 44 >>\nstream\nBT /F1 24 Tf 72 760 Td (Fast web view) Tj ET\nendstream",
+	];
+	const at = (n: number) => `${String(n).padStart(10, "0")} 00000 n \n`;
+	let out = "%PDF-1.4\n";
+	const hint = out.length;
+	out += "5 0 obj\n<< /Linearized 1 >>\nendobj\n";
+	const first = out.length;
+	const section = (catalog: number, main: number) =>
+		`xref\n1 1\n${at(catalog)}5 1\n${at(hint)}trailer\n<< /Size 6 /Root 1 0 R /Prev ${String(main).padStart(10, "0")} >>\n`;
+	out += " ".repeat(section(0, 0).length);
+	const offsets = bodies.map((body, i) => {
+		const offset = out.length;
+		out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+		return offset;
+	});
+	const main = out.length;
+	out += `xref\n0 5\n0000000000 65535 f \n${offsets.map(at).join("")}trailer\n<< /Size 6 >>\nstartxref\n${first}\n%%EOF\n`;
+	const head = section(offsets[0], main);
+	return new Uint8Array(
+		Buffer.from(
+			out.slice(0, first) + head + out.slice(first + head.length),
+			"latin1",
+		),
+	);
+}
+
+test.describe("sign with a digital ID", () => {
+	test("the digital ID password disables keyboard learning in both reveal modes", async ({
+		page,
+	}) => {
+		await openForm(page);
+		await nextDigitalId(page, "rsa-aes256.p12");
+		await page.getByTestId("fill-tool-digital").click();
+		const input = page.getByTestId("digital-id-password");
+		for (const shown of [false, true]) {
+			if (shown) await page.getByTestId("digital-id-password-show").click();
+			await expect(input).toHaveAttribute("autocomplete", "off");
+			await expect(input).toHaveAttribute("autocorrect", "off");
+			await expect(input).toHaveAttribute("autocapitalize", "off");
+			await expect(input).toHaveAttribute("spellcheck", "false");
+		}
+	});
+	test("leaving with a digital ID held asks first", async ({ page }) => {
+		const editor = await openForm(page);
+		await chooseDigitalId(page);
+		await page.getByTestId("digital-id-continue").click();
+		await sign(page);
+		await page.getByTestId("signature-done").click();
+		// The ID is held and its mark not placed yet: nothing is on the
+		// page, but closing would drop the ID.
+		await expect(editor.getByTestId("fill-item")).toHaveCount(0);
+		await page.getByTestId("fill-close").click();
+		await expect(page.getByTestId("fill-leave")).toBeVisible();
+		await page.getByRole("button", { name: "Keep editing" }).click();
+		await expect(page.getByTestId("fill-leave")).toHaveCount(0);
+		await expect(editor).toBeVisible();
+		await page.getByTestId("fill-close").click();
+		await page.getByTestId("fill-discard").click();
+		await expect(editor).toHaveCount(0);
+	});
+	test("a prepared digital signature keeps its own box under DocMDP P=2", async ({
+		page,
+	}) => {
+		const editor = await openForm(page, "digital-id/mixed-certified.pdf");
+		await chooseDigitalId(page);
+		await page.getByTestId("digital-id-continue").click();
+		await sign(page);
+		await page.getByTestId("signature-done").click();
+		await editor.getByTestId("fill-sign-here").click();
+		const item = editor.locator(
+			'[data-testid="fill-item"][data-kind="digital"]',
+		);
+		await expect(item).toHaveCount(1);
+		await expect(item.getByTestId("fill-item-size")).toHaveCount(0);
+		const before = await item.getAttribute("style");
+		await item.press("ArrowRight");
+		await item.press("+");
+		await expect(item).toHaveAttribute("style", before ?? "");
+		const saved = await saveCopy(page);
+		const doc = await PDFDocument.load(saved.bytes);
+		const field = doc.getForm().getSignature("Prepared").acroField;
+		expect(field.dict.get(PDFName.of("Rect"))?.toString()).toBe(
+			"[ 60 100 260 180 ]",
+		);
+		expect(field.dict.get(PDFName.of("P"))).toBe(doc.getPage(0).ref);
+	});
+	test("a digital ID without a MAC warns before signing", async ({ page }) => {
+		await openForm(page);
+		await nextDigitalId(page, "rsa-nomac.p12");
+		await page.getByTestId("fill-tool-digital").click();
+		await page.getByTestId("digital-id-password").fill("wren");
+		await page.getByTestId("digital-id-unlock").click();
+		await expect(page.getByTestId("digital-id-warning")).toHaveText(
+			"This file has no integrity check, so it can't be told whether it was changed.",
+		);
+		await expect(page.getByTestId("digital-id-continue")).toBeEnabled();
+	});
+	for (const kind of ["unsigned", "signed"]) {
+		test(`a shadowed ${kind} PDF is refused before choosing a digital ID`, async ({
+			page,
+		}) => {
+			await openForm(page, `digital-id/shadow-${kind}.pdf`);
+			await page.getByTestId("fill-tool-digital").click();
+			await expect(page.getByTestId("digital-id-problem-text")).toHaveText(
+				"This PDF's structure is damaged or ambiguous, so it can't be signed safely.",
+			);
+			await expect(page.getByTestId("digital-id-password")).toHaveCount(0);
+		});
+	}
+	test("an invisible signature is added to a copy, and nothing of the ID is kept", async ({
+		page,
+	}) => {
+		const original = readFileSync("fixtures/features/form.pdf");
+		const id = readFileSync("fixtures/digital-id/rsa-unicode.p12");
+		const editor = await openForm(page);
+		await editor.getByLabel("fullname").fill("Ayesha Khan");
+		await chooseDigitalId(page, {
+			fixture: "rsa-unicode.p12",
+			password: "wrénøß",
+		});
+		await page.getByTestId("digital-id-invisible").click();
+		await page.getByTestId("digital-id-continue").click();
+		await expect(page.getByTestId("fill-hint")).toHaveText(
+			"Your digital signature will be added when you save.",
+		);
+		await expect(page.getByTestId("fill-save")).toHaveText(
+			"Save a signed copy",
+		);
+		await page.getByTestId("fill-save").click();
+		await expect(page.getByTestId("fill-signed-as")).toContainText(
+			"Signed as Test Signer rsa. There's no timestamp",
+		);
+		const download = page.waitForEvent("download");
+		await page.getByTestId("fill-save-go").click();
+		const file = await download;
+		const bytes = new Uint8Array(readFileSync(await file.path()));
+		// A new file beside the one opened, never over it.
+		expect(file.suggestedFilename()).toBe("form (signed).pdf");
+		await expect(page.getByTestId("fill-sign")).toHaveCount(0);
+		emit("e2e-invisible-rsa", bytes);
+		const text = latin1(bytes);
+		expect(text).toMatch(/\/Type\s*\/Sig\b/);
+		expect(text).toContain("/SubFilter /ETSI.CAdES.detached");
+		expect(text).toMatch(/\/Rect\s*\[\s*0\s+0\s+0\s+0\s*\]/);
+		// One signature, over the whole file but its own contents, made by
+		// the certificate's key.
+		expect(byteRanges(bytes)).toHaveLength(1);
+		expect(checkSignature(bytes, 0, "rsa.pem").covers).toBe(true);
+		// The form was filled in on the way.
+		expect(
+			(await PDFDocument.load(bytes))
+				.getForm()
+				.getTextField("fullname")
+				.getText(),
+		).toBe("Ayesha Khan");
+		expect(readFileSync("fixtures/features/form.pdf").equals(original)).toBe(
+			true,
+		);
+
+		// Nothing of the ID or its password is kept by the app.
+		const store = (await kept(page)).join("\n");
+		expect(store).not.toContain("wrénøß");
+		expect(store).not.toContain(JSON.stringify("wrénøß").slice(1, -1));
+		expect(store).not.toContain(`blob ${id.length}`);
+		expect(store).not.toContain("rsa-unicode");
+
+		// And it is let go: signing again asks for an ID from the start.
+		await page.getByTestId("tool-go").click();
+		await expect(page.getByTestId("fill-tool-digital")).toHaveAttribute(
+			"aria-pressed",
+			"false",
+		);
+		await expect(page.getByTestId("fill-save")).toHaveText("Save a copy");
+		await nextDigitalId(page, "rsa-aes256.p12");
+		await page.getByTestId("fill-tool-digital").click();
+		await expect(page.getByTestId("digital-id-password")).toBeVisible();
+		await expect(page.getByTestId("digital-id-summary")).toHaveCount(0);
+	});
+
+	test("a certified PDF offers invisible signing after refusing a new visible field", async ({
+		page,
+	}) => {
+		const editor = await openForm(page, "digital-id/mixed-certified.pdf");
+		await chooseDigitalId(page);
+		await page.getByTestId("digital-id-continue").click();
+		await sign(page);
+		await page.getByTestId("signature-done").click();
+		await editor.getByTestId("fill-page").nth(1).scrollIntoViewIfNeeded();
+		const target = await editor.getByTestId("fill-page").nth(1).boundingBox();
+		if (!target) throw new Error("no page");
+		await page.mouse.click(
+			target.x + target.width * 0.5,
+			target.y + target.height * 0.5,
+		);
+		await page.getByTestId("fill-save").click();
+		await page.getByTestId("fill-save-go").click();
+		await expect(page.getByTestId("digital-id-summary")).toBeVisible();
+		await expect(
+			page.getByText(
+				"This certified PDF cannot accept a new visible signature safely. Choose signing without a visible mark, or use an existing signature field.",
+			),
+		).toBeVisible();
+		await page.getByTestId("digital-id-invisible").click();
+		await page.getByTestId("digital-id-continue").click();
+		const saved = await saveCopy(page);
+		const original = readFileSync("fixtures/digital-id/mixed-certified.pdf");
+		expect(
+			Buffer.from(saved.bytes.subarray(0, original.length)).equals(original),
+		).toBe(true);
+		expect(byteRanges(saved.bytes)).toHaveLength(2);
+	});
+
+	test("a visible signature goes in the form's signature field with its caption", async ({
+		page,
+	}) => {
+		const editor = await openForm(page);
+		await chooseDigitalId(page);
+		await expect(page.getByTestId("digital-id-visible")).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+		await page.getByTestId("digital-id-continue").click();
+		// No signature kept yet: the pad makes one.
+		await expect(page.getByTestId("signature-pad")).toBeVisible();
+		await sign(page);
+		await page.getByTestId("signature-done").click();
+		await expect(page.getByTestId("fill-hint")).toContainText("Digital ID:");
+		await editor.getByTestId("fill-sign-here").click();
+		const item = editor.locator(
+			'[data-testid="fill-item"][data-kind="digital"]',
+		);
+		await expect(item).toHaveCount(1);
+		await expect(item.getByTestId("fill-digital-caption")).toContainText(
+			"Digitally signed by Test Signer rsa",
+		);
+		await expect(editor.getByTestId("fill-sign-here")).toHaveCount(0);
+		const placed = await placedBox(page, 0);
+		const saved = await saveCopy(page);
+		expect(saved.name).toBe("form (signed).pdf");
+		emit("e2e-field-rsa", saved.bytes);
+		const text = latin1(saved.bytes);
+		expect(text).toContain("/SubFilter /ETSI.CAdES.detached");
+		expect(byteRanges(saved.bytes)).toHaveLength(1);
+		expect(checkSignature(saved.bytes, 0, "rsa.pem").covers).toBe(true);
+		const doc = await PDFDocument.load(saved.bytes);
+		const field = doc.getForm().getSignature("signature");
+		const widget = field.acroField.getWidgets()[0];
+		// Signed in the form's own field, where it was.
+		const rect = widget.getRectangle();
+		expect(Math.abs(rect.x - 160)).toBeLessThan(1);
+		expect(Math.abs(rect.y - 520)).toBeLessThan(1);
+		expect(Math.abs(rect.width - 300)).toBeLessThan(1);
+		expect(Math.abs(rect.height - 50)).toBeLessThan(1);
+		expect(field.acroField.dict.toString()).toMatch(/\/V\s+\d+\s+0\s+R/);
+		expect(widget.getNormalAppearance()).toBeTruthy();
+		// The caption is drawn into the picture: no text of the library's.
+		expect(text).not.toMatch(/\/Caption\s+\d/);
+		const shown = await shownSignature(saved.bytes, 1);
+		expectSameBox(shown.box, placed);
+		expect(shown.up).toEqual([0, -1]);
+		expect(shown.right).toEqual([1, 0]);
+		await viewSigned(page, saved.bytes, 2, "field-rsa");
+	});
+
+	test("a visible signature can be placed anywhere, upright on a page turned on its side", async ({
+		page,
+	}) => {
+		const editor = await openForm(page);
+		await chooseDigitalId(page, {
+			fixture: "p256.p12",
+			signer: "Test Signer p256",
+		});
+		await page.getByTestId("digital-id-continue").click();
+		await sign(page);
+		await page.getByTestId("signature-done").click();
+		// The second page is turned a quarter clockwise.
+		await editor.getByTestId("fill-page").nth(1).scrollIntoViewIfNeeded();
+		const second = await editor.getByTestId("fill-page").nth(1).boundingBox();
+		if (!second) throw new Error("no page");
+		await page.mouse.click(
+			second.x + second.width * 0.3,
+			second.y + second.height * 0.3,
+		);
+		const item = editor.locator(
+			'[data-testid="fill-item"][data-kind="digital"]',
+		);
+		await expect(item).toHaveCount(1);
+		// One at a time: placing again moves it, never adds a second.
+		await expect(page.getByTestId("fill-again")).toHaveCount(0);
+		const placed = await placedBox(page, 1);
+		const saved = await saveCopy(page);
+		emit("e2e-rotated-p256", saved.bytes);
+		expect(latin1(saved.bytes)).toContain("/SubFilter /ETSI.CAdES.detached");
+		expect(byteRanges(saved.bytes)).toHaveLength(1);
+		expect(checkSignature(saved.bytes, 0, "p256.pem").covers).toBe(true);
+		const doc = await PDFDocument.load(saved.bytes);
+		expect(doc.getPage(1).getRotation().angle).toBe(90);
+		// Where it was put, reading upright as the page is shown.
+		const shown = await shownSignature(saved.bytes, 2);
+		expectSameBox(shown.box, placed);
+		expect(shown.up).toEqual([0, -1]);
+		expect(shown.right).toEqual([1, 0]);
+		await viewSigned(page, saved.bytes, 2, "rotated-p256", 2);
+	});
+
+	test("an expired certificate is said so, and can sign anyway", async ({
+		page,
+	}) => {
+		const editor = await openForm(page, "sample.pdf");
+		await nextDigitalId(page, "expired.p12");
+		await page.getByTestId("fill-tool-digital").click();
+		await page.getByTestId("digital-id-password").fill("wren");
+		await page.getByTestId("digital-id-unlock").click();
+		await expect(page.getByTestId("digital-id-warning")).toHaveText(
+			/^This certificate expired on .*2021.*\. Readers will show the signature as not valid\.$/,
+		);
+		await expect(page.getByTestId("digital-id-valid")).toContainText("2020");
+		const go = page.getByTestId("digital-id-continue");
+		await expect(go).toHaveText("Sign anyway");
+		await page.getByTestId("digital-id-invisible").click();
+		await go.click();
+		await expect(editor.getByTestId("fill-hint")).toHaveText(
+			"Your digital signature will be added when you save.",
+		);
+		const saved = await saveCopy(page);
+		expect(saved.name).toBe("sample (signed).pdf");
+		expect(byteRanges(saved.bytes)).toHaveLength(1);
+		expect(checkSignature(saved.bytes, 0, "expired.pem").covers).toBe(true);
+	});
+
+	test("a PDF already signed keeps its bytes and its first signature, and takes the digital signature alone", async ({
+		page,
+	}) => {
+		const original = new Uint8Array(
+			readFileSync("fixtures/digital-id/signed-once.pdf"),
+		);
+		const editor = await openForm(page, "digital-id/signed-once.pdf");
+		// A tick put on before the ID is chosen has to go first.
+		await editor.getByTestId("fill-tool-check").click();
+		const sheet = await editor.getByTestId("fill-page").first().boundingBox();
+		if (!sheet) throw new Error("no page");
+		await page.mouse.click(
+			sheet.x + sheet.width * 0.5,
+			sheet.y + sheet.height * 0.5,
+		);
+		await expect(editor.getByTestId("fill-item")).toHaveCount(1);
+		await chooseDigitalId(page);
+		await page.getByTestId("digital-id-invisible").click();
+		await page.getByTestId("digital-id-continue").click();
+		// The other tools wait, and the change already made has to go.
+		for (const kind of ["sign", "text", "check"])
+			await expect(editor.getByTestId(`fill-tool-${kind}`)).toBeDisabled();
+		await expect(page.getByTestId("fill-hint")).toHaveText(
+			"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.",
+		);
+		await page.getByTestId("fill-save").click();
+		await expect(page.getByTestId("fill-save-go")).toBeDisabled();
+		await page.keyboard.press("Escape");
+		await editor.getByTestId("fill-item").click();
+		await editor.getByTestId("fill-item-remove").click();
+		await expect(editor.getByTestId("fill-item")).toHaveCount(0);
+		await page.getByTestId("fill-save").click();
+		await expect(page.getByTestId("fill-save-ask")).toContainText(
+			"The earlier signature stays valid: only your digital signature is added.",
+		);
+		const download = page.waitForEvent("download");
+		await page.getByTestId("fill-save-go").click();
+		const bytes = new Uint8Array(readFileSync(await (await download).path()));
+		emit("e2e-twice-rsa", bytes);
+		// Every byte of the signed file is kept as it was; the new
+		// signature covers it and what was added after.
+		expect(
+			Buffer.from(bytes.subarray(0, original.length)).equals(
+				Buffer.from(original),
+			),
+		).toBe(true);
+		const ranges = byteRanges(bytes);
+		expect(ranges).toHaveLength(2);
+		expect(ranges[0]).toEqual(byteRanges(original)[0]);
+		// Both signatures verify: the first over the file as it was, the
+		// second over all of it.
+		expect(checkSignature(bytes, 0, "rsa.pem").covers).toBe(false);
+		expect(checkSignature(bytes, 1, "rsa.pem").covers).toBe(true);
+		expect(latin1(bytes.subarray(original.length))).toContain(
+			"/SubFilter /ETSI.CAdES.detached",
+		);
+
+		// Signed again from the same opened file: the bytes it holds are
+		// still the original's, not the copy just made.
+		await page.getByTestId("tool-go").click();
+		await chooseDigitalId(page);
+		await page.getByTestId("digital-id-invisible").click();
+		await page.getByTestId("digital-id-continue").click();
+		const again = await saveCopy(page);
+		expect(
+			Buffer.from(again.bytes.subarray(0, original.length)).equals(
+				Buffer.from(original),
+			),
+		).toBe(true);
+		expect(byteRanges(again.bytes)).toHaveLength(2);
+		expect(checkSignature(again.bytes, 1, "rsa.pem").covers).toBe(true);
+		await viewSigned(page, bytes, 1, "twice-rsa");
+	});
+
+	test("a PDF laid out for fast web view is signed, not refused as damaged", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await boot(page, {}, "?desktop");
+		await openTool(page, "sign");
+		await addFile(page, linearized(), "web.pdf");
+		await page.getByTestId("tool-go").click();
+		await expect(page.getByTestId("fill-sign")).toBeVisible();
+		await chooseDigitalId(page);
+		await page.getByTestId("digital-id-invisible").click();
+		await page.getByTestId("digital-id-continue").click();
+		const saved = await saveCopy(page);
+		expect(saved.name).toBe("web (signed).pdf");
+		expect(byteRanges(saved.bytes)).toHaveLength(1);
+		expect(checkSignature(saved.bytes, 0, "rsa.pem").covers).toBe(true);
+	});
+
+	test("a digital ID that can't sign, a locked PDF and a certified one are refused plainly", async ({
+		page,
+	}) => {
+		await openForm(page);
+		await nextDigitalId(page, "certs-only.p12");
+		await page.getByTestId("fill-tool-digital").click();
+		await page.getByTestId("digital-id-password").fill("wren");
+		await page.getByTestId("digital-id-unlock").click();
+		await expect(page.getByTestId("digital-id-problem-text")).toHaveText(
+			"This file has a certificate but no private key, so it can't sign. Export it again with the private key included.",
+		);
+		await page.getByTestId("digital-id-problem-close").click();
+		await expect(page.getByTestId("fill-tool-digital")).toHaveAttribute(
+			"aria-pressed",
+			"false",
+		);
+		await page.getByTestId("fill-close").click();
+
+		// Certified by its author with no changes allowed: refused before
+		// any digital ID is asked for.
+		await page.getByTestId("tools-back").click();
+		await page.getByTestId("tool-sign").click();
+		await addFile(page, "digital-id/certified-nochanges.pdf");
+		await page.getByTestId("tool-go").click();
+		await nextDigitalId(page, "rsa-aes256.p12");
+		await page.getByTestId("fill-tool-digital").click();
+		await expect(page.getByTestId("digital-id-problem-text")).toHaveText(
+			"This PDF was certified by its author with no changes allowed, so it can't be signed again.",
+		);
+		await expect(page.getByTestId("digital-id-password")).toHaveCount(0);
+		await page.getByTestId("digital-id-problem-close").click();
+		await expect(page.getByTestId("fill-tool-digital")).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await page.getByTestId("fill-close").click();
+
+		// A locked PDF: the same, from the start.
+		await page.getByTestId("tools-back").click();
+		await page.evaluate(() => {
+			window.__paperwrenTestDigitalId = undefined;
+		});
+		await page.getByTestId("tool-sign").click();
+		await nextPick(page, "viewer-regressions/locked.pdf");
+		await page.getByTestId("tool-add").click();
+		await page.getByTestId("tool-password").fill("wren");
+		await page.getByTestId("tool-unlock").click();
+		await expect(page.getByTestId("tool-file")).toHaveCount(1);
+		await page.getByTestId("tool-go").click();
+		await expect(page.getByTestId("fill-tool-digital")).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await page.getByTestId("fill-tool-digital").click({ force: true });
+		await expect(
+			page.getByText(
+				"This PDF is locked with a password. Remove the password first (Remove a password), then sign that copy.",
+			),
+		).toBeVisible();
+		await expect(page.getByTestId("digital-id-password")).toHaveCount(0);
+	});
 });

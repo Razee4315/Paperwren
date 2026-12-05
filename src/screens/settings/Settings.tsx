@@ -10,6 +10,8 @@ import {
 	forgetAllStamps,
 	loadSignatures,
 	loadStamps,
+	releaseSignatures,
+	releaseStamps,
 	restoreSignatures,
 	restoreStamps,
 } from "@/lib/signatures";
@@ -107,10 +109,16 @@ const LICENSES: Array<[string, string]> = [
 	// 3D models (.glb).
 	["three.js", "MIT"],
 	["pdf-lib (Cantoo fork)", "MIT"],
+	// Typed text saved in a handwriting face (handwriting.ts).
+	["fontkit (Cantoo fork)", "MIT"],
 	// The scanner's page finders and the runtime its network runs on.
 	["scanic", "MIT"],
 	["DocCornerNet (scanic-ml)", "MIT"],
 	["ONNX Runtime", "MIT"],
+	// Make text searchable (OCR): the engine and the language files in
+	// public/ocr, from tesseract-ocr/tessdata_fast.
+	["Tesseract (tesseract.js-core)", "Apache-2.0"],
+	["Tesseract language data (tessdata_fast)", "Apache-2.0"],
 	// HEIC photos where the system has no decoder (Windows).
 	["libheif, libde265 (libheif-js)", "LGPL-3.0"],
 	["pako", "MIT / Zlib"],
@@ -125,6 +133,11 @@ const LICENSES: Array<[string, string]> = [
 	["Cousine", "SIL OFL 1.1"],
 	// What pdf.js draws with when a PDF names a font it does not carry.
 	["Liberation Sans", "SIL OFL 1.1"],
+	// Handwriting faces for typed signatures (signature-fonts.css).
+	["Caveat", "SIL OFL 1.1"],
+	["Dancing Script", "SIL OFL 1.1"],
+	["Great Vibes", "SIL OFL 1.1"],
+	["Patrick Hand", "SIL OFL 1.1"],
 	["PDFium base-14 fonts (Foxit)", "BSD-3-Clause"],
 	["Adobe CMap resources", "BSD-3-Clause"],
 	["Tauri", "MIT / Apache-2.0"],
@@ -345,11 +358,19 @@ function SectionList({
 			`[data-testid="section-${current}"]`,
 		);
 		if (!row || !chip || row.scrollWidth <= row.clientWidth) return;
-		chip.scrollIntoView({
-			inline: "center",
-			block: "nearest",
-			behavior: scrollBehavior(),
-		});
+		// Scroll the row only. chip.scrollIntoView() also scrolls the page
+		// around it, and that stopped the smooth scroll to the section a
+		// chip had just started: on a phone the content did not move. The
+		// distance comes from the boxes on screen, so it is the same in a
+		// right-to-left language, where scrollLeft counts down from 0.
+		const box = row.getBoundingClientRect();
+		const at = chip.getBoundingClientRect();
+		const by =
+			at.left +
+			at.width / 2 -
+			(box.left + row.clientLeft + row.clientWidth / 2);
+		if (Math.abs(by) < 1) return;
+		row.scrollTo({ left: row.scrollLeft + by, behavior: scrollBehavior() });
 	}, [current]);
 	const go = (id: SectionId) => {
 		setCurrent(id);
@@ -839,6 +860,8 @@ export function SettingsScreen() {
 													await restoreSignatures(kept);
 													if (alive.current) setSignatureCount(kept.length);
 												}),
+											// The pictures go once Undo has.
+											onExpire: () => void releaseSignatures(kept),
 										});
 									})
 								}
@@ -871,6 +894,7 @@ export function SettingsScreen() {
 													await restoreStamps(kept);
 													if (alive.current) setStampCount(kept.length);
 												}),
+											onExpire: () => void releaseStamps(kept),
 										});
 									})
 								}

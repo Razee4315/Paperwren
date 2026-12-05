@@ -1,4 +1,6 @@
 //! The desktop window opens where, and as large as, it was left.
+//! (Only the first window, `main`. One opened while the app runs takes
+//! a step from the window it came from: `open_at`, windows.rs.)
 //!
 //! The configuration creates it hidden (`visible: false`); it is put
 //! back here, before anything is on screen, and then shown. Placing it
@@ -92,6 +94,22 @@ pub fn reachable(place: &Place, screens: &[Screen]) -> bool {
 /// that word has not come by SHOW_FALLBACK. Told at once (and aborted if
 /// not yet started), it finishes without spawning a dedicated OS thread.
 pub fn open<R: Runtime>(window: &WebviewWindow<R>, store_dir: Option<&Path>) {
+    let saved = store_dir
+        .and_then(|dir| store::get(dir, PLACE_KEY).ok())
+        .as_ref()
+        .and_then(place_of);
+    open_at(window, store_dir, saved.as_ref());
+}
+
+/// The same for a window given its place: painted, put at `place` (when
+/// there is one), then shown. A window opened while the app runs takes
+/// a step from the one it came from (windows.rs), not the stored place:
+/// two windows would open on top of each other.
+pub fn open_at<R: Runtime>(
+    window: &WebviewWindow<R>,
+    store_dir: Option<&Path>,
+    place: Option<&Place>,
+) {
     let shown = Arc::new((Mutex::new(false), Condvar::new()));
     let fallback = {
         let shown = Arc::clone(&shown);
@@ -112,10 +130,9 @@ pub fn open<R: Runtime>(window: &WebviewWindow<R>, store_dir: Option<&Path>) {
 
     if let Some(dir) = store_dir {
         paint(window, dir);
-        let saved = store::get(dir, PLACE_KEY).ok();
-        if let Some(place) = saved.as_ref().and_then(place_of) {
-            put_back(window, &place);
-        }
+    }
+    if let Some(place) = place {
+        put_back(window, place);
     }
 
     // Only a show that worked is told: after a failed one the helper

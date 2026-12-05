@@ -41,6 +41,9 @@ export interface ToolFile {
 	password?: string;
 	/** PDFs: what a copy of it will not keep, to say before saving one. */
 	protection?: Protection | null;
+	/** Pictures: its pages as JPEG or PNG, read when it came in, so a
+	 * picture nothing here can read is refused then (pagePictures). */
+	pictures?: Array<{ bytes: Uint8Array; type: "jpg" | "png" }>;
 	/** Where it was read from, so a copy is never saved over it. */
 	reopen?: Reopen;
 }
@@ -150,6 +153,20 @@ export function useToolFiles(
 					bytes,
 					reopen: request.reopen,
 				};
+				if (takes === "image") {
+					// Read now: a HEIC, TIFF or SVG this device cannot draw is
+					// refused here, not after "Make a PDF".
+					const { pagePictures } = await import("./pagePictures");
+					const pictures = await pagePictures(bytes, request.name).catch(
+						() => null,
+					);
+					if (!alive.current) return;
+					if (!pictures) {
+						toast(t("{name} isn't a picture", { name: request.name }));
+						return;
+					}
+					file.pictures = pictures;
+				}
 				if (format === "pdf" && takes !== "image") {
 					let tried: string | undefined;
 					const { ToolError, pdfInfo, pdfProtection } = await import(
@@ -419,12 +436,15 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 			return saved;
 		} catch (err) {
 			if (!alive.current) return null;
+			const said = err as { reason?: unknown; file?: unknown } | null;
 			const message =
-				err instanceof Error &&
-				"reason" in err &&
-				(err as { reason?: unknown }).reason === "password"
+				err instanceof Error && said?.reason === "password"
 					? t("This PDF's password is needed to save a copy")
-					: t("Couldn't save a copy");
+					: err instanceof Error &&
+							said?.reason === "unread" &&
+							typeof said.file === "string"
+						? t("{name} couldn't be read", { name: said.file })
+						: t("Couldn't save a copy");
 			setError(message);
 			toast(message);
 			return null;
@@ -635,6 +655,58 @@ export function CopyNote({ files }: { files: ToolFile[] }) {
 			{notes.map((note) => (
 				<p key={note} className={s.copyNote} data-testid="copy-note">
 					{note}
+				</p>
+			))}
+		</>
+	);
+}
+
+/** Whether a file's bytes hold a digital signature, once looked at to
+ * the end. Kept with the bytes, so a list that changes does not look at
+ * the same file again. */
+const signedBytes = new WeakMap<Uint8Array, boolean>();
+
+/** The names of the files picked that carry a digital signature. Looked
+ * for in slices, so a large file does not hold up the panel. */
+function useSignedNames(files: ToolFile[]): string[] {
+	const [names, setNames] = useState<string[]>([]);
+	useEffect(() => {
+		let live = true;
+		(async () => {
+			const found: string[] = [];
+			for (const file of files) {
+				let signed = signedBytes.get(file.bytes);
+				if (signed === undefined) {
+					const { digitallySignedSliced } = await import("@/lib/pdfTools");
+					signed = await digitallySignedSliced(file.bytes, () => !live);
+					// Stopped part way: not an answer to keep.
+					if (!live) return;
+					signedBytes.set(file.bytes, signed);
+				}
+				if (signed && !found.includes(file.name)) found.push(file.name);
+			}
+			if (live) setNames(found);
+		})().catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [files]);
+	return names;
+}
+
+/** A copy of a digitally signed PDF no longer matches its signature:
+ * said before the tool runs, once for each such file. The file itself
+ * is not touched, and stays signed. */
+export function SignedNote({ files }: { files: ToolFile[] }) {
+	const names = useSignedNames(files);
+	return (
+		<>
+			{names.map((name) => (
+				<p key={name} className={s.copyNote} data-testid="signed-note">
+					{t(
+						"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.",
+						{ name },
+					)}
 				</p>
 			))}
 		</>

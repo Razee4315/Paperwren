@@ -50,6 +50,7 @@ import {
 	lazy,
 	useContext,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -61,7 +62,7 @@ import {
 	FileList,
 	Go,
 	PageThumb,
-	type ToolFile,
+	SignedNote,
 	usePdf,
 	useRun,
 	useToolFiles,
@@ -113,9 +114,20 @@ function standardText(text: string): boolean {
 	return /^[ -~\u00a0-\u00ff–—‘’“”•…€]*$/.test(text);
 }
 
+/** Arabic-Indic and Persian digits as 0-9: an Urdu or Arabic keyboard
+ * types them, and the reader means the same number. */
+function plainDigits(text: string): string {
+	return text
+		.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
+		.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+}
+
+/** Kept in step with parsePages in lib/pdfTools, which the tests read:
+ * importing that here would load the PDF tools with the hub. */
 function parsePages(text: string, count: number): number[] | null {
 	const out: number[] = [];
-	for (const part of text.split(/[,;\s]+/).filter(Boolean)) {
+	const plain = plainDigits(text).replace(/[،؛]/g, ",");
+	for (const part of plain.split(/[,;\s]+/).filter(Boolean)) {
 		const m = /^(\d*)\s*[-–]\s*(\d*)$/.exec(part) ?? /^(\d+)$/.exec(part);
 		if (!m) return null;
 		const from = Number(m[1] || 1);
@@ -484,15 +496,20 @@ interface ToolProps {
 }
 
 /** `copy` is false for a tool whose result is not a copy of the PDF
- * (pictures of its pages), or that is about its password itself. */
+ * (pictures of its pages), or that is about its password itself.
+ * `rewrites` is false where no new PDF is written (pictures of its
+ * pages), or where the editor says it when saving (Fill & sign, Mark
+ * up); every other copy breaks a digital signature. */
 function OnePdf({
 	kit,
 	copy = true,
+	rewrites = true,
 	disabled = false,
 	onRemove,
 }: {
 	kit: ReturnType<typeof useToolFiles>;
 	copy?: boolean;
+	rewrites?: boolean;
 	disabled?: boolean;
 	onRemove?: (key: number) => void;
 }) {
@@ -506,6 +523,7 @@ function OnePdf({
 				onRemove={onRemove}
 			/>
 			{kit.dialog}
+			{rewrites && <SignedNote files={kit.files} />}
 			{copy && <CopyNote files={kit.files} />}
 		</>
 	);
@@ -546,7 +564,7 @@ function SignTool({ file, onOpen }: ToolProps) {
 	const signed = useSigned(picked?.bytes);
 	return (
 		<>
-			<OnePdf kit={kit} />
+			<OnePdf kit={kit} rewrites={false} />
 			<div className={s.signGuide}>
 				{doc && (
 					<div className={s.previewPage}>
@@ -625,7 +643,7 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 	const store = useDocMarks(key, picked?.name ?? "", !picked?.password);
 	return (
 		<>
-			<OnePdf kit={kit} />
+			<OnePdf kit={kit} rewrites={false} />
 			{picked && (
 				<Go
 					label={doc ? t("Open editor") : t("Opening…")}
@@ -1079,6 +1097,7 @@ function MergeTool({ file, onOpen }: ToolProps) {
 		<>
 			<FileList kit={kit} several addLabel={t("Add PDFs")} disabled={running} />
 			{kit.dialog}
+			<SignedNote files={kit.files} />
 			<CopyNote files={kit.files} />
 			{kit.files.length < 2 && (
 				<p className={s.hint}>{t("Add at least two PDFs to continue.")}</p>
@@ -1199,6 +1218,52 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 	// the tool goes.
 	const [savedOrder, setSavedOrder] = useState<typeof order>(null);
 	useLeaveGuard(changed && order !== savedOrder);
+	// The page actions show only while pages are selected. When the
+	// button with keyboard focus goes away or turns off, focus moves to
+	// one that stays in the toolbar, never to the page.
+	const bar = useRef<HTMLDivElement>(null);
+	const refocus = useRef<string | null>(null);
+	const keepFocus = (selector: string) => {
+		if (bar.current?.contains(document.activeElement))
+			refocus.current = selector;
+	};
+	useLayoutEffect(() => {
+		const want = refocus.current;
+		if (!want) return;
+		refocus.current = null;
+		const there = bar.current?.querySelector<HTMLButtonElement>(want);
+		const to =
+			there && !there.disabled
+				? there
+				: bar.current?.querySelector<HTMLButtonElement>("[data-select]");
+		to?.focus();
+	});
+	// Tapping the first page in (or the last out) adds (or takes away) a
+	// row or two of actions above the pages. The view moves by as much,
+	// so the page just tapped stays under the finger.
+	// Measured on screen, not as a height: where the browser's own scroll
+	// anchoring has already kept the pages still, nothing more is moved.
+	const gridAt = useRef<number | null>(null);
+	/** Where the pages start on screen: the end of the hint above them. */
+	const gridTop = () =>
+		bar.current?.nextElementSibling?.getBoundingClientRect().bottom ?? null;
+	useLayoutEffect(() => {
+		const before = gridAt.current;
+		if (before === null) return;
+		gridAt.current = null;
+		const by = Math.round((gridTop() ?? before) - before);
+		if (!by) return;
+		// The screen scrolls on a phone; a desktop window scrolls the page.
+		const main = bar.current?.closest("main");
+		const box =
+			main && main.scrollHeight > main.clientHeight
+				? main
+				: document.scrollingElement;
+		box?.scrollBy({ top: by, behavior: "instant" });
+	});
+	const any = selected.size > 0;
+	const first = sel[0] === 0;
+	const last = sel[sel.length - 1] === pages.length - 1;
 	return (
 		<>
 			<OnePdf
@@ -1208,7 +1273,12 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 			/>
 			{doc && picked && (
 				<>
-					<div className={s.actions} role="toolbar" aria-label={t("Pages")}>
+					<div
+						ref={bar}
+						className={s.actions}
+						role="toolbar"
+						aria-label={t("Pages")}
+					>
 						<Button
 							variant="ghost"
 							onClick={() =>
@@ -1218,61 +1288,73 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 										: new Set(pages.map((_, i) => i)),
 								)
 							}
+							data-select=""
 						>
 							{selected.size === pages.length
 								? t("Select none")
 								: t("Select all")}
 						</Button>
-						<Button
-							variant="secondary"
-							disabled={!selected.size}
-							onClick={() => turn(-90)}
-						>
-							<RotateCcw size={18} />
-							{t("Turn left")}
-						</Button>
-						<Button
-							variant="secondary"
-							disabled={!selected.size}
-							onClick={() => turn(90)}
-							data-testid="tool-turn-right"
-						>
-							<RotateCw size={18} />
-							{t("Turn right")}
-						</Button>
-						<Button
-							variant="ghost"
-							disabled={!selected.size || sel[0] === 0}
-							onClick={() => shift(-1)}
-							data-testid="tool-earlier"
-						>
-							{t("Earlier")}
-						</Button>
-						<Button
-							variant="ghost"
-							disabled={
-								!selected.size || sel[sel.length - 1] === pages.length - 1
-							}
-							onClick={() => shift(1)}
-						>
-							{t("Later")}
-						</Button>
-						<Button
-							variant="danger"
-							disabled={!selected.size || selected.size === pages.length}
-							onClick={() => {
-								change(pages.filter((_, i) => !selected.has(i)));
-								setSelected(new Set());
-							}}
-							data-testid="tool-delete"
-						>
-							<Trash2 size={18} />
-							{t("Take out")}
-						</Button>
+						{/* Shown only with pages selected: turned off, they looked
+						 * more ready to press than Select all. */}
+						{any && (
+							<>
+								<Button variant="secondary" onClick={() => turn(-90)}>
+									<RotateCcw size={18} />
+									{t("Turn left")}
+								</Button>
+								<Button
+									variant="secondary"
+									onClick={() => turn(90)}
+									data-testid="tool-turn-right"
+								>
+									<RotateCw size={18} />
+									{t("Turn right")}
+								</Button>
+								<Button
+									variant="ghost"
+									disabled={first}
+									onClick={() => {
+										// At the front now: Later is the way back.
+										if (sel[0] === 1) keepFocus("[data-later]");
+										shift(-1);
+									}}
+									data-testid="tool-earlier"
+									data-earlier=""
+								>
+									{t("Earlier")}
+								</Button>
+								<Button
+									variant="ghost"
+									disabled={last}
+									onClick={() => {
+										if (sel[sel.length - 1] === pages.length - 2)
+											keepFocus("[data-earlier]");
+										shift(1);
+									}}
+									data-later=""
+								>
+									{t("Later")}
+								</Button>
+								<Button
+									variant="danger"
+									disabled={selected.size === pages.length}
+									onClick={() => {
+										keepFocus("[data-select]");
+										change(pages.filter((_, i) => !selected.has(i)));
+										setSelected(new Set());
+									}}
+									data-testid="tool-delete"
+								>
+									<Trash2 size={18} />
+									{t("Take out")}
+								</Button>
+							</>
+						)}
 						{changed && (
 							<Button
 								variant="ghost"
 								onClick={() => {
+									keepFocus("[data-select]");
 									setOrder(null);
 									setSelected(new Set());
 								}}
@@ -1290,14 +1372,16 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 						doc={doc}
 						order={pages}
 						selected={selected}
-						onToggle={(i) =>
+						onToggle={(i) => {
+							const only = selected.size === 1 && selected.has(i);
+							if (!selected.size || only) gridAt.current = gridTop();
 							setSelected((was) => {
 								const next = new Set(was);
 								if (next.has(i)) next.delete(i);
 								else next.add(i);
 								return next;
-							})
-						}
+							});
+						}}
 					/>
 				</>
 			)}
@@ -1309,12 +1393,12 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 				onClick={async () => {
 					const savingOrder = order;
 					const done = await run(async () => {
-						const { buildPdf } = await import("@/lib/pdfTools");
+						const { organizePdf } = await import("@/lib/pdfTools");
 						return {
 							name: copyName(picked.name, t("organized")),
-							bytes: await buildPdf(
-								[picked],
-								pages.map((p) => ({ file: 0, page: p.page, turn: p.turn })),
+							bytes: await organizePdf(
+								picked,
+								pages.map((p) => ({ page: p.page, turn: p.turn })),
 							),
 							mime: PDF,
 						};
@@ -1340,7 +1424,7 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 	// A range still being typed ("1-", "3,") is not called wrong until the
 	// field is left; one that cannot become right ("9" of 3 pages) is
 	// said at once, as the disabled button needs a reason.
-	const unfinished = /[-,\s]$/.test(which);
+	const unfinished = /[-,\s،؛]$/.test(which);
 	const wrongRange = !!which && !list && (touched || !unfinished);
 	return (
 		<>
@@ -1397,9 +1481,7 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 				onClick={() =>
 					run(async () => {
 						if (!list) throw new Error("no pages");
-						const { buildPdf, open: openPdfDoc } = await import(
-							"@/lib/pdfTools"
-						);
+						const { buildPdf, splitPdf } = await import("@/lib/pdfTools");
 						if (!each)
 							return {
 								name: copyName(picked.name, t("pages")),
@@ -1410,20 +1492,13 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 								mime: PDF,
 							};
 						const [stem] = splitName(picked.name);
-						const [{ PDFDocument }, { zipSync }] = await Promise.all([
-							import("@cantoo/pdf-lib"),
+						const [{ zipSync }, split] = await Promise.all([
 							import("fflate"),
+							splitPdf(picked, list),
 						]);
-						const source = await openPdfDoc(picked.bytes, picked.password);
 						const parts: Record<string, Uint8Array> = {};
-						for (const page of list) {
-							const out = await PDFDocument.create();
-							const [copied] = await out.copyPages(source, [page]);
-							if (!copied) continue;
-							out.addPage(copied);
-							parts[`${stem} - ${t("page {n}", { n: page + 1 })}.pdf`] =
-								await out.save();
-						}
+						for (const { page, bytes } of split)
+							parts[`${stem} - ${t("page {n}", { n: page + 1 })}.pdf`] = bytes;
 						return {
 							name: copyName(picked.name, t("pages"), ".zip"),
 							bytes: zipSync(parts, { level: 0 }),
@@ -1434,36 +1509,6 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 			/>
 		</>
 	);
-}
-
-/** A picture's pixels as a JPEG or a PNG, the two a PDF can hold: a
- * JPEG or PNG is kept as it is; anything else is drawn into a JPEG. */
-async function asPageImage(
-	file: ToolFile,
-): Promise<{ bytes: Uint8Array; type: "jpg" | "png" }> {
-	const b = file.bytes;
-	if (b[0] === 0xff && b[1] === 0xd8) return { bytes: b, type: "jpg" };
-	if (b[0] === 0x89 && b[1] === 0x50) return { bytes: b, type: "png" };
-	const bitmap = await createImageBitmap(new Blob([b as BlobPart]));
-	const canvas = document.createElement("canvas");
-	try {
-		canvas.width = bitmap.width;
-		canvas.height = bitmap.height;
-		const ctx = canvas.getContext("2d");
-		if (!ctx) throw new Error("no canvas");
-		ctx.fillStyle = "#fff";
-		ctx.fillRect(0, 0, canvas.width, canvas.height);
-		ctx.drawImage(bitmap, 0, 0);
-		const blob = await new Promise<Blob | null>((done) =>
-			canvas.toBlob(done, "image/jpeg", 0.92),
-		);
-		if (!blob) throw new Error("no picture");
-		return { bytes: new Uint8Array(await blob.arrayBuffer()), type: "jpg" };
-	} finally {
-		bitmap.close();
-		canvas.width = 0;
-		canvas.height = 0;
-	}
 }
 
 function ImagesTool({ file, onOpen }: ToolProps) {
@@ -1525,12 +1570,18 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 				running={running}
 				onClick={() =>
 					run(async () => {
-						const { imagesToPdf } = await import("@/lib/pdfTools");
+						const [{ imagesToPdf }, { pagePictures }] = await Promise.all([
+							import("@/lib/pdfTools"),
+							import("./pagePictures"),
+						]);
 						const pictures: Array<{ bytes: Uint8Array; type: "jpg" | "png" }> =
 							[];
-						for (const item of kit.files) {
-							pictures.push(await asPageImage(item));
-						}
+						// Read when each came in; a TIFF gives a page for each of its own.
+						for (const item of kit.files)
+							pictures.push(
+								...(item.pictures ??
+									(await pagePictures(item.bytes, item.name))),
+							);
 						return {
 							name: copyName(kit.files[0].name, t("pictures"), ".pdf"),
 							bytes: await imagesToPdf(pictures, paper, {
@@ -1559,7 +1610,7 @@ function PicturesTool({ file, onOpen }: ToolProps) {
 	const wrongRange = !!which.trim() && !list;
 	return (
 		<>
-			<OnePdf kit={kit} copy={false} disabled={running} />
+			<OnePdf kit={kit} copy={false} rewrites={false} disabled={running} />
 			{picked && (
 				<>
 					<label className={s.label} htmlFor="tool-pictures-field">
@@ -1679,7 +1730,8 @@ function NumbersTool({ file, onOpen }: ToolProps) {
 	const fullPattern = standardText(words) ? words : "{n} / {total}";
 	const pattern = style === "n" ? "{n}" : fullPattern;
 	// A whole number from 1, as typed.
-	const first = /^\d{1,6}$/.test(start.trim()) ? Number(start) : 0;
+	const startAt = plainDigits(start.trim());
+	const first = /^\d{1,6}$/.test(startAt) ? Number(startAt) : 0;
 	return (
 		<>
 			<OnePdf kit={kit} disabled={running} />

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { PDFDocument } from "@cantoo/pdf-lib";
+import { PDFDocument, PDFHexString } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { boot, openFixture } from "./helpers";
@@ -94,6 +94,56 @@ test.describe("read text", () => {
 		expect(text.replace(/\s+/g, " ")).toContain("old bridge");
 	});
 
+	test("a signed scan asks before its searchable copy is saved", async ({
+		page,
+	}) => {
+		await boot(page);
+		// A signature dictionary as a signed file carries one. Its bytes
+		// are not really signed: the app looks only for its /ByteRange,
+		// which is never inside an object stream.
+		const doc = await PDFDocument.load(await scan(page));
+		doc.context.register(
+			doc.context.obj({
+				Type: "Sig",
+				Filter: "Adobe.PPKLite",
+				SubFilter: "adbe.pkcs7.detached",
+				ByteRange: [0, 0, 0, 0],
+				Contents: PDFHexString.of("00"),
+			}),
+		);
+		await openTool(
+			page,
+			await doc.save({ useObjectStreams: false }),
+			"signed.pdf",
+		);
+		await page.getByTestId("read-start").click();
+		await expect(page.getByTestId("read-save-pdf")).toBeVisible({
+			timeout: 90_000,
+		});
+		let saved = false;
+		page.on("download", () => {
+			saved = true;
+		});
+		await page.getByTestId("read-save-pdf").click();
+		const ask = page.getByTestId("read-signed-warning");
+		await expect(ask).toContainText(
+			"This PDF has a digital signature. A changed copy won't keep it valid.",
+		);
+		await expect(ask).toContainText(
+			"A new PDF is made; the file you opened stays as it was.",
+		);
+		// Cancelled: nothing is saved.
+		await ask.getByRole("button", { name: "Cancel" }).click();
+		await expect(ask).toHaveCount(0);
+		expect(saved).toBe(false);
+		await page.getByTestId("read-save-pdf").click();
+		const download = page.waitForEvent("download");
+		await page.getByTestId("read-signed-save").click();
+		expect((await download).suggestedFilename()).toBe(
+			"signed (searchable).pdf",
+		);
+	});
+
 	test("the words can be saved as a text file", async ({ page }) => {
 		await boot(page);
 		await openTool(
@@ -107,6 +157,11 @@ test.describe("read text", () => {
 		});
 		// A PDF's own words need no reading, and no searchable copy.
 		await expect(page.getByTestId("read-save-pdf")).toHaveCount(0);
+		// A read page keeps its number, and says it is read.
+		const chips = page.getByTestId("read-pages").getByRole("button");
+		await expect(chips).toHaveCount(3);
+		await expect(chips.nth(1)).toHaveAccessibleName("Page 2, read");
+		await expect(chips.nth(1)).toHaveText("2");
 		const saved = page.waitForEvent("download");
 		await page.getByTestId("read-save-text").click();
 		const file = await saved;

@@ -1,0 +1,78 @@
+# DRAFT. Not submitted to F-Droid and never run through `fdroid build`.
+#
+# A starting point for issue #25, in fdroiddata's metadata format. It
+# follows the clean build in docs/development.md ("F-Droid and
+# IzzyOnDroid"), which also lists the open questions: the scanner
+# model's licence, the prebuilt wasm parts, and signing keys. Lines
+# marked TODO are guesses to check against fdroiddata's current
+# recipes before anything is sent.
+
+Categories:
+  - Reading
+License: MIT
+SourceCode: https://github.com/Razee4315/Paperwren
+IssueTracker: https://github.com/Razee4315/Paperwren/issues
+Changelog: https://github.com/Razee4315/Paperwren/releases
+
+AutoName: Paperwren
+
+RepoType: git
+Repo: https://github.com/Razee4315/Paperwren.git
+
+Builds:
+  # arm64 only. An armv7 or x86_64 entry needs its own versionCode,
+  # for example by adding the ABI number to the end, and its own
+  # `--target`. TODO: if F-Droid should publish our signed APK instead
+  # (reproducible build), the versionCode must match the GitHub APK.
+  - versionName: 1.12.0
+    versionCode: 1012000
+    commit: v1.12.0
+    sudo:
+      - apt-get update
+      - apt-get install -y openjdk-17-jdk-headless
+      # TODO: Node 22. Debian's Node is older; find how fdroiddata
+      # provides a newer Node today.
+    output: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+    srclibs:
+      - rustup@1.28.2
+    prebuild:
+      - $$rustup$$/rustup-init.sh -y --default-toolchain none --profile minimal
+      - source $HOME/.cargo/env
+      # The version CI builds with, from rust-toolchain.toml.
+      - rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --target aarch64-linux-android
+      # Built from source instead of the binary in @tauri-apps/cli.
+      # Keep the version equal to the one in package-lock.json.
+      - cargo install tauri-cli --version 2.12.6 --locked
+      - npm ci --ignore-scripts
+    # TODO: node_modules holds prebuilt binaries (esbuild, Rollup, Biome)
+    # and the wasm parts listed in docs/development.md. Check how
+    # fdroiddata treats npm builds before choosing scanignore or
+    # scandelete here.
+    scanignore:
+      - node_modules
+    build:
+      - source $HOME/.cargo/env
+      - export ANDROID_HOME=$$SDK$$ NDK_HOME=$$NDK$$
+      - export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+      # TODO: check that Tauri's Android build keeps these flags.
+      - export RUSTFLAGS="--remap-path-prefix=$PWD=."
+      - cargo tauri icon assets/brand/app-icon.svg --output src-tauri/icons
+      - cargo tauri icon assets/brand/app-icon-foreground.svg --output .tauri-icons-android
+      # Started through cargo, the generated Gradle project calls
+      # `cargo tauri` too, not the npm binary.
+      - cargo tauri android init --ci
+      - node scripts/patch-android-icons.mjs
+      - node scripts/install-android.mjs
+      # No patch-android-signing.mjs: F-Droid signs the APK itself, so
+      # the release APK stays unsigned.
+      - cargo tauri android build --apk --target aarch64 --ci
+    ndk: 28.2.13676358
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+# TODO: no tracked file states the versionCode; Tauri derives it from
+# the version (major * 1000000 + minor * 1000 + patch). Either write
+# bundle.android.versionCode into tauri.android.conf.json at each
+# release and point UpdateCheckData at it, or find another way.
+CurrentVersion: 1.12.0
+CurrentVersionCode: 1012000

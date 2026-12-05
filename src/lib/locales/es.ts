@@ -525,7 +525,6 @@ export const es: Table = {
 	"Fill & sign": "Rellenar y firmar",
 	"Fill in its form, sign it, add text or a date":
 		"Rellena su formulario, fírmalo, añade texto o una fecha",
-	"Forget this signature": "Olvidar esta firma",
 	Initials: "Iniciales",
 	"Its author doesn't allow changes": "Su autor no permite cambios",
 	"Keep editing": "Seguir editando",
@@ -544,7 +543,6 @@ export const es: Table = {
 		"No se encontró ninguna firma en esa imagen",
 	"Your stamp": "Tu sello",
 	"New stamp": "Nuevo sello",
-	"Forget this stamp": "Olvidar este sello",
 	"Forget kept stamps": "Olvidar los sellos guardados",
 	"Stamps forgotten": "Sellos olvidados",
 	"Kept only on this device": "Guardado solo en este dispositivo",
@@ -1333,6 +1331,66 @@ export const es: Table = {
 		"Paperwren no tiene permiso para cambiar el nombre de este archivo",
 	"That's the file you have open. Choose another name.":
 		"Es el archivo que tienes abierto. Elige otro nombre.",
+	"This certified PDF cannot accept a new visible signature safely. Choose signing without a visible mark, or use an existing signature field.":
+		"Este PDF certificado no puede aceptar una nueva firma visible de forma segura. Elige firmar sin una marca visible o usa un campo de firma existente.",
+	"This signature field has signing rules or locks that Paperwren can't safely follow.":
+		"Este campo de firma tiene reglas o bloqueos que Paperwren no puede seguir de forma segura.",
+	"This file has no integrity check, so it can't be told whether it was changed.":
+		"Este archivo no tiene una comprobación de integridad, así que no se puede saber si fue modificado.",
+	"Choose your digital ID (.pfx or .p12)": "Elige tu ID digital (.pfx o .p12)",
+	"Digital IDs": "IDs digitales",
+	"All files": "Todos los archivos",
+	"Sign with a digital ID": "Firmar con un ID digital",
+	"Digital ID": "ID digital",
+	"Digital ID password": "Contraseña del ID digital",
+	Continue: "Continuar",
+	"Signed as": "Firmante",
+	"Issued by": "Emitido por",
+	"Made by its owner (self-signed)": "Creado por su propietario (autofirmado)",
+	"Valid from {from} to {until}": "Válido del {from} al {until}",
+	"This certificate expired on {date}. Readers will show the signature as not valid.":
+		"Este certificado caducó el {date}. Los lectores de PDF mostrarán la firma como no válida.",
+	"This certificate isn't valid until {date}. Readers will show the signature as not valid.":
+		"Este certificado no es válido hasta el {date}. Los lectores de PDF mostrarán la firma como no válida.",
+	"This certificate isn't meant for signing documents. Readers may not accept the signature.":
+		"Este certificado no está pensado para firmar documentos. Es posible que los lectores de PDF no acepten la firma.",
+	"Readers show who signed only if they've been told to trust this certificate.":
+		"Los lectores de PDF solo muestran quién firmó si se les ha indicado que confíen en este certificado.",
+	"Whether the signature is trusted is decided by the app that opens the PDF, not by Paperwren.":
+		"Si la firma es de confianza lo decide la aplicación que abre el PDF, no Paperwren.",
+	"There's no timestamp: the signing time comes from this device's clock.":
+		"No hay sello de tiempo: la hora de la firma es la del reloj de este dispositivo.",
+	"Show it on the page": "Mostrarla en la página",
+	"No mark on the page": "Sin marca en la página",
+	"Sign anyway": "Firmar de todos modos",
+	"Use a different digital ID": "Usar otro ID digital",
+	"Digitally signed by {name}": "Firmado digitalmente por {name}",
+	"This file isn't a digital ID.": "Este archivo no es un ID digital.",
+	"This digital ID is protected in a way Paperwren can't open. Export it again with AES-256 or TripleDES.":
+		"Este ID digital está protegido de una forma que Paperwren no puede abrir. Vuelve a exportarlo con AES-256 o TripleDES.",
+	"This file has a certificate but no private key, so it can't sign. Export it again with the private key included.":
+		"Este archivo tiene un certificado pero no la clave privada, así que no puede firmar. Vuelve a exportarlo incluyendo la clave privada.",
+	"Paperwren signs with RSA and ECDSA keys (P-256, P-384, P-521). This digital ID uses another kind.":
+		"Paperwren firma con claves RSA y ECDSA (P-256, P-384, P-521). Este ID digital usa otro tipo.",
+	"The key and the certificate in this file don't belong together.":
+		"La clave y el certificado de este archivo no se corresponden.",
+	"This PDF is locked with a password. Remove the password first (Remove a password), then sign that copy.":
+		"Este PDF está protegido con contraseña. Quita primero la contraseña (Quitar una contraseña) y luego firma esa copia.",
+	"This PDF was certified by its author with no changes allowed, so it can't be signed again.":
+		"El autor certificó este PDF sin permitir cambios, así que no se puede volver a firmar.",
+	"This PDF's structure is damaged or ambiguous, so it can't be signed safely.":
+		"La estructura de este PDF está dañada o es ambigua, así que no se puede firmar de forma segura.",
+	"Couldn't sign the copy": "No se pudo firmar la copia",
+	"Your digital signature will be added when you save.":
+		"Tu firma digital se añadirá al guardar.",
+	"Save a signed copy": "Guardar una copia firmada",
+	"Signing…": "Firmando…",
+	"Signed as {name}. There's no timestamp: the time comes from this device's clock.":
+		"Firmado como {name}. No hay sello de tiempo: la hora es la del reloj de este dispositivo.",
+	"The earlier signature stays valid: only your digital signature is added.":
+		"La firma anterior sigue siendo válida: solo se añade tu firma digital.",
+	"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.":
+		"En un PDF ya firmado solo se puede añadir la firma digital, para que la firma anterior siga siendo válida. Quita primero tus otros cambios.",
 	"The copy will open without a password. To lock it again, use Add a password.":
 		"La copia se abrirá sin contraseña. Para protegerla de nuevo, usa «Añadir una contraseña».",
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
@@ -1343,8 +1401,11 @@ export const es: Table = {
 		"Ya hay un trabajo de impresión en curso",
 	"No results. Try different words or turn off search options.":
 		"Sin resultados. Prueba otras palabras o desactiva las opciones de búsqueda.",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"“{name}” tiene una firma digital. La copia no la mantendrá válida. El archivo original no cambia.",
 	"Hide highlights": "Ocultar resaltados",
 	"Show highlights": "Mostrar resaltados",
+	"Page {n}, read": "Página {n}, leída",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"“{name}” se ha movido o eliminado. Elígelo de nuevo para actualizar este reciente.",
 	"This file has been moved or deleted. Choose it again to update this recent.":
@@ -1383,4 +1444,166 @@ export const es: Table = {
 		one: "El documento tiene {n} página",
 		other: "El documento tiene {n} páginas",
 	},
+	"New window": "Nueva ventana",
+	"Open in new window": "Abrir en una ventana nueva",
+	"Couldn't open a new window": "No se pudo abrir una ventana nueva",
+	"Close the other Paperwren windows to install the update":
+		"Cierra las otras ventanas de Paperwren para instalar la actualización",
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren tuvo que reiniciarse, así que no volvió a abrir el último documento",
+	"Couldn't open the shared text": "No se pudo abrir el texto compartido",
+	"Lock note": "Bloquear nota",
+	"Lock notes": "Bloquear notas",
+	"Locked note": "Nota bloqueada",
+	"Unlock notes": "Desbloquear notas",
+	Unlock: "Desbloquear",
+	"Remove the lock": "Quitar el bloqueo",
+	"Lock removed": "Bloqueo quitado",
+	"Note locked": "Nota bloqueada",
+	"Couldn't lock this note": "No se pudo bloquear esta nota",
+	"Couldn't remove the lock": "No se pudo quitar el bloqueo",
+	"Couldn't set the password": "No se pudo establecer la contraseña",
+	"Couldn't read your locked notes": "No se pudieron leer tus notas bloqueadas",
+	"Set a Notes password": "Establecer una contraseña para Notas",
+	"Set password": "Establecer contraseña",
+	"At least 6 characters": "Al menos 6 caracteres",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"Una sola contraseña bloquea cada nota que elijas. Las notas bloqueadas se abren juntas y se vuelven a bloquear al salir de Notas.",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"Si olvidas esta contraseña, tus notas bloqueadas no se podrán volver a leer. Paperwren no puede recuperarla por ti.",
+	"A short password only stops someone who picks up your unlocked device.":
+		"Una contraseña corta solo detiene a quien tome tu dispositivo desbloqueado.",
+	"Backups made before a note is locked keep it as plain text.":
+		"Las copias de seguridad hechas antes de bloquear una nota la guardan como texto sin cifrar.",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"Entiendo que, si olvido la contraseña, perderé mis notas bloqueadas.",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"Las notas bloqueadas se abren juntas y se vuelven a bloquear al salir de Notas, al dejar la aplicación en segundo plano o tras 5 minutos sin usarla.",
+	"Enter your Notes password to lock this note.":
+		"Escribe la contraseña de Notas para bloquear esta nota.",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"Escribe tu contraseña de Notas para que las notas bloqueadas de la copia se bloqueen aquí con ella.",
+	"Password of this backup": "Contraseña de esta copia de seguridad",
+	"The locked notes in this backup were locked with another password.":
+		"Las notas bloqueadas de esta copia se bloquearon con otra contraseña.",
+	"The PDF is not locked: anyone with the file can read it.":
+		"El PDF no está bloqueado: cualquiera que tenga el archivo puede leerlo.",
+	"Its words show in the list and in search again.":
+		"Su texto vuelve a verse en la lista y en la búsqueda.",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"Solo tu contraseña de Notas la abre, y la lista no muestra nada de su texto.",
+	"{n} locked notes were left out: their password was not given.": {
+		one: "{n} nota bloqueada quedó fuera: no se dio su contraseña.",
+		other: "{n} notas bloqueadas quedaron fuera: no se dio su contraseña.",
+	},
+	"Couldn't keep it on this device": "No se pudo guardar en este dispositivo",
+	"Signature {n}": "Firma {n}",
+	"Initials {n}": "Iniciales {n}",
+	"Stamp {n}": "Sello {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"Hay {n} firmas guardadas, el máximo posible. Olvida una de la lista para guardar otra.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"Hay {n} iniciales guardadas, el máximo posible. Olvida unas de la lista para guardar otras.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"Hay {n} sellos guardados, el máximo posible. Olvida uno de la lista para guardar otro.",
+	"Signature forgotten": "Firma olvidada",
+	"Initials forgotten": "Iniciales olvidadas",
+	"Stamp forgotten": "Sello olvidado",
+	"Forget {name}": "Olvidar {name}",
+	"Search your signatures": "Busca en tus firmas",
+	"Search your initials": "Busca en tus iniciales",
+	"Search your stamps": "Busca en tus sellos",
+	"Name (optional)": "Nombre (opcional)",
+	Handwriting: "Letra",
+	Plain: "Normal",
+	"Neat print": "Letra clara",
+	Cursive: "Cursiva",
+	"Quick note": "Nota rápida",
+	Signatures: "Firmas",
+	Check: "Comprobar",
+	"This PDF is digitally signed": "Este PDF tiene firma digital",
+	"Who signed it, and whether it changed since":
+		"Quién lo firmó y si cambió desde entonces",
+	"Checking signatures": "Comprobando las firmas",
+	"This file is too large to check on this device.":
+		"Este archivo es demasiado grande para comprobarlo en este dispositivo.",
+	"Couldn't check the signatures.": "No se pudieron comprobar las firmas.",
+	"This file's structure can't be read, so its signatures can't be checked.":
+		"No se puede leer la estructura de este archivo, así que no se pueden comprobar sus firmas.",
+	"No digital signatures were found in this PDF.":
+		"No se encontraron firmas digitales en este PDF.",
+	"{n} signatures, checked on this device": {
+		one: "{n} firma, comprobada en este dispositivo",
+		other: "{n} firmas, comprobadas en este dispositivo",
+	},
+	"Paperwren checks whether a signed file was changed. It can't confirm who the signer is: it has no list of trusted certificate authorities, and it can't check whether a certificate was revoked, as it doesn't go online.":
+		"Paperwren comprueba si un archivo firmado se modificó. No puede confirmar quién es el firmante: no tiene una lista de autoridades de certificación de confianza y no puede comprobar si un certificado fue revocado, porque no se conecta a internet.",
+	"Not changed since it was signed": "Sin cambios desde que se firmó",
+	"Changed after signing": "Modificado después de firmarse",
+	"Signed, then more was added": "Firmado, y después se añadió más",
+	"Can't check this signature": "No se puede comprobar esta firma",
+	"This signature has no signature data, so it proves nothing about who signed.":
+		"Esta firma no contiene datos de firma, así que no demuestra nada sobre quién firmó.",
+	"The part of the file this signature claims to cover doesn't match the file. This can be a sign of tampering.":
+		"La parte del archivo que esta firma dice cubrir no coincide con el archivo. Puede ser señal de manipulación.",
+	"It's stored in a way Paperwren can't check.":
+		"Está guardada de una forma que Paperwren no puede comprobar.",
+	"It uses a method Paperwren can't check.":
+		"Usa un método que Paperwren no puede comprobar.",
+	"The signer's certificate is missing, or isn't the one the signature names.":
+		"Falta el certificado del firmante, o no es el que indica la firma.",
+	"The signed part of the file was changed after signing. What it shows may not be what was signed.":
+		"La parte firmada del archivo se modificó después de firmarse. Lo que muestra puede no ser lo que se firmó.",
+	"The signature doesn't match what it signed. The file or the signature was changed.":
+		"La firma no coincide con lo que firmó. Se modificó el archivo o la firma.",
+	"Another signature, or data for checking one, was added.":
+		"Se añadió otra firma, o datos para comprobar una.",
+	"Form fields were filled in or changed.":
+		"Se rellenaron o cambiaron campos del formulario.",
+	"Comments or marks were added or changed.":
+		"Se añadieron o cambiaron comentarios o marcas.",
+	"The file's details (such as its dates) were updated.":
+		"Se actualizaron los detalles del archivo (como sus fechas).",
+	"Other changes were made that can change what the pages show.":
+		"Se hicieron otros cambios que pueden cambiar lo que muestran las páginas.",
+	"Paperwren can't tell what was changed.":
+		"Paperwren no puede saber qué se cambió.",
+	"The signer certified this document and allowed no changes.":
+		"El firmante certificó este documento y no permitió cambios.",
+	"The signer certified this document and allowed only filling in forms and signing.":
+		"El firmante certificó este documento y solo permitió rellenar formularios y firmar.",
+	"The signer certified this document and allowed filling in forms, signing and comments.":
+		"El firmante certificó este documento y permitió rellenar formularios, firmar y comentar.",
+	"The signed bytes are the bytes in this file.":
+		"Los bytes firmados son los bytes de este archivo.",
+	"The part that was signed is unchanged. After signing, more was saved:":
+		"La parte firmada no cambió. Después de firmar, se guardó más:",
+	"Not supported: {name}": "No compatible: {name}",
+	"Nothing that changes the document was found.":
+		"No se encontró nada que cambie el documento.",
+	"Changes were made that the signer didn't allow.":
+		"Se hicieron cambios que el firmante no permitió.",
+	"The signing time is inside the certificate's dates.":
+		"La hora de la firma está dentro de las fechas del certificado.",
+	"The signing time is outside the certificate's dates.":
+		"La hora de la firma está fuera de las fechas del certificado.",
+	"A timestamp is attached, but it doesn't match.":
+		"Hay una marca de tiempo adjunta, pero no coincide.",
+	"{time}, from {authority}": "{time}, de {authority}",
+	"Time stamped by": "Marca de tiempo de",
+	"Signed by": "Firmado por",
+	Certificate: "Certificado",
+	Time: "Hora",
+	"Signing time": "Hora de la firma",
+	"As claimed by the signer's software": "Según el programa del firmante",
+	Timestamp: "Marca de tiempo",
+	"The time authority itself isn't confirmed on this device":
+		"La autoridad de sellado de tiempo no se confirma en este dispositivo",
+	Reason: "Motivo",
+	"Contact details": "Datos de contacto",
+	Method: "Método",
+	Field: "Campo",
+	"Document timestamp": "Marca de tiempo del documento",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"Algunos campos no se pudieron rellenar, así que no se guardó ninguna copia",
 };

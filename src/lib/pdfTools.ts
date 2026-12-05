@@ -15,6 +15,8 @@ import type {
 	SecurityOptions,
 } from "@cantoo/pdf-lib";
 
+import { adoptStrayFields, assemble, reorderInPlace } from "./pdfKeep";
+
 const lib = () => import("@cantoo/pdf-lib");
 
 /** A place on a page as it is shown, upright: fractions of the shown
@@ -29,6 +31,16 @@ export interface Placement {
 	h: number;
 }
 
+/** A font file to write a line of text in, instead of Helvetica: only
+ * the letters used are embedded. Its ascent and descent are fractions
+ * of the size, to sit the letters on the line as the screen does. */
+export interface MarkFont {
+	name: string;
+	bytes: Uint8Array;
+	ascent: number;
+	descent: number;
+}
+
 /** What the reader put on a page: a picture (a signature, a tick) or a
  * line of text. Text in a script the standard PDF fonts lack is
  * handed over as a picture of it. */
@@ -40,6 +52,8 @@ export type Mark = Placement &
 				text: string;
 				/** "#rrggbb". */
 				color: string;
+				/** A handwriting face; Helvetica without one. */
+				font?: MarkFont;
 		  }
 	);
 
@@ -53,7 +67,7 @@ export interface FieldValue {
 /** What could not be done, for the reader. */
 export class ToolError extends Error {
 	constructor(
-		readonly reason: "password" | "corrupt" | "locked" | "empty",
+		readonly reason: "password" | "corrupt" | "locked" | "empty" | "fields",
 		detail?: string,
 	) {
 		super(detail ?? reason);
@@ -172,7 +186,11 @@ export function standardText(text: string): boolean {
 	return /^[ -~ -ÿ–—‘’“”•…€]*$/.test(text);
 }
 
-async function drawMark(doc: Doc, mark: Mark, font: () => Promise<PDFFont>) {
+async function drawMark(
+	doc: Doc,
+	mark: Mark,
+	font: (mark: Mark) => Promise<PDFFont>,
+) {
 	const { degrees } = await lib();
 	const page = doc.getPage(mark.page);
 	const box = shownBox(page);
@@ -188,11 +206,16 @@ async function drawMark(doc: Doc, mark: Mark, font: () => Promise<PDFFont>) {
 		page.drawImage(image, { x, y, width, height, rotate });
 		return;
 	}
-	const f = await font();
+	const f = await font(mark);
 	// The box is the line's height: the size that fills it, nudged so the
-	// letters sit on its baseline rather than at its foot.
+	// letters sit on its baseline rather than at its foot. On screen the
+	// line is 1.2 of the size with the letters centred by their ascent
+	// and descent, which puts the baseline this far up (0.25 for
+	// Helvetica's 0.905 and 0.212).
 	const size = Math.max(4, height / 1.2);
-	const lift = size * 0.25;
+	const lift = mark.font
+		? size * (0.6 + (mark.font.descent - mark.font.ascent) / 2)
+		: size * 0.25;
 	const turn = (box.turn * Math.PI) / 180;
 	page.drawText(mark.text, {
 		x: x - Math.sin(turn) * lift,
@@ -232,6 +255,7 @@ export async function fillAndSign(
 		PDFTextField,
 		PDFName,
 		PDFBool,
+		PDFHexString,
 		StandardFonts,
 	} = await lib();
 	const doc = await open(bytes, password);
@@ -240,13 +264,91 @@ export async function fillAndSign(
 		helvetica ??= await doc.embedFont(StandardFonts.Helvetica);
 		return helvetica;
 	};
+	// Handwriting faces, each embedded once, subset to the letters used.
+	// fontkit is loaded only when one is.
+	const faces = new Map<string, Promise<PDFFont>>();
+	let kit: Promise<void> | null = null;
+	const markFont = (mark: Mark): Promise<PDFFont> => {
+		if (mark.kind !== "text" || !mark.font) return font();
+		const { name, bytes } = mark.font;
+		let embedded = faces.get(name);
+		if (!embedded) {
+			embedded = (async () => {
+				kit ??= import("@cantoo/fontkit").then(({ default: fontkit }) =>
+					doc.registerFontkit(fontkit),
+				);
+				await kit;
+				return doc.embedFont(bytes, { subset: true });
+			})();
+			faces.set(name, embedded);
+		}
+		return embedded;
+	};
 
 	let needsReader = false;
 	if (fields.length) {
 		const form = doc.getForm();
+		// Values that could not be written: the copy is not saved
+		// without them, rather than saying "Saved" over an empty field.
+		let missed = 0;
+		let adopted = false;
 		for (const { name, value } of fields) {
-			const field = form.getFieldMaybe(name);
-			if (!field || field.isReadOnly()) continue;
+			let field = form.getFieldMaybe(name);
+			if (!field && !adopted) {
+				// A widget the page shows whose field the form does not
+				// list (a copy made by an older Paperwren): list it.
+				adopted = true;
+				if (adoptStrayFields(await lib(), doc))
+					field = form.getFieldMaybe(name);
+			}
+			if (!field) {
+				missed++;
+				continue;
+			}
+			// The editor offers no box for a field the file locks.
+			if (field.isReadOnly()) continue;
+			if (
+				(field instanceof PDFDropdown || field instanceof PDFOptionList) &&
+				typeof value === "string" &&
+				!field.getOptions().includes(value)
+			) {
+				// pdf.js offers a list's export values, pdf-lib its shown
+				// ones: an export value is written as it is.
+				const known = field.acroField
+					.getOptions()
+					.some((o) => o.value.decodeText() === value);
+				if (!known) {
+					missed++;
+					continue;
+				}
+				field.acroField.setValues([PDFHexString.fromText(value)]);
+				form.markFieldAsDirty(field.ref);
+				continue;
+			}
+			if (
+				field instanceof PDFRadioGroup &&
+				typeof value === "string" &&
+				!field.getOptions().includes(value)
+			) {
+				// pdf.js names a button by its on state; pdf-lib by the
+				// export value the file lists for it.
+				const at = field.acroField
+					.getOnValues()
+					.findIndex((v) => v.decodeText() === value);
+				const option = at >= 0 ? field.getOptions()[at] : undefined;
+				if (option === undefined) missed++;
+				else field.select(option);
+				continue;
+			}
+			if (
+				(field instanceof PDFRadioGroup ||
+					field instanceof PDFDropdown ||
+					field instanceof PDFOptionList) &&
+				!(typeof value === "string" && field.getOptions().includes(value))
+			) {
+				missed++;
+				continue;
+			}
 			if (field instanceof PDFTextField) {
 				const text = String(value);
 				if (!standardText(text)) needsReader = true;
@@ -265,6 +367,7 @@ export async function fillAndSign(
 					field.select(value);
 			}
 		}
+		if (missed) throw new ToolError("fields", `${missed} not written`);
 		if (needsReader && !flatten) {
 			// Text in a script Helvetica lacks: the reader's app draws the
 			// fields from their values instead of a drawn appearance.
@@ -279,7 +382,7 @@ export async function fillAndSign(
 			if (flatten && !needsReader) form.flatten();
 		}
 	}
-	for (const mark of marks) await drawMark(doc, mark, font);
+	for (const mark of marks) await drawMark(doc, mark, markFont);
 	return doc.save({ updateFieldAppearances: false });
 }
 
@@ -293,50 +396,57 @@ export interface PagePick {
 
 /**
  * A new document from pages of one or more: merge (every page of each,
- * in turn), extract or split (some pages), delete (all but some),
- * reorder and rotate (the pages in a new order, turned).
+ * in turn), extract (some pages, in any order, a page more than once).
+ * The form fields, bookmarks, attached files and page labels of the
+ * pages taken come along (lib/pdfKeep).
  */
 export async function buildPdf(
 	sources: Array<{ bytes: Uint8Array; password?: string }>,
 	picks: PagePick[],
 ): Promise<Uint8Array> {
 	if (!picks.length) throw new ToolError("empty");
-	const { PDFDocument, degrees } = await lib();
+	const L = await lib();
 	const docs = await Promise.all(sources.map((s) => open(s.bytes, s.password)));
-	const out = await PDFDocument.create();
-	// Pages are copied a file at a time, in one call each, so objects
-	// they share (fonts, pictures) are copied once.
-	const wanted = docs.map((_, i) => [
-		...new Set(picks.filter((p) => p.file === i).map((p) => p.page)),
-	]);
-	const copied = await Promise.all(
-		docs.map((doc, i) =>
-			wanted[i].length ? out.copyPages(doc, wanted[i]) : Promise.resolve([]),
-		),
-	);
-	// Where each wanted page sits in its file's copies, and the copies
-	// already placed: looked up, not searched, so a long document's
-	// thousands of picks stay linear.
-	const at = wanted.map(
-		(pages) => new Map<number, number>(pages.map((page, n) => [page, n])),
-	);
-	const placed = new Set<PDFPage>();
-	for (const pick of picks) {
-		const n = at[pick.file]?.get(pick.page);
-		const source = n === undefined ? undefined : copied[pick.file]?.[n];
-		if (!source) continue;
-		// The same page twice needs a copy of its own.
-		const page = placed.has(source)
-			? (await out.copyPages(docs[pick.file], [pick.page]))[0]
-			: source;
-		placed.add(page);
-		if (pick.turn)
-			page.setRotation(
-				degrees((((page.getRotation().angle + pick.turn) % 360) + 360) % 360),
-			);
-		out.addPage(page);
+	const out = await L.PDFDocument.create();
+	assemble(L, docs, picks, out);
+	return out.save({ updateFieldAppearances: false });
+}
+
+/**
+ * One file's pages in a new order, turned, some taken out: the file
+ * itself is changed and saved as a copy, so everything else it holds
+ * stays (lib/pdfKeep). Each page is picked at most once.
+ */
+export async function organizePdf(
+	source: { bytes: Uint8Array; password?: string },
+	picks: Array<{ page: number; turn?: number }>,
+): Promise<Uint8Array> {
+	if (!picks.length) throw new ToolError("empty");
+	const L = await lib();
+	const doc = await open(source.bytes, source.password);
+	reorderInPlace(L, doc, picks);
+	return doc.save({ updateFieldAppearances: false });
+}
+
+/** Each named page as a PDF of its own, the file read once. */
+export async function splitPdf(
+	source: { bytes: Uint8Array; password?: string },
+	pages: number[],
+): Promise<Array<{ page: number; bytes: Uint8Array }>> {
+	if (!pages.length) throw new ToolError("empty");
+	const L = await lib();
+	const doc = await open(source.bytes, source.password);
+	const parts: Array<{ page: number; bytes: Uint8Array }> = [];
+	for (const page of pages) {
+		const out = await L.PDFDocument.create();
+		assemble(L, [doc], [{ file: 0, page }], out);
+		if (!out.getPageCount()) continue;
+		parts.push({
+			page,
+			bytes: await out.save({ updateFieldAppearances: false }),
+		});
 	}
-	return out.save();
+	return parts;
 }
 
 /** A crop in PDF user coordinates, before rotation or UserUnit scaling.
@@ -427,10 +537,16 @@ export function pdfProtection(file: {
 }
 
 /** Pages as "1-3, 5, 8-": 0-based page numbers, in the order typed.
- * Null when it names a page the document does not have, or none. */
+ * Arabic-Indic and Persian digits and the Arabic comma read as their
+ * plain forms. Null when it names a page the document does not have,
+ * or none. ToolsScreen keeps a copy in step with this one. */
 export function parsePages(text: string, count: number): number[] | null {
 	const out: number[] = [];
-	for (const part of text.split(/[,;\s]+/).filter(Boolean)) {
+	const plain = text
+		.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
+		.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+		.replace(/[،؛]/g, ",");
+	for (const part of plain.split(/[,;\s]+/).filter(Boolean)) {
 		const m = /^(\d*)\s*[-–]\s*(\d*)$/.exec(part) ?? /^(\d+)$/.exec(part);
 		if (!m) return null;
 		const from = Number(m[1] || 1);

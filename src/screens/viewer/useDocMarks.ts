@@ -5,12 +5,27 @@ import {
 	saveMarks,
 	watchMarks,
 } from "@/lib/docMarks";
-import { storeFailed } from "@/lib/storedValue";
+import { registerFlush, storeFailed } from "@/lib/storedValue";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** A step that can be undone: the marks as they were. */
 const MAX_STEPS = 100;
 const SAVE_AFTER = 250;
+
+/**
+ * `list` with `mark` back at `at` (or at the end when the list is now
+ * shorter), or null when a mark with its id is there already.
+ */
+export function withMarkBack(
+	list: DocMark[],
+	mark: DocMark,
+	at = list.length,
+): DocMark[] | null {
+	if (list.some((m) => m.id === mark.id)) return null;
+	const next = [...list];
+	next.splice(Math.max(0, Math.min(at, list.length)), 0, mark);
+	return next;
+}
 
 /** One document's marks, while it is open. */
 export interface MarkStore {
@@ -27,6 +42,10 @@ export interface MarkStore {
 	/** Change one mark in place. */
 	edit: (id: string, patch: Partial<DocMark>) => void;
 	remove: (id: string) => void;
+	/** Take one mark out, as one step of undo. Gives back what puts that
+	 * same mark back (as a new step), for a message's Undo: the newest
+	 * change may be another one by then. Null when there is no such mark. */
+	takeOut: (id: string) => (() => void) | null;
 	setNote: (note: string) => void;
 	setScales: (scales: Scales) => void;
 	undo: () => void;
@@ -57,6 +76,8 @@ export function useDocMarks(
 	const saveGen = useRef(0);
 	const flushedGen = useRef(0);
 	const inFlight = useRef(0);
+	/** The writes on their way, for flushAllStores to wait on. */
+	const writing = useRef(new Set<Promise<void>>());
 	const pendingFollow = useRef(false);
 	const followRef = useRef<(() => void) | null>(null);
 	const timer = useRef(0);
@@ -72,7 +93,7 @@ export function useDocMarks(
 		const sameDoc = current.current.key === doc.key;
 		if (sameDoc && gen !== undefined) flushedGen.current = gen;
 		inFlight.current++;
-		saveMarks(
+		const run = saveMarks(
 			{
 				key: doc.key,
 				name: doc.name,
@@ -109,6 +130,7 @@ export function useDocMarks(
 			)
 			.finally(() => {
 				inFlight.current = Math.max(0, inFlight.current - 1);
+				writing.current.delete(run);
 				if (
 					inFlight.current === 0 &&
 					!unsaved.current &&
@@ -118,6 +140,7 @@ export function useDocMarks(
 					followRef.current?.();
 				}
 			});
+		writing.current.add(run);
 	}, []);
 
 	const flush = useCallback(() => {
@@ -261,6 +284,19 @@ export function useDocMarks(
 		};
 	}, [key, persist]);
 
+	// Written now, and waited for, when the app is about to end without
+	// a word to the page (an update installing).
+	useEffect(
+		() =>
+			registerFlush(async () => {
+				flushRef.current();
+				await Promise.all([...writing.current]);
+				// Marks of a file opened with a password are never kept.
+				return !unsaved.current || !current.current.persist;
+			}),
+		[],
+	);
+
 	// Written before the document goes, and whenever the app is put away.
 	useEffect(() => {
 		const hide = () => {
@@ -328,6 +364,24 @@ export function useDocMarks(
 		(id: string) => set(current.current.list.filter((mark) => mark.id !== id)),
 		[set],
 	);
+	const takeOut = useCallback(
+		(id: string) => {
+			const doc = current.current.key;
+			const list = current.current.list;
+			const at = list.findIndex((mark) => mark.id === id);
+			if (at < 0) return null;
+			const mark = list[at];
+			set(list.filter((m) => m.id !== id));
+			return () => {
+				// Another document is open in this place now: the mark is not
+				// its to take.
+				if (current.current.key !== doc) return;
+				const next = withMarkBack(current.current.list, mark, at);
+				if (next) set(next);
+			};
+		},
+		[set],
+	);
 	const setNote = useCallback(
 		(text: string) => {
 			// Also from a field going away, when state no longer updates.
@@ -357,6 +411,7 @@ export function useDocMarks(
 			add,
 			edit,
 			remove,
+			takeOut,
 			setNote,
 			setScales,
 			undo,
@@ -374,6 +429,7 @@ export function useDocMarks(
 			add,
 			edit,
 			remove,
+			takeOut,
 			setNote,
 			setScales,
 			undo,

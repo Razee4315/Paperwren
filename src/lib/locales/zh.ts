@@ -482,7 +482,6 @@ export const zh: Table = {
 	"Fill & sign": "填写并签名",
 	"Fill in its form, sign it, add text or a date":
 		"填写表单、签名、添加文字或日期",
-	"Forget this signature": "删除此签名",
 	Initials: "姓名缩写",
 	"Its author doesn't allow changes": "作者不允许更改",
 	"Keep editing": "继续编辑",
@@ -499,7 +498,6 @@ export const zh: Table = {
 	"No signature was found in that picture": "在这张图片中没有找到签名",
 	"Your stamp": "你的图章",
 	"New stamp": "新图章",
-	"Forget this stamp": "删除此图章",
 	"Forget kept stamps": "删除已保存的图章",
 	"Stamps forgotten": "已删除图章",
 	"Kept only on this device": "仅保存在此设备上",
@@ -1225,6 +1223,66 @@ export const zh: Table = {
 	"Paperwren isn't allowed to rename this file": "Paperwren 无权重命名此文件",
 	"That's the file you have open. Choose another name.":
 		"这是你正打开的文件。请换一个名称。",
+	"This certified PDF cannot accept a new visible signature safely. Choose signing without a visible mark, or use an existing signature field.":
+		"此认证 PDF 无法安全添加新的可见签名。请选择无可见标记的签名，或使用现有签名字段。",
+	"This signature field has signing rules or locks that Paperwren can't safely follow.":
+		"此签名字段的签名规则或锁定限制，Paperwren 无法安全遵循。",
+	"This file has no integrity check, so it can't be told whether it was changed.":
+		"此文件没有完整性校验，无法判断它是否被修改过。",
+	"Choose your digital ID (.pfx or .p12)": "选择你的数字身份证（.pfx 或 .p12）",
+	"Digital IDs": "数字身份证",
+	"All files": "所有文件",
+	"Sign with a digital ID": "使用数字身份证签名",
+	"Digital ID": "数字身份证",
+	"Digital ID password": "数字身份证密码",
+	Continue: "继续",
+	"Signed as": "签名人",
+	"Issued by": "颁发者",
+	"Made by its owner (self-signed)": "由持有人自己制作（自签名）",
+	"Valid from {from} to {until}": "有效期 {from} 至 {until}",
+	"This certificate expired on {date}. Readers will show the signature as not valid.":
+		"此证书已于 {date} 过期。PDF 阅读器会将签名显示为无效。",
+	"This certificate isn't valid until {date}. Readers will show the signature as not valid.":
+		"此证书在 {date} 之前无效。PDF 阅读器会将签名显示为无效。",
+	"This certificate isn't meant for signing documents. Readers may not accept the signature.":
+		"此证书并非用于签署文档。PDF 阅读器可能不接受该签名。",
+	"Readers show who signed only if they've been told to trust this certificate.":
+		"只有被设置为信任此证书时，PDF 阅读器才会显示签名人。",
+	"Whether the signature is trusted is decided by the app that opens the PDF, not by Paperwren.":
+		"签名是否可信由打开该 PDF 的应用判断，而不是 Paperwren。",
+	"There's no timestamp: the signing time comes from this device's clock.":
+		"没有时间戳：签名时间取自本设备的时钟。",
+	"Show it on the page": "在页面上显示",
+	"No mark on the page": "页面上不显示",
+	"Sign anyway": "仍然签名",
+	"Use a different digital ID": "使用其他数字身份证",
+	"Digitally signed by {name}": "由 {name} 数字签名",
+	"This file isn't a digital ID.": "此文件不是数字身份证。",
+	"This digital ID is protected in a way Paperwren can't open. Export it again with AES-256 or TripleDES.":
+		"此数字身份证的保护方式 Paperwren 无法打开。请使用 AES-256 或 TripleDES 重新导出。",
+	"This file has a certificate but no private key, so it can't sign. Export it again with the private key included.":
+		"此文件只有证书，没有私钥，因此无法签名。请重新导出并包含私钥。",
+	"Paperwren signs with RSA and ECDSA keys (P-256, P-384, P-521). This digital ID uses another kind.":
+		"Paperwren 使用 RSA 和 ECDSA 密钥（P-256、P-384、P-521）签名。此数字身份证使用的是其他类型。",
+	"The key and the certificate in this file don't belong together.":
+		"此文件中的密钥与证书不匹配。",
+	"This PDF is locked with a password. Remove the password first (Remove a password), then sign that copy.":
+		"此 PDF 受密码保护。请先用“移除密码”去掉密码，再签署得到的副本。",
+	"This PDF was certified by its author with no changes allowed, so it can't be signed again.":
+		"此 PDF 已由作者认证且不允许任何更改，因此无法再次签名。",
+	"This PDF's structure is damaged or ambiguous, so it can't be signed safely.":
+		"此 PDF 的结构已损坏或存在歧义，无法安全签名。",
+	"Couldn't sign the copy": "无法签署副本",
+	"Your digital signature will be added when you save.":
+		"保存时将添加你的数字签名。",
+	"Save a signed copy": "保存已签名的副本",
+	"Signing…": "正在签名…",
+	"Signed as {name}. There's no timestamp: the time comes from this device's clock.":
+		"签名人：{name}。没有时间戳：时间取自本设备的时钟。",
+	"The earlier signature stays valid: only your digital signature is added.":
+		"之前的签名仍然有效：只会添加你的数字签名。",
+	"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.":
+		"在已签名的 PDF 中只能添加数字签名，这样之前的签名才能保持有效。请先移除你的其他更改。",
 	"The copy will open without a password. To lock it again, use Add a password.":
 		"副本打开时不需要密码。如需重新加密，请使用“添加密码”。",
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
@@ -1234,8 +1292,11 @@ export const zh: Table = {
 	"A print job is already in progress": "已有打印任务正在进行",
 	"No results. Try different words or turn off search options.":
 		"没有结果。请尝试其他词语或关闭搜索选项。",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"“{name}”带有数字签名。副本无法保持签名有效。原文件不会改变。",
 	"Hide highlights": "隐藏高亮",
 	"Show highlights": "显示高亮",
+	"Page {n}, read": "第 {n} 页，已读取",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"“{name}”已被移动或删除。请重新选择它以更新这条记录。",
 	"This file has been moved or deleted. Choose it again to update this recent.":
@@ -1271,4 +1332,153 @@ export const zh: Table = {
 	"Something went wrong": "出错了",
 	"Your files are untouched.": "你的文件未被改动。",
 	"The document has {n} pages": "该文档共 {n} 页",
+	"New window": "新建窗口",
+	"Open in new window": "在新窗口中打开",
+	"Couldn't open a new window": "无法打开新窗口",
+	"Close the other Paperwren windows to install the update":
+		"请关闭其他 Paperwren 窗口以安装更新",
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren 已重新启动，因此没有重新打开上一个文档",
+	"Couldn't open the shared text": "无法打开分享的文本",
+	"Lock note": "锁定笔记",
+	"Lock notes": "立即锁定笔记",
+	"Locked note": "已锁定的笔记",
+	"Unlock notes": "解锁笔记",
+	Unlock: "解锁",
+	"Remove the lock": "取消锁定",
+	"Lock removed": "已取消锁定",
+	"Note locked": "笔记已锁定",
+	"Couldn't lock this note": "无法锁定此笔记",
+	"Couldn't remove the lock": "无法取消锁定",
+	"Couldn't set the password": "无法设置密码",
+	"Couldn't read your locked notes": "无法读取已锁定的笔记",
+	"Set a Notes password": "设置笔记密码",
+	"Set password": "设置密码",
+	"At least 6 characters": "至少 6 个字符",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"一个密码可锁定你选择的每条笔记。已锁定的笔记会一起解锁，离开“笔记”时会再次锁定。",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"如果忘记此密码，已锁定的笔记将无法再读取。Paperwren 无法为你找回密码。",
+	"A short password only stops someone who picks up your unlocked device.":
+		"短密码只能挡住拿起你未锁屏设备的人。",
+	"Backups made before a note is locked keep it as plain text.":
+		"在笔记锁定之前制作的备份仍以明文保存该笔记。",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"我明白忘记密码意味着已锁定的笔记将会丢失。",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"已锁定的笔记会一起解锁；离开“笔记”、将应用切到后台或闲置 5 分钟后会再次锁定。",
+	"Enter your Notes password to lock this note.": "输入笔记密码以锁定此笔记。",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"输入你的笔记密码，以便在此用它锁定备份中的已锁定笔记。",
+	"Password of this backup": "此备份的密码",
+	"The locked notes in this backup were locked with another password.":
+		"此备份中的已锁定笔记使用的是另一个密码。",
+	"The PDF is not locked: anyone with the file can read it.":
+		"PDF 不会被锁定：任何拿到该文件的人都能阅读。",
+	"Its words show in the list and in search again.":
+		"它的文字会重新显示在列表和搜索中。",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"只有你的笔记密码能打开它，列表中不会显示它的任何文字。",
+	"{n} locked notes were left out: their password was not given.":
+		"有 {n} 条已锁定的笔记未恢复：未提供其密码。",
+	"Couldn't keep it on this device": "无法保存在此设备上",
+	"Signature {n}": "签名 {n}",
+	"Initials {n}": "姓名缩写 {n}",
+	"Stamp {n}": "图章 {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"已保存 {n} 个签名，已达上限。请从列表中删除一个以保存新的签名。",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"已保存 {n} 个姓名缩写，已达上限。请从列表中删除一个以保存新的。",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"已保存 {n} 个图章，已达上限。请从列表中删除一个以保存新的图章。",
+	"Signature forgotten": "已删除签名",
+	"Initials forgotten": "已删除姓名缩写",
+	"Stamp forgotten": "已删除图章",
+	"Forget {name}": "删除 {name}",
+	"Search your signatures": "搜索你的签名",
+	"Search your initials": "搜索你的姓名缩写",
+	"Search your stamps": "搜索你的图章",
+	"Name (optional)": "名称（可选）",
+	Handwriting: "手写",
+	Plain: "普通",
+	"Neat print": "工整手写",
+	Cursive: "连笔",
+	"Quick note": "随手记",
+	Signatures: "签名",
+	Check: "检查",
+	"This PDF is digitally signed": "此 PDF 带有数字签名",
+	"Who signed it, and whether it changed since": "谁签的名，之后是否有改动",
+	"Checking signatures": "正在检查签名",
+	"This file is too large to check on this device.":
+		"此文件太大，无法在此设备上检查。",
+	"Couldn't check the signatures.": "无法检查签名。",
+	"This file's structure can't be read, so its signatures can't be checked.":
+		"无法读取此文件的结构，因此无法检查其签名。",
+	"No digital signatures were found in this PDF.":
+		"此 PDF 中没有找到数字签名。",
+	"{n} signatures, checked on this device": "{n} 个签名，已在此设备上检查",
+	"Paperwren checks whether a signed file was changed. It can't confirm who the signer is: it has no list of trusted certificate authorities, and it can't check whether a certificate was revoked, as it doesn't go online.":
+		"Paperwren 检查已签名的文件是否被改动。它无法确认签名者是谁：它没有受信任证书颁发机构的列表，也因为不联网而无法检查证书是否已被吊销。",
+	"Not changed since it was signed": "签名后未被改动",
+	"Changed after signing": "签名后被改动",
+	"Signed, then more was added": "签名后又添加了内容",
+	"Can't check this signature": "无法检查此签名",
+	"This signature has no signature data, so it proves nothing about who signed.":
+		"此签名不含签名数据，因此无法证明是谁签的名。",
+	"The part of the file this signature claims to cover doesn't match the file. This can be a sign of tampering.":
+		"此签名声称覆盖的文件部分与文件不符。这可能是被篡改的迹象。",
+	"It's stored in a way Paperwren can't check.":
+		"它的存储方式 Paperwren 无法检查。",
+	"It uses a method Paperwren can't check.":
+		"它使用了 Paperwren 无法检查的方法。",
+	"The signer's certificate is missing, or isn't the one the signature names.":
+		"签名者的证书缺失，或不是签名所指的那一张。",
+	"The signed part of the file was changed after signing. What it shows may not be what was signed.":
+		"文件中已签名的部分在签名后被改动。它显示的内容可能不是当初签名的内容。",
+	"The signature doesn't match what it signed. The file or the signature was changed.":
+		"签名与其签署的内容不符。文件或签名被改动过。",
+	"Another signature, or data for checking one, was added.":
+		"添加了另一个签名，或用于检查签名的数据。",
+	"Form fields were filled in or changed.": "表单字段被填写或更改。",
+	"Comments or marks were added or changed.": "添加或更改了批注或标记。",
+	"The file's details (such as its dates) were updated.":
+		"文件的详细信息（如日期）已更新。",
+	"Other changes were made that can change what the pages show.":
+		"还有其他改动，可能会改变页面显示的内容。",
+	"Paperwren can't tell what was changed.": "Paperwren 无法判断改动了什么。",
+	"The signer certified this document and allowed no changes.":
+		"签名者认证了此文档，且不允许任何改动。",
+	"The signer certified this document and allowed only filling in forms and signing.":
+		"签名者认证了此文档，只允许填写表单和签名。",
+	"The signer certified this document and allowed filling in forms, signing and comments.":
+		"签名者认证了此文档，允许填写表单、签名和批注。",
+	"The signed bytes are the bytes in this file.":
+		"已签名的字节就是此文件中的字节。",
+	"The part that was signed is unchanged. After signing, more was saved:":
+		"已签名的部分未被改动。签名后又保存了以下内容：",
+	"Not supported: {name}": "不支持：{name}",
+	"Nothing that changes the document was found.": "没有发现会改变文档的内容。",
+	"Changes were made that the signer didn't allow.": "存在签名者不允许的改动。",
+	"The signing time is inside the certificate's dates.":
+		"签名时间在证书有效期内。",
+	"The signing time is outside the certificate's dates.":
+		"签名时间不在证书有效期内。",
+	"A timestamp is attached, but it doesn't match.": "附有时间戳，但不匹配。",
+	"{time}, from {authority}": "{time}，来自 {authority}",
+	"Time stamped by": "时间戳颁发者",
+	"Signed by": "签名者",
+	Certificate: "证书",
+	Time: "时间",
+	"Signing time": "签名时间",
+	"As claimed by the signer's software": "由签名者的软件声明",
+	Timestamp: "时间戳",
+	"The time authority itself isn't confirmed on this device":
+		"时间戳机构本身未在此设备上得到确认",
+	Reason: "原因",
+	"Contact details": "联系方式",
+	Method: "方法",
+	Field: "字段",
+	"Document timestamp": "文档时间戳",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"有些字段无法填写，因此未保存副本",
 };

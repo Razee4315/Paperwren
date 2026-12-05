@@ -10,9 +10,8 @@ import { t } from "@/lib/i18n";
 import type { DecryptResult } from "@/lib/parseWorker";
 import {
 	type PdfStreamSource,
-	STREAM_OVER,
 	canStream,
-	streamSource,
+	largePdfSource,
 } from "@/lib/pdfRange";
 import { isEncryptedPackage, sniffFormat } from "@/lib/sniff";
 import type { OpenRequest, Position } from "@/lib/types";
@@ -41,6 +40,18 @@ import styles from "./Pane.module.css";
 import { type Pane, PaneContext } from "./pane";
 import { runWorker } from "./runWorker";
 import type { ViewerProps } from "./types";
+
+/** Formats that are zip archives inside. */
+const ZIP_FORMATS: ReadonlySet<FileFormat> = new Set<FileFormat>([
+	"docx",
+	"xlsx",
+	"pptx",
+	"odt",
+	"ods",
+	"odp",
+	"epub",
+	"cbz",
+]);
 
 // Each engine is its own chunk: opening a spreadsheet never loads pdf.js.
 const VIEWERS: Partial<Record<FileFormat, ComponentType<ViewerProps>>> = {};
@@ -111,15 +122,13 @@ function mayStream(request: OpenRequest): boolean {
 }
 
 /** The file as a stream when it is a PDF large enough to be worth it,
- * else null and it is read whole. Its first KiB is read to be sure it is
- * a PDF (the header may follow some junk). */
-async function pdfStream(
-	request: OpenRequest,
-): Promise<PdfStreamSource | null> {
-	const stream = await streamSource(request.reopen);
-	if (!stream || stream.size <= STREAM_OVER) return null;
-	const head = (await stream.readRange(0, 1024)).slice().buffer as ArrayBuffer;
-	return sniffFormat(head, request.name) === "pdf" ? stream : null;
+ * else null and it is read whole (pdfRange.ts closes what it opened to
+ * ask). */
+function pdfStream(request: OpenRequest): Promise<PdfStreamSource | null> {
+	return largePdfSource(
+		request.reopen,
+		(head) => sniffFormat(head, request.name) === "pdf",
+	);
 }
 
 /** A file can hold something an engine chokes on while drawing. That
@@ -267,6 +276,13 @@ function Viewer({
 	// that then fails to open is taken out again, an old one is kept.
 	const firstOpen = useRef(false);
 	useEffect(() => () => unlocking.current?.abort(), []);
+	// A streamed PDF holds its file open (Rust, or a phone's descriptor)
+	// until it is closed: when the document closes or is read again. The
+	// PDF view closes it too as it ends, but it may never have begun.
+	const openStream = loaded?.stream;
+	useEffect(() => {
+		if (openStream) return () => openStream.close?.();
+	}, [openStream]);
 
 	/** Show what the bytes turned out to be. `size` is the file's own
 	 * size, which for a protected file is not that of its contents. */
@@ -277,7 +293,14 @@ function Viewer({
 	) => {
 		const format = sniffFormat(data, request.name);
 		if (format === "unknown") {
-			setFailure("unsupported");
+			// A .docx, .epub or other zip-based file whose archive cannot be
+			// read is damaged, most often cut short by a download. Calling it
+			// unsupported sent people looking for another app.
+			setFailure(
+				ZIP_FORMATS.has(formatFromName(request.name))
+					? "corrupt"
+					: "unsupported",
+			);
 			return;
 		}
 		present(format, size, data, undefined, passwordProtected);
@@ -340,7 +363,11 @@ function Viewer({
 				// Any trouble reading it in pieces, and it is read whole, which
 				// says what is wrong the way it always has.
 				const stream = await pdfStream(request).catch(() => null);
-				if (!alive) return;
+				if (!alive) {
+					// Closed or reread meanwhile: nothing will read this one.
+					stream?.close?.();
+					return;
+				}
 				if (stream) {
 					present("pdf", stream.size, new ArrayBuffer(0), stream);
 					return;

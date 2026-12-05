@@ -536,7 +536,6 @@ export const ru: Table = {
 	"Fill & sign": "Заполнить и подписать",
 	"Fill in its form, sign it, add text or a date":
 		"Заполните форму, подпишите, добавьте текст или дату",
-	"Forget this signature": "Забыть эту подпись",
 	Initials: "Инициалы",
 	"Its author doesn't allow changes": "Автор не разрешает вносить изменения",
 	"Keep editing": "Продолжить редактирование",
@@ -555,7 +554,6 @@ export const ru: Table = {
 		"На этом изображении подпись не найдена",
 	"Your stamp": "Ваш штамп",
 	"New stamp": "Новый штамп",
-	"Forget this stamp": "Забыть этот штамп",
 	"Forget kept stamps": "Забыть сохранённые штампы",
 	"Stamps forgotten": "Штампы забыты",
 	"Kept only on this device": "Хранится только на этом устройстве",
@@ -1363,6 +1361,69 @@ export const ru: Table = {
 		"У Paperwren нет права переименовать этот файл",
 	"That's the file you have open. Choose another name.":
 		"Это файл, который у вас открыт. Выберите другое имя.",
+	"This certified PDF cannot accept a new visible signature safely. Choose signing without a visible mark, or use an existing signature field.":
+		"В этот сертифицированный PDF нельзя безопасно добавить новую видимую подпись. Выберите подпись без видимой отметки или используйте существующее поле подписи.",
+	"This signature field has signing rules or locks that Paperwren can't safely follow.":
+		"В этом поле подписи есть правила или ограничения, которые Paperwren не может безопасно соблюсти.",
+	"This file has no integrity check, so it can't be told whether it was changed.":
+		"В этом файле нет проверки целостности, поэтому нельзя узнать, был ли он изменён.",
+	"Choose your digital ID (.pfx or .p12)":
+		"Выберите цифровое удостоверение (.pfx или .p12)",
+	"Digital IDs": "Цифровые удостоверения",
+	"All files": "Все файлы",
+	"Sign with a digital ID": "Подписать цифровым удостоверением",
+	"Digital ID": "Цифровое удостоверение",
+	"Digital ID password": "Пароль цифрового удостоверения",
+	Continue: "Продолжить",
+	"Signed as": "Подписант",
+	"Issued by": "Кем выдан",
+	"Made by its owner (self-signed)":
+		"Создан самим владельцем (самоподписанный)",
+	"Valid from {from} to {until}": "Действителен с {from} по {until}",
+	"This certificate expired on {date}. Readers will show the signature as not valid.":
+		"Срок действия этого сертификата истёк {date}. Программы для чтения PDF покажут подпись как недействительную.",
+	"This certificate isn't valid until {date}. Readers will show the signature as not valid.":
+		"Этот сертификат действителен только с {date}. Программы для чтения PDF покажут подпись как недействительную.",
+	"This certificate isn't meant for signing documents. Readers may not accept the signature.":
+		"Этот сертификат не предназначен для подписи документов. Программы для чтения PDF могут не принять подпись.",
+	"Readers show who signed only if they've been told to trust this certificate.":
+		"Программы для чтения PDF показывают, кто подписал, только если им указано доверять этому сертификату.",
+	"Whether the signature is trusted is decided by the app that opens the PDF, not by Paperwren.":
+		"Доверять ли подписи, решает приложение, в котором открывают PDF, а не Paperwren.",
+	"There's no timestamp: the signing time comes from this device's clock.":
+		"Метки времени нет: время подписи берётся из часов этого устройства.",
+	"Show it on the page": "Показать на странице",
+	"No mark on the page": "Без отметки на странице",
+	"Sign anyway": "Всё равно подписать",
+	"Use a different digital ID": "Выбрать другое цифровое удостоверение",
+	"Digitally signed by {name}": "Подписано цифровой подписью: {name}",
+	"This file isn't a digital ID.":
+		"Этот файл не является цифровым удостоверением.",
+	"This digital ID is protected in a way Paperwren can't open. Export it again with AES-256 or TripleDES.":
+		"Это цифровое удостоверение защищено способом, который Paperwren не может открыть. Экспортируйте его заново с AES-256 или TripleDES.",
+	"This file has a certificate but no private key, so it can't sign. Export it again with the private key included.":
+		"В этом файле есть сертификат, но нет закрытого ключа, поэтому подписать им нельзя. Экспортируйте его заново вместе с закрытым ключом.",
+	"Paperwren signs with RSA and ECDSA keys (P-256, P-384, P-521). This digital ID uses another kind.":
+		"Paperwren подписывает ключами RSA и ECDSA (P-256, P-384, P-521). В этом цифровом удостоверении ключ другого типа.",
+	"The key and the certificate in this file don't belong together.":
+		"Ключ и сертификат в этом файле не соответствуют друг другу.",
+	"This PDF is locked with a password. Remove the password first (Remove a password), then sign that copy.":
+		"Этот PDF защищён паролем. Сначала уберите пароль («Убрать пароль»), затем подпишите полученную копию.",
+	"This PDF was certified by its author with no changes allowed, so it can't be signed again.":
+		"Автор заверил этот PDF без права изменений, поэтому подписать его ещё раз нельзя.",
+	"This PDF's structure is damaged or ambiguous, so it can't be signed safely.":
+		"Структура этого PDF повреждена или неоднозначна, поэтому его нельзя безопасно подписать.",
+	"Couldn't sign the copy": "Не удалось подписать копию",
+	"Your digital signature will be added when you save.":
+		"Цифровая подпись будет добавлена при сохранении.",
+	"Save a signed copy": "Сохранить подписанную копию",
+	"Signing…": "Подписание…",
+	"Signed as {name}. There's no timestamp: the time comes from this device's clock.":
+		"Подписант: {name}. Метки времени нет: время берётся из часов этого устройства.",
+	"The earlier signature stays valid: only your digital signature is added.":
+		"Прежняя подпись остаётся действительной: добавляется только ваша цифровая подпись.",
+	"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.":
+		"В уже подписанный PDF можно добавить только цифровую подпись, чтобы прежняя осталась действительной. Сначала уберите остальные изменения.",
 	"The copy will open without a password. To lock it again, use Add a password.":
 		"Копия откроется без пароля. Чтобы снова защитить её, используйте «Добавить пароль».",
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
@@ -1372,8 +1433,11 @@ export const ru: Table = {
 	"A print job is already in progress": "Печать уже выполняется",
 	"No results. Try different words or turn off search options.":
 		"Нет результатов. Попробуйте другие слова или отключите параметры поиска.",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"У «{name}» есть цифровая подпись. В копии она перестанет быть действительной. Исходный файл не меняется.",
 	"Hide highlights": "Скрыть выделения",
 	"Show highlights": "Показать выделения",
+	"Page {n}, read": "Страница {n}, прочитана",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"«{name}» перемещён или удалён. Выберите его снова, чтобы обновить эту запись в недавних.",
 	"This file has been moved or deleted. Choose it again to update this recent.":
@@ -1414,4 +1478,172 @@ export const ru: Table = {
 		many: "В документе {n} страниц",
 		other: "В документе страниц: {n}",
 	},
+	"New window": "Новое окно",
+	"Open in new window": "Открыть в новом окне",
+	"Couldn't open a new window": "Не удалось открыть новое окно",
+	"Close the other Paperwren windows to install the update":
+		"Закройте другие окна Paperwren, чтобы установить обновление",
+	"Paperwren had to restart, so it did not reopen the last document":
+		"Paperwren пришлось перезапустить, поэтому последний документ не открыт снова",
+	"Couldn't open the shared text": "Не удалось открыть отправленный текст",
+	"Lock note": "Заблокировать заметку",
+	"Lock notes": "Заблокировать заметки",
+	"Locked note": "Заблокированная заметка",
+	"Unlock notes": "Разблокировать заметки",
+	Unlock: "Разблокировать",
+	"Remove the lock": "Снять блокировку",
+	"Lock removed": "Блокировка снята",
+	"Note locked": "Заметка заблокирована",
+	"Couldn't lock this note": "Не удалось заблокировать заметку",
+	"Couldn't remove the lock": "Не удалось снять блокировку",
+	"Couldn't set the password": "Не удалось задать пароль",
+	"Couldn't read your locked notes":
+		"Не удалось прочитать заблокированные заметки",
+	"Set a Notes password": "Задать пароль для заметок",
+	"Set password": "Задать пароль",
+	"At least 6 characters": "Не менее 6 символов",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"Один пароль блокирует каждую выбранную вами заметку. Заблокированные заметки открываются вместе и снова блокируются, когда вы выходите из заметок.",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"Если вы забудете этот пароль, заблокированные заметки больше нельзя будет прочитать. Paperwren не сможет его восстановить.",
+	"A short password only stops someone who picks up your unlocked device.":
+		"Короткий пароль остановит только того, кто возьмёт ваше разблокированное устройство.",
+	"Backups made before a note is locked keep it as plain text.":
+		"В резервных копиях, сделанных до блокировки заметки, она остаётся открытым текстом.",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"Я понимаю, что если забуду пароль, заблокированные заметки будут потеряны.",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"Заблокированные заметки открываются вместе и снова блокируются, когда вы выходите из заметок, сворачиваете приложение или не пользуетесь им 5 минут.",
+	"Enter your Notes password to lock this note.":
+		"Введите пароль заметок, чтобы заблокировать эту заметку.",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"Введите пароль заметок, чтобы заблокированные заметки из копии были заблокированы здесь этим паролем.",
+	"Password of this backup": "Пароль этой резервной копии",
+	"The locked notes in this backup were locked with another password.":
+		"Заблокированные заметки в этой копии заблокированы другим паролем.",
+	"The PDF is not locked: anyone with the file can read it.":
+		"PDF не блокируется: его может прочитать любой, у кого есть файл.",
+	"Its words show in the list and in search again.":
+		"Её текст снова будет виден в списке и в поиске.",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"Её открывает только пароль заметок, а в списке не видно её текста.",
+	"{n} locked notes were left out: their password was not given.": {
+		one: "{n} заблокированная заметка не восстановлена: пароль к ней не введён.",
+		few: "{n} заблокированные заметки не восстановлены: пароль к ним не введён.",
+		many: "{n} заблокированных заметок не восстановлены: пароль к ним не введён.",
+		other:
+			"{n} заблокированной заметки не восстановлены: пароль к ним не введён.",
+	},
+	"Couldn't keep it on this device": "Не удалось сохранить на этом устройстве",
+	"Signature {n}": "Подпись {n}",
+	"Initials {n}": "Инициалы {n}",
+	"Stamp {n}": "Штамп {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"Сохранено {n} подписей — это максимум. Забудьте одну из списка, чтобы сохранить другую.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"Сохранено {n} инициалов — это максимум. Забудьте одни из списка, чтобы сохранить другие.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"Сохранено {n} штампов — это максимум. Забудьте один из списка, чтобы сохранить другой.",
+	"Signature forgotten": "Подпись забыта",
+	"Initials forgotten": "Инициалы забыты",
+	"Stamp forgotten": "Штамп забыт",
+	"Forget {name}": "Забыть: {name}",
+	"Search your signatures": "Поиск по подписям",
+	"Search your initials": "Поиск по инициалам",
+	"Search your stamps": "Поиск по штампам",
+	"Name (optional)": "Имя (необязательно)",
+	Handwriting: "Почерк",
+	Plain: "Обычный",
+	"Neat print": "Аккуратный",
+	Cursive: "Курсив",
+	"Quick note": "Быстрая запись",
+	Signatures: "Подписи",
+	Check: "Проверить",
+	"This PDF is digitally signed": "Этот PDF подписан цифровой подписью",
+	"Who signed it, and whether it changed since":
+		"Кто подписал и менялся ли файл с тех пор",
+	"Checking signatures": "Проверка подписей",
+	"This file is too large to check on this device.":
+		"Этот файл слишком велик для проверки на этом устройстве.",
+	"Couldn't check the signatures.": "Не удалось проверить подписи.",
+	"This file's structure can't be read, so its signatures can't be checked.":
+		"Не удаётся прочитать структуру файла, поэтому его подписи нельзя проверить.",
+	"No digital signatures were found in this PDF.":
+		"В этом PDF не найдено цифровых подписей.",
+	"{n} signatures, checked on this device": {
+		one: "{n} подпись, проверена на этом устройстве",
+		few: "{n} подписи, проверены на этом устройстве",
+		many: "{n} подписей, проверены на этом устройстве",
+		other: "Подписей: {n}, проверены на этом устройстве",
+	},
+	"Paperwren checks whether a signed file was changed. It can't confirm who the signer is: it has no list of trusted certificate authorities, and it can't check whether a certificate was revoked, as it doesn't go online.":
+		"Paperwren проверяет, менялся ли подписанный файл. Он не может подтвердить, кто подписал: у него нет списка доверенных удостоверяющих центров, и он не может проверить, отозван ли сертификат, так как не выходит в интернет.",
+	"Not changed since it was signed": "Не менялся после подписания",
+	"Changed after signing": "Изменён после подписания",
+	"Signed, then more was added": "Подписан, затем добавлено ещё",
+	"Can't check this signature": "Эту подпись нельзя проверить",
+	"This signature has no signature data, so it proves nothing about who signed.":
+		"В этой подписи нет данных подписи, поэтому она ничего не доказывает о том, кто подписал.",
+	"The part of the file this signature claims to cover doesn't match the file. This can be a sign of tampering.":
+		"Часть файла, которую якобы покрывает эта подпись, не совпадает с файлом. Это может быть признаком подделки.",
+	"It's stored in a way Paperwren can't check.":
+		"Она сохранена в виде, который Paperwren не может проверить.",
+	"It uses a method Paperwren can't check.":
+		"В ней используется метод, который Paperwren не может проверить.",
+	"The signer's certificate is missing, or isn't the one the signature names.":
+		"Сертификата подписавшего нет, или это не тот, на который указывает подпись.",
+	"The signed part of the file was changed after signing. What it shows may not be what was signed.":
+		"Подписанная часть файла изменена после подписания. То, что он показывает, может отличаться от подписанного.",
+	"The signature doesn't match what it signed. The file or the signature was changed.":
+		"Подпись не соответствует тому, что подписано. Изменён файл или подпись.",
+	"Another signature, or data for checking one, was added.":
+		"Добавлена ещё одна подпись или данные для её проверки.",
+	"Form fields were filled in or changed.":
+		"Поля формы заполнены или изменены.",
+	"Comments or marks were added or changed.":
+		"Добавлены или изменены комментарии или пометки.",
+	"The file's details (such as its dates) were updated.":
+		"Обновлены сведения о файле (например, даты).",
+	"Other changes were made that can change what the pages show.":
+		"Внесены другие изменения, которые могут изменить то, что показывают страницы.",
+	"Paperwren can't tell what was changed.":
+		"Paperwren не может определить, что изменено.",
+	"The signer certified this document and allowed no changes.":
+		"Подписавший заверил этот документ и не разрешил изменений.",
+	"The signer certified this document and allowed only filling in forms and signing.":
+		"Подписавший заверил этот документ и разрешил только заполнять формы и подписывать.",
+	"The signer certified this document and allowed filling in forms, signing and comments.":
+		"Подписавший заверил этот документ и разрешил заполнять формы, подписывать и комментировать.",
+	"The signed bytes are the bytes in this file.":
+		"Подписанные байты совпадают с байтами этого файла.",
+	"The part that was signed is unchanged. After signing, more was saved:":
+		"Подписанная часть не изменилась. После подписания было сохранено ещё:",
+	"Not supported: {name}": "Не поддерживается: {name}",
+	"Nothing that changes the document was found.":
+		"Ничего, что меняет документ, не найдено.",
+	"Changes were made that the signer didn't allow.":
+		"Внесены изменения, которые подписавший не разрешал.",
+	"The signing time is inside the certificate's dates.":
+		"Время подписания входит в срок действия сертификата.",
+	"The signing time is outside the certificate's dates.":
+		"Время подписания не входит в срок действия сертификата.",
+	"A timestamp is attached, but it doesn't match.":
+		"Метка времени приложена, но не совпадает.",
+	"{time}, from {authority}": "{time}, от {authority}",
+	"Time stamped by": "Метка времени от",
+	"Signed by": "Подписал",
+	Certificate: "Сертификат",
+	Time: "Время",
+	"Signing time": "Время подписания",
+	"As claimed by the signer's software": "По данным программы подписавшего",
+	Timestamp: "Метка времени",
+	"The time authority itself isn't confirmed on this device":
+		"Сам центр меток времени на этом устройстве не подтверждается",
+	Reason: "Причина",
+	"Contact details": "Контактные данные",
+	Method: "Метод",
+	Field: "Поле",
+	"Document timestamp": "Метка времени документа",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"Некоторые поля не удалось заполнить, поэтому копия не сохранена",
 };

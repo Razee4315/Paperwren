@@ -22,6 +22,8 @@ type Menu = Awaited<ReturnType<MenuApi["Menu"]["new"]>>;
 
 export interface MenuActions {
 	settings(): void;
+	/** Another window (lib/windows). */
+	newWindow(): void;
 }
 
 /** Menus are in title case in English; other languages have no such
@@ -88,6 +90,7 @@ async function build(actions: MenuActions) {
 	const file = await Submenu.new({
 		text: title(t("File")),
 		items: [
+			await item(t("New window"), "Cmd+Shift+N", actions.newWindow),
 			await item(`${t("Open file")}…`, "Cmd+O", () => press("o")),
 			await line(),
 			// An open document closes; with none, the window does.
@@ -136,9 +139,36 @@ async function build(actions: MenuActions) {
 	return { menu, windows, forDocument: [print, zoomIn, zoomOut, fit] };
 }
 
-let current: { menu: Menu; forDocument: Item[] } | null = null;
+let current: {
+	menu: Menu;
+	windows: Awaited<ReturnType<MenuApi["Submenu"]["new"]>>;
+	forDocument: Item[];
+} | null = null;
 let viewing = false;
 let latest = 0;
+
+/** The menu bar is the app's, and each window builds its own, whose
+ * items act in that window: the one in front puts its own up. */
+async function putUp(menu: NonNullable<typeof current>) {
+	await menu.menu.setAsAppMenu();
+	await menu.windows.setAsWindowsMenuForNSApp();
+}
+
+let following = false;
+/** Put this window's menu up whenever it comes to the front. */
+function followFocus() {
+	if (following) return;
+	following = true;
+	import("@tauri-apps/api/window")
+		.then(({ getCurrentWindow }) =>
+			getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+				if (focused && current) void putUp(current).catch(() => {});
+			}),
+		)
+		.catch(() => {
+			following = false;
+		});
+}
 
 function apply() {
 	for (const item of current?.forDocument ?? [])
@@ -149,12 +179,14 @@ function apply() {
  * language changes. */
 export function installMenu(actions: MenuActions) {
 	const mine = ++latest;
+	followFocus();
 	build(actions)
 		.then(async (next) => {
 			// A newer one is on its way: this one is never shown.
 			if (mine !== latest) return next.menu.close();
-			await next.menu.setAsAppMenu();
-			await next.windows.setAsWindowsMenuForNSApp();
+			// Built again in a window behind (its language changed from
+			// another): it goes up when that window comes to the front.
+			if (mine === 1 || document.hasFocus()) await putUp(next);
 			const old = current;
 			current = next;
 			apply();

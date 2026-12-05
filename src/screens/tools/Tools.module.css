@@ -154,6 +154,51 @@
 	width: 14px;
 	height: 14px;
 }
+/* The face of typed text: four names, each in its own face. */
+.fillFaces {
+	display: flex;
+	flex-shrink: 0;
+	gap: 2px;
+	margin-block: -8px;
+	padding: 2px;
+	border: 1px solid var(--line-control);
+	border-radius: var(--r-s);
+}
+.fillFaces > button {
+	padding: 2px 8px;
+	border-radius: var(--r-s);
+	color: var(--text-2);
+	font-size: 15px;
+	line-height: 1.2;
+	white-space: nowrap;
+}
+.fillFaces > button[aria-checked="true"] {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+@media (hover: hover) {
+	.fillFaces > button:hover:not([aria-checked="true"]) {
+		background: var(--surface-2);
+	}
+}
+@media (forced-colors: active) {
+	.fillFaces {
+		border-color: ButtonText;
+	}
+	.fillFaces > button[aria-checked="true"] {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}
+/* "Aa" in a face, as an icon in a phone's More. */
+.faceSample {
+	flex-shrink: 0;
+	width: 20px;
+	color: var(--text-2);
+	font-size: 17px;
+	line-height: 20px;
+	text-align: center;
+}
 .cancelTool {
 	text-decoration: underline;
 	font-weight: 750;
@@ -404,9 +449,9 @@
 	object-fit: contain;
 	pointer-events: none;
 }
+/* The ink and the face are the document's, set on each mark. */
 .itemText {
 	overflow: hidden;
-	color: #1a3c8c;
 	font-family: Helvetica, Arial, sans-serif;
 	line-height: 1.2;
 	white-space: pre;
@@ -422,7 +467,6 @@
 	padding: 0;
 	border: none;
 	background: rgba(255, 255, 255, 0.85);
-	color: #1a3c8c;
 	font-family: Helvetica, Arial, sans-serif;
 	line-height: 1.2;
 	outline: none;
@@ -504,6 +548,12 @@
 .way[aria-selected="true"] {
 	color: var(--text);
 }
+/* A finger needs 44px. */
+@media (max-width: 520px), (pointer: coarse) {
+	.way {
+		height: 44px;
+	}
+}
 /* A row of which none is chosen: the choice is in another row. */
 .ways[data-none]::before {
 	opacity: 0;
@@ -570,6 +620,12 @@
 .drawSheet .way {
 	height: 34px;
 }
+/* Drawn 34px tall to leave the pad room; the finger still gets 44px. */
+.drawSheet .way::after {
+	content: "";
+	position: absolute;
+	inset: -5px 0;
+}
 .drawSheet .padBox {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
@@ -634,8 +690,36 @@
 	.drawSheet .keepRow {
 		grid-area: keep;
 		align-self: center;
+		flex-wrap: nowrap;
 		margin: 0;
 		font-size: 13px;
+	}
+	/* The name shares the keep row, so the pad keeps its height; its
+	 * label is read out but shown as the field's placeholder. */
+	.drawSheet .keepRow .keep {
+		flex: 1 1 0;
+	}
+	.drawSheet .keepName,
+	.drawSheet .keepFull {
+		flex: 0 1 112px;
+		min-width: 0;
+		margin: 0;
+		font-size: 12px;
+	}
+	.drawSheet .keepName input {
+		width: 100%;
+		height: 32px;
+	}
+	.drawSheet .keepName input::placeholder {
+		color: var(--text-3);
+	}
+	.drawSheet .keepName > span {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.drawSheet .hint {
 		display: none;
@@ -802,6 +886,11 @@
 .field:focus {
 	border-color: var(--accent);
 }
+/* The app's focus ring: a border colour alone was too faint to find. */
+.field:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
 .hand {
 	min-height: 72px;
 	padding: 6px 16px;
@@ -857,6 +946,7 @@
 /* Keep it, and what it is behind an (i), in one row. */
 .keepRow {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 	margin-top: 10px;
@@ -885,34 +975,157 @@
 	margin-top: 1px;
 	accent-color: var(--accent);
 }
-.kept {
+/* ---------- Kept signatures and stamps: a grid to pick from ---------- */
+.keptPicker {
+	padding: 4px 8px 8px;
+}
+.keptSearch {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 4px 8px;
+	margin: 0 0 10px;
+	padding: 0 12px;
+	min-height: 44px;
+	border: 1px solid var(--line-control);
+	border-radius: var(--r-m);
+	background: var(--surface);
+	color: var(--text-2);
+}
+.keptSearch input {
+	flex: 1;
+	min-width: 0;
+	align-self: stretch;
+	border: 0;
+	background: none;
+	color: var(--text);
+	font: inherit;
+}
+/* The ring goes round the whole field, icon too. */
+.keptSearch:focus-within {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+.keptSearch input:focus-visible {
+	outline: none;
+}
+/* Two to a row on a phone, three on a desktop. */
+.keptGrid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+}
+:global(html.desktop) .keptGrid {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.keptTile {
+	position: relative;
+	min-width: 0;
 }
 .keptPick {
-	flex: 1;
-	height: 84px;
-	padding: 8px;
-	border: 1px solid var(--line);
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	padding: 0;
+	border: 1px solid var(--line-control);
 	border-radius: var(--r-m);
-	background: #fff;
-	transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast)
-		var(--ease), transform var(--t-fast) var(--ease);
+	background: var(--surface);
+	color: var(--text-2);
+	overflow: hidden;
+	text-align: start;
+	transition: transform var(--t-fast) var(--ease);
 }
 .keptPick:active {
 	transform: scale(0.98);
 }
-.keptPick img {
+/* The picture on paper, as it goes on the page. */
+.keptPicture {
+	display: grid;
+	place-items: center;
+	height: 84px;
+	padding: 8px;
+	background: #fff;
+}
+.keptPicture img {
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
 }
+/* Its name, with room at its end for the bin. */
+.keptLabel {
+	display: block;
+	min-height: var(--icon-btn);
+	padding-inline: 10px calc(var(--icon-btn) + 2px);
+	border-top: 1px solid var(--line);
+	font-size: 13px;
+	line-height: var(--icon-btn);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.keptForget {
+	position: absolute;
+	inset-inline-end: 1px;
+	bottom: 1px;
+}
+.keptTile .keptPick[aria-current="true"] {
+	border-color: var(--accent);
+	box-shadow: inset 0 0 0 1px var(--accent);
+	color: var(--accent);
+}
 @media (hover: hover) {
 	.keptPick:hover {
 		border-color: var(--accent);
-		box-shadow: 0 0 0 3px var(--accent-soft);
+	}
+}
+.keptNone {
+	display: block;
+	margin: 8px 4px 12px;
+	font-size: 14px;
+	color: var(--text-3);
+}
+/* The pads: why a new one is not kept, and its optional name. */
+.keepFull {
+	flex-basis: 100%;
+	margin: 6px 0 0;
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--text-2);
+}
+.keepName {
+	display: flex;
+	flex-basis: 100%;
+	align-items: center;
+	gap: 8px;
+	margin-top: 6px;
+	font-size: 14px;
+	color: var(--text-2);
+}
+.keepName input {
+	flex: 1;
+	min-width: 0;
+	height: 36px;
+	padding: 0 10px;
+	border: 1px solid var(--line-control);
+	border-radius: var(--r-s);
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+}
+/* The label above says it; the placeholder is for a phone on its side. */
+.keepName input::placeholder {
+	color: transparent;
+}
+@media (forced-colors: active) {
+	.keptPick {
+		border-color: ButtonText;
+	}
+	/* The paper stays white under the picture of dark ink. */
+	.keptPicture {
+		forced-color-adjust: none;
+	}
+	.keptTile .keptPick[aria-current="true"] {
+		outline: 3px solid Highlight;
+		outline-offset: 1px;
 	}
 }
 
@@ -2193,6 +2406,11 @@
 .signFill[data-compact] .fillHint > svg {
 	display: none;
 }
+/* A message ("Couldn't keep it", Undo) sits above the floating hint, not
+ * on its Cancel. Without :has, it sits where it always did. */
+:global(body):has(.signFill[data-compact] .fillHint) {
+	--toast-bottom: calc(152px + var(--safe-bottom));
+}
 .signFill[data-compact] .cancelTool {
 	min-height: 36px;
 	padding: 0 12px;
@@ -2231,6 +2449,180 @@
 	}
 	.preset {
 		flex-shrink: 0;
+	}
+}
+
+/* ---------- Signing with a digital ID ---------- */
+/* Whose ID it is, what readers will make of it, and how it shows. */
+.certificate {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	font-size: 14px;
+	line-height: 1.45;
+}
+.certFacts {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 12px 14px;
+	border-radius: var(--r-m);
+	background: var(--surface-2);
+}
+.certFacts > div {
+	display: grid;
+	grid-template-columns: minmax(84px, auto) minmax(0, 1fr);
+	gap: 12px;
+}
+.certFacts dt {
+	color: var(--text-2);
+}
+.certFacts dd {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.certValid {
+	margin: 0;
+	color: var(--text-2);
+}
+.certWarning {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin: 0;
+	padding: 10px 12px;
+	border-radius: var(--r-m);
+	/* An older web engine without color-mix gets the plain grey. */
+	background: var(--surface-2);
+	background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+	color: var(--text);
+}
+.certWarning > svg {
+	flex-shrink: 0;
+	margin-top: 2px;
+	color: var(--danger);
+}
+.certNotes {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 0;
+	padding-inline-start: 18px;
+	color: var(--text-2);
+	font-size: 13px;
+}
+.certificate .ways {
+	margin: 4px 0 0;
+}
+.certificate .way {
+	height: auto;
+	min-height: 38px;
+	padding: 6px 8px;
+	line-height: 1.25;
+}
+.certificate .way[aria-checked="true"] {
+	color: var(--text);
+}
+.certOther {
+	align-self: flex-start;
+	padding: 6px 0;
+	color: var(--accent);
+	font-weight: 650;
+	text-decoration: underline;
+}
+.certActions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+/* A visible digital signature on the page: the picture over its
+ * caption, marked as more than a picture. */
+.digitalMark {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	pointer-events: none;
+}
+.digitalMark > img {
+	flex: 0 0 66%;
+	min-height: 0;
+}
+.digitalCaption {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	justify-content: space-evenly;
+	align-items: center;
+	min-height: 0;
+	overflow: hidden;
+	font-size: var(--caption, 8px);
+	line-height: 1.1;
+	white-space: nowrap;
+}
+.digitalCaption > span:first-child {
+	font-weight: 600;
+}
+.digitalBadge {
+	position: absolute;
+	top: -24px;
+	inset-inline-start: 0;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--accent);
+	color: var(--on-accent);
+	font-size: 11px;
+	font-weight: 650;
+	white-space: nowrap;
+	pointer-events: none;
+}
+/* Tools put aside while a signed PDF takes the digital signature
+ * alone, and one this PDF can't use. */
+.tool:disabled,
+.tool[aria-disabled="true"] {
+	color: var(--text-3);
+}
+.tool:disabled {
+	cursor: not-allowed;
+}
+.tool:disabled:active {
+	transform: none;
+}
+@media (hover: hover) {
+	.tool:disabled:hover {
+		background: transparent;
+		color: var(--text-3);
+	}
+}
+.fillHint[data-warning] {
+	background: var(--surface-2);
+	color: var(--text);
+}
+.fillHint[data-warning] > svg {
+	color: var(--danger);
+}
+/* A contrast theme drops the tinted fills: a warning, the ID's facts
+ * and the badge on a digital signature keep an edge instead. */
+@media (forced-colors: active) {
+	.certFacts,
+	.certWarning,
+	.fillHint[data-warning] {
+		border: 1px solid CanvasText;
+	}
+	.digitalBadge {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+		border: 1px solid CanvasText;
 	}
 }
 

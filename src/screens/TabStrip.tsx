@@ -4,8 +4,9 @@ import { formatFromName } from "@/lib/formats";
 import { t, uiDir } from "@/lib/i18n";
 import { afterQuiet } from "@/lib/settle";
 import type { OpenRequest } from "@/lib/types";
+import { windowFileOf } from "@/lib/windows";
 import { Sheet, SheetDivider, SheetItem, formatColor, toast } from "@/ui";
-import { Columns2, FolderOpen, Plus, X } from "lucide-react";
+import { Columns2, ExternalLink, FolderOpen, Plus, X } from "lucide-react";
 import {
 	type PointerEvent,
 	useEffect,
@@ -79,7 +80,8 @@ const DRAG_AFTER = 5;
  * shows a document, the cross (or the middle button) closes it, and
  * the plus goes back to Home to open another. A tab drags to another
  * place in the row, and a right click offers to close the others, to
- * show it side by side, or to show it in its folder.
+ * show it side by side, to move it to a window of its own, or to show
+ * it in its folder.
  */
 export function TabStrip({
 	tabs,
@@ -92,6 +94,7 @@ export function TabStrip({
 	onCloseOthers,
 	onCloseAfter,
 	onBeside,
+	onNewWindow,
 }: {
 	tabs: Tab[];
 	current: number | null;
@@ -106,6 +109,9 @@ export function TabStrip({
 	onCloseAfter: (tab: Tab) => void;
 	/** Show the tab beside the one on show, where the window has room. */
 	onBeside?: (tab: Tab) => void;
+	/** Move the tab to a window of its own (a computer; a document opened
+	 * from where it is, which the new window can open again). */
+	onNewWindow?: (tab: Tab) => void;
 }) {
 	const rtl = uiDir() === "rtl";
 	const row = useRef<HTMLDivElement>(null);
@@ -243,6 +249,7 @@ export function TabStrip({
 	const menuIndex = menuFor
 		? tabs.findIndex((tab) => tab.key === menuFor.key)
 		: -1;
+	const movable = !!onNewWindow && !!menuFor && !!windowFileOf(menuFor.request);
 	const reveal =
 		menuFor &&
 		backend.abilities({
@@ -410,7 +417,7 @@ export function TabStrip({
 								{t("Close tabs after this one")}
 							</SheetItem>
 						)}
-						{((onBeside && menuFor.key !== current) || reveal) && (
+						{((onBeside && menuFor.key !== current) || movable || reveal) && (
 							<SheetDivider />
 						)}
 						{onBeside && menuFor.key !== current && (
@@ -423,6 +430,19 @@ export function TabStrip({
 								testId="tab-menu-beside"
 							>
 								{t("Show side by side")}
+							</SheetItem>
+						)}
+						{movable && onNewWindow && (
+							<SheetItem
+								icon={<ExternalLink size={20} />}
+								onClick={() => {
+									const tab = menuFor;
+									setMenuFor(null);
+									onNewWindow(tab);
+								}}
+								testId="tab-menu-new-window"
+							>
+								{t("Open in new window")}
 							</SheetItem>
 						)}
 						{reveal && (

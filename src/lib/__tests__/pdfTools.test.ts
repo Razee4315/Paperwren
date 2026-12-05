@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import {
+	PDFDict,
 	PDFDocument,
 	PDFName,
 	PDFNumber,
 	type PDFRawStream,
+	PDFString,
 	StandardFonts,
 	degrees,
 } from "@cantoo/pdf-lib";
@@ -19,10 +21,12 @@ import {
 	digitallySignedSliced,
 	fillAndSign,
 	imagesToPdf,
+	organizePdf,
 	pageCount,
 	pagePoint,
 	parsePages,
 	protect,
+	splitPdf,
 	standardText,
 	unlock,
 } from "../pdfTools";
@@ -119,6 +123,47 @@ describe("where a mark lands", () => {
 			expect(word?.v).toBeLessThan(0.745);
 		}
 	});
+
+	it("writes text in a handwriting face as real text, on the same line", async () => {
+		const bytes = new Uint8Array(
+			readFileSync(
+				"node_modules/@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff",
+			),
+		);
+		const font = { name: "neat", bytes, ascent: 0.926, descent: 0.27 };
+		const at = { page: 0, x: 0.2, y: 0.7, w: 0.3, h: 0.04 };
+		const out = await fillAndSign(await pages(1), {
+			marks: [
+				{ ...at, kind: "text", text: "Ayesha Khan", color: "#1a3c8c", font },
+				{
+					...at,
+					y: 0.5,
+					kind: "text",
+					text: "Approved",
+					color: "#1a3c8c",
+					font,
+				},
+			],
+		});
+		const [page] = await read(out);
+		const word = page.words.find((w) => w.text === "Ayesha Khan");
+		expect(word).toBeTruthy();
+		expect(word?.u).toBeCloseTo(0.2, 1);
+		expect(word?.v).toBeGreaterThan(0.7);
+		expect(word?.v).toBeLessThan(0.745);
+		expect(page.words.some((w) => w.text === "Approved")).toBe(true);
+		// One subset of the face, named for it, embedded once.
+		const doc = await PDFDocument.load(out);
+		const names = doc.context
+			.enumerateIndirectObjects()
+			.map(([, o]) =>
+				o instanceof PDFDict ? String(o.get(PDFName.of("BaseFont")) ?? "") : "",
+			)
+			.filter((n) => n.includes("PatrickHand"));
+		expect(new Set(names).size).toBe(1);
+		// Only the letters used: far smaller than the 17 KB file.
+		expect(out.byteLength - (await pages(1)).byteLength).toBeLessThan(12_000);
+	});
 });
 
 describe("filling a form", () => {
@@ -154,7 +199,6 @@ describe("filling a form", () => {
 				{ name: "agree", value: true },
 				{ name: "colour", value: "Green" },
 				{ name: "size", value: "L" },
-				{ name: "missing", value: "x" },
 			],
 		});
 		const f = (await PDFDocument.load(out)).getForm();
@@ -171,6 +215,18 @@ describe("filling a form", () => {
 		> | null;
 		expect(values?.name?.find((o) => o.value)?.value).toBe("Ayesha Khan");
 		await doc.destroy();
+	});
+
+	it("saves nothing, and says so, when a value cannot be written", async () => {
+		const source = await form();
+		for (const fields of [
+			[{ name: "missing", value: "x" }],
+			[{ name: "colour", value: "Purple" }],
+			[{ name: "size", value: "M" }],
+		])
+			await expect(fillAndSign(source, { fields })).rejects.toMatchObject({
+				reason: "fields",
+			});
 	});
 
 	it("flattens on request, and keeps a script Helvetica lacks", async () => {
@@ -236,6 +292,12 @@ describe("pages", () => {
 		expect(parsePages("10", 9)).toBeNull();
 		expect(parsePages("a", 9)).toBeNull();
 		expect(parsePages("", 9)).toBeNull();
+		// Arabic-Indic and Persian digits, and the Arabic comma.
+		expect(parsePages("٢-٣", 9)).toEqual([1, 2]);
+		expect(parsePages("۲-۳", 9)).toEqual([1, 2]);
+		expect(parsePages("١، ٣", 9)).toEqual([0, 2]);
+		expect(parsePages("٩", 9)).toEqual([8]);
+		expect(parsePages("١٠", 9)).toBeNull();
 	});
 
 	it("numbers pages, upright on a turned one, and marks them", async () => {
@@ -343,6 +405,206 @@ describe("pages", () => {
 		const size = lying.getPage(0).getSize();
 		expect(Math.round(size.width)).toBe(595);
 		expect(Math.round(size.height)).toBe(420);
+	});
+});
+
+/** What pdf.js, the app's own reader, finds in a PDF besides its
+ * pages: the form's fields, the bookmarks (with the 0-based page each
+ * goes to), the attached files and the page labels. */
+async function extras(bytes: Uint8Array) {
+	const doc = await pdfjs.getDocument({ data: bytes.slice(), verbosity: 0 })
+		.promise;
+	const pageOf = async (dest: unknown): Promise<number | null> => {
+		const explicit =
+			typeof dest === "string" ? await doc.getDestination(dest) : dest;
+		if (!Array.isArray(explicit) || !explicit[0]) return null;
+		return doc.getPageIndex(explicit[0]);
+	};
+	const outline: Array<[string, number | null]> = [];
+	for (const item of (await doc.getOutline()) ?? [])
+		outline.push([item.title, await pageOf(item.dest)]);
+	const fields = Object.keys(
+		((await doc.getFieldObjects()) as Record<string, unknown> | null) ?? {},
+	).sort();
+	const attachments = Object.values(
+		((await doc.getAttachments()) as Record<
+			string,
+			{ filename: string }
+		> | null) ?? {},
+	).map((a) => a.filename);
+	const labels = await doc.getPageLabels();
+	const pages = doc.numPages;
+	await doc.destroy();
+	return { pages, fields, outline, attachments, labels };
+}
+
+const fixture = (name: string) =>
+	new Uint8Array(readFileSync(`fixtures/features/${name}`));
+
+const FORM_FIELDS = ["agree", "fullname", "plan", "signature", "size"];
+
+describe("what a copy keeps", () => {
+	it("organizing keeps the form, the bookmarks and attached files", async () => {
+		// form.pdf: the fields are on page 1; page 2 is on its side.
+		const form = await organizePdf({ bytes: fixture("form.pdf") }, [
+			{ page: 1 },
+			{ page: 0, turn: 90 },
+		]);
+		expect((await extras(form)).fields).toEqual(FORM_FIELDS);
+		expect((await read(form)).map((p) => p.rotate)).toEqual([90, 90]);
+		// And they can be filled in on the copy.
+		const filled = await fillAndSign(form, {
+			fields: [
+				{ name: "fullname", value: "Ayesha Khan" },
+				{ name: "plan", value: "Yearly" },
+			],
+		});
+		const f = (await PDFDocument.load(filled)).getForm();
+		expect(f.getTextField("fullname").getText()).toBe("Ayesha Khan");
+		expect(f.getDropdown("plan").getSelected()).toEqual(["Yearly"]);
+
+		// pictures.pdf: three chapters, a bookmark each. The first page
+		// goes, and so does its bookmark.
+		const pictures = await organizePdf({ bytes: fixture("pictures.pdf") }, [
+			{ page: 2 },
+			{ page: 1 },
+		]);
+		expect((await extras(pictures)).outline).toEqual([
+			["Chapter two", 1],
+			["Chapter three", 0],
+		]);
+
+		// extras.pdf carries a file.
+		const attached = await organizePdf({ bytes: fixture("extras.pdf") }, [
+			{ page: 1 },
+		]);
+		expect((await extras(attached)).attachments).toEqual(["notes.txt"]);
+	});
+
+	it("merging keeps each file's fields apart, its bookmarks and its files", async () => {
+		const sources = ["form.pdf", "form.pdf", "pictures.pdf", "extras.pdf"].map(
+			(name) => ({ bytes: fixture(name) }),
+		);
+		const picks = [2, 2, 3, 2].flatMap((n, file) =>
+			Array.from({ length: n }, (_, page) => ({ file, page })),
+		);
+		const merged = await buildPdf(sources, picks);
+		const seen = await extras(merged);
+		expect(seen.pages).toBe(9);
+		// The second form's fields are renamed, so they fill in apart.
+		expect(seen.fields).toEqual(
+			[...FORM_FIELDS, ...FORM_FIELDS.map((n) => `${n}_2`)].sort(),
+		);
+		expect(seen.outline).toEqual([
+			["Chapter one", 4],
+			["Chapter two", 5],
+			["Chapter three", 6],
+		]);
+		expect(seen.attachments).toEqual(["notes.txt"]);
+		const filled = await fillAndSign(merged, {
+			fields: [{ name: "fullname_2", value: "Second" }],
+		});
+		const f = (await PDFDocument.load(filled)).getForm();
+		expect(f.getTextField("fullname").getText() ?? "").toBe("");
+		expect(f.getTextField("fullname_2").getText()).toBe("Second");
+	});
+
+	it("extracting and splitting keep what belongs to the pages taken", async () => {
+		const picked = await buildPdf(
+			[{ bytes: fixture("pictures.pdf") }],
+			[
+				{ file: 0, page: 2 },
+				{ file: 0, page: 0 },
+			],
+		);
+		expect((await extras(picked)).outline).toEqual([
+			["Chapter one", 1],
+			["Chapter three", 0],
+		]);
+		const parts = await splitPdf({ bytes: fixture("form.pdf") }, [0, 1]);
+		expect(parts.map((p) => p.page)).toEqual([0, 1]);
+		expect((await extras(parts[0].bytes)).fields).toEqual(FORM_FIELDS);
+		expect((await extras(parts[1].bytes)).fields).toEqual([]);
+		// The same page twice: two sets of fields, filled in apart.
+		const twice = await buildPdf(
+			[{ bytes: fixture("form.pdf") }],
+			[
+				{ file: 0, page: 0 },
+				{ file: 0, page: 0 },
+			],
+		);
+		expect((await extras(twice)).fields).toContain("fullname_2");
+	});
+
+	it("page labels and named destinations follow their pages", async () => {
+		const doc = await PDFDocument.load(await pages(4));
+		const refs = doc.getPages().map((p) => p.ref);
+		const ctx = doc.context;
+		doc.catalog.set(
+			PDFName.of("PageLabels"),
+			ctx.obj({ Nums: [0, { S: "r" }, 2, { S: "D", St: 5 }] }),
+		);
+		doc.catalog.set(
+			PDFName.of("Names"),
+			ctx.obj({
+				Dests: {
+					Names: [
+						PDFString.of("first"),
+						[refs[0], "Fit"],
+						PDFString.of("last"),
+						[refs[3], "Fit"],
+					],
+				},
+			}),
+		);
+		const source = await doc.save();
+		const organized = await organizePdf({ bytes: source }, [
+			{ page: 3 },
+			{ page: 1 },
+			{ page: 2 },
+		]);
+		expect((await extras(organized)).labels).toEqual(["6", "ii", "5"]);
+		const check = await pdfjs.getDocument({
+			data: organized.slice(),
+			verbosity: 0,
+		}).promise;
+		const dests = await check.getDestinations();
+		expect(Object.keys(dests)).toEqual(["last"]);
+		expect(await check.getPageIndex(dests.last[0])).toBe(0);
+		await check.destroy();
+		const extracted = await buildPdf(
+			[{ bytes: source }],
+			[
+				{ file: 0, page: 2 },
+				{ file: 0, page: 0 },
+			],
+		);
+		expect((await extras(extracted)).labels).toEqual(["5", "i"]);
+	});
+
+	it("fills in a copy whose fields an older version left out of the form", async () => {
+		const src = await PDFDocument.load(fixture("form.pdf"));
+		const old = await PDFDocument.create();
+		for (const page of await old.copyPages(src, [1, 0])) old.addPage(page);
+		const bare = await old.save();
+		expect(old.getForm().getFields()).toHaveLength(0);
+		const filled = await fillAndSign(bare, {
+			fields: [
+				{ name: "fullname", value: "Typed after organizing" },
+				{ name: "size", value: "L" },
+			],
+		});
+		const f = (await PDFDocument.load(filled)).getForm();
+		expect(f.getTextField("fullname").getText()).toBe("Typed after organizing");
+		expect(f.getRadioGroup("size").getSelected()).toBe("L");
+	});
+
+	it("leaves out what only the pages taken out used", async () => {
+		const many = await pages(30);
+		const one = await organizePdf({ bytes: many }, [{ page: 4 }]);
+		expect(await pageCount(one)).toBe(1);
+		expect(one.length).toBeLessThan(many.length / 4);
+		expect((await read(one))[0].words[0]?.text).toBe("Page 5");
 	});
 });
 

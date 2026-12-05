@@ -65,6 +65,46 @@ test("recents survive a reload and reopen", async ({ page }) => {
 	);
 });
 
+test("the last document is not reopened once after the page died", async ({
+	page,
+}) => {
+	// The Android shell says, once, that the page died last time.
+	await page.addInitScript(() => {
+		(
+			window as unknown as { __paperwrenAndroidExtras: Record<string, unknown> }
+		).__paperwrenAndroidExtras = {
+			restartedAfterCrash: () => {
+				const crashed = sessionStorage.getItem("crashed") === "1";
+				sessionStorage.removeItem("crashed");
+				return crashed;
+			},
+		};
+	});
+	await boot(page, { settings_v2: { reopenLast: true } });
+	await openFixture(page, "sample.pdf");
+	await expect(page.getByTestId("viewer")).toContainText(
+		"Paperwren test page 1 of 3",
+		{ timeout: 20_000 },
+	);
+	await page.getByTestId("viewer-back").click();
+	// An ordinary start reopens it.
+	await page.reload();
+	await expect(page.getByTestId("viewer")).toBeVisible({ timeout: 20_000 });
+	await page.getByTestId("viewer-back").click();
+	// After the page died it stays on Home, and says why.
+	await page.evaluate(() => sessionStorage.setItem("crashed", "1"));
+	await page.reload();
+	await expect(page.getByTestId("toast")).toContainText(
+		"did not reopen the last document",
+	);
+	await expect(page.getByTestId("home")).toBeVisible();
+	await expect(page.getByTestId("viewer")).toHaveCount(0);
+	await expect(page.getByTestId("recent").first()).toContainText("sample.pdf");
+	// Only that once.
+	await page.reload();
+	await expect(page.getByTestId("viewer")).toBeVisible({ timeout: 20_000 });
+});
+
 test("search, filter, pin and remove recents", async ({ page }) => {
 	await boot(page);
 	for (const f of ["sample.pdf", "sample.csv"]) {
@@ -120,6 +160,61 @@ test("find inside a Word document", async ({ page }) => {
 	await page.getByTestId("find-input").fill("fox");
 	await expect(page.getByTestId("find-count")).toHaveText("1 of 1");
 });
+
+test("closing find gives the focus back to the Find button", async ({
+	page,
+}) => {
+	await boot(page);
+	for (const [fixture, id] of [
+		["sample.pdf", "pdf-find"],
+		["sample.docx", "doc-find"],
+		["sample.txt", "text-find"],
+	]) {
+		await openFixture(page, fixture);
+		const button = page.getByTestId(id);
+		await expect(button).toBeVisible({ timeout: 20_000 });
+		// Esc closes the bar; the focus is not dropped on the page body.
+		await button.focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("find-input")).toBeFocused();
+		await page.keyboard.type("the");
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("find-input")).toHaveCount(0);
+		await expect(button).toBeFocused();
+		// So does the bar's own Close button.
+		await button.click();
+		await page.getByRole("button", { name: "Close find" }).click();
+		await expect(page.getByTestId("find-input")).toHaveCount(0);
+		await expect(button).toBeFocused();
+		await page.getByTestId("viewer-back").click();
+		await expect(page.getByTestId("home")).toBeVisible();
+	}
+});
+
+for (const language of ["en", "ar"]) {
+	test(`a section chip scrolls Settings on a phone (${language})`, async ({
+		page,
+	}) => {
+		// Narrow enough that the chips scroll sideways in their row.
+		await page.setViewportSize({ width: 390, height: 844 });
+		await boot(page, language === "en" ? {} : { settings_v2: { language } });
+		await page.getByTestId("open-settings").click();
+		await expect(page.getByTestId("settings")).toBeVisible();
+		const row = page.getByTestId("settings").locator("nav");
+		expect(
+			await row.evaluate((el) => el.scrollWidth > el.clientWidth),
+		).toBeTruthy();
+		for (const id of ["about", "files", "appearance"]) {
+			const chip = page.getByTestId(`section-${id}`);
+			await chip.click();
+			await expect(chip).toHaveAttribute("aria-current", "true");
+			// The section comes into view; centring the chip in its row must
+			// not stop that scroll.
+			await expect(page.locator(`#settings-${id}`)).toBeInViewport();
+			await expect(chip).toBeInViewport({ ratio: 1 });
+		}
+	});
+}
 
 test("slides show a counter", async ({ page }) => {
 	await boot(page);

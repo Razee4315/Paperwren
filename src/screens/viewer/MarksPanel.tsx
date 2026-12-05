@@ -216,8 +216,9 @@ export function MarksPanel({
 	};
 
 	const remove = (mark: DocMark) => {
-		store.remove(mark.id);
-		toast(t("Mark removed"), { label: t("Undo"), run: store.undo });
+		// Undo puts this mark back, not whatever was changed last.
+		const putBack = store.takeOut(mark.id);
+		if (putBack) toast(t("Mark removed"), { label: t("Undo"), run: putBack });
 	};
 
 	return (

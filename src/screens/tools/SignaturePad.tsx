@@ -1,11 +1,12 @@
 import { isDesktop } from "@/lib/env";
 import { msg, t } from "@/lib/i18n";
 import { type PixelImage, type ReadPhoto, inkRgb } from "@/lib/inkFromPhoto";
+import { BLACK_INK, BLUE_INK } from "@/lib/inks";
 import {
+	MAX_NAME,
 	type Signature,
 	inkBounds,
 	inkFromPicture,
-	keepSignature,
 	readPicture,
 } from "@/lib/signatures";
 import { Button, Dialog, IconButton, toast } from "@/ui";
@@ -49,7 +50,7 @@ const HANDS = [
 /** A typed name's preview, at most and at least, in pixels. */
 const HAND_SIZE = 38;
 const HAND_MIN = 18;
-const INKS = ["#111111", "#1a3c8c"];
+const INKS = [BLACK_INK, BLUE_INK];
 const PICTURE_NOT_CERTIFICATE = msg(
 	"This adds a picture of your signature, not a digital certificate.",
 );
@@ -104,17 +105,23 @@ function paint(
  */
 export function SignaturePad({
 	initials = false,
+	full,
 	ink: startInk = INKS[1],
 	onInk,
 	onDone,
 	onClose,
 }: {
 	initials?: boolean;
+	/** Said when as many of its kind are kept as can be: it is used, not
+	 * kept, and this says how to make room. */
+	full?: string;
 	/** The ink it starts with: the one for all that is added. */
 	ink?: string;
 	/** The ink picked here becomes that one too. */
 	onInk?: (ink: string) => void;
-	onDone: (signature: Signature) => void;
+	/** The signature made, and whether to keep it on this device: the
+	 * caller keeps it, and says so if that fails. */
+	onDone: (signature: Signature, keep: boolean) => void;
 	onClose: () => void;
 }) {
 	const [way, setWay] = useState<Way>("draw");
@@ -126,7 +133,9 @@ export function SignaturePad({
 	const [penWidth, setPenWidth] = useState(2.6);
 	const [typed, setTyped] = useState("");
 	const [hand, setHand] = useState(0);
-	const [keep, setKeep] = useState(true);
+	const [keep, setKeep] = useState(!full);
+	const [name, setName] = useState("");
+	const nameId = useId();
 	const [drawn, setDrawn] = useState(false);
 	const [canRedo, setCanRedo] = useState(false);
 	const [fullScreen, setFullScreen] = useState(false);
@@ -348,9 +357,12 @@ export function SignaturePad({
 				toast(t("No signature was found in that picture"));
 				return;
 			}
-			const signature = { ...picture, initials: initials || undefined };
-			if (keep) await keepSignature(signature);
-			if (alive.current) onDone(signature);
+			const signature = {
+				...picture,
+				initials: initials || undefined,
+				name: name.trim() || undefined,
+			};
+			if (alive.current) onDone(signature, keep);
 		} catch {
 			toast(t("Couldn't save a copy"));
 		} finally {
@@ -783,7 +795,9 @@ export function SignaturePad({
 						<label className={s.keep}>
 							<input
 								type="checkbox"
-								checked={keep}
+								checked={keep && !full}
+								disabled={!!full}
+								aria-describedby={full ? `${nameId}-full` : undefined}
 								onChange={(e) => setKeep(e.target.checked)}
 								data-testid="signature-keep"
 							/>
@@ -797,6 +811,35 @@ export function SignaturePad({
 						>
 							<Info size={18} />
 						</IconButton>
+						{full ? (
+							<p
+								id={`${nameId}-full`}
+								className={s.keepFull}
+								data-testid="signature-full"
+							>
+								{full}
+							</p>
+						) : (
+							keep && (
+								// Its label in the list, and what a screen reader says.
+								<label className={s.keepName} htmlFor={nameId}>
+									<span>{t("Name (optional)")}</span>
+									<input
+										id={nameId}
+										type="text"
+										value={name}
+										maxLength={MAX_NAME}
+										// Shown only when the label is hidden: a phone on its side.
+										placeholder={t("Name (optional)")}
+										spellCheck={false}
+										autoComplete="off"
+										data-no-focus=""
+										onChange={(e) => setName(e.target.value)}
+										data-testid="signature-label"
+									/>
+								</label>
+							)
+						)}
 					</div>
 				)}
 			</div>

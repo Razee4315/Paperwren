@@ -425,8 +425,9 @@ export const Marking = forwardRef<
 	const remove = (id: string) => {
 		setMenu(null);
 		setNoteFor(null);
-		store.remove(id);
-		toast(t("Mark removed"), { label: t("Undo"), run: store.undo });
+		// Undo puts this mark back, not whatever was changed last.
+		const putBack = store.takeOut(id);
+		if (putBack) toast(t("Mark removed"), { label: t("Undo"), run: putBack });
 	};
 
 	const keepNote = () => {

@@ -530,7 +530,6 @@ export const ar: Table = {
 	"Fill & sign": "التعبئة والتوقيع",
 	"Fill in its form, sign it, add text or a date":
 		"املأ نموذجه، ووقّعه، وأضف نصًا أو تاريخًا",
-	"Forget this signature": "انسَ هذا التوقيع",
 	Initials: "الأحرف الأولى",
 	"Its author doesn't allow changes": "لا يسمح مؤلفه بإجراء تغييرات",
 	"Keep editing": "متابعة التعديل",
@@ -548,7 +547,6 @@ export const ar: Table = {
 	"No signature was found in that picture": "لم يُعثر على توقيع في هذه الصورة",
 	"Your stamp": "ختمك",
 	"New stamp": "ختم جديد",
-	"Forget this stamp": "انسَ هذا الختم",
 	"Forget kept stamps": "انسَ الأختام المحفوظة",
 	"Stamps forgotten": "نُسيت الأختام",
 	"Kept only on this device": "محفوظة على هذا الجهاز فقط",
@@ -1356,6 +1354,66 @@ export const ar: Table = {
 		"لا يُسمح لـ Paperwren بإعادة تسمية هذا الملف",
 	"That's the file you have open. Choose another name.":
 		"هذا هو الملف المفتوح لديك. اختر اسمًا آخر.",
+	"This certified PDF cannot accept a new visible signature safely. Choose signing without a visible mark, or use an existing signature field.":
+		"لا يمكن إضافة توقيع مرئي جديد بأمان إلى ملف PDF المعتمد هذا. اختر التوقيع دون علامة مرئية أو استخدم حقل توقيع موجودًا.",
+	"This signature field has signing rules or locks that Paperwren can't safely follow.":
+		"يحتوي حقل التوقيع هذا على قواعد أو قيود لا يستطيع Paperwren اتباعها بأمان.",
+	"This file has no integrity check, so it can't be told whether it was changed.":
+		"لا يحتوي هذا الملف على فحص لسلامته، لذا لا يمكن معرفة ما إذا كان قد تغيّر.",
+	"Choose your digital ID (.pfx or .p12)": "اختر معرّفك الرقمي (.pfx أو .p12)",
+	"Digital IDs": "المعرّفات الرقمية",
+	"All files": "كل الملفات",
+	"Sign with a digital ID": "التوقيع بمعرّف رقمي",
+	"Digital ID": "معرّف رقمي",
+	"Digital ID password": "كلمة مرور المعرّف الرقمي",
+	Continue: "متابعة",
+	"Signed as": "الموقِّع",
+	"Issued by": "جهة الإصدار",
+	"Made by its owner (self-signed)": "أنشأه صاحبه بنفسه (موقّع ذاتيًا)",
+	"Valid from {from} to {until}": "صالح من {from} إلى {until}",
+	"This certificate expired on {date}. Readers will show the signature as not valid.":
+		"انتهت صلاحية هذه الشهادة في {date}. ستعرض برامج قراءة PDF التوقيع على أنه غير صالح.",
+	"This certificate isn't valid until {date}. Readers will show the signature as not valid.":
+		"لا تصبح هذه الشهادة صالحة قبل {date}. ستعرض برامج قراءة PDF التوقيع على أنه غير صالح.",
+	"This certificate isn't meant for signing documents. Readers may not accept the signature.":
+		"هذه الشهادة غير مخصّصة لتوقيع المستندات. قد لا تقبل برامج قراءة PDF التوقيع.",
+	"Readers show who signed only if they've been told to trust this certificate.":
+		"لا تعرض برامج قراءة PDF هوية الموقِّع إلا إذا طُلب منها الوثوق بهذه الشهادة.",
+	"Whether the signature is trusted is decided by the app that opens the PDF, not by Paperwren.":
+		"التطبيق الذي يفتح الـ PDF هو الذي يقرّر الوثوق بالتوقيع، وليس Paperwren.",
+	"There's no timestamp: the signing time comes from this device's clock.":
+		"لا يوجد ختم زمني: وقت التوقيع مأخوذ من ساعة هذا الجهاز.",
+	"Show it on the page": "إظهاره على الصفحة",
+	"No mark on the page": "بلا علامة على الصفحة",
+	"Sign anyway": "التوقيع على أي حال",
+	"Use a different digital ID": "استخدام معرّف رقمي آخر",
+	"Digitally signed by {name}": "موقّع رقميًا من {name}",
+	"This file isn't a digital ID.": "هذا الملف ليس معرّفًا رقميًا.",
+	"This digital ID is protected in a way Paperwren can't open. Export it again with AES-256 or TripleDES.":
+		"هذا المعرّف الرقمي محميّ بطريقة لا يستطيع Paperwren فتحها. صدّره مجددًا باستخدام AES-256 أو TripleDES.",
+	"This file has a certificate but no private key, so it can't sign. Export it again with the private key included.":
+		"يحتوي هذا الملف على شهادة دون مفتاح خاص، لذا لا يمكن التوقيع به. صدّره مجددًا مع تضمين المفتاح الخاص.",
+	"Paperwren signs with RSA and ECDSA keys (P-256, P-384, P-521). This digital ID uses another kind.":
+		"يوقّع Paperwren بمفاتيح RSA وECDSA (P-256, P-384, P-521). يستخدم هذا المعرّف الرقمي نوعًا آخر.",
+	"The key and the certificate in this file don't belong together.":
+		"المفتاح والشهادة في هذا الملف لا يتطابقان.",
+	"This PDF is locked with a password. Remove the password first (Remove a password), then sign that copy.":
+		"هذا الـ PDF مقفل بكلمة مرور. أزِل كلمة المرور أولًا (“إزالة كلمة مرور”)، ثم وقّع تلك النسخة.",
+	"This PDF was certified by its author with no changes allowed, so it can't be signed again.":
+		"صادق مؤلف هذا الـ PDF عليه دون السماح بأي تغيير، لذا لا يمكن توقيعه مجددًا.",
+	"This PDF's structure is damaged or ambiguous, so it can't be signed safely.":
+		"بنية هذا الـ PDF تالفة أو ملبسة، لذا لا يمكن توقيعه بأمان.",
+	"Couldn't sign the copy": "تعذّر توقيع النسخة",
+	"Your digital signature will be added when you save.":
+		"سيُضاف توقيعك الرقمي عند الحفظ.",
+	"Save a signed copy": "حفظ نسخة موقّعة",
+	"Signing…": "جارٍ التوقيع…",
+	"Signed as {name}. There's no timestamp: the time comes from this device's clock.":
+		"التوقيع باسم {name}. لا يوجد ختم زمني: الوقت مأخوذ من ساعة هذا الجهاز.",
+	"The earlier signature stays valid: only your digital signature is added.":
+		"يبقى التوقيع السابق صالحًا: يُضاف توقيعك الرقمي فقط.",
+	"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.":
+		"في ملف PDF موقَّع مسبقًا لا يمكن إضافة سوى التوقيع الرقمي، كي يبقى التوقيع السابق صالحًا. أزِل تغييراتك الأخرى أولًا.",
 	"The copy will open without a password. To lock it again, use Add a password.":
 		"ستُفتح النسخة دون كلمة مرور. لتقفلها مرة أخرى، استخدم «إضافة كلمة مرور».",
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
@@ -1365,8 +1423,11 @@ export const ar: Table = {
 	"A print job is already in progress": "هناك مهمة طباعة قيد التنفيذ بالفعل",
 	"No results. Try different words or turn off search options.":
 		"لا توجد نتائج. جرّب كلمات مختلفة أو أوقف خيارات البحث.",
+	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
+		"يحتوي “{name}” على توقيع رقمي. لن يبقى التوقيع صالحًا في النسخة. الملف الأصلي لا يتغيّر.",
 	"Hide highlights": "إخفاء التمييزات",
 	"Show highlights": "إظهار التمييزات",
+	"Page {n}, read": "الصفحة {n}، تمت قراءتها",
 	"“{name}” has been moved or deleted. Choose it again to update this recent.":
 		"“{name}” نُقل أو حُذف. اختره مجددًا لتحديث هذا العنصر.",
 	"This file has been moved or deleted. Choose it again to update this recent.":
@@ -1408,4 +1469,171 @@ export const ar: Table = {
 		many: "يحتوي المستند على {n} صفحة",
 		other: "يحتوي المستند على {n} صفحة",
 	},
+	"New window": "نافذة جديدة",
+	"Open in new window": "فتح في نافذة جديدة",
+	"Couldn't open a new window": "تعذّر فتح نافذة جديدة",
+	"Close the other Paperwren windows to install the update":
+		"أغلق نوافذ Paperwren الأخرى لتثبيت التحديث",
+	"Paperwren had to restart, so it did not reopen the last document":
+		"اضطُر Paperwren إلى إعادة التشغيل، لذا لم يُعِد فتح المستند الأخير",
+	"Couldn't open the shared text": "تعذّر فتح النص المُشارَك",
+	"Lock note": "قفل الملاحظة",
+	"Lock notes": "قفل الملاحظات",
+	"Locked note": "ملاحظة مقفلة",
+	"Unlock notes": "فتح قفل الملاحظات",
+	Unlock: "فتح القفل",
+	"Remove the lock": "إزالة القفل",
+	"Lock removed": "أُزيل القفل",
+	"Note locked": "قُفلت الملاحظة",
+	"Couldn't lock this note": "تعذّر قفل هذه الملاحظة",
+	"Couldn't remove the lock": "تعذّرت إزالة القفل",
+	"Couldn't set the password": "تعذّر تعيين كلمة المرور",
+	"Couldn't read your locked notes": "تعذّرت قراءة ملاحظاتك المقفلة",
+	"Set a Notes password": "تعيين كلمة مرور للملاحظات",
+	"Set password": "تعيين كلمة المرور",
+	"At least 6 characters": "6 أحرف على الأقل",
+	"One password locks every note you choose. Locked notes open together and lock again when you leave Notes.":
+		"كلمة مرور واحدة تقفل كل ملاحظة تختارها. تُفتح الملاحظات المقفلة معًا وتُقفل مجددًا عند مغادرة الملاحظات.",
+	"If you forget this password, your locked notes cannot be read again. Paperwren cannot get it back for you.":
+		"إذا نسيت كلمة المرور هذه، فلن تتمكن من قراءة ملاحظاتك المقفلة مرة أخرى. لا يستطيع Paperwren استعادتها لك.",
+	"A short password only stops someone who picks up your unlocked device.":
+		"كلمة المرور القصيرة لا توقف إلا من يلتقط جهازك وهو غير مقفل.",
+	"Backups made before a note is locked keep it as plain text.":
+		"النسخ الاحتياطية التي أُنشئت قبل قفل الملاحظة تحتفظ بها نصًا عاديًا.",
+	"I understand that a forgotten password means my locked notes are lost.":
+		"أفهم أن نسيان كلمة المرور يعني فقدان ملاحظاتي المقفلة.",
+	"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.":
+		"تُفتح الملاحظات المقفلة معًا، وتُقفل مجددًا عند مغادرة الملاحظات أو إخفاء التطبيق أو تركه 5 دقائق.",
+	"Enter your Notes password to lock this note.":
+		"أدخل كلمة مرور الملاحظات لقفل هذه الملاحظة.",
+	"Enter your Notes password, so the backup's locked notes can be locked with it here.":
+		"أدخل كلمة مرور الملاحظات حتى تُقفل بها الملاحظات المقفلة في النسخة الاحتياطية هنا.",
+	"Password of this backup": "كلمة مرور هذه النسخة الاحتياطية",
+	"The locked notes in this backup were locked with another password.":
+		"قُفلت الملاحظات المقفلة في هذه النسخة الاحتياطية بكلمة مرور أخرى.",
+	"The PDF is not locked: anyone with the file can read it.":
+		"ملف PDF غير مقفل: يستطيع أي شخص لديه الملف قراءته.",
+	"Its words show in the list and in search again.":
+		"ستظهر كلماتها في القائمة وفي البحث مجددًا.",
+	"Only your Notes password opens it, and the list shows no words of it.":
+		"لا تفتحها إلا كلمة مرور الملاحظات، ولا تعرض القائمة أي كلمة منها.",
+	"{n} locked notes were left out: their password was not given.": {
+		zero: "لم تُترك أي ملاحظة مقفلة.",
+		one: "تُركت ملاحظة مقفلة واحدة: لم تُعطَ كلمة مرورها.",
+		two: "تُركت ملاحظتان مقفلتان: لم تُعطَ كلمة مرورهما.",
+		few: "تُركت {n} ملاحظات مقفلة: لم تُعطَ كلمة مرورها.",
+		many: "تُركت {n} ملاحظةً مقفلة: لم تُعطَ كلمة مرورها.",
+		other: "تُركت {n} ملاحظة مقفلة: لم تُعطَ كلمة مرورها.",
+	},
+	"Couldn't keep it on this device": "تعذّر الاحتفاظ به على هذا الجهاز",
+	"Signature {n}": "التوقيع {n}",
+	"Initials {n}": "الأحرف الأولى {n}",
+	"Stamp {n}": "ختم {n}",
+	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
+		"تم الاحتفاظ بـ {n} توقيعًا، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
+	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
+		"تم الاحتفاظ بـ {n} من الأحرف الأولى، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
+	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
+		"تم الاحتفاظ بـ {n} ختمًا، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
+	"Signature forgotten": "نُسي التوقيع",
+	"Initials forgotten": "نُسيت الأحرف الأولى",
+	"Stamp forgotten": "نُسي الختم",
+	"Forget {name}": "انسَ {name}",
+	"Search your signatures": "ابحث في تواقيعك",
+	"Search your initials": "ابحث في أحرفك الأولى",
+	"Search your stamps": "ابحث في أختامك",
+	"Name (optional)": "الاسم (اختياري)",
+	Handwriting: "خط اليد",
+	Plain: "عادي",
+	"Neat print": "خط مرتب",
+	Cursive: "خط متصل",
+	"Quick note": "ملاحظة سريعة",
+	Signatures: "التوقيعات",
+	Check: "تحقّق",
+	"This PDF is digitally signed": "هذا الملف PDF موقَّع رقميًا",
+	"Who signed it, and whether it changed since": "من وقّعه، وهل تغيّر بعد ذلك",
+	"Checking signatures": "جارٍ التحقق من التوقيعات",
+	"This file is too large to check on this device.":
+		"هذا الملف أكبر من أن يُتحقَّق منه على هذا الجهاز.",
+	"Couldn't check the signatures.": "تعذّر التحقق من التوقيعات.",
+	"This file's structure can't be read, so its signatures can't be checked.":
+		"تتعذّر قراءة بنية هذا الملف، لذا لا يمكن التحقق من توقيعاته.",
+	"No digital signatures were found in this PDF.":
+		"لم يُعثر على توقيعات رقمية في هذا الملف PDF.",
+	"{n} signatures, checked on this device": {
+		one: "توقيع واحد، تم التحقق منه على هذا الجهاز",
+		two: "توقيعان، تم التحقق منهما على هذا الجهاز",
+		few: "{n} توقيعات، تم التحقق منها على هذا الجهاز",
+		many: "{n} توقيعًا، تم التحقق منها على هذا الجهاز",
+		other: "{n} توقيع، تم التحقق منها على هذا الجهاز",
+	},
+	"Paperwren checks whether a signed file was changed. It can't confirm who the signer is: it has no list of trusted certificate authorities, and it can't check whether a certificate was revoked, as it doesn't go online.":
+		"يتحقق Paperwren مما إذا كان الملف الموقَّع قد تغيّر. لا يمكنه تأكيد هوية الموقِّع: فليست لديه قائمة بجهات إصدار الشهادات الموثوقة، ولا يمكنه التحقق من إلغاء شهادة لأنه لا يتصل بالإنترنت.",
+	"Not changed since it was signed": "لم يتغيّر منذ توقيعه",
+	"Changed after signing": "تغيّر بعد التوقيع",
+	"Signed, then more was added": "وُقّع، ثم أُضيف المزيد",
+	"Can't check this signature": "لا يمكن التحقق من هذا التوقيع",
+	"This signature has no signature data, so it proves nothing about who signed.":
+		"لا يحتوي هذا التوقيع على بيانات توقيع، لذا لا يثبت شيئًا عمّن وقّع.",
+	"The part of the file this signature claims to cover doesn't match the file. This can be a sign of tampering.":
+		"الجزء الذي يدّعي هذا التوقيع أنه يغطيه لا يطابق الملف. قد يكون هذا علامة على التلاعب.",
+	"It's stored in a way Paperwren can't check.":
+		"إنه مخزَّن بطريقة لا يستطيع Paperwren التحقق منها.",
+	"It uses a method Paperwren can't check.":
+		"يستخدم طريقة لا يستطيع Paperwren التحقق منها.",
+	"The signer's certificate is missing, or isn't the one the signature names.":
+		"شهادة الموقِّع مفقودة، أو ليست الشهادة التي يذكرها التوقيع.",
+	"The signed part of the file was changed after signing. What it shows may not be what was signed.":
+		"تغيّر الجزء الموقَّع من الملف بعد التوقيع. قد لا يكون ما يعرضه هو ما وُقّع عليه.",
+	"The signature doesn't match what it signed. The file or the signature was changed.":
+		"لا يطابق التوقيع ما وقّع عليه. تغيّر الملف أو التوقيع.",
+	"Another signature, or data for checking one, was added.":
+		"أُضيف توقيع آخر، أو بيانات للتحقق من توقيع.",
+	"Form fields were filled in or changed.": "مُلئت حقول النموذج أو تغيّرت.",
+	"Comments or marks were added or changed.":
+		"أُضيفت تعليقات أو علامات أو تغيّرت.",
+	"The file's details (such as its dates) were updated.":
+		"حُدّثت تفاصيل الملف (مثل تواريخه).",
+	"Other changes were made that can change what the pages show.":
+		"أُجريت تغييرات أخرى قد تغيّر ما تعرضه الصفحات.",
+	"Paperwren can't tell what was changed.":
+		"لا يستطيع Paperwren معرفة ما الذي تغيّر.",
+	"The signer certified this document and allowed no changes.":
+		"صدّق الموقِّع على هذا المستند ولم يسمح بأي تغييرات.",
+	"The signer certified this document and allowed only filling in forms and signing.":
+		"صدّق الموقِّع على هذا المستند وسمح فقط بملء النماذج والتوقيع.",
+	"The signer certified this document and allowed filling in forms, signing and comments.":
+		"صدّق الموقِّع على هذا المستند وسمح بملء النماذج والتوقيع والتعليقات.",
+	"The signed bytes are the bytes in this file.":
+		"البايتات الموقَّعة هي البايتات الموجودة في هذا الملف.",
+	"The part that was signed is unchanged. After signing, more was saved:":
+		"الجزء الموقَّع لم يتغيّر. بعد التوقيع، حُفظ المزيد:",
+	"Not supported: {name}": "غير مدعوم: {name}",
+	"Nothing that changes the document was found.":
+		"لم يُعثر على شيء يغيّر المستند.",
+	"Changes were made that the signer didn't allow.":
+		"أُجريت تغييرات لم يسمح بها الموقِّع.",
+	"The signing time is inside the certificate's dates.":
+		"وقت التوقيع ضمن تواريخ الشهادة.",
+	"The signing time is outside the certificate's dates.":
+		"وقت التوقيع خارج تواريخ الشهادة.",
+	"A timestamp is attached, but it doesn't match.":
+		"هناك ختم زمني مرفق، لكنه لا يطابق.",
+	"{time}, from {authority}": "{time}، من {authority}",
+	"Time stamped by": "خُتم زمنيًا بواسطة",
+	"Signed by": "وقّعه",
+	Certificate: "الشهادة",
+	Time: "الوقت",
+	"Signing time": "وقت التوقيع",
+	"As claimed by the signer's software": "كما يذكره برنامج الموقِّع",
+	Timestamp: "الختم الزمني",
+	"The time authority itself isn't confirmed on this device":
+		"لا يُتحقَّق من جهة الختم الزمني نفسها على هذا الجهاز",
+	Reason: "السبب",
+	"Contact details": "بيانات الاتصال",
+	Method: "الطريقة",
+	Field: "الحقل",
+	"Document timestamp": "ختم زمني للمستند",
+	"Some fields couldn't be filled in, so no copy was saved":
+		"تعذّر ملء بعض الحقول، لذا لم تُحفظ أي نسخة",
 };

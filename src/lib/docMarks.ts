@@ -11,8 +11,10 @@
  */
 
 import { backend } from "./backend";
+import { BLACK_INK, PEN_INKS } from "./inks";
 import { sha512 } from "./office/sha";
 import type { Markup } from "./pdfMarkup";
+import { onStoreChangedUnder } from "./storeSync";
 
 export type DocMark = Markup & {
 	id: string;
@@ -49,7 +51,7 @@ export interface DocSummary {
 	updatedAt: number;
 }
 
-export const PEN_COLORS = ["#111111", "#1a3c8c", "#c0392b", "#1f8a4c"];
+export const PEN_COLORS = PEN_INKS;
 export const MARKER_COLORS = [
 	"#ffd93b",
 	"#8ee06e",
@@ -143,7 +145,7 @@ export function validMark(raw: unknown): DocMark | null {
 		page: m.page as number,
 		createdAt: Number(m.createdAt) || 0,
 	};
-	const color = typeof m.color === "string" ? m.color : "#111111";
+	const color = typeof m.color === "string" ? m.color : BLACK_INK;
 	switch (m.kind) {
 		case "ink":
 			if (!Array.isArray(m.points) || !m.points.every(isPoint)) return null;
@@ -296,6 +298,13 @@ export function watchMarks(
 const announce = (key: string, from?: unknown) => {
 	for (const heard of watchers.get(key) ?? []) heard(from);
 };
+
+// Another window of a computer wrote a document's record: what is shown
+// of it here follows (storeSync).
+onStoreChangedUnder("marks_", (written) => {
+	const key = written.slice("marks_".length);
+	if (watchers.has(key)) announce(key);
+});
 
 /** Keep a document's record, or drop it once there is nothing in it.
  * `from` is who wrote it, and already knows. */

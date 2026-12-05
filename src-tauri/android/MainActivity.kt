@@ -48,6 +48,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -322,19 +323,27 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    // Restore pending picker tokens and reader UI flags before super.onCreate
-    // so ActivityResultRegistry callbacks delivered on recreation still match.
+    // Restore pending picker tokens before super.onCreate so
+    // ActivityResultRegistry callbacks delivered on recreation still
+    // match. Full screen and the volume keys are not restored: a
+    // re-created activity loads the page afresh at Home, which never
+    // asked for them and would never turn them off again.
     if (savedInstanceState != null) {
       saveToken = savedInstanceState.getString(STATE_SAVE_TOKEN)
       saveFile = savedInstanceState.getString(STATE_SAVE_FILE)?.let { File(it) }
       saveOpenUris = savedInstanceState.getStringArrayList(STATE_SAVE_OPEN)?.toSet() ?: emptySet()
       folderToken = savedInstanceState.getString(STATE_FOLDER_TOKEN)
       pickToken = savedInstanceState.getString(STATE_PICK_TOKEN)
-      barsHidden = savedInstanceState.getBoolean(STATE_BARS_HIDDEN, false)
-      volumeKeysTurn = savedInstanceState.getBoolean(STATE_VOLUME_KEYS, false)
     }
+    // Before the page can load and ask for it.
+    takeReopenSkip()
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    // A slide show may have turned the screen sideways; the system keeps
+    // that lock for the re-created activity, but the slide show is gone.
+    if (savedInstanceState != null) {
+      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       window.attributes = window.attributes.apply {
         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -344,21 +353,27 @@ class MainActivity : TauriActivity() {
         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
       }
     }
-    if (barsHidden) {
-      applySystemBars()
-      main.postDelayed(rehideAfterTransition, 300L)
-    }
     installBackBridge()
+    // After the process was stopped, Android re-creates the activity
+    // with the intent that first started it, and a start from recent
+    // apps carries it too. Opening that file again would put the old
+    // document back over Home, and Back on it would end the app. Only a
+    // new start opens what it brings.
+    val fromHistory =
+      ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+    val newStart = savedInstanceState == null && !fromHistory
     // Read before handleIntent, which consumes the action. Opened by
     // another app to show one file (WhatsApp, Gmail, a file manager), the
     // app is a viewer for that moment and stays out of recent apps. A
-    // start from the icon shows it there again; a re-creation (no action
-    // left, saved state) keeps what it was.
-    when (intent?.action) {
-      Intent.ACTION_VIEW, Intent.ACTION_SEND -> setTaskExcludedFromRecents(true)
-      else -> if (savedInstanceState == null) setTaskExcludedFromRecents(false)
+    // start from the icon or from recent apps shows it there again; a
+    // re-creation (saved state) keeps what it was.
+    if (newStart) {
+      setTaskExcludedFromRecents(bringsDocument(intent))
+      handleIntent(intent, "started")
+    } else {
+      if (savedInstanceState == null) setTaskExcludedFromRecents(false)
+      intent?.action = null
     }
-    handleIntent(intent, "started")
     clearCameraPhotos()
     clearAbandonedCopies()
     sayIfRestarted()
@@ -373,8 +388,6 @@ class MainActivity : TauriActivity() {
     }
     folderToken?.let { outState.putString(STATE_FOLDER_TOKEN, it) }
     pickToken?.let { outState.putString(STATE_PICK_TOKEN, it) }
-    outState.putBoolean(STATE_BARS_HIDDEN, barsHidden)
-    outState.putBoolean(STATE_VOLUME_KEYS, volumeKeysTurn)
   }
 
   override fun onResume() {
@@ -428,6 +441,7 @@ class MainActivity : TauriActivity() {
     prefs.edit()
       .putLong(RESTARTED_AT, now)
       .putBoolean(RESTART_PENDING, !again)
+      .putBoolean(REOPEN_SKIP, true)
       .commit()
     if (again) {
       Toast.makeText(this, "Paperwren stopped. Please open it again.", Toast.LENGTH_LONG).show()
@@ -445,6 +459,19 @@ class MainActivity : TauriActivity() {
     finishAffinity()
     android.os.Process.killProcess(android.os.Process.myPid())
     return true
+  }
+
+  /** The page died the last time the app ran. The document it showed
+   * may be what killed it, so the page does not reopen the last
+   * document this once (extras.restartedAfterCrash). */
+  private val reopenSkip = AtomicBoolean(false)
+
+  /** Main thread, at the start of onCreate. */
+  private fun takeReopenSkip() {
+    val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+    if (!prefs.getBoolean(REOPEN_SKIP, false)) return
+    prefs.edit().putBoolean(REOPEN_SKIP, false).apply()
+    reopenSkip.set(true)
   }
 
   /** After a restart for a dead renderer, say so once the page can
@@ -1019,8 +1046,24 @@ class MainActivity : TauriActivity() {
           ?.toList() ?: emptyList()
       else -> emptyList()
     }
+    // A link or words shared from another app (a browser, a note): the
+    // share filter takes text/plain, and such a share has no file.
+    val textOnly = intent.action == Intent.ACTION_SEND && uris.isEmpty()
+    val sharedText =
+      if (textOnly) intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() else null
+    val subject =
+      if (textOnly) intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString() else null
     // Consume the intent so a configuration change does not re-import it.
     intent.action = null
+    if (textOnly) {
+      if (sharedText.isNullOrBlank()) {
+        report("text", "Paperwren couldn't open the shared text.")
+        return
+      }
+      arriving.incrementAndGet()
+      ingestExecutor.execute { ingestText(sharedText, subject, how) }
+      return
+    }
     // Another app's document only: a file:// address, or one of the app's
     // own providers, could make the app copy out its own private files.
     // A share of many is bounded, so it cannot queue copies without end.
@@ -1032,6 +1075,72 @@ class MainActivity : TauriActivity() {
       arriving.incrementAndGet()
       ingestExecutor.execute { ingest(uri, mime, caller) }
     }
+  }
+
+  /** Whether a start brings something to open: a document, or text
+   * shared from another app. Read before handleIntent consumes it. */
+  private fun bringsDocument(intent: Intent?): Boolean {
+    if (intent == null) return false
+    return when (intent.action) {
+      Intent.ACTION_VIEW -> intent.data != null
+      Intent.ACTION_SEND ->
+        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) != null ||
+          !intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().isNullOrBlank()
+      else -> false
+    }
+  }
+
+  /** Shared text becomes a plain-text document in the imports store
+   * (imports/<hash>/<name>.txt), the place "Open with" copies went
+   * before #103 and that the page still opens, keeps in Recent files
+   * and prunes. Named after the share's subject, or "Shared text".
+   * Runs on the ingest executor only. */
+  private fun ingestText(text: String, subject: String?, how: String) {
+    try {
+      val bytes = text.toByteArray(Charsets.UTF_8)
+      if (bytes.size.toLong() > MAX_INGEST_BYTES) throw IllegalStateException("too large")
+      val imports = File(filesDir, "imports").apply { mkdirs() }
+      val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it) }.take(16)
+      val folder = File(imports, hash).apply { mkdirs() }
+      val name = sharedTextName(subject)
+      val target = File(folder, name)
+      if (target.isFile && target.length() == bytes.size.toLong()) {
+        target.setLastModified(System.currentTimeMillis())
+      } else {
+        val tmp = File.createTempFile(".incoming.", ".tmp", imports)
+        try {
+          tmp.writeBytes(bytes)
+          if (!tmp.renameTo(target)) throw IllegalStateException("rename failed")
+        } finally {
+          tmp.delete()
+        }
+      }
+      val delivery = Delivery(target.absolutePath, name, target.length(), how)
+      main.post {
+        pending.addLast(delivery)
+        deliverNext(0)
+      }
+    } catch (e: Exception) {
+      arriving.decrementAndGet()
+      // Nothing opens: the app is not a viewer for this start after all.
+      if (how == "started") main.post { if (!destroyed) setTaskExcludedFromRecents(false) }
+      report("text", "Paperwren couldn't open the shared text.")
+    }
+  }
+
+  /** A file name from a share's subject: one line, no characters a
+   * file system or the imports store refuses, not too long. */
+  private fun sharedTextName(subject: String?): String {
+    val cleaned = (subject ?: "")
+      .filterNot {
+        it.isISOControl() || it in FORBIDDEN_NAME_CHARS || isBidiOrFormatChar(it)
+      }
+      .trimStart('.', ' ')
+      .take(80)
+      .trimEnd(' ', '.')
+    val base = if (cleaned.isEmpty() || cleaned.lowercase(Locale.ROOT) == "txt") "Shared text" else cleaned
+    return if (base.lowercase(Locale.ROOT).endsWith(".txt")) base else "$base.txt"
   }
 
   /** A content:// document of another app's. The app's own providers
@@ -1530,6 +1639,17 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /** Locked notes are open: keep the window out of screenshots, screen
+     * recordings and the recent-apps picture, or let it be seen again. */
+    @JavascriptInterface
+    fun secureScreen(on: Boolean) {
+      if (!fromApp()) return
+      main.post {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      }
+    }
+
     /** Back on a file another app opened with Paperwren: back to that
      * app. Paperwren started for it ends and leaves Recents, as a
      * viewer should; one that was already running steps behind it and
@@ -1542,6 +1662,11 @@ class MainActivity : TauriActivity() {
       }
       return true
     }
+
+    /** Whether the page died the last time the app ran; true once,
+     * then false. The page then leaves the last document closed. */
+    @JavascriptInterface
+    fun restartedAfterCrash(): Boolean = fromApp() && reopenSkip.getAndSet(false)
 
     /** A slide show takes the whole screen, or gives it back: the
      * status and navigation bars, and (for slides wider than tall) the
@@ -2089,6 +2214,8 @@ class MainActivity : TauriActivity() {
 private const val PREFS = "paperwren"
 private const val RESTARTED_AT = "rendererRestartedAt"
 private const val RESTART_PENDING = "rendererRestartPending"
+/** Set with every dead renderer, cleared by the next start. */
+private const val REOPEN_SKIP = "rendererReopenSkip"
 private const val RESTART_WINDOW_MS = 60_000L
 
 /** The most one readRange answers with (before base64): pdf.js asks for
@@ -2119,8 +2246,6 @@ private const val STATE_SAVE_FILE = "pw_save_file"
 private const val STATE_SAVE_OPEN = "pw_save_open"
 private const val STATE_FOLDER_TOKEN = "pw_folder_token"
 private const val STATE_PICK_TOKEN = "pw_pick_token"
-private const val STATE_BARS_HIDDEN = "pw_bars_hidden"
-private const val STATE_VOLUME_KEYS = "pw_volume_keys"
 
 /** Desktop-parity filename validation sets for renameDocument. */
 private val FORBIDDEN_NAME_CHARS = setOf('<', '>', ':', '"', '/', '\\', '|', '?', '*')

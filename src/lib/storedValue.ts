@@ -1,4 +1,5 @@
 import { backend } from "./backend";
+import { onStoreChanged } from "./storeSync";
 
 /**
  * A value the app keeps in its store under one key (the settings, the
@@ -129,6 +130,40 @@ if (typeof window !== "undefined") {
 				}
 	});
 	window.addEventListener("pagehide", writeAll);
+}
+
+/** Stores kept their own way (recents and their reading positions, a
+ * document's marks): each says how to write what waits now. */
+const others = new Set<() => Promise<boolean>>();
+
+/** Take part in `flushAllStores`: `flush` writes what waits now and
+ * resolves true once it is kept. Returns a function to stop. */
+export function registerFlush(flush: () => Promise<boolean>): () => void {
+	others.add(flush);
+	return () => {
+		others.delete(flush);
+	};
+}
+
+/**
+ * Write everything that waits, in every store, and wait for it: for an
+ * end the page does not see coming. Installing an update on Windows ends
+ * the app with no `pagehide`, so the writes that event starts were lost
+ * (a reading position, a setting, a mark). Resolves true when all of it
+ * is kept; a store whose read has not come back has nothing of its own
+ * to write. Never rejects.
+ */
+export async function flushAllStores(): Promise<boolean> {
+	const writes: Array<Promise<boolean>> = [];
+	for (const one of all) if (one.ready()) writes.push(one.flush());
+	for (const flush of [...others])
+		writes.push(
+			Promise.resolve()
+				.then(flush)
+				.catch(() => false),
+		);
+	const kept = await Promise.all(writes.map((w) => w.catch(() => false)));
+	return kept.every(Boolean);
 }
 
 const same = (a: unknown, b: unknown) =>
@@ -262,5 +297,7 @@ export function createStoredValue<T>(options: Options<T>): StoredValue<T> {
 		ready: () => ready.get(),
 		waiting: () => waiting.length > 0,
 	});
+	// Another window wrote it: what is shown here follows (storeSync).
+	if (options.shared) onStoreChanged(key, refresh);
 	return { value, ready, load, edit, commit, flush, refresh };
 }

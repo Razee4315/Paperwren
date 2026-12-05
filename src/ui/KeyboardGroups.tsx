@@ -19,6 +19,9 @@ export function KeyboardGroups() {
 					(!group.matches('[role="tablist"][data-roving-tabs]') ||
 						item.matches('[role="tab"]')) &&
 					item.getAttribute("aria-disabled") !== "true" &&
+					// A second action beside each item (a tile's bin), reached
+					// another way from the keys.
+					!item.hasAttribute("data-roving-skip") &&
 					item.getClientRects().length > 0,
 			);
 		const sync = (group: Element) => {

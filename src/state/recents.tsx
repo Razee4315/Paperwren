@@ -16,7 +16,12 @@ import {
 	strayGrants,
 	updateEntry,
 } from "@/lib/recents";
-import { createStoredValue, storeFailed } from "@/lib/storedValue";
+import { onStoreChanged, storeIsShared } from "@/lib/storeSync";
+import {
+	createStoredValue,
+	registerFlush,
+	storeFailed,
+} from "@/lib/storedValue";
 import { forgetThumb, moveThumb } from "@/lib/thumbs";
 import {
 	type Position,
@@ -54,6 +59,9 @@ interface RecentsActions {
 	positionOf: (id: string) => Position | undefined;
 	/** Put the positions kept apart in the list (and storage) now. */
 	flushPositions: () => void;
+	/** The last change's write: true once it is kept (a new window reads
+	 * the list from the store). */
+	whenWritten: () => Promise<boolean>;
 	/** The list as it is now, for a handler. */
 	list: () => RecentEntry[];
 	togglePin: (id: string) => void;
@@ -160,6 +168,7 @@ const pickedGrants = createStoredValue<Record<string, number>>({
 	key: "picked_grants_v1",
 	initial: {},
 	normalize: normalizeGrants,
+	shared: storeIsShared,
 });
 onDocumentKept((uri) => {
 	const at = Date.now();
@@ -177,6 +186,32 @@ function managedPaths(entries: RecentEntry[]): string[] {
 			e.reopen.kind === "managed" ? managedRelPath(e.reopen.path) : null,
 		)
 		.filter((p): p is string => !!p);
+}
+
+const sameList = (a: RecentEntry[], b: RecentEntry[]) =>
+	a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** The list as the store has it now (another window may have written
+ * it); null while nothing is stored. Rejects when it cannot be read:
+ * nothing is written over a list that was not seen. */
+async function storedList(): Promise<RecentEntry[] | null> {
+	const stored = await backend.storeGet(STORAGE_KEYS.recents);
+	return stored == null ? null : normalizeRecents(stored);
+}
+
+/** A list as it reads back from the store, as text: to tell whether
+ * another window wrote it since. */
+const asStored = (list: RecentEntry[]) =>
+	JSON.stringify(normalizeRecents(JSON.parse(JSON.stringify(list))));
+
+/** Changes made one after another, each onto what the one before left,
+ * as the list is written: each window's changes onto the list as stored,
+ * not onto what that window last read. Exported for the tests. */
+export function applyChanges(
+	base: RecentEntry[],
+	changes: Array<(prev: RecentEntry[]) => RecentEntry[]>,
+): RecentEntry[] {
+	return changes.reduce((list, change) => change(list), base);
 }
 
 /** Managed copies that housekeeping must keep: open documents first (so the
@@ -252,18 +287,56 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		Array<[(prev: RecentEntry[]) => RecentEntry[], boolean]>
 	>([]);
 
-	/** Write the current list. One that fails is said, with Try again;
-	 * the list shown keeps it. */
-	const persist = useCallback(function persist() {
-		const done = backend.storeSet(STORAGE_KEYS.recents, current.current);
-		saved.current = done.then(
-			() => true,
-			() => {
-				storeFailed(() => persist());
-				return false;
-			},
-		);
-	}, []);
+	/** The list as last read from the store or written to it, and the
+	 * same as the store reads it back (asStored). */
+	const kept = useRef<RecentEntry[]>([]);
+	const keptText = useRef("");
+	/** Changes shown here and not yet written. On a computer each is made
+	 * again to the list as the store has it when it is written: its
+	 * windows share the store, and a whole list written from each window
+	 * dropped what the other had added (the last writer won). */
+	const unwritten = useRef<Array<(prev: RecentEntry[]) => RecentEntry[]>>([]);
+	/** Reads and writes of the list, one after another. */
+	const queue = useRef<Promise<unknown>>(Promise.resolve());
+
+	/** Show what is kept with the changes still on their way. */
+	const rebase = useCallback(() => {
+		const shown = applyChanges(kept.current, unwritten.current);
+		if (!sameList(shown, current.current)) apply(shown);
+	}, [apply]);
+
+	/** Write the changes made. One that fails is said, with Try again;
+	 * the list shown keeps them, and they go with the next write. */
+	const persist = useCallback(
+		function persist() {
+			const run = queue.current.then(async () => {
+				const changes = unwritten.current.splice(0);
+				if (!changes.length) return true;
+				try {
+					const stored = storeIsShared ? await storedList() : null;
+					// Another window wrote it since this one last did.
+					const moved = !!stored && JSON.stringify(stored) !== keptText.current;
+					const next = applyChanges(
+						moved && stored ? stored : kept.current,
+						changes,
+					);
+					await backend.storeSet(STORAGE_KEYS.recents, next);
+					kept.current = next;
+					if (storeIsShared) keptText.current = asStored(next);
+					// What the other window changed shows here too.
+					if (moved) rebase();
+					return true;
+				} catch {
+					unwritten.current = [...changes, ...unwritten.current];
+					storeFailed(() => persist());
+					return false;
+				}
+			});
+			queue.current = run;
+			saved.current = run;
+		},
+		[rebase],
+	);
 
 	/** Every mutation goes through here: state, persistence, and
 	 * deletion of managed copies nothing references any more. An
@@ -280,6 +353,7 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			const next = fn(prev);
 			if (next === prev) return prev;
 			apply(next);
+			unwritten.current.push(fn);
 			persist();
 			// A picked document the list now names is held over restarts
 			// (so it can still be opened and renamed); one it no longer names
@@ -335,6 +409,8 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 						storeFailed(() => loadInitial());
 						return;
 					}
+					kept.current = res.entries;
+					if (storeIsShared) keptText.current = asStored(res.entries);
 					apply(res.entries);
 					stores.ready.set(true);
 					// What was asked for meanwhile (a document read before the list
@@ -444,6 +520,28 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 	// A document or a tool closed: its copy and access may go now.
 	useEffect(() => watchOpen(() => schedule.current()), []);
 
+	// Another window changed the list: it shows here too. Not while a
+	// change made here is on its way: its write is made onto the list as
+	// stored, and shows the other window's then.
+	useEffect(
+		() =>
+			onStoreChanged(STORAGE_KEYS.recents, () => {
+				queue.current = queue.current
+					.then(async () => {
+						if (!stores.ready.get() || unwritten.current.length) return;
+						const list = await storedList();
+						if (!list || unwritten.current.length) return;
+						const text = JSON.stringify(list);
+						if (text === keptText.current) return;
+						kept.current = list;
+						keptText.current = text;
+						if (!sameList(list, current.current)) apply(list);
+					})
+					.catch(() => {});
+			}),
+		[apply, stores],
+	);
+
 	// Wait until Home has settled; use the latest list if it changed meanwhile.
 	useEffect(() => {
 		if (!ready) return;
@@ -507,11 +605,10 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			// once it is closed.
 			schedule.current();
 			if (!keepRef.current) return;
-			commit((prev) =>
-				capOrigins(
-					recordOpenPure(prev, entry, Date.now(), limitRef.current).list,
-				),
-			);
+			// Fixed now: the change may be made again onto the list as stored.
+			const at = Date.now();
+			const limit = limitRef.current;
+			commit((prev) => capOrigins(recordOpenPure(prev, entry, at, limit).list));
 		},
 		[commit],
 	);
@@ -562,6 +659,7 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		[],
 	);
 	const list = useCallback(() => current.current, []);
+	const whenWritten = useCallback(() => saved.current, []);
 
 	// Positions a run before this one had not put in the list (it was
 	// closed or stopped moments after the reader moved) go in now.
@@ -586,6 +684,17 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			flushPositions();
 		};
 	}, [flushPositions]);
+
+	// And the app about to end without a word to the page (an update
+	// installing): the positions go in, and the write is waited for.
+	useEffect(
+		() =>
+			registerFlush(() => {
+				flushPositions();
+				return saved.current;
+			}),
+		[flushPositions],
+	);
 
 	const togglePin = useCallback<RecentsApi["togglePin"]>(
 		(id) =>
@@ -665,6 +774,7 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			setPosition,
 			positionOf,
 			flushPositions,
+			whenWritten,
 			list,
 			togglePin,
 			markUnavailable,
@@ -679,6 +789,7 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			setPosition,
 			positionOf,
 			flushPositions,
+			whenWritten,
 			list,
 			togglePin,
 			markUnavailable,

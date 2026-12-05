@@ -36,6 +36,7 @@ import {
 	renameWay,
 } from "./rename";
 import { createCheckedWriter } from "./serializedWriter";
+import { type DocumentInfo, asBytes, shellFirst } from "./shellFiles";
 import type { OpenRequest, Reopen } from "./types";
 
 export interface ImportsStats {
@@ -115,6 +116,14 @@ const PICTURE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
 
 /** One of several picked files, made ready when called. */
 export type PickedFile = () => Promise<OpenRequest>;
+/** What a digital ID (a certificate with its private key) comes in. */
+const DIGITAL_ID_EXTENSIONS = ["pfx", "p12"];
+
+/** A digital ID the reader picked, read into memory. */
+export interface PickedDigitalId {
+	name: string;
+	bytes: Uint8Array;
+}
 
 interface Backend {
 	/** Ask for a document to open; with `pictures`, for a picture only. */
@@ -124,6 +133,11 @@ interface Backend {
 	 * made ready only when asked for (on Android that copies it in), so
 	 * the caller can show how far it is and leave the rest alone. */
 	pickFiles(options?: { pictures?: boolean }): Promise<PickedFile[]>;
+	/** Ask for a digital ID (.pfx, .p12) and read it into memory. It is
+	 * never copied, kept among the recent files or stored: it holds a
+	 * private key, and is wanted for one signing only. Null when the
+	 * reader cancels. */
+	pickDigitalId(): Promise<PickedDigitalId | null>;
 	/** Files dragged onto the window (desktop). Returns an unsubscribe. */
 	onFileDrop(handlers: DropHandlers): () => void;
 	/** True where the user can pick a folder to browse. */
@@ -137,9 +151,13 @@ interface Backend {
 	forgetFolder(folder: Folder): void;
 	/** Files the system asks the app to open (desktop: a double-clicked
 	 * document, "Open with Paperwren"): the ones it was started with,
-	 * and on a Mac the ones that come while it runs. Returns an
+	 * and on a Mac the ones that come while it runs. `refused` is told
+	 * the names of files it was asked to open but cannot. Returns an
 	 * unsubscribe. */
-	onOpenFiles(open: (requests: OpenRequest[]) => void): () => void;
+	onOpenFiles(
+		open: (requests: OpenRequest[]) => void,
+		refused?: (names: string[]) => void,
+	): () => void;
 	/** The pictures in the folder a picture was opened from, itself
 	 * included, in name order. Empty where the folder cannot be read (a
 	 * phone is handed one file, not the folder around it). */
@@ -216,6 +234,10 @@ declare global {
 			printPage(jobName: string): boolean;
 			printFile(target: string, jobName: string): boolean;
 			keepAwake(on: boolean): void;
+			/** Keep the window out of screenshots and the recent-apps
+			 * picture (FLAG_SECURE) while locked notes are open, or let it
+			 * be seen again. Added after 1.11.0. */
+			secureScreen?(on: boolean): void;
 			/** Hide the status and navigation bars (a slide show), turning
 			 * the screen sideways for it when asked. Added after 1.0.4. */
 			immersive?(on: boolean, landscape: boolean): void;
@@ -292,6 +314,10 @@ declare global {
 			/** Whether an incoming intent document is still on its way to the
 			 * page. Added after 1.8.1. */
 			incoming?(): boolean;
+			/** The page died the last time the app ran (the shell started
+			 * it again, or closed after a second time). True once, then
+			 * false. Added after 1.11.0. */
+			restartedAfterCrash?(): boolean;
 		};
 		/** MainActivity's answers to pickFolder / listFolder. */
 		__paperwrenSaved?: (token: string, result: unknown) => void;
@@ -326,6 +352,8 @@ declare global {
 		__paperwrenTestFile?: File;
 		/** Test hook: the next pick of several returns these files. */
 		__paperwrenTestFiles?: File[];
+		/** Test hook: the next digital ID picked is this file. */
+		__paperwrenTestDigitalId?: File;
 		/** Test hook: when the open file was last changed. */
 		__paperwrenTestStamp?: number;
 		/** Test hook: the bytes of copies Android "delivered" (by path),
@@ -491,6 +519,24 @@ const browserBackend: Backend = {
 			options?.pictures ? PICTURE_EXTENSIONS : undefined,
 		);
 		return files.map((file) => async () => adoptBrowserFile(file));
+	},
+	async pickDigitalId() {
+		// Read once and let go: not adopted as a document, so it is in no
+		// list of files and not in the browser's file store.
+		const injected = window.__paperwrenTestDigitalId;
+		window.__paperwrenTestDigitalId = undefined;
+		const file =
+			injected ??
+			(await new Promise<File | null>((resolve) => {
+				const input = document.createElement("input");
+				input.type = "file";
+				input.accept = DIGITAL_ID_EXTENSIONS.map((e) => `.${e}`).join(",");
+				input.onchange = () => resolve(input.files?.[0] ?? null);
+				input.oncancel = () => resolve(null);
+				input.click();
+			}));
+		if (!file) return null;
+		return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
 	},
 	onFileDrop({ hover, drop }) {
 		// dragenter/dragleave fire per element crossed; count the depth.
@@ -1037,15 +1083,53 @@ async function requestForPicked(
 	return requestForPath(picked);
 }
 
+/** A file's size and date by its path. On a computer the app's own
+ * command answers (shellFiles.ts: the fs plugin refused any path through
+ * a dot folder on Linux and macOS, #107), off the main thread, for a
+ * file of any type; on a phone, the fs plugin. Only where the command
+ * refuses the path (on Windows one given as `\\server\share`) is the fs
+ * plugin's `stat` asked, and only when `fallback` allows: that command
+ * runs on the main thread, and a share can take seconds to answer. */
+async function pathInfo(path: string, fallback = true): Promise<DocumentInfo> {
+	const plugin = async (): Promise<DocumentInfo> => {
+		const { stat } = await loadFs();
+		const found = await stat(path);
+		return { size: found.size, modified: found.mtime?.getTime() ?? null };
+	};
+	if (window.__paperwrenAndroid) return plugin();
+	const shell = () => invoke<DocumentInfo>("document_info", { path });
+	return fallback ? shellFirst(shell, plugin) : shell();
+}
+
+/** A file whole by its path, on a computer: through the app's own
+ * command, as `pathInfo`. */
+function readPath(path: string): Promise<Uint8Array> {
+	return shellFirst(
+		async () =>
+			asBytes(await invoke<ArrayBuffer | number[]>("read_document", { path })),
+		async () => (await loadFs()).readFile(path),
+	);
+}
+
+/** The picture types, for asking the shell for the pictures beside one. */
+let pictureTypes: string[] | null = null;
+const imageExtensions = () => {
+	pictureTypes ??= PICKER_EXTENSIONS.filter(
+		(ext) => formatFromName(`x.${ext}`) === "image",
+	);
+	return pictureTypes;
+};
+
 /** A desktop file as an open request. Its size is asked for so a very
- * large file can be warned about before it is read; a refused stat
- * leaves it unknown. */
+ * large file can be warned about before it is read; a refused ask
+ * leaves it unknown. Asked of the app's command only, never of the fs
+ * plugin's main-thread `stat`: a drop of many files asks for each at
+ * once, and the window froze while a slow drive answered. */
 async function requestForPath(path: string): Promise<OpenRequest> {
 	const name = path.split(/[\\/]/).pop() || path;
 	let size = 0;
 	try {
-		const { stat } = await loadFs();
-		size = (await stat(path)).size;
+		size = (await pathInfo(path, false)).size;
 	} catch {
 		// Unknown size: the read reports the real length.
 	}
@@ -1141,6 +1225,37 @@ const tauriBackend: Backend = {
 		const list = Array.isArray(picked) ? picked : picked ? [picked] : [];
 		return list.map((path) => () => requestForPicked(path, false, true));
 	},
+	async pickDigitalId() {
+		const { open } = await import("@tauri-apps/plugin-dialog");
+		const phone = !!window.__paperwrenAndroid;
+		const picked = await open({
+			multiple: false,
+			title: t("Choose your digital ID (.pfx or .p12)"),
+			// A phone's file managers often call a .pfx "application/
+			// octet-stream", and a filter would grey it out: any file can be
+			// picked there, and what it is is found from its contents.
+			filters: phone
+				? undefined
+				: [
+						{ name: t("Digital IDs"), extensions: DIGITAL_ID_EXTENSIONS },
+						{ name: t("All files"), extensions: ["*"] },
+					],
+		});
+		if (!picked || typeof picked !== "string") return null;
+		// Read straight into memory, a phone's content:// URI too: never
+		// through importPicked, which keeps a copy for the recent files.
+		const { readFile } = await import("@tauri-apps/plugin-fs");
+		let bytes: Uint8Array;
+		try {
+			bytes = await readFile(picked);
+		} catch (err) {
+			throw new OpenError(classifyError(err), String(err));
+		}
+		const name = picked.startsWith("content://")
+			? androidName(picked).name
+			: picked.split(/[\\/]/).pop() || picked;
+		return { name, bytes };
+	},
 	onFileDrop({ hover, drop }) {
 		// The webview reports drags natively (with real paths), which the
 		// desktop read scope already covers. Nothing to hear on mobile.
@@ -1232,14 +1347,20 @@ const tauriBackend: Backend = {
 		if (folder.source.kind === "tree")
 			window.__paperwrenAndroidExtras?.releaseFolder(folder.source.uri);
 	},
-	onOpenFiles(open) {
+	onOpenFiles(open, refused) {
 		// Android delivers files through intents (see index.html).
 		if (window.__paperwrenAndroid) return () => {};
 		// The shell hands each waiting file over once, so a file is never
-		// opened twice however often it is asked.
+		// opened twice however often it is asked. Files it was asked to
+		// open but cannot (gone, a type the app does not open, on Windows a
+		// \\server\share path) are named, so the reader is told.
 		const take = () => {
-			invoke<string[]>("launch_files")
-				.then((paths) => Promise.all(paths.map(requestForPath)))
+			invoke<{ files: string[]; refused: string[] }>("launch_files")
+				.then(({ files, refused: names }) => {
+					if (names.length)
+						refused?.(names.map((path) => path.split(/[\\/]/).pop() || path));
+					return Promise.all(files.map(requestForPath));
+				})
 				.then((requests) => {
 					if (requests.length) open(requests);
 				})
@@ -1251,10 +1372,14 @@ const tauriBackend: Backend = {
 		// waiting, and they open as tabs. Listening comes first, then the
 		// files that came before it (the ones the app was started with)
 		// are asked for once: one call to the shell at start, not two.
+		// This window's word only: on a computer with more than one window
+		// the shell keeps files for the one focused last, and tells it.
 		let stop = () => {};
 		let cancelled = false;
-		import("@tauri-apps/api/event")
-			.then(({ listen }) => listen(OPEN_EVENT, take))
+		import("@tauri-apps/api/webviewWindow")
+			.then(({ getCurrentWebviewWindow }) =>
+				getCurrentWebviewWindow().listen(OPEN_EVENT, take),
+			)
 			.then(
 				(unlisten) => {
 					if (cancelled) return unlisten();
@@ -1279,14 +1404,30 @@ const tauriBackend: Backend = {
 		if (cut < 0) return [];
 		const folder = path.slice(0, cut + 1);
 		try {
-			const { readDir } = await loadFs();
-			return (await readDir(folder))
-				.filter((e) => e.isFile && formatFromName(e.name) === "image")
-				.map((e) => e.name)
-				.sort(compareNames)
+			// The shell lists the folder of a document it may read, even a
+			// dot folder (#107); the fs plugin where it refuses the path.
+			const found = await shellFirst(
+				() =>
+					invoke<Array<{ name: string; size: number }>>("files_beside", {
+						path,
+						extensions: imageExtensions(),
+					}),
+				async () => {
+					const { readDir } = await loadFs();
+					return (await readDir(folder))
+						.filter((e) => e.isFile)
+						.map((e) => ({ name: e.name, size: 0 }));
+				},
+			);
+			return found
+				.filter((e) => formatFromName(e.name) === "image")
+				.sort((a, b) => compareNames(a.name, b.name))
 				.slice(0, FOLDER_LIMITS.files)
-				.map((name) =>
-					request(name, true, 0, { kind: "path", path: folder + name }),
+				.map((e) =>
+					request(e.name, true, e.size, {
+						kind: "path",
+						path: folder + e.name,
+					}),
 				);
 		} catch {
 			return [];
@@ -1500,14 +1641,22 @@ const tauriBackend: Backend = {
 					if (streamed) return streamed;
 				}
 			}
-			const { readFile } = await loadFs();
-			const bytes = await readFile(target);
+			// A computer reads a path (or a managed copy) through the app's
+			// own command, which takes dot folders (#107); a phone reads
+			// content:// documents and its copies through the fs plugin.
+			const bytes =
+				reopen.kind !== "uri" && !window.__paperwrenAndroid
+					? await readPath(target)
+					: await (await loadFs()).readFile(target);
 			if (bytes.byteLength > MAX_WHOLE_READ_BYTES)
 				throw new OpenError("unreadable", "file too large");
 			return toArrayBuffer(bytes);
 		} catch (err) {
 			if (err instanceof OpenError) throw err;
-			throw new OpenError(classifyError(err), String(err));
+			throw new OpenError(
+				classifyError(err),
+				String((err as { message?: unknown } | null)?.message ?? err),
+			);
 		}
 	},
 	async stamp(reopen) {
@@ -1515,8 +1664,7 @@ const tauriBackend: Backend = {
 		// content the system hands over.
 		if (reopen.kind !== "path" || window.__paperwrenAndroid) return null;
 		try {
-			const { stat } = await loadFs();
-			return (await stat(reopen.path)).mtime?.getTime() ?? null;
+			return (await pathInfo(reopen.path)).modified;
 		} catch {
 			return null;
 		}

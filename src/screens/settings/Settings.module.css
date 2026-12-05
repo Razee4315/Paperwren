@@ -68,7 +68,7 @@
 	height: 32px;
 	padding: 0 12px;
 	border-radius: 999px;
-	border: 1px solid var(--line);
+	border: 1px solid var(--line-control);
 	background: var(--surface);
 	color: var(--text-2);
 	font-size: 13px;
@@ -79,6 +79,22 @@
 }
 .sectionLink svg {
 	flex-shrink: 0;
+}
+/* On a phone a chip takes a 44px tap, though it looks 32px tall. The
+ * row has 6px above and 10px below, inside its own scroll box, so the
+ * extra is not clipped. */
+@media (max-width: 899px) {
+	:global(html:not(.desktop)) .sections {
+		padding-top: 6px;
+	}
+	:global(html:not(.desktop)) .sectionLink {
+		position: relative;
+	}
+	:global(html:not(.desktop)) .sectionLink::before {
+		content: "";
+		position: absolute;
+		inset: -7px 0; /* from inside the 1px border */
+	}
 }
 @media (hover: hover) {
 	.sectionLink:hover {

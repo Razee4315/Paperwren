@@ -14,10 +14,14 @@ export const ANY_MATCH: FindOptions = { matchCase: false, wholeWords: false };
 const WORD = /[\p{L}\p{N}\p{M}_]/u;
 
 /** Lower-cased without changing length, so offsets still point into
- * the original text (a few letters grow when lower-cased). */
+ * the original text. "İ" (U+0130) is the only character that grows
+ * when lower-cased: it becomes "i" plus a combining dot. It is folded
+ * to a plain "i" first, so a Turkish line stays case-insensitive. */
 export function folded(text: string): string {
 	const lower = text.toLowerCase();
-	return lower.length === text.length ? lower : text;
+	return lower.length === text.length
+		? lower
+		: text.replace(/İ/g, "i").toLowerCase();
 }
 
 /** Whether the text at [at, at + length) stands as a word of its own. */

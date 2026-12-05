@@ -1,3 +1,4 @@
+import { pageNumberIn } from "@/lib/digits";
 import { isDesktop } from "@/lib/env";
 import { msg, t } from "@/lib/i18n";
 import { Button, Dialog, IconButton } from "@/ui";
@@ -12,8 +13,10 @@ interface PageJumpProps {
 	/** The page's own label where the document numbers its pages
 	 * itself ("iv"); shown in place of the count. */
 	label?: string | null;
-	/** Go to what was typed, when a label may have been (else `onGo`). */
-	onGoText?: (text: string) => void;
+	/** The page that what was typed names, where the document has its
+	 * own labels ("iv"); null when it names none. Defaults to a plain
+	 * number from 1 to `pages`. */
+	pageFor?: (text: string) => number | null;
 	/** What is being counted, for the words around the number. */
 	what?: "page" | "slide";
 	testId: string;
@@ -41,7 +44,7 @@ function PageField({
 	pages,
 	onGo,
 	label,
-	onGoText,
+	pageFor,
 	what = "page",
 	testId,
 	counterTestId,
@@ -52,21 +55,21 @@ function PageField({
 	const [draft, setDraft] = useState<string | null>(null);
 	const [invalid, setInvalid] = useState(false);
 	const errorId = useId();
+	// The page that was typed, or null; also for a label or for digits
+	// typed on an Urdu or Arabic keyboard.
+	const target = (text: string) =>
+		pageFor ? pageFor(text) : pageNumberIn(text, pages);
 	const validate = () => {
 		const text = (draft ?? "").trim();
-		const n = Number(text);
-		const valid =
-			!text || !!onGoText || (Number.isInteger(n) && n >= 1 && n <= pages);
+		const valid = !text || target(text) !== null;
 		setInvalid(!valid);
 		return valid;
 	};
 	const submit = () => {
 		if (!validate()) return;
 		const text = (draft ?? "").trim();
-		if (text) {
-			if (onGoText) onGoText(text);
-			else onGo(Number(text));
-		}
+		const n = text ? target(text) : null;
+		if (n !== null) onGo(n);
 		setDraft(null);
 	};
 	return (
@@ -132,7 +135,7 @@ function PageField({
 
 /** "3 / 12" in the bottom bar; tap it to go to a page by number. */
 export function PageJump(props: PageJumpProps) {
-	const { page, pages, onGo, label, what = "page", testId } = props;
+	const { page, pages, onGo, label, pageFor, what = "page", testId } = props;
 	const { counterTestId } = props;
 	const words = WORDS[what];
 	const [open, setOpen] = useState(false);
@@ -141,9 +144,8 @@ export function PageJump(props: PageJumpProps) {
 	const errorId = useId();
 	if (isDesktop) return <PageField {...props} />;
 	const go = () => {
-		const text = value.trim();
-		const n = Number(text);
-		if (!text || !Number.isInteger(n) || n < 1 || n > pages) {
+		const n = pageFor ? pageFor(value) : pageNumberIn(value, pages);
+		if (n === null) {
 			setInvalid(true);
 			return;
 		}
@@ -192,11 +194,12 @@ export function PageJump(props: PageJumpProps) {
 					>
 						<input
 							className={s.input}
-							type="number"
+							// Text, not number: a number field drops digits typed on
+							// an Urdu or Arabic keyboard ("۳").
+							type="text"
 							inputMode="numeric"
+							autoComplete="off"
 							spellCheck={false}
-							min={1}
-							max={pages}
 							value={value}
 							onChange={(e) => {
 								setValue(e.target.value);
@@ -229,7 +232,8 @@ export function PageJump(props: PageJumpProps) {
 	);
 }
 
-/** Asks for the password of a protected file (PDF, Office). */
+/** Asks for the password of a protected file (PDF, Office), or of a
+ * digital ID. */
 export function PasswordDialog({
 	open,
 	name,
@@ -237,6 +241,10 @@ export function PasswordDialog({
 	onSubmit,
 	onCancel,
 	testId,
+	title,
+	action,
+	allowEmpty = false,
+	busy = false,
 }: {
 	open: boolean;
 	name: string;
@@ -245,11 +253,20 @@ export function PasswordDialog({
 	onSubmit: (password: string) => void;
 	onCancel: () => void;
 	testId: string;
+	/** In place of "Password protected". */
+	title?: string;
+	/** The button's word, in place of "Open". */
+	action?: string;
+	/** No password is a password too (some digital IDs have none). */
+	allowEmpty?: boolean;
+	/** The password is being tried. */
+	busy?: boolean;
 }) {
 	const [password, setPassword] = useState("");
 	// A long password typed blind on a phone is easy to get wrong.
 	const [shown, setShown] = useState(false);
 	const hintId = useId();
+	const ready = (allowEmpty || !!password) && !busy;
 
 	useEffect(() => {
 		if (!open) {
@@ -259,7 +276,7 @@ export function PasswordDialog({
 	}, [open]);
 
 	const submit = () => {
-		if (!password) return;
+		if (!ready) return;
 		const value = password;
 		setPassword("");
 		setShown(false);
@@ -275,7 +292,7 @@ export function PasswordDialog({
 	return (
 		<Dialog
 			open={open}
-			title={t("Password protected")}
+			title={title ?? t("Password protected")}
 			onClose={cancel}
 			actions={
 				<>
@@ -284,10 +301,11 @@ export function PasswordDialog({
 					</Button>
 					<Button
 						onClick={submit}
-						disabled={!password}
+						disabled={!ready}
+						aria-busy={busy || undefined}
 						data-testid={`${testId}-unlock`}
 					>
-						{t("Open")}
+						{busy ? t("Opening…") : (action ?? t("Open"))}
 					</Button>
 				</>
 			}
@@ -314,9 +332,11 @@ export function PasswordDialog({
 							className={s.input}
 							type={shown ? "text" : "password"}
 							autoComplete="off"
+							autoCorrect="off"
 							autoCapitalize="off"
 							spellCheck={false}
 							value={password}
+							readOnly={busy}
 							onChange={(e) => setPassword(e.target.value)}
 							aria-invalid={wrong || undefined}
 							aria-describedby={hintId}

@@ -275,6 +275,35 @@ Contents: [start-up and window](#start-up-and-window), [memory and tabs](#memory
 - **Visible change:** yes.
 - **Confirm on:** each platform with a screen reader. Page fields that hand authored labels to `onGoText` keep that callback's parsing.
 
+### A copy of a signed PDF says it loses the signature (#91, `fix/signature-loss-warning`)
+
+- **Before:** only Fill & sign, Mark up, Crop and the viewer's "save with marks" said that a copy of a digitally signed PDF would not keep the signature. Remove a password, Add a password, Compress, Merge, Organize, Extract, Page numbers, Watermark and Read text's "Save a searchable PDF" said nothing, and each writes the whole file anew. Checked in the dev server: Remove a password on a signed, locked PDF saved a copy whose old `/ByteRange` no longer points at the signature, so the signature is broken there; the panel showed no warning.
+- **Now:** each of those tool panels looks at the picked PDFs for a signature (the same `/ByteRange` search as before, in 64 KiB slices, once per file) and, for each signed one, says "“name” has a digital signature. The copy won't keep it valid. The original file is unchanged." above the button, as the password note does. Merge names each signed file and drops the line when that file is taken out. Read text looks when "Save a searchable PDF" is pressed, with the bytes it reads for the copy anyway, and for a signed PDF asks first in a dialog with the existing warning and "A new PDF is made; the file you opened stays as it was." Cancel saves nothing. Pictures of pages say nothing (no PDF is written); Fill & sign and Mark up keep saying it in their own save dialogs.
+- **Visible change:** yes, a line in the panel, and a question before a searchable copy of a signed PDF.
+- **Checked in the dev server** (headless Chrome, desktop and phone width): every tool above with `fixtures/signed/signed.pdf`, Remove a password with `fixtures/signed/signed-locked.pdf` (password "wren"), Merge with one signed and one plain PDF, and Read text with a signed scan (Cancel, then Save).
+- **Confirm on:** a phone (the line wraps under the file list in each tool), and a large signed PDF (the scan yields between slices; the panel stays usable while it runs). Right-to-left languages: the file name inside the quoted sentence.
+
+### What a copy of a PDF keeps (December state review; `fix/pdf-tools-fidelity`)
+
+- **Before:** Organize, Merge, Extract and Split built a new file with pdf-lib's `copyPages`, which moves pages only. The copy lost the form's field list (the fields still showed, but Fill & sign could not write them and still said "Saved as"), bookmarks, attached files, page labels, layers, language and title. Fill & sign skipped any field pdf-lib could not find without a word.
+- **Now:** Organize changes the file itself (`organizePdf`, `src/lib/pdfKeep.ts`): pages reordered, turned and taken out in one flat page list; everything else stays. Fields, bookmarks, links, named destinations and an opening view that pointed at a page taken out go with it, and so do objects only those pages used. Merge, Extract and Split copy pages with their own copier, which points links and fields at the copied pages instead of pulling in pages left out. They rebuild the form's field list from the widgets on the pages taken; a field name another file already uses gets `_2` (then `_3`...), so two merged forms fill in apart. Bookmarks to the pages taken, attached files, page labels and layers come along; the first file gives the title, author, subject, keywords and language. Not carried by Merge, Extract and Split: tags for assistive technology, document-level scripts, the opening view. Fill & sign lists a field the form leaves out when its widget is on a page (copies made by older versions fill in again), accepts a list's export value and a radio button's on-state name, and refuses to save with "Some fields couldn't be filled in, so no copy was saved" if any value still cannot be written. Read-only fields were already never offered.
+- **Visible change:** yes. Copies keep their fields, bookmarks and attachments, and a copy with pages taken out is smaller.
+- **Confirm on:** Windows release and phone: organize, merge, extract and split a filled-in form, a PDF with bookmarks and one with an attached file, then open the copy in Paperwren and in another reader (Acrobat, a browser) and fill in the copy. A signed PDF still loses its signature in any copy, as before.
+
+### Images to PDF takes HEIC, TIFF and SVG (December state review; `fix/pdf-tools-fidelity`)
+
+- **Before:** any file the sniffer called a picture was added, then anything other than JPEG or PNG went through `createImageBitmap` with no type. HEIC (on Android and Windows), multi-page TIFF and SVG failed with "Couldn't save a copy".
+- **Now:** each picture is read when it is added, the way the picture viewer reads it (`src/screens/tools/pagePictures.ts`): a TIFF gives a page for each of its pages, an SVG is drawn with its longer side at 2,000 px into a PNG, a HEIC the webview cannot draw goes to Android's decoder or to libheif in a worker. A picture none of these can read is refused when it is added, with "{name} isn't a picture". A read that fails later says "{name} couldn't be read".
+- **Visible change:** yes.
+- **Confirm on:** phone (HEIC from the camera through Android's decoder; a large TIFF scan), Windows release (HEIC through libheif). Checked in the dev server in headless Chrome only.
+
+### Arabic-Indic digits in page fields (December state review; `fix/pdf-tools-fidelity`)
+
+- **Before:** Extract, Pictures and Watermark page lists and the page numbers "Start at" field refused ٠-٩ and ۰-۹, so an Urdu or Arabic keyboard could not name a page.
+- **Now:** they read as 0-9, and the Arabic comma separates pages like a comma, as the compress size field already did.
+- **Visible change:** yes.
+- **Confirm on:** phone with an Urdu or Arabic keyboard.
+
 ---
 
 ## Settings
@@ -355,6 +384,13 @@ See [one keyboard-owner check](#one-keyboard-owner-check-41-sm-07-666dcfc).
 - **Now:** cards show only for the current query and options; stale refreshes are cancelled; "Loading" and the no-match guidance are distinct (one new translated guidance string).
 - **Visible change:** yes.
 - **Confirm on:** each platform with a large document.
+
+### Contrast themes, field focus, chips and phone taps (December UI review; `ui/forced-colours-focus`)
+
+- **Before:** in a contrast theme the label on every filled accent button was hidden: Chrome draws a Canvas plate behind text, and the label is HighlightText. This hit the primary `Button` (Go, Save, Open and so on in dialogs), "Open file" in the desktop bar, the Home floating "Open file", "New note" and the welcome "Next". A switch that was on filled its whole row with Highlight, because the selected-state rule matched `aria-checked`. Text fields (Home search, the page field, Find, the go-to-page and password fields, Rename) showed focus only by a 1px border turning accent, at 1.35 to 1.72:1 against the resting border. The format names on the empty Home were in their family colour, 3.86 to 4.61:1 in the light themes (sepia lowest). On a phone the viewer zoom buttons were 40 by 40, the page pill 88 by 38, the Settings section chips 32 tall and the Home filter chips 34 tall. Settings section chips had a `--line` border, under 3:1. A 3D model's phone bar had its zoom at the start, since the bar had nothing else in it. A tablet Home put six tool shortcuts in four columns (four and two).
+- **Now:** those five buttons keep their own Highlight fill and HighlightText label in a contrast theme (`forced-color-adjust: none`, the colours were already system colours). The selected-state rule in `global.css` skips `role="switch"`, so the row stays plain and the track shows the state (Highlight track, HighlightText knob). The keyboard ring on a focused switch stays Highlight. A focused text field gets a 2px accent ring: the accent border plus a 1px accent shadow. The format names are `--text-2` with a small dot in the family colour, as on the filter chips: 7.56:1 or more in all five themes. On a phone the zoom buttons are 44 by 44 and the zoom capsule and page pill 44 tall. The Settings and Home chips keep their look but take a 44px tap through an invisible area above and below; their rows got 1 to 2px more padding so the area is not clipped. Settings section chips use `--line-control`. A bar with only the zoom keeps it at the end. From 600px wide, Home shows the shortcuts in three columns.
+- **Visible change:** yes: in a contrast theme, the field focus ring, the empty-Home format names, the phone viewer bar (4px taller controls) and the tablet Home.
+- **Confirm on:** a real Windows contrast theme (Aquatic, Night sky): every filled button, a switch on and off, with and without keyboard focus. A phone: tap the edges of the zoom buttons, page pill and both chip rows; a phone held sideways (rail). A tablet Home. Checked only in the dev server, in headless Chrome with emulated `forced-colors`.
 
 ---
 
@@ -647,3 +683,383 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** `PdfView.tsx` locks `resizeAnchor` early on window/orientation change, extends settle to 350 ms, accumulates width changes, uses non-negative resize offsets with a `currentPageNumber` fallback, syncs post-pinch settle, and cancels only on deliberate scroll/navigation (wheel, nav keys, >24 px drag, jumps). `SlidesView.tsx` and `DocxView.tsx` capture the steady slide/page + within-element fraction (or scroll ratio in DOCX reading view) immediately on resize, ignore clamped mid-rotation scroll events, and restore synchronously on scale commit plus a 350 ms settle check.
 - **Visible change:** yes — rotating between portrait and landscape (including after zooming) keeps the current page/slide across PDF, PPTX, and DOCX.
 - **Confirm on:** Vite dev server (checked in headless browser) and Android phone (PDF, PPTX, and DOCX at page 4+: portrait -> landscape -> zoom -> portrait).
+
+---
+
+## Documents in dot folders on Linux and macOS (`#107`)
+
+### Desktop reads go through the app's own commands (`fix/linux-dot-folder-open`)
+
+- **Before:** on a computer the page read a document with the fs plugin (`readFile`), took its size and date with `stat`, and listed the pictures beside it with `readDir`. On Linux and macOS, tauri-plugin-fs 2.7.1 matches its `**` scope with `require_literal_leading_dot` on, so it refused every path through a folder whose name starts with a dot. A document from ZapFast (`~/.cache/zapfast/media/...`), or from any `~/.cache`, `~/.var` or `~/.config` folder, opened from a file manager, "Open with" or Recent files, failed with "Couldn't read the file" and a **Locate file** button. PDFs over 8 MiB opened, because they stream through the Rust `read_file_range`. The changed-file notice and stepping to the next picture failed quietly for such files. Windows was not affected: the plugin turns the rule off there.
+- **Now:** on a computer the page reads a path, or a managed copy, through three app commands in `src-tauri/src/lib.rs`: `read_document` (the whole file as raw bytes, at most 250 MiB, refused before reading when larger), `document_info` (size and modified date, for the large-file warning and the changed-file notice) and `files_beside` (the pictures in the document's own folder, no deeper, hidden files skipped). Each checks the path with `readable()`, as `read_file_range` does: an absolute path to an existing file of a document type the app opens, on this computer, not one of the app's own files once links are resolved. The names of the folders on the way do not matter. `~/.ssh` and `~/.gnupg` stay closed: their files are not document types, and `requireLiteralLeadingDot` is left on. Where a command refuses a path by its own rules (a type the app does not open, or on Windows a network share), the page asks the fs plugin as before (`src/lib/shellFiles.ts`), so nothing that opened before stops opening. Android is unchanged: `content://` documents and managed copies are still read through the fs plugin.
+- **Visible change:** yes, on Linux and macOS: documents in dot folders open, reopen from Recent files after a restart, show the changed-file notice, and pictures there step to their neighbours. None on Windows or Android.
+- **Confirm on:**
+  - Linux (CI AppImage): `cp a.pdf ~/.cache/x.pdf && ./Paperwren.AppImage ~/.cache/x.pdf` opens a PDF under 8 MiB (it failed before), and one over 8 MiB still opens. A DOCX, an XLSX and a picture in `~/.cache/x/` open; the arrow keys step between two pictures there. Close the app and reopen each from Recent files. Change the PDF on disk and focus the window: the changed-file notice shows. A ZapFast attachment opens from ZapFast.
+  - macOS: a document in `~/.cache` or `~/.config` opens from Finder (Cmd+Shift+. shows hidden folders) and from Recent files after a restart.
+  - Windows release: documents open from a local folder, a mapped network drive and a `\\server\share` path. Open a large DOCX and XLSX and compare the open time with 1.11.0. Recent files, the changed-file notice and picture stepping still work.
+  - Android phone: no change expected. Open from another app and from the picker, and reopen from Recent files.
+- **Checked:** Vite dev server only, as a regression check (the browser backend does not use these commands): a PDF, a DOCX and a PNG still open.
+
+---
+
+## Desktop native fixes (December native audit)
+
+Found in the December native audit. Branch `fix/desktop-native-batch`, on top of the #107 fix. Checked in the Vite dev server only, where none of the native paths run; everything below needs a CI build.
+
+### Documents on a mapped network drive open again (Windows)
+
+- **Before:** since `c0f469a`, every document check in `src-tauri/src/open.rs` resolved the path (`canonicalize`) and refused the result unless it was on a drive letter. Windows resolves a file on a mapped drive (`Z:\report.pdf`) to `\\?\UNC\server\share\report.pdf`, so it was refused: a double-click or "Open with" opened nothing and said nothing, PDFs over 8 MiB failed to stream, and Open in default app, Show in folder, Rename and Browse this folder failed. After #107 the whole read fell back to the fs plugin, so small files opened, but the size, the changed-file notice and the pictures beside one went through the same check.
+- **Now:** the path as given must still be on a drive letter: a `\\server\share` path is refused before anything is reached, as before. Once resolved, a `\\?\UNC\` path is taken when the given path was on a drive letter (`resolved_on_this_computer`), since the reader connected that drive. The same holds for `list_folder` and `files_beside`. For Explorer, `shell_path` turns `\\?\UNC\server\share\x` into `\\server\share\x`.
+- **Visible change:** yes, on Windows with a mapped drive.
+- **Confirm on:** Windows release, with a share mapped as `Z:`: double-click a PDF and a DOCX there with the app closed and while it runs; open a PDF over 8 MiB; Open in default app, Show in folder (the file is selected), Rename; Browse this folder on `Z:\`; step between two pictures; change a file on disk and see the changed-file notice. A `\\server\share\x.pdf` path typed in "Open with" is still refused, now with a message (next entry).
+
+### A file a start cannot open is said (desktop)
+
+- **Before:** a file named on the command line (a double-click, "Open with", a second start) that the app would not open (gone, a type it does not open, a `\\server\share` path) was dropped without a word.
+- **Now:** `launch_files` answers `{ files, refused }`. The page opens the files and shows "“name” could not be read." for the refused ones (one message; up to three names in it). The string already existed; no new translation.
+- **Visible change:** yes, a message where there was nothing.
+- **Confirm on:** Windows release: "Open with" Paperwren on a file in `\\server\share\` (message), on a deleted file from a shortcut (message), and on a normal PDF (opens, no message). Linux: `Paperwren.AppImage missing.pdf`. Both with the app closed and while it runs.
+
+### Install and restart asks first and writes what waits (desktop)
+
+- **Before:** "Install and restart" called the updater at once. On Windows the installer ends the app with `exit(0)`, so no leave guard asked about a form being filled or pages in a new order, and no `pagehide` ran: a reading position not yet in Recent files, a setting changed within its write delay, or a mark made in the last 250 ms was lost.
+- **Now:** the button goes through `askLeave(null, …)` like closing the window, and brings the document a question is about into view. Before the download starts, `installUpdate` waits for `flushAllStores()` (`src/lib/storedValue.ts`): every stored value writes what waits, Recent files puts in the reading positions held apart and waits for its write, and each open document's marks are written and waited for. A failed write has said so itself; the update goes on.
+- **Visible change:** yes, with unsaved work: the "Leave without saving?" question shows first.
+- **Confirm on:** Windows release with a newer test release on the feed: scroll a PDF to page 30, press Install and restart within 5 s, and after the restart the PDF opens at page 30. With a half-filled form in Fill & sign, Install and restart asks first; Keep editing stays. macOS and Linux: the same, with the restart through `relaunch`.
+
+### A closed PDF lets go of its file (desktop and phone)
+
+- **Before:** `read_file_range` keeps up to 8 files open for the next piece of a large PDF, and closed them only when another PDF was read. Nothing told Rust a document had closed, and a PDF that turned out too small to stream (or not a PDF) left its file open after its size was asked. On Windows the folder of a closed PDF could not be renamed and a USB drive was "in use". On a phone, asking a `content://` document's size opened a descriptor that stayed open for a small PDF.
+- **Now:** a new app command, `close_file_range`, closes the file of one path; `file_size` and `close_file_range` also close files idle for 30 s. `pdfRange.ts` calls it when the last reader of a path closes. The viewer closes its stream when the document closes, is read again, or was closed while it opened; `largePdfSource` closes a source it does not hand on. On a phone the same close reaches the existing `closeRange` of the bridge; no Kotlin change.
+- **Visible change:** yes, on Windows: the folder and the drive are free once the PDF is closed.
+- **Confirm on:** Windows release: open a PDF over 8 MiB, close its tab, rename its folder in Explorer at once; open one from a USB drive, close it, eject. Reopen the same PDF in two tabs, close one: the other still turns pages. Phone: open a small and a large PDF from Files, close them; nothing else changes.
+
+### The save dialog belongs to the window (desktop)
+
+- **Before:** `save_as` opened the system save dialog with no parent window: on Windows it was not modal (the app could be used under it, and a second Save copy opened a second dialog), and on Linux it could open behind the window.
+- **Now:** the dialog is given the calling window as its parent (`set_parent`).
+- **Visible change:** yes: the save dialog stays over the app and the app waits for it.
+- **Confirm on:** Windows release and Linux (GNOME and KDE): Save a copy from Fill & sign and from Organize pages; the dialog is in front and the window does not take clicks under it on Windows.
+
+### A second start no longer waits on the disk on the main thread (desktop)
+
+- **Before:** a second start (a double-click while the app runs) and a macOS open event checked each file (`canonicalize`, `is_file`) on the main thread. On a sleeping network drive that froze the window for seconds, and on Windows the second start gave up after 10 s.
+- **Now:** the window is brought forward at once, while the second start's right to focus it holds; the files are checked with `spawn_blocking` and then handed over as before. macOS checks its open events the same way.
+- **Visible change:** only on a slow drive: the window comes forward at once and the tab follows.
+- **Confirm on:** Windows release: double-click several documents in Explorer while the app runs; they open as tabs and the window comes forward. With a mapped drive that has gone to sleep. macOS: open a document from Finder while the app runs. Linux: the same from the file manager.
+
+### Sizes come from the app's command, off the main thread (desktop)
+
+- **Before:** after #107 the size of a document being opened came from `document_info`, but where it refused a path (a type the app does not open, a `\\server\share` path), the page asked the fs plugin's `stat`, a command that runs on the main thread, once per file of a drop.
+- **Now:** `document_info` answers for a file of any type on this computer (not the app's own files, not a `\\server\share` path; a size and a date tell nothing the fs plugin's `stat` did not). Opening a file asks only `document_info`. The changed-file notice still falls back to `stat` for a `\\server\share` path, as before.
+- **Visible change:** no; a dropped file of an unknown type still gets the large-file warning.
+- **Confirm on:** Windows release: drop 20 files at once, among them a large `.iso`: the warning shows for it and the window does not stall.
+
+### Open and Show in folder leave no zombies (macOS and Linux)
+
+- **Before:** `open` and `xdg-open` were started and never waited for, so each Open in default app or Show in folder left a zombie process until the app ended.
+- **Now:** a thread waits for each one.
+- **Visible change:** no.
+- **Confirm on:** Linux: use Open in default app ten times, then `ps -o stat,cmd --ppid $(pgrep -f Paperwren)` shows no `Z` lines. macOS: the same with `ps`.
+
+## More than one window (`#109`)
+
+Desktop only. Android and iOS are unchanged. Checked only in the Vite dev server in headless Chrome, where a browser tab stands in for a window and a test hook stands in for the shell. Nothing below has been run in a packaged app.
+
+### Opening a second window (`#109`)
+
+- **Before:** one window, `main`. There was no way to open another.
+- **Now:** "New window" opens another window with Home in it: a button in Home's bar (Home has no More menu, so it is an icon button beside Settings), Ctrl+Shift+N (Cmd+Shift+N on a Mac; it checks `ownsKeys` and steps aside when the reader has given those keys to another action), and File > New window on a Mac. A tab's menu has "Open in new window" for a document opened from a path. It asks to leave first if the document has unsaved work, writes the reading position, opens the new window with that path, then closes the tab. A copy the app holds (opened from another app or a browser) cannot move and has no such item. Rust (`src-tauri/src/windows.rs`) builds the window from the config's window entry with label `doc-<n>`, hidden, cascaded 32 px from the window that asked (centred when that one is maximised, minimised or full screen), painted in the saved theme colour as `placement.rs` does for `main`, then shown and focused. Only `main` restores the stored place. The `window` place key is shared, so the last window moved or resized is what `main` opens at next time.
+- **Visible change:** yes.
+- **Confirm on:** Windows release, macOS, Linux (X11 and Wayland). Each way of opening a window. In the second window: title bar drag, double-click to maximise, minimise, maximise, restore, close (frameless on Windows), full screen, print, pickers, file drop. On Windows, minimising one window hides only its own WebView2 and the other keeps drawing. On a Mac, the traffic lights work and the menu acts in the focused window (the menu is put up again when a window gains focus).
+
+### Documents from the file manager (`#109`)
+
+- **Before:** a file double-clicked while the app ran was added to one waiting list and the event went to every listener. With one window that was fine.
+- **Now:** the shell keeps a waiting list per window and tracks the window focused last. A second launch (Explorer, Finder, a desktop launcher) adds its files to that window's list, sends the open event to that window only, and brings it forward. Each page listens on its own window only. If the window focused last has closed, `main` takes the files, or else the oldest window. A closed window's list is dropped.
+- **Visible change:** yes, with two or more windows.
+- **Confirm on:** Windows release (Explorer double-click with two windows open, after focusing each in turn), macOS (Finder open and drag to the Dock icon), Linux X11 and Wayland (second launch hands over).
+
+### Stored values shared between windows (`#109`)
+
+- **Before:** each value lived in one page's memory and was written from there. A second window would have written over the first one's changes.
+- **Now:** after a successful `store_set`, Rust tells the other windows which key changed (`paperwren-store`), only when more than one window is open. Each page listens once (`src/lib/storeSync.ts`) and refreshes what it holds: settings, bookmarks, signatures and picked-file grants re-read through `createStoredValue`'s `refresh()` and read fresh before writing (`shared`); folders the same on a computer; recents re-read in their write queue, and a change made in this window is applied onto a fresh read of the stored list rather than over it; the Notes list reloads; marks on an open document follow. In the dev server, tabs of the app hear each other through the `storage` event.
+- **Visible change:** yes: a setting changed in one window shows in the other.
+- **Confirm on:** every desktop release. Change the theme and a shortcut in one window and see it in the other; restart and see it kept. Open documents in both windows and check that recents from both survive a restart. Add a note in one window with Notes open in the other. Add a bookmark in one and see it in the other.
+
+### Managed copies and the updater with more than one window (`#109`)
+
+- **Before:** the sweep of imported copies and "Remove" deleted any copy no longer in recents. "Install and restart" restarted the app.
+- **Now:** while more than one window is open, `imports_remove` and `imports_prune` do nothing (the other window may have the copy open); the sweep runs again in a later session. The update check at start and the reminder run only in `main`. "Install and restart" with more than one window open shows "Close the other Paperwren windows to install the update" instead of restarting.
+- **Visible change:** only with more than one window.
+- **Confirm on:** Windows release (open a document from another app in window A, close its tab in window B's recents view: the copy stays), every desktop with an update available.
+
+### Closing windows (`#109`)
+
+- **Before:** closing the window ended the app; unsaved work asked first.
+- **Now:** each window has its own unsaved-work guard and asks on close. Closing a window that is not the last ends only that window. Closing the last one ends the app, as before.
+- **Visible change:** no for one window.
+- **Confirm on:** every desktop release: close a second window with an unsaved tool; close the last window.
+
+## Android starts after the process was stopped (`fix/android-lifecycle-batch`, 2026-12-05)
+
+Found in the December native audit. Checked in the Vite dev server only where an entry says so; the Kotlin side compiles only in CI and nothing here has run on a phone. To stop the process the way Android does under memory pressure: put Paperwren in the background with Home, then `adb shell am kill app.paperwren.docs`, then return to it from recent apps. (`am kill` only stops a process in the background; `am force-stop` also clears the task and is not the same test.)
+
+### Full screen and volume keys after a re-created activity
+
+- **Before:** `onSaveInstanceState` saved `barsHidden` and `volumeKeysTurn`, and a re-created `onCreate` restored them and hid the bars again. The page itself starts afresh at Home after the process was stopped, and only a viewer (`Shell.tsx`) or a slide show (`Present.tsx`) ever turns them off. So Home could come back with no status or navigation bar, and the volume keys turned no page and changed no volume. A slide show's sideways lock (`SCREEN_ORIENTATION_SENSOR_LANDSCAPE`) could also stay on Home. This also replaces the "restored `onCreate`" part of the #106 full-screen entry above.
+- **Now:** only the picker and save tokens are saved and restored. A re-created activity sets `requestedOrientation` to `SCREEN_ORIENTATION_UNSPECIFIED`. A viewer that opens asks for the volume keys itself, as on any start; full screen starts off.
+- **Visible change:** yes, after the process was stopped: bars, volume keys and rotation work normally on Home.
+- **Confirm on:** phone. Turn on Settings > volume keys turn pages, open a PDF, press Full screen; start a slide show of a landscape PPTX. Each time: Home key, `adb shell am kill app.paperwren.docs`, return from recent apps. The status and navigation bars show, the volume keys change the volume on Home, and the screen turns freely.
+
+### The file another app opened is not opened again
+
+- **Before:** `onCreate` always called `handleIntent(intent, "started")`. After the process was stopped, Android re-creates the activity with the intent that first started it, so the file from WhatsApp or a file manager opened again over whatever the reader was doing, as a "started" document whose Back ends the app.
+- **Now:** `onCreate` handles the intent only when `savedInstanceState == null` and the start is not `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`; otherwise it clears the action. Recent-apps visibility follows the same rule: a new start that brings a document hides the task, a start from recent apps shows it, a re-creation keeps what it was.
+- **Visible change:** yes, after the process was stopped.
+- **Confirm on:** phone. Open a PDF from a file manager with Paperwren, Back to Home inside Paperwren (or open another file), Home key, `adb shell am kill app.paperwren.docs`, return from recent apps: the first file must not open again. Also check that "Open with" still opens a file on a cold start and while Paperwren runs.
+
+### Text shared without a file
+
+- **Before:** the Share filter takes `text/plain`, but `handleIntent` read only `EXTRA_STREAM`. Sharing a link or selected words to Paperwren opened Home, hidden from recent apps, with no message.
+- **Now:** an `ACTION_SEND` with no stream but with `EXTRA_TEXT` writes the text as UTF-8 to `filesDir/imports/<hash>/<name>.txt` and delivers that path, the way "Open with" copies arrived before #103. The page opens it as a managed copy (in Recent files, pruned like the rest). The name comes from `EXTRA_SUBJECT` with unsafe characters removed, or "Shared text". Back on it goes back to the sharing app, as for a shared file. A share with no text, or a failed write, says "Couldn't open the shared text" (native code `text`) and does not hide the task. `install-android.mjs check` now fails if `MainActivity.kt` stops reading `Intent.EXTRA_TEXT`.
+- **Visible change:** yes.
+- **Confirm on:** phone. Share a link from Chrome and selected text from a notes app to Paperwren: a .txt document opens named after the page or "Shared text", Back returns to the sender, and it is in Recent files. Dev server: a managed path delivered through `__paperwrenOpenFile` opens as text, and the `text` message shows (checked).
+
+### No reopen loop after the page died
+
+- **Before:** with "Reopen last document" on, a PDF that crashed the WebView renderer was opened again 400 ms after the restart. `onRendererGone` restarts once and closes the app on a second crash within a minute, but the next start reopened the same document again.
+- **Now:** every dead renderer also sets `rendererReopenSkip` in the shell's preferences. The next `onCreate` reads and clears it, and `extras.restartedAfterCrash()` answers true once. `App.tsx` (through `chooseReopen` in `src/lib/reopenLast.ts`) then leaves the last document closed and says "Paperwren had to restart, so it did not reopen the last document"; the shell's shorter "Paperwren had to restart" is not said on top of it. The shell is asked only when there is a document to reopen.
+- **Visible change:** yes, only after a renderer crash.
+- **Confirm on:** phone. Turn on "Reopen last document", open a PDF, then end the WebView's renderer: on a rooted phone or emulator, `adb shell ps -A | grep sandboxed_process` and `adb shell su 0 kill <pid>`; otherwise a PDF known to crash it. The app restarts at Home with the message and the PDF closed; the next start reopens it. A second crash within a minute closes the app; the next start must also leave the PDF closed. Dev server: checked with a fake bridge (reopen, skip with the message, reopen again).
+
+## Locked notes (`#108`, `feat/note-lock`)
+
+### Lock a note with one Notes password (`#108`)
+
+- **Before:** every note was plain JSON. The list `notes_v1` held each note's title and up to 4,000 characters of its words, and each note sat in `note_<id>`. Search ran over the list. Backups (version 2) were plain JSON. Android had no `FLAG_SECURE`, so the recent-apps picture showed an open note.
+- **Now:** a note's menu has **Lock note**. The first time, it asks for a Notes password (at least 6 characters, entered twice) and says plainly that a forgotten password means locked notes cannot be read again, that a short password only stops someone holding the unlocked device, and that backups made before a note was locked keep it as plain text. **Set password** stays off until the reader ticks "I understand". There is no recovery code.
+  - Crypto (`src/lib/noteCrypto.ts`): WebCrypto PBKDF2-SHA-256, a random 16-byte salt, 310,000 rounds, to a non-extractable AES-GCM-256 key held only in memory (`src/lib/noteLock.ts`). Each write has a fresh 12-byte IV, and the note id is the AES-GCM additional data. A sealed known word (the verifier) checks a password. Salt, rounds and verifier are a stored value, `notes_lock_v1` (`createStoredValue`, shared), which holds no secret.
+  - A locked note's `note_<id>` is `{id, locked: true, iv, data, updatedAt}`. Its list row keeps no title and no words (`title: "", text: ""`). The list shows "Locked note" with a lock icon, and search does not reach it.
+  - Order of writes: the note is marked as changing in `notes_lock_v1`, the sealed body is written, then the list row, then the mark is cleared. If the app stops in between, the next visit to Notes (`recoverLocks`) gives the row what its body calls for, so the list never keeps the words of a locked note. **Remove the lock** makes a note plain again the same way.
+  - "Note locked" and "Lock removed" are said only after both writes succeeded. A failure says "Couldn't lock this note" (or "Couldn't remove the lock") with Try again.
+- **Visible change:** yes.
+- **Confirm on:** Windows release, macOS, Linux and phone: set a password, lock a note, restart the app, unlock. Measure how long **Set password** and **Unlock** take on a low-end Android phone (310,000 rounds); in headless Chrome on the dev PC they took 0.36 s and 0.45 to 1.1 s.
+
+### Locked notes open together and lock again (`#108`)
+
+- **Before:** no session.
+- **Now:** tapping a locked row (or locking a note when Notes is locked) asks for the password once; then every locked note shows its title and words in the list and search finds them, in memory only. Notes locks again when the reader leaves the Notes screen, when another screen covers it, when the app is hidden (`visibilitychange`), after 5 minutes without a touch or a key, or with the lock button in the bar. Then the key, the opened list rows and an open locked note (with its undo steps) are dropped. An open locked note is written down first with the key it was opened with. If that last write fails, "Couldn't save this note" is shown, and the edits since the last save can be lost: privacy wins over keeping the editor open.
+- **Visible change:** yes.
+- **Confirm on:** phone: open a locked note, press Home, come back: Notes must be locked and the note closed. Desktop: minimise the window and restore it; leave Notes idle for 5 minutes.
+
+### Android keeps locked notes out of screenshots (`#108`)
+
+- **Before:** nothing.
+- **Now:** while locked notes are open (Notes unlocked with a locked note in the list, or a locked note open), the web layer calls `secureScreen(true)` on `__paperwrenAndroidExtras`; `MainActivity.kt` sets `FLAG_SECURE`, and clears it on `secureScreen(false)`. The bridge method checks the app origin like the others. An older shell has no such method, and nothing happens. Desktop has no equivalent here.
+- **Visible change:** yes, on Android: screenshots are refused and the recent-apps picture is blank while locked notes are open.
+- **Confirm on:** Android phone (the Kotlin compiles only in CI): open a locked note, take a screenshot, open recent apps; lock Notes and check screenshots work again.
+
+### Backup version 3 (`#108`)
+
+- **Before:** backups were version 2: every note plain, plus document marks.
+- **Now:** backups are version 3. Plain notes are as before. Locked notes stay sealed, and the file carries the lock they open with (salt, rounds, verifier; no secret). Making a backup needs no password. Restoring: a device with no Notes password takes the backup's lock and asks nothing (the backup's password then unlocks Notes); a device with the same lock takes the sealed notes as they are; a device with another password asks for the backup's password (and for its own if Notes is locked) and seals the notes again with its own key. Cancel leaves the backup's locked notes out and says how many. Version 2 backups restore as before. "Save as PDF" of a locked note is allowed; its menu says the PDF is not locked.
+- **Older apps:** a version 1.11 or older app reads a version 3 backup's plain notes and skips the locked ones (they have no `blocks`). On the same device, an older app (after a downgrade) shows a locked note's row as "Drawing" and cannot open it; the data stays sealed and opens again after updating.
+- **Visible change:** yes.
+- **Confirm on:** Windows release and phone: back up with a locked note, restore on a second device with no password, then with a different password, then cancel the password.
+
+## F-Droid readiness (`#25`, `chore/fdroid-readiness`)
+
+### Licence list credits OCR and the signature fonts (`#25`)
+
+- **Before:** Settings, About, Open-source licenses did not list Tesseract, its language files, or the handwriting fonts used for typed signatures, though all of them ship in the app.
+- **Now:** the list adds Tesseract (tesseract.js-core) and its tessdata_fast language data, both Apache-2.0, and Caveat, Dancing Script, Great Vibes and Patrick Hand, all SIL OFL 1.1. Patrick Hand arrives with another branch; until that merges the list credits one font more than ships.
+- **Visible change:** yes, six more rows in the licence list. The names are not translated, like the rest of the list.
+- **Confirm on:** Vite dev server (checked). Nothing platform-specific.
+
+### A second, arm64-only APK in each release (`#25`)
+
+- **Before:** the release job published one APK with arm64, armv7 and x86_64 code (78 MB for 1.11.0).
+- **Now:** after collecting that APK, the job builds again with `--target aarch64` only and publishes `Paperwren-v<version>-android-arm64.apk` beside it, with the same `versionCode`. `verify-android-release.mjs` checks it holds only arm64-v8a code, 16 KB aligned, and runs the manifest checks on both APKs. The Test builds workflow already builds its APK this way (26.3 MiB on 2026-12-02).
+- **Visible change:** one more file on the release page; the app is the same.
+- **Confirm on:** the next Release run (both APKs uploaded, verify step passes) and a phone (the arm64 APK installs and updates over the universal APK from the same release key).
+
+### Rust pinned to 1.100.1 (`#25`)
+
+- **Before:** every workflow installed the newest stable Rust on each run.
+- **Now:** `rust-toolchain.toml` names 1.100.1, the version CI used on 2026-12-02, and every workflow installs that version with `dtolnay/rust-toolchain@master` and `toolchain: 1.100.1`. A newer Rust is now a deliberate change to both.
+- **Visible change:** no.
+- **Confirm on:** CI (Test builds on every platform, and the next Release run). Local `cargo` with rustup will fetch 1.100.1 on first use.
+---
+
+## Undo scope (`fix/undo-scope`, 2026-12-05)
+
+Found in the December state review. Both fixes were checked in the Vite dev server in headless Chrome only.
+
+### Drawing Undo in a note takes back only the drawing
+
+- **Before:** each pen stroke or eraser touch kept a copy of every block of the note, and **Undo** put all of them back. Words typed after the last stroke were wiped: new note, type a line, add a drawing, draw a stroke, **Done**, type in the text block below, **Write by hand**, **Undo**: the block below was empty, and the autosave then kept it that way.
+- **Now:** a step keeps only the sketch that changed (its id, strokes and height), and **Undo** puts back only that sketch (`src/screens/notes/sketchUndo.ts`). Text blocks and other sketches are left as they are. A step whose sketch is gone is passed over. The steps still live in the open editor only, at most 50, and go when it closes, so a locked note's steps still go when Notes locks again.
+- **Visible change:** yes: text typed since is kept.
+- **Confirm on:** phone and Windows release: draw two strokes, type below the drawing, Undo twice: both strokes go and the text stays, also after leaving and opening the note again. Repeat on a locked note.
+
+### "Mark removed" Undo brings back that mark
+
+- **Before:** the message's **Undo** ran the reader's general undo, which takes back the newest change. Highlight A and B, remove B, highlight C, then press the message's Undo: C went and B did not come back.
+- **Now:** removing a mark from its menu or from the marks list (`takeOut` in `useDocMarks.ts`) gives the message an Undo that puts that same mark back, at the place it had in the list, as a new undo step. If the mark is there already (Ctrl+Z brought it back first), it does nothing. If another document is open in the same place by then (Mark up in Tools), it does nothing. Ctrl+Z and Ctrl+Y work as before. No stored copy is held for a mark, so nothing is released when the message goes.
+- **Visible change:** yes.
+- **Confirm on:** phone and Windows release, in the reader and in Tools > Mark up: remove a mark, make another, then Undo on the message.
+
+## Find and the page field (`fix/find-and-page-input`, 2026-12-05)
+
+### Find stays case-insensitive next to "İ"
+
+- **Before:** `folded()` in `src/lib/find.ts` lower-cased a block of text only when that kept its length, so offsets stayed right. "İ" (U+0130) lower-cases to "i" plus a combining dot, so any block holding one was searched as it was, case and all. In a text file or Word paragraph with "İzmir", "hello" missed "Hello" and "izmir" missed "İzmir". This hit the Word, text, slides, EPUB and sheet viewers.
+- **Now:** such a block has each "İ" folded to a plain "i" first and is then lower-cased, so its length and offsets stay the same. A scan of every code point found U+0130 to be the only character whose lower case is longer, and a unit test checks that.
+- **Visible change:** yes. Find counts and highlights every match in Turkish text.
+- **Confirm on:** Windows release and phone: Find in a .txt and a .docx with "İstanbul" or "İzmir"; Match case still tells "izmir" from "İzmir".
+
+### The PDF page field says when a page is not there; Eastern digits work
+
+- **Before:** in the desktop bar, the PDF page field passed whatever was typed to pdf.js as a page label. "99", "abc" or "0" went nowhere and the field quietly went back to the current page, while the Word, slides and picture fields marked the same input as wrong. In every viewer, digits typed on an Urdu, Persian or Arabic keyboard ("۳", "٣") were not read as a number: the PDF field stayed on page 1 with no message, and the other fields called them wrong. The phone dialog used a number field, which drops those digits.
+- **Now:** the field works out the page itself: the PDF's own label first ("iv"), then a whole number from 1 to the page count, with U+0660-0669 and U+06F0-06F9 read as 0-9 (`src/lib/digits.ts`). Anything else keeps what was typed, sets `aria-invalid` and shows the existing "Use a whole number, 1 or more." message, as the other viewers do. The phone dialog is a text field with a numeric keyboard and uses the same rule.
+- **Visible change:** yes.
+- **Confirm on:** Windows release (type 99, abc, 0, ۳ in the PDF page field; a PDF with roman page labels) and phone (the page dialog with an Urdu keyboard).
+
+### A damaged Office or EPUB file says it is damaged
+
+- **Before:** a .pptx, .docx, .epub or other zip-based file whose archive could not be read (most often a download cut short) was sniffed as "unknown" and shown as "Unsupported file", which sent people looking for another app.
+- **Now:** when the bytes are not recognised but the name is one of the zip-based formats Paperwren opens (docx, xlsx, pptx, odt, ods, odp, epub, cbz and their variants), the viewer shows the existing "File is damaged" message. A real .zip still says "Unsupported file".
+- **Visible change:** yes, the message.
+- **Confirm on:** Windows release and phone: open a .pptx and an .epub cut to half their size.
+
+## Keyboard, viewer and toast fixes from the December UI review (`ui/keyboard-viewer`)
+
+### Settings section chips on a phone
+
+- **Before:** on a phone the row of section chips is wider than the screen. Tapping a chip marked it current and started a smooth scroll to the section, then centred the chip with `chip.scrollIntoView()`. That call scrolls every scroller around the chip, the page included, and it stopped the section scroll at once: the chip lit up and the content stayed where it was (measured at 390 px: content `scrollTop` 0 after tapping About). With reduced motion it worked, because the jump finished first.
+- **Now:** the chip is centred by scrolling the row alone (`row.scrollTo`, with `scrollBehavior()`). The distance is taken from the boxes on screen, so it is right in a right-to-left language, where `scrollLeft` counts down from 0.
+- **Visible change:** yes. A chip takes you to its section on a phone, in English and Arabic.
+- **Confirm on:** phone (tap each chip, with and without system animations; Arabic or Urdu). Checked in the dev server at 390 by 844, English and Arabic, motion and reduced motion.
+
+### Focus after closing Find
+
+- **Before:** Esc or the bar's Close button removed the field that had the focus, so the focus fell to the page body; the next Tab started from the top of the window. Same in every viewer, from the Find button or Ctrl+F.
+- **Now:** the find bar remembers what had the focus when it opened and gives it back when it closes, if that is still on screen and not under a dialog; otherwise the viewer's Find button gets it. If the focus had already moved out of the bar (to a zoom button, say), it is left there.
+- **Visible change:** yes, for keyboard and screen reader users.
+- **Confirm on:** Windows release (PDF, Word, text; Find button and Ctrl+F; side by side) and phone with a hardware keyboard. Checked in the dev server for PDF, DOCX and TXT, desktop and phone layouts.
+
+### PDF search colours
+
+- **Before:** PDF search results used pdf.js's own colours (magenta, and green for the current one), unlike every other viewer. In a Windows contrast theme pdf.js makes them transparent and relies on a filter set by its own viewer app, which Paperwren does not use, so the results could not be seen at all.
+- **Now:** PDF results use `--highlight` and `--highlight-active`, as the other viewers do, in all five themes. In forced colours they are tinted with the system `Highlight` colour, and the current one has a `Highlight` outline.
+- **Visible change:** yes.
+- **Confirm on:** Windows release in a contrast theme. Checked in the dev server in all five themes and with forced colours emulated.
+
+### Messages over an open sheet on a phone
+
+- **Before:** a message (toast) sits 88 px above the foot of a phone screen, above the open sheet's layer. With a sheet open (the viewer's More sheet fills the screen) the message covered the sheet's items. The Undo button was 33 px tall.
+- **Now:** while a sheet or dialog is open, the message moves to the top of a phone screen, in the 48 px a full-height sheet leaves above its title, and is slimmer there. Undo is at least 44 px tall on a phone without making the message taller. Desktop is unchanged: its menus hang from the top bar, and its message stays at the foot.
+- **Visible change:** yes, on phones.
+- **Confirm on:** phone (remove a recent with Undo, then open a sheet while the message shows; notch and status bar insets). Checked in the dev server at 390 by 844.
+
+### Shortcut keys in a right-to-left menu
+
+- **Before:** in Arabic, Persian, Urdu or Hebrew the desktop More menu showed "Ctrl+]" as "[+Ctrl", because the keys took the menu's direction.
+- **Now:** the keys are always laid out left to right (`dir="ltr"`), with the gap kept on the side of the item's name.
+- **Visible change:** yes, in right-to-left languages on a desktop.
+- **Confirm on:** Windows release in Arabic. Checked in the dev server.
+
+## Tools polish from the December UI review (`ui/tools-polish`, 2026-12-05)
+
+### Organize pages: page actions only with pages selected
+
+- **Before:** the toolbar always showed Select all, Turn left, Turn right, Earlier, Later and Take out. With nothing selected, the turned-off Turn buttons kept their grey fill and looked more ready to press than Select all, and the turned-off Earlier and Later were close to the colour of a working button. Taking out pages or Reset pages from the keyboard left focus on nothing (the page body), because the focused button turned off or went away.
+- **Now:** with nothing selected the toolbar holds only Select all, with "Tap pages to select them" under it. Turn left, Turn right, Earlier, Later and Take out appear once a page is selected. Earlier and Later still turn off at the first and last place. Focus stays in the toolbar: after Take out or Reset pages it moves to Select all; when Earlier (or Later) reaches the end and turns off, it moves to Later (or Earlier). Arrow keys, Home and End move along the toolbar as before. On a phone the actions add two rows above the pages, so the view scrolls by the same amount when the first page is tapped in or the last tapped out, and the tapped page stays under the finger (dev server, 390 px wide: the page moved 0 px; without this it moved 100 px). Where nothing can scroll (a short page in a narrow desktop window) the pages still move down one row, 38 px.
+- **Visible change:** yes.
+- **Confirm on:** phone (tap a page near the top and one further down: the tapped page must not jump; then deselect it). Windows release with a keyboard (Tab to the toolbar, Select all, arrows, Take out, Reset pages: focus never lands on the page body). A screen reader: the new buttons are announced when reached.
+
+### Read text: page chips keep their numbers
+
+- **Before:** a page that had been read showed a tick in place of its number, so the reader could no longer tell which page was which. Its name stayed "Page 2".
+- **Now:** the chip keeps its number and the green fill of a read page, and gets a small tick badge at its lower corner (the strip clips its top edge). Its name is "Page 2, read" (a new string, in every language). On a phone (520 px wide or less, or a coarse pointer) the chips are 44 by 44 px instead of 30 by 30.
+- **Visible change:** yes.
+- **Confirm on:** phone (chips easy to tap, strip still fits above the words). TalkBack and NVDA read "Page 2, read". Windows high-contrast theme (the tick badge has an outline).
+
+### Tool text fields and choices
+
+- **Before:** a tool's text field (page numbers, watermark word, password and others using `.field`) showed focus only as a 1 px border colour change. The segmented choices (Compress "How small", Pictures "Page size") were 38 px tall on a phone.
+- **Now:** text fields show the app's 2 px accent focus ring (`:focus-visible`, offset 2 px) as well as the border colour. Segmented choices are 44 px tall at 520 px wide or less, or with a coarse pointer; desktop keeps 38 px. In the phone signature sheet, where the Draw, Type and Photo tabs are drawn 34 px tall to leave the pad room, an invisible area gives each a 44 px tall target without changing the look.
+- **Visible change:** yes.
+- **Confirm on:** phone (Compress choices, signature sheet tabs). Windows release (Tab into the Extract pages field and the Protect password field).
+
+## Fill & sign kept signatures (`#102`, `#105`)
+
+### The chooser shows what is kept (`fix/signature-list-truth`)
+
+- **Before:** a new signature was added to the chooser's list in memory without the limit of 6, so after 8 new ones the chooser showed 8 while 6 were stored; after a reload it showed 6. One Forget on that list could take away two rows. `keep()` in `signatures.ts` ignored the result of its write, so a signature that could not be stored was still listed and nothing was said until a later write. Every picture in the chooser was called "Your signature". On a phone the two ink swatches in More were about 340 px wide (an `svg` with only a `viewBox`).
+- **Now:** the pads hand back the signature and whether to keep it; Fill & sign keeps it and shows the list the store returns. Keeping and forgetting use `commit`, so a write that fails is taken back and rejects. A failed keep says "Couldn't keep it on this device" with Try again; the signature is still used on this page. Chooser pictures are named "Signature 1", "Initials 2", "Stamp 3" and so on. The swatch is 20 px, the size of the icons beside it.
+- **Visible change:** yes. The chooser never lists more than is stored, and a failed keep is said at once.
+- **Confirm on:** checked in the Vite dev server in headless Chrome (desktop and phone layouts; a failing store made with a `localStorage.setItem` that throws). Windows release and phone: make 8 signatures, reload, the chooser shows the same list; More on a phone shows small swatches. Screen reader: each chooser picture is read with its own number.
+
+### A message no longer covers the hint's Cancel on a phone
+
+- **Before:** on a phone, Fill & sign's floating hint ("Tap where to sign", Cancel) sits just above the tools, where every message is shown. A message such as "Couldn't keep it on this device" covered Cancel for its 6 seconds, so a tap on Cancel did nothing until it went. The browser test for a failed keep (412 px wide) waited behind it and failed.
+- **Now:** while that hint is shown, messages sit above it (`--toast-bottom`, set with `body:has(...)` from `Tools.module.css`). Without `:has` (old WebViews) they sit where they always did.
+- **Visible change:** yes, on a phone only: a message shown with the hint is about 64 px higher.
+- **Confirm on:** checked in the Vite dev server in headless Chrome at 412 x 915 (the message's foot at 763 px, the hint's top at 792 px). Phone: with the hint up, any message shows above it and Cancel can still be tapped.
+
+### Up to 50 signatures, 50 initials and 50 stamps (`feat/more-signatures`)
+
+- **Before:** signatures and initials shared a limit of 6, and stamps had their own 6. At the limit the oldest was dropped without a word. All pictures of a kind were one value (`signatures_v1`, `stamps_v1`), up to 400 KB each. The chooser was a list of rows (a menu on a desktop), each with a Forget button that forgot at once.
+- **Now:** signatures, initials and stamps each keep up to 50. A small index (`signatures_v2`, `stamps_v2`: id, size, initials, name, when kept) is a `createStoredValue`; each picture has its own key (`sig_<id>`, `stamp_<id>`), as thumbnails do. A new picture is written before the index. The v1 value is moved over once, on the first read: every picture first, then the index, then the old value is removed, so a move cut short loses nothing and is made again next time. When a kind is full, the pad says "50 signatures are kept, the most there can be. Forget one in the list to keep another.", its Keep box is off and disabled, and the signature is used on this page only; `keep()` refuses with the same words if the list filled meanwhile. The chooser is a grid in the sheet (2 columns on a phone, 3 on a desktop, a sheet rather than a menu on a desktop too). A tile's picture is read from the store only when the tile comes near the view (one shared `IntersectionObserver`). Arrows, Home and End move between tiles (`KeyboardGroups`, toolbar); Delete forgets the tile in focus; the bin does the same for a pointer or a screen reader and is skipped by the arrows (`data-roving-skip`). Forget shows "Signature forgotten" with Undo, which puts it back where it was; the picture key is removed only when the toast expires (`onExpire`), in the chooser and in Settings. With more than 8 kept, a search field (spellcheck off) filters by label. The signature pad has an optional Name, used as the tile's label and alt text.
+- **Visible change:** yes. More can be kept, a full list says so, and the chooser is a grid.
+- **Confirm on:** checked in the Vite dev server in headless Chrome, desktop and phone layouts: 10 v1 signatures moved to 10 picture keys and the v1 value removed; 50 tiles with 15 (desktop) or 10 (phone) pictures read; arrows, Home, End, Delete and Undo; search; a named signature; the full pad. Windows release (per-key files in the store folder; an update from 1.11 with 6 kept signatures and stamps moves them), phone (the grid, the keyboard not opening with the chooser), and a screen reader (tile names, the bin by touch).
+
+### The name field on a phone on its side
+
+- **Before:** in the signature pad on a phone on its side (height up to 500 px), the optional name field took a row of its own under the keep choice. The pad was pushed down to its 96 px floor and covered the keep checkbox.
+- **Now:** in that layout the name field sits in the keep row, 112 px wide, and its label is read out but shown as the field's placeholder. Upright and on desktop the label shows above the field as before, and the placeholder is not shown.
+- **Visible change:** yes, on a phone on its side only.
+- **Confirm on:** checked in the Vite dev server in headless Chrome: at 568 x 320 the pad is 101.5 px tall and the checkbox shows; at 740 x 360 it is 141.5 px. Phone on its side: draw, tick keep, type a name, Use it.
+
+### Typed text in a handwriting face (`feat/handwriting-text`)
+
+- **Before:** text and dates typed in Fill & sign were always Helvetica on screen and in the saved PDF. A line in a script Helvetica lacks (Urdu, Arabic, Hindi, Chinese) was saved as a picture of it. The ink lists were written out in five files (Fill & sign, the signature and stamp pads, Mark up's pens, Notes). On a desktop the ink pair handled its own arrow keys.
+- **Now:** a face for the whole document, beside the ink: Plain (Helvetica, as before), Neat print (Patrick Hand), Cursive (Dancing Script) and Quick note (Caveat). On a desktop it is a radio group in the hint row (one Tab stop; arrows, Home and End choose, through `KeyboardGroups`, as the ink pair now does); on a phone it is in More, after the inks. A line is shown and saved in the face only when the face's Latin file has every letter of it; any other line stays in Plain on screen and is saved as before (Helvetica, or a picture for other scripts, which keeps right-to-left order). A face is saved as real text: selectable and searchable, with only the letters used embedded (`@cantoo/fontkit`, loaded only when such a copy is saved). Choosing another face measures the placed lines again. The inks live in `src/lib/inks.ts`; blue stays `#1a3c8c` and black `#111111`.
+- **Visible change:** yes. A new choice beside the ink; typed text can be set in a handwriting style. It is still typed text, not a signature or a digital certificate.
+- **Confirm on:** checked in the Vite dev server in headless Chrome, desktop and phone layouts: each face picked and placed, the saved PDF read with pdf.js (`PatrickHand-Regular-…`, `DancingScript-Regular-…`, `Caveat-Regular-…` as the line's font; the Urdu line not in the text and drawn as an image); the saved copy opened in the viewer, where the line sits where it was placed. Keyboard: Tab from the ink reaches the face, End picks Quick note, Tab goes on to the form. Windows release and phone: save in each face and open the copy in another reader (Acrobat, a browser) to check the face and that the text can be selected; Android WebView: the face shows on screen once chosen; a screen reader reads the group as "Handwriting".
+
+## Sign with a digital ID (#28, `digital-id`)
+
+### Signing a copy with a .pfx or .p12 file
+
+- **Before:** Fill & sign put a picture of a signature on the page. Nothing in the app could add a digital signature, and nothing read a digital ID.
+- **Now:** Fill & sign has a Digital ID tool (in More on a phone). It checks the PDF first and refuses a locked, damaged, ambiguous ("shadow") or no-changes-certified one with a plain message. Then it opens the system picker for a `.pfx` or `.p12` file, asks for its password (an empty one is allowed), and shows whose ID it is, who issued it, its dates and any warning (expired, not yet valid, no integrity check, not meant for signing; a self-signed ID gets a note). The reader chooses a mark on the page (their signature picture with "Digitally signed by" and the time under it, or the form's own signature field) or no mark. Saving makes a new copy signed as PAdES B-B (`ETSI.CAdES.detached`, SHA-256, SHA-384 or SHA-512 to match the key). There is no timestamp and no revocation data; the dialogs say the time comes from the device's clock. A PDF that is already signed keeps every byte; the new signature is added after them, so the earlier one stays valid, and the other tools wait until only the digital signature is left. The ID file and its password live only in memory while the ID is read; the key is forgotten when the copy is saved, the ID is dropped, or Fill & sign closes. It is never in Recent files or the file store.
+- **Close paths:** a held ID now counts as unsaved work. Closing Fill & sign, Back, or closing the document asks "Leave without saving?" first. Before the merge with `work-1.12`, a held ID with no mark placed yet was dropped without asking.
+- **Double actions:** the picker, each password try and Save each run once; a second click or Enter while one runs does nothing. The password dialog's Continue and the Save button are disabled and `aria-busy` while they run.
+- **Password dialog:** it is the viewer's password dialog with another title and button word. It now stays open between tries (it clears the password it hands on); a new dialog for each try played its exit and entrance and briefly showed two copies of the "didn't work" message.
+- **Visible change:** yes, a new tool.
+- **Checked in the dev server** (headless Chrome, desktop layout): wrong then right password with `fixtures/digital-id/rsa-aes256.p12`; a visible mark placed on `fixtures/features/form.pdf`; an invisible signature; a second signature on `fixtures/digital-id/signed-once.pdf`; leaving with an ID held asks first. OpenSSL (`cms -verify -noverify` over the byte range) and pyHanko 0.38.2 (no trust roots) report every signature intact and valid; the twice-signed file keeps the first signature over its revision with only form-filling changes after it.
+- **Confirm on:** Adobe Acrobat Reader with a real ID from a certificate authority (signature panel: "Signed and all signatures are valid" once the CA is trusted; the time is shown as the signer's clock). Windows, macOS and Linux CI builds: the native picker, a `.pfx` exported from the Windows certificate store, and an ID on a USB drive (`fs:allow-read-file` scope). Android: the system picker with an ID in Downloads and in a cloud provider (no extension filter there; logcat for a denied scope), the Sheet layout of the summary, and the phone's More menu. RTL (Arabic, Urdu): caption order on the page and in the saved copy.
+
+---
+
+## Check a PDF's signatures (#91, `signature-check`)
+
+### Signatures, from More, checked only when asked
+
+- **Before:** a digitally signed PDF opened like any other. Nothing read its signatures or said whether the file changed after signing. Copy tools could warn that a copy loses the signature, and that was all.
+- **Now:** when pdf.js says the form has signatures (`IsSignaturesPresent`), a small notice says "This PDF is digitally signed" once per file, with Check. More has a Signatures tile for such a file. Nothing is checked on open. Asking opens a sheet; the checker and its worker load only then. The worker reads the file's bytes (a streamed file is read whole, up to 512 MiB on a computer and 128 MiB on a phone; a larger one says it is too large), hashes with `crypto.subtle`, and gives each signature one of four states in words: "Not changed since it was signed", "Changed after signing", "Signed, then more was added" (with the kinds: another signature, form fields, comments, the file's details, other changes, or "can't tell") and "Can't check this signature" (with why). A card shows who signed (name, organisation, email), who issued the certificate or that it is self-signed, the certificate's dates and whether the signing time is inside them, the signing time labelled as claimed by the signer's software, a timestamp and its authority (labelled as not confirmed), reason, place, contact details, method and field. A certifying signature says what it allows and whether later changes kept to it. A document timestamp is shown as one. A footer says the check can't confirm who the signer is: no list of trusted authorities and no revocation check, as it doesn't go online. There is no green tick on its own; the colour only repeats the words.
+- **What makes "Can't check":** empty or all-zero `/Contents`, a byte range that does not start at 0, does not end at a revision end, or whose gap is not exactly the `/Contents` string of the signature dictionary of that field, an unknown filter or algorithm, or a certificate that is missing or not the one the signature names. A file whose later revisions can't be read (for example a "shadow" object outside the cross-reference table) gets "Signed, then more was added" with "Paperwren can't tell what was changed."
+- **Encrypted files:** the bytes are checked as they are; the password the reader typed is passed to the worker only to read the reason and place. A wrong or missing password still gives the state, without those two.
+- **Visible change:** yes, a new sheet, notice and More tile.
+- **Checked in the dev server** (headless Chrome): every `fixtures/signed/` file and the signed files in `fixtures/digital-id/`. pyHanko 0.38.2 (no trust roots) agrees on each verdict: intact and valid where the app says not changed, not intact or not valid where it says changed, coverage unclear where it says can't check, and a later revision where it says more was added.
+- **Confirm on:** Adobe Acrobat Reader, the same fixtures (its Signature panel should agree: changed, unchanged, "modified after signing" for added). An e-Aadhaar PDF on an Android phone, opened with its password: expect "Not changed since it was signed", UIDAI's signer and issuer names, and the claimed time. A streamed file over 100 MB on Windows. A Windows, macOS and Linux release build: the worker chunk loads from the packaged app, and the More tile and Sheet open on a phone.
+
+## Large CSV opens sooner (`perf/csv-early-cut`)
+
+- **Before:** a CSV with more than 400,000 cells showed only the rows up to the budget, but SheetJS parsed the whole file first. A 100,000-row CSV took about 10 s to open in Node, most of it on cells that were thrown away.
+- **Now:** `parseWorkbook` scans the text first and tells SheetJS how many rows to read (`sheetRows`). The scan follows SheetJS's rules for separators, quotes, line ends and empty fields, and it is checked against the real parser on the first rows. If the two disagree, or the file starts with a `sep=` line, the whole file is parsed as before. Excel files and small CSVs are not affected.
+- **Visible change:** a big CSV opens about twice as fast. The grid shows the same rows and the same note about the rows left out as before.
+- **Confirm on:** desktop and Android with a CSV of 100,000 rows: it opens, shows the same cut note, and Find works in the rows shown. CI runs `csvCut.test.ts`.
