@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { boot, openFixture } from "./helpers";
 
@@ -277,6 +278,25 @@ test("an unsupported file says so", async ({ page }) => {
 	await expect(page.getByTestId("open-error")).toContainText(
 		"Unsupported file",
 	);
+	await page.getByTestId("error-ok").click();
+	await expect(page.getByTestId("home")).toBeVisible();
+});
+
+test("a cut-short PowerPoint file is called damaged, not unsupported", async ({
+	page,
+}) => {
+	await boot(page);
+	// The first half of a real file: the archive's index at its end is gone.
+	const whole = readFileSync("fixtures/sample.pptx");
+	const b64 = whole.subarray(0, whole.length >> 1).toString("base64");
+	await page.evaluate((b64) => {
+		const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+		window.__paperwrenTestFile = new File([bytes], "cut-short.pptx");
+	}, b64);
+	await page.getByTestId("open-file").click();
+	const error = page.getByTestId("open-error");
+	await expect(error).toContainText("File is damaged", { timeout: 20_000 });
+	await expect(error).not.toContainText("Unsupported file");
 	await page.getByTestId("error-ok").click();
 	await expect(page.getByTestId("home")).toBeVisible();
 });
