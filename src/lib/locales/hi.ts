@@ -1360,4 +1360,9 @@ export const hi: Table = {
 	"Search your initials": "अपने आद्याक्षर खोजें",
 	"Search your stamps": "अपनी मुहरें खोजें",
 	"Name (optional)": "नाम (वैकल्पिक)",
+	Handwriting: "लिखावट",
+	Plain: "सादा",
+	"Neat print": "साफ़ लिखावट",
+	Cursive: "घसीट",
+	"Quick note": "झटपट लिखावट",
 };

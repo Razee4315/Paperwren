@@ -913,6 +913,65 @@ test.describe("fill & sign", () => {
 		await read.destroy();
 	});
 
+	test("typed text is saved in its handwriting face as real text, and other scripts as a picture", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await boot(page, {}, "?desktop");
+		await page.getByTestId("home-tool-sign").click();
+		await addFile(page, "features/form.pdf");
+		await page.getByTestId("tool-go").click();
+		const editor = page.getByTestId("fill-sign");
+		await expect(editor.getByTestId("fill-field")).toHaveCount(5);
+		await page.getByTestId("fill-face-neat").click();
+		await expect(page.getByTestId("fill-face-neat")).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+		const first = await editor.getByTestId("fill-page").first().boundingBox();
+		if (!first) throw new Error("no page");
+		const type = async (text: string, at: number) => {
+			await editor.getByTestId("fill-tool-text").click();
+			await page.mouse.click(
+				first.x + first.width * 0.1,
+				first.y + first.height * at,
+			);
+			await page.keyboard.type(text);
+			await page.keyboard.press("Enter");
+		};
+		await type("Approved by Ayesha Khan", 0.4);
+		await type("سلام دنیا", 0.47);
+		const words = editor.getByTestId("fill-item").locator("span[dir]");
+		await expect(words).toHaveCount(2);
+		// Shown as saved: the face for a line it writes, Plain for one it
+		// cannot.
+		const families = await words.evaluateAll((all) =>
+			all.map((el) => getComputedStyle(el).fontFamily),
+		);
+		expect(families[0]).toContain("Patrick Hand");
+		expect(families[1]).toContain("Helvetica");
+
+		const saved = await saveCopy(page);
+		const read = await pdfjs.getDocument({
+			data: saved.bytes.slice(),
+			verbosity: 0,
+		}).promise;
+		const one = await read.getPage(1);
+		const text = await one.getTextContent();
+		const line = text.items.find(
+			(i) => "str" in i && i.str === "Approved by Ayesha Khan",
+		);
+		if (!line || !("fontName" in line)) throw new Error("no typed line");
+		const ops = await one.getOperatorList();
+		expect(one.commonObjs.get(line.fontName).name).toContain("PatrickHand");
+		// The Urdu line is a picture of it, in its own order.
+		expect(text.items.some((i) => "str" in i && i.str.includes("سلام"))).toBe(
+			false,
+		);
+		expect(ops.fnArray).toContain(pdfjs.OPS.paintImageXObject);
+		await read.destroy();
+	});
+
 	test("form fields are drawn once, and their text follows the zoom", async ({
 		page,
 	}) => {
@@ -2044,6 +2103,15 @@ test("editor keeps window controls separate and nested dialogs keep keyboard foc
 	await page.keyboard.press("ArrowRight");
 	await expect(page.getByTestId("fill-ink-black")).toBeFocused();
 	await expect(page.getByTestId("fill-ink-black")).toHaveAttribute(
+		"aria-checked",
+		"true",
+	);
+	// The face of typed text is the next stop, and the arrows choose.
+	await page.keyboard.press("Tab");
+	await expect(page.getByTestId("fill-face-plain")).toBeFocused();
+	await page.keyboard.press("End");
+	await expect(page.getByTestId("fill-face-quick")).toBeFocused();
+	await expect(page.getByTestId("fill-face-quick")).toHaveAttribute(
 		"aria-checked",
 		"true",
 	);

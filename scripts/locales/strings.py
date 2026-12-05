@@ -880,3 +880,7 @@ ROWS += SIGNATURE_LIST_TRUTH_ROWS
 # Up to 50 signatures, initials and stamps each, in a grid (#102).
 from more_signatures import RETIRED as MORE_SIGNATURES_RETIRED, ROWS as MORE_SIGNATURES_ROWS
 ROWS = [row for row in ROWS if row[0] not in MORE_SIGNATURES_RETIRED] + MORE_SIGNATURES_ROWS
+
+# The face of typed text in Fill & sign: Plain or handwriting (#105).
+from handwriting_text import ROWS as HANDWRITING_TEXT_ROWS
+ROWS += HANDWRITING_TEXT_ROWS

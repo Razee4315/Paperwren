@@ -1430,4 +1430,9 @@ export const ru: Table = {
 	"Search your initials": "Поиск по инициалам",
 	"Search your stamps": "Поиск по штампам",
 	"Name (optional)": "Имя (необязательно)",
+	Handwriting: "Почерк",
+	Plain: "Обычный",
+	"Neat print": "Аккуратный",
+	Cursive: "Курсив",
+	"Quick note": "Быстрая запись",
 };

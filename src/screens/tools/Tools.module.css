@@ -154,6 +154,51 @@
 	width: 14px;
 	height: 14px;
 }
+/* The face of typed text: four names, each in its own face. */
+.fillFaces {
+	display: flex;
+	flex-shrink: 0;
+	gap: 2px;
+	margin-block: -8px;
+	padding: 2px;
+	border: 1px solid var(--line-control);
+	border-radius: var(--r-s);
+}
+.fillFaces > button {
+	padding: 2px 8px;
+	border-radius: var(--r-s);
+	color: var(--text-2);
+	font-size: 15px;
+	line-height: 1.2;
+	white-space: nowrap;
+}
+.fillFaces > button[aria-checked="true"] {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+@media (hover: hover) {
+	.fillFaces > button:hover:not([aria-checked="true"]) {
+		background: var(--surface-2);
+	}
+}
+@media (forced-colors: active) {
+	.fillFaces {
+		border-color: ButtonText;
+	}
+	.fillFaces > button[aria-checked="true"] {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}
+/* "Aa" in a face, as an icon in a phone's More. */
+.faceSample {
+	flex-shrink: 0;
+	width: 20px;
+	color: var(--text-2);
+	font-size: 17px;
+	line-height: 20px;
+	text-align: center;
+}
 .cancelTool {
 	text-decoration: underline;
 	font-weight: 750;
@@ -404,9 +449,9 @@
 	object-fit: contain;
 	pointer-events: none;
 }
+/* The ink and the face are the document's, set on each mark. */
 .itemText {
 	overflow: hidden;
-	color: #1a3c8c;
 	font-family: Helvetica, Arial, sans-serif;
 	line-height: 1.2;
 	white-space: pre;
@@ -422,7 +467,6 @@
 	padding: 0;
 	border: none;
 	background: rgba(255, 255, 255, 0.85);
-	color: #1a3c8c;
 	font-family: Helvetica, Arial, sans-serif;
 	line-height: 1.2;
 	outline: none;

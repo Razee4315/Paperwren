@@ -1,5 +1,6 @@
 import { formatDate, locale, msg, t } from "@/lib/i18n";
 import { inkFromPhoto, inkRgb, readPhoto } from "@/lib/inkFromPhoto";
+import { BLACK_INK, BLUE_INK } from "@/lib/inks";
 import { type Signature, clearShare, inkFromPicture } from "@/lib/signatures";
 import { Button, Dialog, toast } from "@/ui";
 import { Check, ImageUp } from "lucide-react";
@@ -27,9 +28,9 @@ type Shape = "box" | "round";
 
 const INKS: Array<[colour: string, label: string]> = [
 	["#c62828", msg("Red ink")],
-	["#1a3c8c", msg("Blue ink")],
+	[BLUE_INK, msg("Blue ink")],
 	["#2e7d32", msg("Green ink")],
-	["#111111", msg("Black ink")],
+	[BLACK_INK, msg("Black ink")],
 ];
 const FACE = '"Helvetica Neue", Helvetica, Arial, "Noto Sans", sans-serif';
 

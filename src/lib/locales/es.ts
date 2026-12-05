@@ -1399,4 +1399,9 @@ export const es: Table = {
 	"Search your initials": "Busca en tus iniciales",
 	"Search your stamps": "Busca en tus sellos",
 	"Name (optional)": "Nombre (opcional)",
+	Handwriting: "Letra",
+	Plain: "Normal",
+	"Neat print": "Letra clara",
+	Cursive: "Cursiva",
+	"Quick note": "Nota rápida",
 };

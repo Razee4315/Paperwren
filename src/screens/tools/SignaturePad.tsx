@@ -1,6 +1,7 @@
 import { isDesktop } from "@/lib/env";
 import { msg, t } from "@/lib/i18n";
 import { type PixelImage, type ReadPhoto, inkRgb } from "@/lib/inkFromPhoto";
+import { BLACK_INK, BLUE_INK } from "@/lib/inks";
 import {
 	MAX_NAME,
 	type Signature,
@@ -49,7 +50,7 @@ const HANDS = [
 /** A typed name's preview, at most and at least, in pixels. */
 const HAND_SIZE = 38;
 const HAND_MIN = 18;
-const INKS = ["#111111", "#1a3c8c"];
+const INKS = [BLACK_INK, BLUE_INK];
 const PICTURE_NOT_CERTIFICATE = msg(
 	"This adds a picture of your signature, not a digital certificate.",
 );

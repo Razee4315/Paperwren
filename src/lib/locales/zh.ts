@@ -1287,4 +1287,9 @@ export const zh: Table = {
 	"Search your initials": "搜索你的姓名缩写",
 	"Search your stamps": "搜索你的图章",
 	"Name (optional)": "名称（可选）",
+	Handwriting: "手写",
+	Plain: "普通",
+	"Neat print": "工整手写",
+	Cursive: "连笔",
+	"Quick note": "随手记",
 };

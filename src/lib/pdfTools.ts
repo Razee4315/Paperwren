@@ -29,6 +29,16 @@ export interface Placement {
 	h: number;
 }
 
+/** A font file to write a line of text in, instead of Helvetica: only
+ * the letters used are embedded. Its ascent and descent are fractions
+ * of the size, to sit the letters on the line as the screen does. */
+export interface MarkFont {
+	name: string;
+	bytes: Uint8Array;
+	ascent: number;
+	descent: number;
+}
+
 /** What the reader put on a page: a picture (a signature, a tick) or a
  * line of text. Text in a script the standard PDF fonts lack is
  * handed over as a picture of it. */
@@ -40,6 +50,8 @@ export type Mark = Placement &
 				text: string;
 				/** "#rrggbb". */
 				color: string;
+				/** A handwriting face; Helvetica without one. */
+				font?: MarkFont;
 		  }
 	);
 
@@ -172,7 +184,11 @@ export function standardText(text: string): boolean {
 	return /^[ -~ -ÿ–—‘’“”•…€]*$/.test(text);
 }
 
-async function drawMark(doc: Doc, mark: Mark, font: () => Promise<PDFFont>) {
+async function drawMark(
+	doc: Doc,
+	mark: Mark,
+	font: (mark: Mark) => Promise<PDFFont>,
+) {
 	const { degrees } = await lib();
 	const page = doc.getPage(mark.page);
 	const box = shownBox(page);
@@ -188,11 +204,16 @@ async function drawMark(doc: Doc, mark: Mark, font: () => Promise<PDFFont>) {
 		page.drawImage(image, { x, y, width, height, rotate });
 		return;
 	}
-	const f = await font();
+	const f = await font(mark);
 	// The box is the line's height: the size that fills it, nudged so the
-	// letters sit on its baseline rather than at its foot.
+	// letters sit on its baseline rather than at its foot. On screen the
+	// line is 1.2 of the size with the letters centred by their ascent
+	// and descent, which puts the baseline this far up (0.25 for
+	// Helvetica's 0.905 and 0.212).
 	const size = Math.max(4, height / 1.2);
-	const lift = size * 0.25;
+	const lift = mark.font
+		? size * (0.6 + (mark.font.descent - mark.font.ascent) / 2)
+		: size * 0.25;
 	const turn = (box.turn * Math.PI) / 180;
 	page.drawText(mark.text, {
 		x: x - Math.sin(turn) * lift,
@@ -240,6 +261,26 @@ export async function fillAndSign(
 		helvetica ??= await doc.embedFont(StandardFonts.Helvetica);
 		return helvetica;
 	};
+	// Handwriting faces, each embedded once, subset to the letters used.
+	// fontkit is loaded only when one is.
+	const faces = new Map<string, Promise<PDFFont>>();
+	let kit: Promise<void> | null = null;
+	const markFont = (mark: Mark): Promise<PDFFont> => {
+		if (mark.kind !== "text" || !mark.font) return font();
+		const { name, bytes } = mark.font;
+		let embedded = faces.get(name);
+		if (!embedded) {
+			embedded = (async () => {
+				kit ??= import("@cantoo/fontkit").then(({ default: fontkit }) =>
+					doc.registerFontkit(fontkit),
+				);
+				await kit;
+				return doc.embedFont(bytes, { subset: true });
+			})();
+			faces.set(name, embedded);
+		}
+		return embedded;
+	};
 
 	let needsReader = false;
 	if (fields.length) {
@@ -279,7 +320,7 @@ export async function fillAndSign(
 			if (flatten && !needsReader) form.flatten();
 		}
 	}
-	for (const mark of marks) await drawMark(doc, mark, font);
+	for (const mark of marks) await drawMark(doc, mark, markFont);
 	return doc.save({ updateFieldAppearances: false });
 }
 

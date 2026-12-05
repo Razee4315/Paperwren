@@ -1401,4 +1401,9 @@ export const pt: Table = {
 	"Search your initials": "Pesquisar nas suas iniciais",
 	"Search your stamps": "Pesquisar nos seus carimbos",
 	"Name (optional)": "Nome (opcional)",
+	Handwriting: "Letra",
+	Plain: "Normal",
+	"Neat print": "Letra caprichada",
+	Cursive: "Cursiva",
+	"Quick note": "Nota rápida",
 };

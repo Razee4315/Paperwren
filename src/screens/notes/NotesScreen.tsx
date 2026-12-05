@@ -1,5 +1,6 @@
 import { backend } from "@/lib/backend";
 import { t, tn } from "@/lib/i18n";
+import { PEN_INKS } from "@/lib/inks";
 import {
 	type Note,
 	type NoteBlock,
@@ -49,7 +50,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import s from "./Notes.module.css";
 import { type Pen, Sketch } from "./Sketch";
 
-const COLORS = ["#111111", "#1a3c8c", "#c0392b", "#1f8a4c"];
+const COLORS = PEN_INKS;
 const WIDTHS = [3, 6, 12];
 /** How long after the last change a note is written down. */
 const SAVE_AFTER = 500;

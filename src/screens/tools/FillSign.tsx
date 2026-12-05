@@ -2,7 +2,18 @@ import { type SavedFile, backend } from "@/lib/backend";
 import { isDesktop } from "@/lib/env";
 import { copyName } from "@/lib/fileName";
 import { fitWhenSettled } from "@/lib/fullscreen";
-import { formatDate, t } from "@/lib/i18n";
+import {
+	FACES,
+	type Face,
+	type HandFont,
+	PLAIN_FAMILY,
+	faceFamily,
+	familyFor,
+	handWrites,
+	loadHand,
+} from "@/lib/handwriting";
+import { formatDate, msg, t } from "@/lib/i18n";
+import { INKS, type Ink } from "@/lib/inks";
 import {
 	type FieldValue,
 	type Mark,
@@ -119,13 +130,16 @@ interface Item extends Box {
 	text?: string;
 }
 
-/** The one ink for all that is added, the signature too: blue unless
- * the reader picks black. */
-const INKS = { blue: "#1a3c8c", black: "#111111" } as const;
-type Ink = keyof typeof INKS;
 /** The height of a line of text placed on a page, as a share of the
  * page's height (about 12 points on A4). */
 const LINE = 0.021;
+/** The faces typed text can take, by name. */
+const FACE_NAMES: Record<Face, string> = {
+	plain: msg("Plain"),
+	neat: msg("Neat print"),
+	cursive: msg("Cursive"),
+	quick: msg("Quick note"),
+};
 const ZOOMS = [1, 1.5, 2, 3];
 /** Typing on a phone is at least this size, in CSS pixels (a phone
  * also zooms in on a field any smaller). */
@@ -286,7 +300,8 @@ async function picture(
 			}
 			ctx.stroke();
 		} else {
-			ctx.font = `${h / 1.2}px ${getComputedStyle(document.body).fontFamily}`;
+			// As the screen shows a line no face writes: in Plain.
+			ctx.font = `${h / 1.2}px ${PLAIN_FAMILY}`;
 			ctx.textBaseline = "middle";
 			ctx.direction = "inherit";
 			ctx.fillText(item.text ?? "", 0, h / 2, w);
@@ -355,6 +370,9 @@ export function FillSign({
 	const [saving, setSaving] = useState<"ask" | "busy" | null>(null);
 	const [flatten, setFlatten] = useState(false);
 	const [ink, setInk] = useState<Ink>("blue");
+	// The face of typed text and dates, for the whole document as the ink
+	// is. A line the face cannot write stays in Plain.
+	const [face, setFace] = useState<Face>("plain");
 	const [moreOpen, setMoreOpen] = useState(false);
 	// A phone's narrow screen: Save on top, four tools at the foot.
 	const roomy = useSyncExternalStore(onRoomyChange, roomyScreen);
@@ -461,6 +479,39 @@ export function FillSign({
 			live = false;
 		};
 	}, [doc, startPage]);
+
+	// Another face: the text already placed is shown in it, so each box
+	// is measured again once the face is read.
+	const measuredFace = useRef<Face>("plain");
+	useEffect(() => {
+		if (measuredFace.current === face) return;
+		let live = true;
+		const ready =
+			face === "plain"
+				? Promise.resolve()
+				: (document.fonts?.load(`20px ${faceFamily(face)}`, "Aa").then(
+						() => {},
+						() => {},
+					) ?? Promise.resolve());
+		void ready.then(() => {
+			if (!live) return;
+			measuredFace.current = face;
+			setItems((list) =>
+				list.some((item) => item.kind === "text" || item.kind === "date")
+					? list.map((item) => {
+							if (item.kind !== "text" && item.kind !== "date") return item;
+							const [pw, ph] = sizes[item.page] ?? [600, 800];
+							const text = item.text ?? "";
+							const w = textWidth(text, item.h, pw, ph, familyFor(face, text));
+							return { ...item, w: Math.min(1 - item.x, Math.max(0.06, w)) };
+						})
+					: list,
+			);
+		});
+		return () => {
+			live = false;
+		};
+	}, [face, sizes]);
 
 	// Opened from a page: that page, once the pages are laid out.
 	const placed = useRef(false);
@@ -719,7 +770,7 @@ export function FillSign({
 			text =
 				tool === "date" ? formatDate(new Date(), { dateStyle: "medium" }) : "";
 			h = LINE;
-			w = Math.max(0.12, textWidth(text, h, pw, ph));
+			w = Math.max(0.12, textWidth(text, h, pw, ph, familyFor(face, text)));
 		}
 		const item: Item = {
 			id: newId(),
@@ -830,6 +881,17 @@ export function FillSign({
 		setSaving("busy");
 		try {
 			const marks: Mark[] = [];
+			// The face is read only when a line is written in it.
+			const hand: HandFont | null =
+				face !== "plain" &&
+				items.some(
+					(item) =>
+						(item.kind === "text" || item.kind === "date") &&
+						!!item.text &&
+						handWrites(face, item.text),
+				)
+					? await loadHand(face)
+					: null;
 			for (const item of items) {
 				const [pw, ph] = sizes[item.page] ?? [600, 800];
 				const box = {
@@ -841,6 +903,19 @@ export function FillSign({
 				};
 				if (item.src)
 					marks.push({ ...box, kind: "image", png: pngBytes(item.src) });
+				else if (
+					(item.kind === "text" || item.kind === "date") &&
+					hand &&
+					handWrites(face, item.text ?? "") &&
+					hand.writes(item.text ?? "")
+				)
+					marks.push({
+						...box,
+						kind: "text",
+						text: item.text ?? "",
+						color: INKS[ink],
+						font: hand,
+					});
 				else if (
 					(item.kind === "text" || item.kind === "date") &&
 					standardText(item.text ?? "")
@@ -1061,26 +1136,38 @@ export function FillSign({
 										colour === "blue" ? t("Blue ink") : t("Black ink")
 									}
 									title={colour === "blue" ? t("Blue ink") : t("Black ink")}
-									// One stop for the pair; the arrows switch between them.
-									tabIndex={ink === colour ? 0 : -1}
+									// One stop for the pair; the arrows switch between
+									// them (KeyboardGroups).
 									onClick={() => setInk(colour)}
-									onKeyDown={(e) => {
-										if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
-										e.preventDefault();
-										const next = colour === "blue" ? "black" : "blue";
-										setInk(next);
-										(
-											e.currentTarget.parentElement?.querySelector(
-												`[data-testid="fill-ink-${next}"]`,
-											) as HTMLElement | null
-										)?.focus();
-									}}
 									data-testid={`fill-ink-${colour}`}
 								>
 									<span
 										style={{ background: INKS[colour] }}
 										aria-hidden="true"
 									/>
+								</button>
+							))}
+						</div>
+					)}
+					{/* The face of typed text, each name in its own face. */}
+					{canMark && !compact && (
+						<div
+							className={s.fillFaces}
+							role="radiogroup"
+							aria-label={t("Handwriting")}
+						>
+							{FACES.map((f) => (
+								<button
+									key={f}
+									type="button"
+									// biome-ignore lint/a11y/useSemanticElements: buttons with radio semantics, as the inks
+									role="radio"
+									aria-checked={face === f}
+									onClick={() => setFace(f)}
+									style={{ fontFamily: faceFamily(f) }}
+									data-testid={`fill-face-${f}`}
+								>
+									{t(FACE_NAMES[f])}
 								</button>
 							))}
 						</div>
@@ -1220,6 +1307,7 @@ export function FillSign({
 									pageWidth={pageWidth}
 									pageHeight={pageHeight}
 									ink={INKS[ink]}
+									family={familyFor(face, item.text ?? "")}
 									label={
 										item.kind === "text"
 											? item.text || t("Text")
@@ -1241,7 +1329,16 @@ export function FillSign({
 											text,
 											w: Math.min(
 												1 - item.x,
-												Math.max(0.06, textWidth(text, item.h, pw, ph)),
+												Math.max(
+													0.06,
+													textWidth(
+														text,
+														item.h,
+														pw,
+														ph,
+														familyFor(face, text),
+													),
+												),
 											),
 										})
 									}
@@ -1314,6 +1411,31 @@ export function FillSign({
 								testId={`fill-ink-${colour}`}
 							>
 								{colour === "blue" ? t("Blue ink") : t("Black ink")}
+							</SheetItem>
+						))}
+						<SheetDivider />
+						{FACES.map((f) => (
+							<SheetItem
+								key={f}
+								icon={
+									<span
+										className={s.faceSample}
+										style={{ fontFamily: faceFamily(f) }}
+										aria-hidden="true"
+									>
+										Aa
+									</span>
+								}
+								checked={face === f}
+								onClick={() => {
+									setFace(f);
+									setMoreOpen(false);
+								}}
+								testId={`fill-face-${f}`}
+							>
+								<span style={{ fontFamily: faceFamily(f) }}>
+									{t(FACE_NAMES[f])}
+								</span>
 							</SheetItem>
 						))}
 						<SheetDivider />
@@ -1513,12 +1635,18 @@ function signedIn(field: Field, items: Item[]): boolean {
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 
 /** How wide a line of text is, as a share of the page's width. */
-function textWidth(text: string, h: number, pw: number, ph: number): number {
+function textWidth(
+	text: string,
+	h: number,
+	pw: number,
+	ph: number,
+	family = PLAIN_FAMILY,
+): number {
 	if (measureCtx === undefined)
 		measureCtx = document.createElement("canvas").getContext("2d");
 	if (!measureCtx) return 0.3;
 	const size = (h * ph) / 1.2;
-	measureCtx.font = `${size}px Helvetica, Arial, sans-serif`;
+	measureCtx.font = `${size}px ${family}`;
 	return (measureCtx.measureText(text || "M").width + size * 0.4) / pw;
 }
 
@@ -1637,6 +1765,7 @@ function PlacedItem({
 	pageWidth,
 	pageHeight,
 	ink,
+	family,
 	selected,
 	editing,
 	readable = false,
@@ -1656,6 +1785,8 @@ function PlacedItem({
 	pageHeight: number;
 	/** The colour of typed text and marks. */
 	ink: string;
+	/** The face its text is shown in (and saved in). */
+	family: string;
 	selected: boolean;
 	editing: boolean;
 	/** Typed at a size that reads (a phone): the mark itself may be
@@ -1812,10 +1943,10 @@ function PlacedItem({
 			style={at(item)}
 			data-selected={selected ? "" : undefined}
 			data-kind={item.kind}
-			// biome-ignore lint/a11y/noNoninteractiveTabindex: a mark is moved and sized from the keyboard
-			tabIndex={0}
 			// biome-ignore lint/a11y/useSemanticElements: a mark on the page, not a form group
 			role="group"
+			// biome-ignore lint/a11y/noNoninteractiveTabindex: a mark is moved and sized from the keyboard
+			tabIndex={0}
 			aria-label={label}
 			aria-describedby={describedBy}
 			onFocus={(e) => {
@@ -1847,6 +1978,7 @@ function PlacedItem({
 					style={{
 						fontSize: enlarged ? READABLE : fontPx,
 						color: ink,
+						fontFamily: family,
 						// Wide enough for what is typed, at the size it is typed.
 						...(enlarged
 							? { width: `max(100%, ${(item.text?.length ?? 0) + 3}ch)` }
@@ -1872,7 +2004,7 @@ function PlacedItem({
 			) : (
 				<span
 					className={s.itemText}
-					style={{ fontSize: fontPx, color: ink }}
+					style={{ fontSize: fontPx, color: ink, fontFamily: family }}
 					dir="auto"
 				>
 					{item.text || t("Type here")}

@@ -1382,4 +1382,9 @@ export const ur: Table = {
 	"Search your initials": "اپنے مخففات تلاش کریں",
 	"Search your stamps": "اپنی مہریں تلاش کریں",
 	"Name (optional)": "نام (اختیاری)",
+	Handwriting: "لکھائی",
+	Plain: "سادہ",
+	"Neat print": "صاف لکھائی",
+	Cursive: "شکستہ",
+	"Quick note": "جلدی کی لکھائی",
 };

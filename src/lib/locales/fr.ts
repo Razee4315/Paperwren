@@ -1413,4 +1413,9 @@ export const fr: Table = {
 	"Search your initials": "Rechercher dans vos initiales",
 	"Search your stamps": "Rechercher dans vos tampons",
 	"Name (optional)": "Nom (facultatif)",
+	Handwriting: "Écriture",
+	Plain: "Standard",
+	"Neat print": "Écriture soignée",
+	Cursive: "Cursive",
+	"Quick note": "Note rapide",
 };

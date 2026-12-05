@@ -1424,4 +1424,9 @@ export const ar: Table = {
 	"Search your initials": "ابحث في أحرفك الأولى",
 	"Search your stamps": "ابحث في أختامك",
 	"Name (optional)": "الاسم (اختياري)",
+	Handwriting: "خط اليد",
+	Plain: "عادي",
+	"Neat print": "خط مرتب",
+	Cursive: "خط متصل",
+	"Quick note": "ملاحظة سريعة",
 };
