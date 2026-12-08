@@ -1606,4 +1606,8 @@ export const es: Table = {
 	"Document timestamp": "Marca de tiempo del documento",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Algunos campos no se pudieron rellenar, así que no se guardó ninguna copia",
+	"Side lock": "Bloqueo lateral",
+	"Keeps the column you zoomed to": "Mantiene la columna que ampliaste",
+	"Reading pen": "Lápiz de lectura",
+	"Ink fades and is never saved": "La tinta se desvanece y nunca se guarda",
 };

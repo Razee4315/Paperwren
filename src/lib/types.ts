@@ -47,6 +47,8 @@ export type Position =
 			cover?: boolean;
 			/** How the pages are cropped (lib/crop.ts). */
 			crop?: CropChoice;
+			/** Scrolling keeps the sideways place the reader zoomed to. */
+			sideLock?: boolean;
 			/** How many pages it has, to show how far through it this is. */
 			pages?: number;
 	  }

@@ -57,11 +57,13 @@ import {
 	ImageDown,
 	Layers as LayersIcon,
 	LayoutGrid,
+	LineSquiggle,
 	ListChecks,
 	ListTree,
 	Maximize,
 	MessageSquare,
 	MessageSquareText,
+	MoveVertical,
 	Paperclip,
 	PenLine,
 	RotateCcw,
@@ -126,6 +128,7 @@ import {
 } from "./PdfExtras";
 import { PdfThumbs } from "./PdfThumbs";
 import s from "./PdfView.module.css";
+import { ReadingPen } from "./ReadingPen";
 import { Scrubber } from "./Scrubber";
 import {
 	type BookmarkSource,
@@ -448,6 +451,14 @@ export default function PdfView({
 			? (position.crop ?? null)
 			: null,
 	);
+	// Side lock: scrolling down a zoomed page keeps the column the reader
+	// zoomed to. Only for pages down a scroll; a row turns pages sideways.
+	const [sideLock, setSideLock] = useState(
+		() =>
+			position?.kind === "pdf" &&
+			settings.rememberPosition &&
+			position.sideLock === true,
+	);
 	const [cropping, setCropping] = useState(false);
 	const [cropAvailable, setCropAvailable] = useState(false);
 	const flow = settings.pdfFlow;
@@ -522,6 +533,16 @@ export default function PdfView({
 	marksVisibleRef.current = marksVisible;
 	const toggleMarksVisible = useCallback(() => setMarksVisible((v) => !v), []);
 	const [readingText, setReadingText] = useState(false);
+	// The reading pen is out. A tool over the pages puts it away.
+	const [penOut, setPenOut] = useState(false);
+	const toolOpen = !!markingUp || filling || readingText || cropping;
+	useEffect(() => {
+		if (toolOpen) setPenOut(false);
+	}, [toolOpen]);
+	// Back puts it away before it leaves the document, as Escape does.
+	const putPenAway = useBackClose("reading-pen", active && penOut, () =>
+		setPenOut(false),
+	);
 	// What a copy will not keep: the password it was opened with, or the
 	// limits its author set. Every copy the tools save has neither.
 	const [protection, setProtection] = useState<Protection | null>(null);
@@ -573,6 +594,8 @@ export default function PdfView({
 	coverRef.current = cover;
 	const cropRef = useRef(crop);
 	cropRef.current = crop;
+	const sideLockRef = useRef(sideLock);
+	sideLockRef.current = sideLock;
 	/** Puts the pages' own boxes back (crop margins off). */
 	const cropStop = useRef<(() => void) | null>(null);
 	/** Lays the pages out again (their boxes changed), where they were,
@@ -1164,6 +1187,7 @@ export default function PdfView({
 									? { cover: true }
 									: {}),
 								...(cropRef.current ? { crop: cropRef.current } : {}),
+								...(sideLockRef.current ? { sideLock: true } : {}),
 								pages: doc.numPages,
 							};
 							positionRef.current = pos;
@@ -1441,6 +1465,19 @@ export default function PdfView({
 	};
 	const toggleCrop = () => {
 		void applyCrop(cropOn(cropRef.current) ? null : { auto: true });
+	};
+	/** Nothing is laid out again, so pdf.js says nothing: keep the choice
+	 * with the place now. */
+	const toggleSideLock = () => {
+		const next = !sideLockRef.current;
+		sideLockRef.current = next;
+		setSideLock(next);
+		const p = positionRef.current;
+		if (!rememberRef.current || p?.kind !== "pdf") return;
+		const { sideLock: _, ...rest } = p;
+		const pos: Position = next ? { ...rest, sideLock: true } : rest;
+		positionRef.current = pos;
+		onPositionRef.current(pos);
 	};
 	const toggleCover = () => {
 		const v = pdfViewer.current;
@@ -2655,6 +2692,20 @@ export default function PdfView({
 					{t("Crop margins")}
 				</SheetItem>
 			)}
+			{!paged && (
+				<SheetItem
+					icon={<MoveVertical size={20} />}
+					hint={t("Keeps the column you zoomed to")}
+					checked={sideLock}
+					onClick={() => {
+						toggleSideLock();
+						close();
+					}}
+					testId="pdf-side-lock"
+				>
+					{t("Side lock")}
+				</SheetItem>
+			)}
 			<SheetItem
 				icon={<RotateCw size={20} />}
 				shortcut={isDesktop ? hintFor("rotate") : undefined}
@@ -3018,6 +3069,15 @@ export default function PdfView({
 				</IconButton>
 			)}
 			<IconButton
+				label={t("Reading pen")}
+				onClick={() => (penOut ? putPenAway() : setPenOut(true))}
+				active={penOut}
+				disabled={status !== "ready"}
+				data-testid="pdf-reading-pen"
+			>
+				<LineSquiggle size={20} />
+			</IconButton>
+			<IconButton
 				label={t("Find")}
 				shortcut={hintFor("find")}
 				onClick={() => setFindOpen(true)}
@@ -3129,11 +3189,19 @@ export default function PdfView({
 						data-flow={paged ? flow : undefined}
 						data-one={one || (across && spread) ? "" : undefined}
 						data-marks-hidden={marksVisible ? undefined : ""}
+						data-side-lock={sideLock && !paged ? "" : undefined}
 						data-testid="pdf-scroll"
 						tabIndex={-1}
 					>
 						<div ref={viewerEl} className="pdfViewer" />
 					</div>
+					{penOut && active && status === "ready" && scrollBox && (
+						<ReadingPen
+							container={scrollBox}
+							clearKey={`${scale} ${rotation} ${flow} ${spread} ${paged ? page : 0}`}
+							onClose={putPenAway}
+						/>
+					)}
 					<Scrubber
 						of={container}
 						label={`${page} / ${pages}`}
