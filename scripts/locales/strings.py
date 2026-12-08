@@ -2,7 +2,8 @@
 
 Each row: English (the key used in the code), then Urdu, Arabic,
 Chinese (Simplified), Hindi, Spanish, French, Russian, Portuguese
-(Brazilian). A dict gives one form per plural category of that language.
+(Brazilian), and optionally Turkish. A row without Turkish takes it from
+turkish.py. A dict gives one form per plural category of that language.
 Run scripts/make-locales.py to write src/lib/locales/*.ts from this file.
 """
 

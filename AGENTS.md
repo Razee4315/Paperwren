@@ -46,7 +46,7 @@ Paperwren is an offline document viewer: Tauri 2 shell, React 18 page, Android s
 
 ## Translations
 
-- Write English in code: `t("Open file")`. Add translations in a new per-branch module, `scripts/locales/<name>.py`, with a `ROWS` list, and import it in `strings.py`. Do not edit the big table by hand. Then run `python3 scripts/make-locales.py` and format the generated files. Per-branch modules avoid merge conflicts.
+- Write English in code: `t("Open file")`. Add translations in a new per-branch module, `scripts/locales/<name>.py`, with a `ROWS` list, and import it in `strings.py`. Give each new row Turkish as a tenth column, after Portuguese; older rows take theirs from `scripts/locales/turkish.py`. Do not edit the big table by hand. Then run `python3 scripts/make-locales.py` and format the generated files. Per-branch modules avoid merge conflicts.
 - Reuse an existing string when its words fit. A unit test fails if any string is missing from any language.
 
 ## Tauri permissions

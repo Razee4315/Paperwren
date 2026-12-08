@@ -53,9 +53,9 @@ To find where a slow start goes, run the desktop app with `PAPERWREN_TRACE=1` (f
 
 ### Translations
 
-Interface text is written in English in the code (`t("Open file")`) and looked up by that text. The translations live in one table, `scripts/locales/strings.py`, one row per string with every language side by side; `python3 scripts/make-locales.py` writes `src/lib/locales/*.ts` from it. A unit test fails if a string in the code is missing from any language, or if a table has a string the code no longer uses.
+Interface text is written in English in the code (`t("Open file")`) and looked up by that text. The translations live in one table, `scripts/locales/strings.py`, one row per string with every language side by side; `python3 scripts/make-locales.py` writes `src/lib/locales/*.ts` from it. Turkish came later: a row may carry it as a tenth column, and otherwise it comes from `scripts/locales/turkish.py`. The script stops if a string has no Turkish. A unit test fails if a string in the code is missing from any language, or if a table has a string the code no longer uses.
 
-The Urdu, Arabic, Chinese, Hindi, Spanish, French, Russian and Portuguese (Brazilian) texts were written without a native reviewer. Corrections are welcome: edit the row in `strings.py` and regenerate.
+The Urdu, Arabic, Chinese, Hindi, Spanish, French, Russian and Portuguese (Brazilian) texts were written without a native reviewer. Turkish was contributed by a Turkish speaker (#132). Corrections are welcome: edit the row in `strings.py` (or `turkish.py`) and regenerate.
 
 ### Assets
 
