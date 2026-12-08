@@ -57,6 +57,7 @@ import {
 	ImageDown,
 	Layers as LayersIcon,
 	LayoutGrid,
+	LineSquiggle,
 	ListChecks,
 	ListTree,
 	Maximize,
@@ -127,6 +128,7 @@ import {
 } from "./PdfExtras";
 import { PdfThumbs } from "./PdfThumbs";
 import s from "./PdfView.module.css";
+import { ReadingPen } from "./ReadingPen";
 import { Scrubber } from "./Scrubber";
 import {
 	type BookmarkSource,
@@ -531,6 +533,16 @@ export default function PdfView({
 	marksVisibleRef.current = marksVisible;
 	const toggleMarksVisible = useCallback(() => setMarksVisible((v) => !v), []);
 	const [readingText, setReadingText] = useState(false);
+	// The reading pen is out. A tool over the pages puts it away.
+	const [penOut, setPenOut] = useState(false);
+	const toolOpen = !!markingUp || filling || readingText || cropping;
+	useEffect(() => {
+		if (toolOpen) setPenOut(false);
+	}, [toolOpen]);
+	// Back puts it away before it leaves the document, as Escape does.
+	const putPenAway = useBackClose("reading-pen", active && penOut, () =>
+		setPenOut(false),
+	);
 	// What a copy will not keep: the password it was opened with, or the
 	// limits its author set. Every copy the tools save has neither.
 	const [protection, setProtection] = useState<Protection | null>(null);
@@ -3057,6 +3069,15 @@ export default function PdfView({
 				</IconButton>
 			)}
 			<IconButton
+				label={t("Reading pen")}
+				onClick={() => (penOut ? putPenAway() : setPenOut(true))}
+				active={penOut}
+				disabled={status !== "ready"}
+				data-testid="pdf-reading-pen"
+			>
+				<LineSquiggle size={20} />
+			</IconButton>
+			<IconButton
 				label={t("Find")}
 				shortcut={hintFor("find")}
 				onClick={() => setFindOpen(true)}
@@ -3174,6 +3195,13 @@ export default function PdfView({
 					>
 						<div ref={viewerEl} className="pdfViewer" />
 					</div>
+					{penOut && active && status === "ready" && scrollBox && (
+						<ReadingPen
+							container={scrollBox}
+							clearKey={`${scale} ${rotation} ${flow} ${spread} ${paged ? page : 0}`}
+							onClose={putPenAway}
+						/>
+					)}
 					<Scrubber
 						of={container}
 						label={`${page} / ${pages}`}

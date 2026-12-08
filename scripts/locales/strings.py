@@ -920,3 +920,8 @@ ROWS += PDF_TOOLS_FIDELITY_ROWS
 # Side lock in the PDF view. Its rows carry Turkish as a tenth column.
 from side_lock import ROWS as SIDE_LOCK_ROWS
 ROWS += SIDE_LOCK_ROWS
+
+# The reading pen: ink that fades, in the PDF viewer. Its rows carry
+# Turkish as a tenth column.
+from reading_pen import ROWS as READING_PEN_ROWS
+ROWS += READING_PEN_ROWS

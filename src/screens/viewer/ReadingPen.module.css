@@ -1,0 +1,112 @@
+/* The reading pen (ReadingPen.tsx): ink over the pages that fades. */
+
+/* The pages while the pen is out: one finger draws, nothing is selected. */
+:global(div[data-reading-pen]) {
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	cursor: crosshair;
+}
+
+.ink {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	z-index: 3;
+	pointer-events: none;
+}
+@media print {
+	.ink {
+		display: none;
+	}
+}
+
+/* A floating bar, so it may lift. */
+.bar {
+	position: absolute;
+	z-index: 5;
+	top: calc(12px + var(--bars-top, 0px));
+	left: 0;
+	right: 0;
+	margin-inline: auto;
+	width: fit-content;
+	max-width: calc(100% - 24px);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px;
+	border-radius: 14px;
+	border: 1px solid var(--line-strong);
+	background: var(--surface);
+	color: var(--text);
+	box-shadow: var(--shadow-2);
+	font-size: 14px;
+	white-space: nowrap;
+}
+.inks {
+	display: flex;
+	gap: 4px;
+	flex: none;
+}
+.inkChoice {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 36px;
+	padding: 0 12px;
+	border-radius: 10px;
+	border: 1px solid var(--line-control);
+	color: var(--text);
+}
+.inkChoice[aria-checked="true"] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+	color: var(--accent);
+	font-weight: 600;
+}
+@media (hover: hover) {
+	.inkChoice[aria-checked="false"]:hover {
+		background: var(--surface-2);
+	}
+}
+.sample {
+	width: 16px;
+	border-radius: 999px;
+}
+.sample[data-ink="0"] {
+	height: 3px;
+	background: var(--danger);
+}
+.sample[data-ink="1"] {
+	height: 10px;
+	background: var(--highlight);
+}
+.hint {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--text-2);
+	padding-inline-start: 4px;
+}
+/* A phone has no room for it beside the inks. */
+@media (max-width: 480px) {
+	.hint {
+		display: none;
+	}
+}
+
+@media (forced-colors: active) {
+	.inkChoice {
+		border-color: ButtonText;
+	}
+	.inkChoice[aria-checked="true"] {
+		border-color: Highlight;
+		outline: 2px solid ButtonText;
+		outline-offset: -2px;
+	}
+	.sample {
+		forced-color-adjust: none;
+		border: 1px solid CanvasText;
+	}
+}

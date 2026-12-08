@@ -1483,4 +1483,6 @@ export const zh: Table = {
 		"有些字段无法填写，因此未保存副本",
 	"Side lock": "横向锁定",
 	"Keeps the column you zoomed to": "保持你放大的那一栏不动",
+	"Reading pen": "阅读笔",
+	"Ink fades and is never saved": "墨迹会淡去，不会被保存",
 };

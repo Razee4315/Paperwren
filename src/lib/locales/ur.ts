@@ -1592,4 +1592,6 @@ export const ur: Table = {
 		"کچھ خانے پُر نہیں ہو سکے، اس لیے کوئی کاپی محفوظ نہیں ہوئی",
 	"Side lock": "سائیڈ لاک",
 	"Keeps the column you zoomed to": "زوم کیا ہوا کالم اپنی جگہ رکھتا ہے",
+	"Reading pen": "پڑھنے کا قلم",
+	"Ink fades and is never saved": "سیاہی مٹ جاتی ہے اور کبھی محفوظ نہیں ہوتی",
 };

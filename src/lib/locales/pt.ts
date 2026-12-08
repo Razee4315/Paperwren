@@ -1615,4 +1615,6 @@ export const pt: Table = {
 		"Alguns campos não puderam ser preenchidos, então nenhuma cópia foi salva",
 	"Side lock": "Trava lateral",
 	"Keeps the column you zoomed to": "Mantém a coluna que você ampliou",
+	"Reading pen": "Caneta de leitura",
+	"Ink fades and is never saved": "A tinta some e nunca é salva",
 };

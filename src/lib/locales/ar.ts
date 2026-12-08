@@ -1638,4 +1638,6 @@ export const ar: Table = {
 		"تعذّر ملء بعض الحقول، لذا لم تُحفظ أي نسخة",
 	"Side lock": "تثبيت الجانب",
 	"Keeps the column you zoomed to": "يُبقي العمود الذي كبّرته في مكانه",
+	"Reading pen": "قلم القراءة",
+	"Ink fades and is never saved": "يتلاشى الحبر ولا يُحفظ أبدًا",
 };
