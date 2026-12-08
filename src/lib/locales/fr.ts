@@ -1624,4 +1624,6 @@ export const fr: Table = {
 	"Document timestamp": "Horodatage du document",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Certains champs n'ont pas pu être remplis, donc aucune copie n'a été enregistrée",
+	"Side lock": "Verrouillage latéral",
+	"Keeps the column you zoomed to": "Garde la colonne que vous avez agrandie",
 };

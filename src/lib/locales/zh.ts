@@ -1481,4 +1481,6 @@ export const zh: Table = {
 	"Document timestamp": "文档时间戳",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"有些字段无法填写，因此未保存副本",
+	"Side lock": "横向锁定",
+	"Keeps the column you zoomed to": "保持你放大的那一栏不动",
 };

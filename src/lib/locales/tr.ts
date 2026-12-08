@@ -1594,4 +1594,6 @@ export const tr: Table = {
 	"Document timestamp": "Belge zaman damgası",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Bazı alanlar doldurulamadığı için kopya kaydedilmedi",
+	"Side lock": "Yatay kilit",
+	"Keeps the column you zoomed to": "Yakınlaştırdığınız sütunu yerinde tutar",
 };
