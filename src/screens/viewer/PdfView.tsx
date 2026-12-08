@@ -62,6 +62,7 @@ import {
 	Maximize,
 	MessageSquare,
 	MessageSquareText,
+	MoveVertical,
 	Paperclip,
 	PenLine,
 	RotateCcw,
@@ -448,6 +449,14 @@ export default function PdfView({
 			? (position.crop ?? null)
 			: null,
 	);
+	// Side lock: scrolling down a zoomed page keeps the column the reader
+	// zoomed to. Only for pages down a scroll; a row turns pages sideways.
+	const [sideLock, setSideLock] = useState(
+		() =>
+			position?.kind === "pdf" &&
+			settings.rememberPosition &&
+			position.sideLock === true,
+	);
 	const [cropping, setCropping] = useState(false);
 	const [cropAvailable, setCropAvailable] = useState(false);
 	const flow = settings.pdfFlow;
@@ -573,6 +582,8 @@ export default function PdfView({
 	coverRef.current = cover;
 	const cropRef = useRef(crop);
 	cropRef.current = crop;
+	const sideLockRef = useRef(sideLock);
+	sideLockRef.current = sideLock;
 	/** Puts the pages' own boxes back (crop margins off). */
 	const cropStop = useRef<(() => void) | null>(null);
 	/** Lays the pages out again (their boxes changed), where they were,
@@ -1164,6 +1175,7 @@ export default function PdfView({
 									? { cover: true }
 									: {}),
 								...(cropRef.current ? { crop: cropRef.current } : {}),
+								...(sideLockRef.current ? { sideLock: true } : {}),
 								pages: doc.numPages,
 							};
 							positionRef.current = pos;
@@ -1441,6 +1453,19 @@ export default function PdfView({
 	};
 	const toggleCrop = () => {
 		void applyCrop(cropOn(cropRef.current) ? null : { auto: true });
+	};
+	/** Nothing is laid out again, so pdf.js says nothing: keep the choice
+	 * with the place now. */
+	const toggleSideLock = () => {
+		const next = !sideLockRef.current;
+		sideLockRef.current = next;
+		setSideLock(next);
+		const p = positionRef.current;
+		if (!rememberRef.current || p?.kind !== "pdf") return;
+		const { sideLock: _, ...rest } = p;
+		const pos: Position = next ? { ...rest, sideLock: true } : rest;
+		positionRef.current = pos;
+		onPositionRef.current(pos);
 	};
 	const toggleCover = () => {
 		const v = pdfViewer.current;
@@ -2655,6 +2680,20 @@ export default function PdfView({
 					{t("Crop margins")}
 				</SheetItem>
 			)}
+			{!paged && (
+				<SheetItem
+					icon={<MoveVertical size={20} />}
+					hint={t("Keeps the column you zoomed to")}
+					checked={sideLock}
+					onClick={() => {
+						toggleSideLock();
+						close();
+					}}
+					testId="pdf-side-lock"
+				>
+					{t("Side lock")}
+				</SheetItem>
+			)}
 			<SheetItem
 				icon={<RotateCw size={20} />}
 				shortcut={isDesktop ? hintFor("rotate") : undefined}
@@ -3129,6 +3168,7 @@ export default function PdfView({
 						data-flow={paged ? flow : undefined}
 						data-one={one || (across && spread) ? "" : undefined}
 						data-marks-hidden={marksVisible ? undefined : ""}
+						data-side-lock={sideLock && !paged ? "" : undefined}
 						data-testid="pdf-scroll"
 						tabIndex={-1}
 					>

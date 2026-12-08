@@ -1636,4 +1636,6 @@ export const ar: Table = {
 	"Document timestamp": "ختم زمني للمستند",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"تعذّر ملء بعض الحقول، لذا لم تُحفظ أي نسخة",
+	"Side lock": "تثبيت الجانب",
+	"Keeps the column you zoomed to": "يُبقي العمود الذي كبّرته في مكانه",
 };

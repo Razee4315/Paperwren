@@ -916,3 +916,7 @@ ROWS += SIGNATURE_CHECK_ROWS
 # Fill & sign: values that could not be written.
 from pdf_tools_fidelity import ROWS as PDF_TOOLS_FIDELITY_ROWS
 ROWS += PDF_TOOLS_FIDELITY_ROWS
+
+# Side lock in the PDF view. Its rows carry Turkish as a tenth column.
+from side_lock import ROWS as SIDE_LOCK_ROWS
+ROWS += SIDE_LOCK_ROWS
