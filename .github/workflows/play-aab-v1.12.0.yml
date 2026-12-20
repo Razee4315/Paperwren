@@ -1,0 +1,428 @@
+name: Play AAB v1.12.0 (one time)
+
+# Builds one Play bundle from the exact v1.12.0 tag, signed with the
+# upload key, for Play's internal testing track. It bumps no version,
+# makes no tag or release, uploads nothing to Play and writes nothing
+# to the repository.
+#
+# Three jobs, so the key never sits next to build code:
+# - preflight: checks the signing secrets are set. Shell only.
+# - build: builds an unsigned AAB with no secrets at all.
+# - sign: a fresh runner that runs no action and no build code. It
+#   fetches the unsigned AAB with the runner's own gh, signs it with
+#   the JDK's jarsigner, deletes the key, checks the result, and only
+#   then uploads the signed AAB.
+#
+# workflow_dispatch works only for a workflow on the default branch,
+# so a push to this one branch starts it. Delete the branch, and the
+# artifacts once downloaded, when done.
+
+on:
+  push:
+    branches:
+      - ci/play-aab-v1.12.0
+
+permissions: {}
+
+concurrency:
+  group: play-aab-v1.12.0
+  cancel-in-progress: false
+
+env:
+  TAG: v1.12.0
+  TAG_COMMIT: 90e13e5054ed94ed791e1f9c274205e51244bf35
+  PACKAGE: app.paperwren.docs
+  VERSION: 1.12.0
+  VERSION_CODE: "1012000"
+  UNSIGNED_NAME: Paperwren-v1.12.0-unsigned-aab
+  # The upload key certificate's SHA-256 from Play Console (App
+  # integrity, Upload key certificate). It is public. A bundle signed
+  # with any other key fails the run.
+  EXPECTED_UPLOAD_CERT_SHA256: "A1:AE:5B:A6:46:2A:E7:9F:C4:D6:1E:03:17:41:2B:27:77:10:8C:18:DB:4C:77:A5:BD:BD:92:4A:77:54:0B:47"
+
+jobs:
+  # Fails in seconds, not after the build, when a secret is missing.
+  preflight:
+    name: Check signing secrets are set
+    if: github.repository == 'Razee4315/Paperwren' && github.ref == 'refs/heads/ci/play-aab-v1.12.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check signing secrets are set
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is not set"
+              missing=1
+            fi
+          done
+          exit $missing
+
+  # No secret is referenced in this job.
+  build:
+    name: Unsigned AAB from v1.12.0
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      aab_sha256: ${{ steps.collect.outputs.aab_sha256 }}
+    steps:
+      # Build the tag's tree, not this branch's: the branch only adds
+      # this file.
+      - name: Checkout v1.12.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/v1.12.0
+          persist-credentials: false
+
+      - name: Check the source is the tagged commit
+        run: |
+          set -euo pipefail
+          HEAD_SHA=$(git rev-parse HEAD)
+          if [ "$HEAD_SHA" != "$TAG_COMMIT" ]; then
+            echo "::error::$TAG is at $HEAD_SHA, expected $TAG_COMMIT"
+            exit 1
+          fi
+          grep -q "\"version\": \"$VERSION\"" src-tauri/tauri.conf.json
+          grep -q "\"version\": \"$VERSION\"" package.json
+          echo "Building $TAG at $HEAD_SHA"
+
+      # The same toolchain as the tag's release job. No caches: nothing
+      # is restored from, or saved for, other branches.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master on 2026-12-10
+        with:
+          toolchain: 1.100.1
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # NDK r28+ aligns native code to 16 KB pages, which Play requires.
+      # This step accepts no license itself. ubuntu-latest (26.04) has
+      # no NDK 28.2, so sdkmanager downloads it from Google. It relies on
+      # the SDK license the runner image accepted when it was built
+      # (runner-images install-android-sdk.sh: echo "y" | sdkmanager).
+      # sdkmanager's stdin is empty, so any further license prompt reads
+      # end-of-file and declines. sdkmanager can then skip the package
+      # and still exit 0, so the NDK is checked by its own version file.
+      - name: Android SDK and NDK environment
+        env:
+          NDK_VERSION: 28.2.13676358
+        run: |
+          set -euo pipefail
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          NDK_DIR="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [ ! -d "$NDK_DIR" ]; then
+            timeout 15m "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" < /dev/null
+          fi
+          if ! grep -Eq "^Pkg\.Revision *= *${NDK_VERSION//./\\.} *$" "$NDK_DIR/source.properties" 2>/dev/null; then
+            echo "::error::NDK $NDK_VERSION is not installed. If sdkmanager asked for a license, it was declined: accept it on purpose, not in this workflow."
+            exit 1
+          fi
+          echo "Using NDK $NDK_DIR"
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "GRADLE_OPTS=-Dorg.gradle.daemon=false" >> "$GITHUB_ENV"
+
+      - name: Generate app icons
+        run: |
+          npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
+          npx tauri icon assets/brand/app-icon-foreground.svg --output .tauri-icons-android
+
+      - name: Initialize Android project
+        run: npx tauri android init
+
+      # patch-android-signing.mjs is left out on purpose: without it
+      # the release build has no signing config, so Gradle writes an
+      # unsigned AAB (docs/development.md, "A clean Android build").
+      # The Android Gradle plugin may not install SDK parts itself: a
+      # missing platform or build tool fails the build instead of being
+      # fetched under licenses accepted elsewhere.
+      - name: Patch generated Android project
+        run: |
+          set -euo pipefail
+          node scripts/patch-android-icons.mjs
+          node scripts/install-android.mjs
+          PROPS=src-tauri/gen/android/gradle.properties
+          test -f "$PROPS"
+          printf '\nandroid.builder.sdkDownload=false\n' >> "$PROPS"
+          test ! -e src-tauri/gen/android/keystore.properties
+
+      # The APK is built only so the tag's checker and aapt2 can read
+      # the manifest (Gradle gives it the same versionCode as the
+      # bundle). It is not kept.
+      - name: Build release AAB and APK (arm64, armv7, x86_64)
+        run: npx tauri android build --aab --apk --target aarch64 --target armv7 --target x86_64
+
+      - name: Check the WebView client answers a dead renderer
+        run: |
+          grep -rqs "override fun onRenderProcessGone" src-tauri/gen/android || {
+            echo "::error::RustWebViewClient has no onRenderProcessGone (see .cargo/config.toml)"
+            exit 1
+          }
+
+      - name: Collect unsigned bundle
+        id: collect
+        run: |
+          set -euo pipefail
+          OUT="src-tauri/gen/android/app/build/outputs"
+          AAB=$(find "$OUT/bundle" -name "*release*.aab" | head -1 || true)
+          APK=$(find "$OUT/apk" -name "app-universal-release*.apk" | head -1 || true)
+          if [ -z "$AAB" ] || [ -z "$APK" ]; then
+            echo "Missing release outputs under $OUT"
+            find "$OUT" -type f || true
+            exit 1
+          fi
+          python3 -I - "$AAB" <<'PY'
+          import re, sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          sig = [n for n in names if re.fullmatch(r"META-INF/[^/]+\.(SF|RSA|DSA|EC)", n, re.IGNORECASE)]
+          if sig:
+              sys.exit(f"::error::The AAB is already signed: {sig}")
+          print("ok  the AAB is unsigned")
+          PY
+          mkdir -p unsigned
+          cp "$AAB" unsigned/unsigned.aab
+          echo "aab=unsigned/unsigned.aab" >> "$GITHUB_OUTPUT"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "aab_sha256=$(sha256sum unsigned/unsigned.aab | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Verify release bundle (Play requirements)
+        env:
+          AAB: ${{ steps.collect.outputs.aab }}
+          APK: ${{ steps.collect.outputs.apk }}
+        run: node scripts/verify-android-release.mjs "$AAB" "$APK"
+
+      - name: Check package, version and versionCode
+        env:
+          APK: ${{ steps.collect.outputs.apk }}
+        run: |
+          set -euo pipefail
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          # Captured first: grep -m1 on a pipe can stop aapt2 with
+          # SIGPIPE, which pipefail turns into a failed step.
+          BADGING=$("$AAPT2" dump badging "$APK")
+          LINE=$(grep -m1 '^package:' <<<"$BADGING")
+          echo "$LINE"
+          echo "$LINE" | grep -q "name='$PACKAGE'"
+          echo "$LINE" | grep -q "versionCode='$VERSION_CODE'"
+          echo "$LINE" | grep -q "versionName='$VERSION'"
+
+      - name: Upload unsigned bundle for the sign job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.UNSIGNED_NAME }}
+          path: unsigned/unsigned.aab
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  # A fresh runner. Every step up to the upload is shell, gh, Python
+  # or the JDK from the runner image; no action and no project code
+  # runs here. The key is on disk only inside the signing step. The
+  # runner itself holds this job's secrets in memory until the job
+  # ends, so the upload action, pinned and given no secret, still
+  # runs on a machine that has them.
+  sign:
+    name: Sign and verify
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+    env:
+      AAB_SHA256: ${{ needs.build.outputs.aab_sha256 }}
+    steps:
+      - name: Fetch the unsigned bundle from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/in"
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$UNSIGNED_NAME" \
+            --jq '[.artifacts[] | select(.expired == false)] | if length == 1 then .[0].id else error("expected one artifact") end')
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > "$RUNNER_TEMP/in/artifact.zip"
+          python3 -I - "$RUNNER_TEMP/in/artifact.zip" "$RUNNER_TEMP/in/unsigned.aab" <<'PY'
+          import sys, zipfile
+          z = zipfile.ZipFile(sys.argv[1])
+          if z.namelist() != ["unsigned.aab"]:
+              sys.exit(f"::error::Unexpected artifact contents: {z.namelist()}")
+          with z.open("unsigned.aab") as src, open(sys.argv[2], "wb") as dst:
+              dst.write(src.read())
+          PY
+
+      - name: Check it is the bundle the build job made
+        run: |
+          set -euo pipefail
+          GOT=$(sha256sum "$RUNNER_TEMP/in/unsigned.aab" | cut -d' ' -f1)
+          if [ -z "$AAB_SHA256" ] || [ "$GOT" != "$AAB_SHA256" ]; then
+            echo "::error::Unsigned AAB is $GOT, the build job made $AAB_SHA256"
+            exit 1
+          fi
+          echo "ok  unsigned AAB $GOT"
+
+      # The only step that sees a secret. Passwords reach jarsigner
+      # through the environment, never the command line or a file. The
+      # keystore lives in a private folder that the trap removes when
+      # the step ends, whether it passes or fails. Nothing is echoed.
+      # jarsigner's own output stays visible, since it prints its errors
+      # there; it holds no password, and the alias, if named, is masked.
+      - name: Sign with the upload key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYDIR=$(mktemp -d "$RUNNER_TEMP/key.XXXXXX")
+          trap 'rm -rf "$KEYDIR"' EXIT
+          # The JDK comes from the runner image's own variables, never
+          # from PATH: 17 first, else 21. Nothing else is tried.
+          JDK="${JAVA_HOME_17_X64:-${JAVA_HOME_21_X64:-}}"
+          if [ -z "$JDK" ] || [ ! -x "$JDK/bin/jarsigner" ]; then
+            echo "::error::The runner image has no JDK 17 or 21 (JAVA_HOME_17_X64, JAVA_HOME_21_X64)"
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYDIR/upload.p12"
+          export STOREPASS="$ANDROID_KEYSTORE_PASSWORD"
+          export KEYPASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          mkdir -p "$RUNNER_TEMP/out"
+          # -sigfile CERT names the signature files META-INF/CERT.SF and
+          # CERT.RSA (or .EC), as Gradle does. Without it jarsigner names
+          # them after the alias, which would put the alias, a secret, in
+          # the public bundle and log.
+          "$JDK/bin/jarsigner" \
+            -sigfile CERT \
+            -keystore "$KEYDIR/upload.p12" \
+            -storepass:env STOREPASS \
+            -keypass:env KEYPASS \
+            -signedjar "$RUNNER_TEMP/out/signed.aab" \
+            "$RUNNER_TEMP/in/unsigned.aab" \
+            "$ANDROID_KEY_ALIAS"
+
+      - name: Check the key is gone
+        run: |
+          set -euo pipefail
+          LEFT=$(find "$RUNNER_TEMP" -name 'key.*' -o -name '*.p12' -o -name 'keystore.properties')
+          if [ -n "$LEFT" ]; then
+            echo "::error::Key material is still on the runner"
+            exit 1
+          fi
+
+      # Prints only the certificate's SHA-256, which is public.
+      - name: Verify the signature and contents
+        run: |
+          set -euo pipefail
+          JDK="${JAVA_HOME_17_X64:-${JAVA_HOME_21_X64:-}}"
+          if [ -z "$JDK" ] || [ ! -x "$JDK/bin/jarsigner" ] || [ ! -x "$JDK/bin/keytool" ]; then
+            echo "::error::The runner image has no JDK 17 or 21 (JAVA_HOME_17_X64, JAVA_HOME_21_X64)"
+            exit 1
+          fi
+          SIGNED="$RUNNER_TEMP/out/signed.aab"
+          "$JDK/bin/jarsigner" -verify "$SIGNED" > "$RUNNER_TEMP/verify.txt"
+          grep -q "^jar verified" "$RUNNER_TEMP/verify.txt" || {
+            echo "::error::jarsigner did not verify the signed AAB"
+            exit 1
+          }
+          # Without -strict (a self-signed upload certificate fails it),
+          # "jar verified" is still printed when some entries are unsigned.
+          if grep -qi "unsigned entries" "$RUNNER_TEMP/verify.txt"; then
+            echo "::error::The signed AAB has unsigned entries"
+            exit 1
+          fi
+          CERT=$("$JDK/bin/keytool" -printcert -jarfile "$SIGNED")
+          SHA=$(grep -m1 "SHA256:" <<<"$CERT" | sed 's/.*SHA256: *//')
+          echo "Signer SHA-256: $SHA"
+          if [ "${SHA^^}" != "${EXPECTED_UPLOAD_CERT_SHA256^^}" ]; then
+            echo "::error::The signer is not the upload key registered in Play Console"
+            exit 1
+          fi
+          # One signer, CERT.SF plus one CERT block, and nothing else
+          # changed. MANIFEST.MF may exist before signing; jarsigner
+          # rewrites it with the digests, so it is the one entry allowed
+          # to change. jarsigner may also add an empty META-INF/ folder
+          # entry. A repeated entry name fails the check: readers may pick
+          # different copies, so a second copy could hide changed content.
+          # Signature file names are counted, never printed.
+          python3 -I - "$RUNNER_TEMP/in/unsigned.aab" "$SIGNED" <<'PY'
+          import collections, re, sys, zipfile
+          MF = "META-INF/MANIFEST.MF"
+          DIR = "META-INF/"
+          SIGFILE = re.compile(r"META-INF/[^/]+\.(SF|RSA|DSA|EC)", re.IGNORECASE)
+          BLOCKS = {"META-INF/CERT.RSA", "META-INF/CERT.EC", "META-INF/CERT.DSA"}
+          def entries(path, label):
+              infos = zipfile.ZipFile(path).infolist()
+              counts = collections.Counter(i.filename for i in infos)
+              dups = sorted(n for n, c in counts.items() if c > 1)
+              if dups:
+                  shown = [n for n in dups if not SIGFILE.fullmatch(n)]
+                  sys.exit(f"::error::The {label} AAB repeats {len(dups)} entry names: {shown}")
+              return {i.filename: (i.file_size, i.CRC, i.is_dir()) for i in infos}
+          before = entries(sys.argv[1], "unsigned")
+          after = entries(sys.argv[2], "signed")
+          if any(SIGFILE.fullmatch(n) for n in before):
+              sys.exit("::error::The unsigned AAB already had signature files")
+          sigs = {n for n in after if SIGFILE.fullmatch(n)}
+          if len(sigs) != 2 or "META-INF/CERT.SF" not in sigs or len(sigs & BLOCKS) != 1:
+              sys.exit(f"::error::Expected CERT.SF and one CERT block, found {len(sigs)} signature files")
+          if MF not in after:
+              sys.exit("::error::The signed AAB has no MANIFEST.MF")
+          allowed = sigs | {MF}
+          if DIR in after and after[DIR] == (0, 0, True):
+              allowed.add(DIR)
+          extra = sorted(set(after) - set(before) - allowed)
+          if extra:
+              sys.exit(f"::error::Signing added other entries: {extra}")
+          gone = sorted(set(before) - set(after))
+          if gone:
+              sys.exit(f"::error::Signing removed entries: {gone}")
+          changed = sorted(n for n in before if n != MF and after[n] != before[n])
+          if changed:
+              sys.exit(f"::error::Signing changed entries: {changed}")
+          kept = len(before) - (MF in before)
+          block = (sigs & BLOCKS).pop().rsplit("/", 1)[1]
+          print(f"ok  one signer (CERT.SF, {block}); {kept} entries unchanged")
+          PY
+          mkdir -p out
+          cp "$SIGNED" "out/Paperwren-v$VERSION-play.aab"
+          {
+            echo "### Paperwren v$VERSION Play bundle"
+            echo ""
+            echo "- Source: \`$TAG\` at \`$TAG_COMMIT\`"
+            echo "- Package: \`$PACKAGE\`, versionName \`$VERSION\`, versionCode \`$VERSION_CODE\`"
+            echo "- Signer SHA-256: \`$SHA\` (matches Play Console)"
+            echo "- AAB SHA-256: \`$(sha256sum "out/Paperwren-v$VERSION-play.aab" | cut -d' ' -f1)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The first action in this job. It runs after the key is deleted,
+      # and no secret is passed to it.
+      - name: Upload signed bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Paperwren-v1.12.0-play-aab
+          path: out/Paperwren-v1.12.0-play.aab
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
