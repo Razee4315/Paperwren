@@ -112,14 +112,10 @@ export const tr: Table = {
 	"No documents in this folder.": "Bu klasörde belge yok.",
 	"No files of this type here.": "Burada bu türde dosya yok.",
 	"Showing the first {n} documents.": "İlk {n} belge gösteriliyor.",
-	Offline: "Çevrimdışı",
-	"No accounts": "Hesap yok",
-	"No ads": "Reklam yok",
 	"Meet Paperwren": "Paperwren ile tanışın",
 	"Opens everything": "Her şeyi açar",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB kitapları, çizgi romanlar, resimler ve metinler. Eski .doc ve .ppt dosyaları bile.",
-	"Private by design": "Gizlilik için tasarlandı",
 	"Pick a look": "Görünüm seçin",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"Kağıt, Kum veya Mürekkep; hepsi gözü yormaz. İstediğiniz zaman Ayarlar'dan değiştirin.",
@@ -288,8 +284,6 @@ export const tr: Table = {
 		"Belgeler, kitaplar, resimler ve metin dosyaları",
 	"Open a document": "Bir belge açın",
 	"Choose a folder to browse": "Göz atılacak bir klasör seçin",
-	"The small, quiet way to open every document on your device.":
-		"Cihazınızdaki her belgeyi açmanın küçük ve sade yolu.",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"İnternet yok, hesap yok, reklam yok. Dosyalarınız asla cihazınızdan çıkmaz.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -1594,4 +1588,7 @@ export const tr: Table = {
 	"Document timestamp": "Belge zaman damgası",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Bazı alanlar doldurulamadığı için kopya kaydedilmedi",
+	"Sign, scan and mark up": "İmzala, tara ve işaretle",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"Formu doldurun ve imzalayın. Kağıdı kameranızla temiz bir PDF'ye dönüştürün. Kelimeleri vurgulayın ve not ekleyin.",
 };

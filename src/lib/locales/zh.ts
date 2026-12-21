@@ -110,14 +110,10 @@ export const zh: Table = {
 	"No documents in this folder.": "此文件夹中没有文档。",
 	"No files of this type here.": "这里没有这种类型的文件。",
 	"Showing the first {n} documents.": "显示前 {n} 个文档。",
-	Offline: "离线",
-	"No accounts": "无需账号",
-	"No ads": "无广告",
 	"Meet Paperwren": "认识 Paperwren",
 	"Opens everything": "什么都能打开",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF、Word、Excel、PowerPoint、OpenDocument、EPUB 电子书、漫画、图片和文本。连旧的 .doc 和 .ppt 文件也可以。",
-	"Private by design": "天生私密",
 	"Pick a look": "选择外观",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"纸、沙或墨，都很护眼。可随时在设置中更改。",
@@ -270,8 +266,6 @@ export const zh: Table = {
 	"Documents, books, pictures and text files": "文档、电子书、图片和文本文件",
 	"Open a document": "打开文档",
 	"Choose a folder to browse": "选择要浏览的文件夹",
-	"The small, quiet way to open every document on your device.":
-		"在设备上打开每一份文档的小巧、安静的方式。",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"不联网、无账号、无广告。你的文件永远不会离开设备。",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -1481,4 +1475,7 @@ export const zh: Table = {
 	"Document timestamp": "文档时间戳",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"有些字段无法填写，因此未保存副本",
+	"Sign, scan and mark up": "签名、扫描、标注",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"填写表单并签名。用相机把纸张变成干净的 PDF。高亮文字，添加注释。",
 };

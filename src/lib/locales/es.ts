@@ -114,14 +114,10 @@ export const es: Table = {
 	"No files of this type here.": "Aquí no hay archivos de este tipo.",
 	"Showing the first {n} documents.":
 		"Se muestran los primeros {n} documentos.",
-	Offline: "Sin conexión",
-	"No accounts": "Sin cuentas",
-	"No ads": "Sin anuncios",
 	"Meet Paperwren": "Te presentamos Paperwren",
 	"Opens everything": "Lo abre todo",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, libros EPUB, cómics, imágenes y texto. Incluso archivos .doc y .ppt antiguos.",
-	"Private by design": "Privado por diseño",
 	"Pick a look": "Elige un aspecto",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"Papel, Arena o Tinta, todos descansados para la vista. Cámbialo cuando quieras en Ajustes.",
@@ -291,8 +287,6 @@ export const es: Table = {
 		"Documentos, libros, imágenes y archivos de texto",
 	"Open a document": "Abrir un documento",
 	"Choose a folder to browse": "Elige una carpeta para explorar",
-	"The small, quiet way to open every document on your device.":
-		"La forma pequeña y tranquila de abrir cualquier documento en tu dispositivo.",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"Sin internet, sin cuentas, sin anuncios. Tus archivos nunca salen de tu dispositivo.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -1606,4 +1600,7 @@ export const es: Table = {
 	"Document timestamp": "Marca de tiempo del documento",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Algunos campos no se pudieron rellenar, así que no se guardó ninguna copia",
+	"Sign, scan and mark up": "Firma, escanea y marca",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"Rellena un formulario y fírmalo. Convierte papel en un PDF limpio con la cámara. Resalta palabras y añade notas.",
 };

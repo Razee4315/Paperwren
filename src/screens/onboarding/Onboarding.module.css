@@ -1,5 +1,3 @@
-@import "@/styles/motion.css";
-
 .root {
 	position: fixed;
 	inset: 0;
@@ -11,213 +9,421 @@
 	user-select: none;
 	touch-action: pan-y;
 	outline: none;
+	overflow: hidden;
 }
 
+/* The app's name, where Home has it. Also the window's title bar. */
 .top {
 	display: flex;
-	justify-content: flex-end;
-	min-height: 56px;
-	padding: 8px calc(12px + var(--win-controls)) 8px
-		calc(12px + var(--win-lights));
+	flex-shrink: 0;
+	align-items: center;
+	min-height: var(--bar-h);
+	padding: 0 calc(20px + var(--win-controls)) 0 calc(20px + var(--win-lights));
 }
-.skip {
-	padding: 8px 14px;
-	border-radius: 999px;
-	font-weight: 700;
-	color: var(--text-2);
-}
-@media (hover: hover) {
-	.skip:hover {
-		background: var(--surface-2);
-	}
+.brand {
+	font-size: 19px;
+	font-weight: 800;
+	letter-spacing: -0.03em;
 }
 
-.stage {
+/* One composed group in the middle of the screen; a screen too short
+ * for it (large text, a tiny window) scrolls. */
+.main {
+	display: flex;
 	flex: 1;
 	min-height: 0;
-	display: flex;
-	align-items: center;
+	overflow: hidden auto;
+}
+.group {
+	display: grid;
+	flex: 1;
+	grid-template-columns: minmax(0, 400px);
+	grid-template-rows: minmax(200px, 460px) auto auto auto;
+	align-content: center;
+	/* Taller than the screen: its top must stay in reach. */
+	align-content: safe center;
 	justify-content: center;
+	justify-items: center;
+	min-width: 0;
 	padding: 0 24px;
+	text-align: center;
 }
 .scene {
 	display: flex;
+	align-items: center;
 	justify-content: center;
 	width: 100%;
-	animation: pw-fade-in var(--t-slow) var(--ease);
+	height: 100%;
+	container-type: size;
+}
+.art {
+	display: block;
+	width: 100%;
+	height: 100%;
 }
 
-/* A flat accent disc behind a scene's centrepiece. */
-.disc {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 232px;
-	height: 232px;
-	border-radius: 50%;
-	background: var(--accent-soft);
+/* A slide comes in from the side it lies on. Only its place is
+ * animated: an opacity keyframe can freeze at 0 in Android WebView, and
+ * the words must never be left unseen. */
+.scene,
+.copy[data-on] {
+	animation: pw-slide-in var(--t-slow) var(--ease);
+}
+@keyframes pw-slide-in {
+	from {
+		transform: translateX(calc(var(--from) * 28px));
+	}
 }
 
-.grid {
-	display: grid;
-	grid-template-columns: repeat(4, 64px);
-	gap: 14px;
+.look {
+	position: relative;
+	/* As wide as its two rows of looks allow in the height there is. */
+	width: min(100%, 360px, 48vh);
+	width: min(100%, 400px, calc(112cqh - 104px));
+	min-width: 190px;
+	padding-top: 48px;
 }
-.cell {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	height: 72px;
-	border-radius: var(--r-l);
-	background: var(--surface);
-	border: 1px solid var(--line);
+.perch {
+	position: absolute;
+	top: -8px;
+	inset-inline-end: 22px;
 }
-
-.privacy {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 20px;
-}
-.privacy .disc {
-	width: 180px;
-	height: 180px;
-}
-.lock {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 112px;
-	height: 112px;
-	border-radius: 32px;
-	background: var(--accent);
-	color: var(--on-accent);
-}
-.tags {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 8px;
-	list-style: none;
-}
-.tags li {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 6px 12px;
-	border-radius: 999px;
-	background: var(--surface);
-	border: 1px solid var(--line);
-	font-size: 13px;
-	font-weight: 700;
-	color: var(--text-2);
-}
-.tags svg {
-	color: var(--accent);
-}
-
 .panel {
-	width: 100%;
-	max-width: 400px;
-	padding: 16px;
+	position: relative;
+	padding: 14px;
 	border-radius: var(--r-l);
 	background: var(--surface);
 	border: 1px solid var(--line);
 }
+/* Two rows of three, however wide the window is. */
+.panel > [role="radiogroup"] {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 
+.words {
+	display: grid;
+	width: 100%;
+	padding-top: 20px;
+}
 .copy {
-	padding: 24px 28px 8px;
-	text-align: center;
-	animation: pw-fade-in var(--t-slow) var(--ease);
+	grid-area: 1 / 1;
+	visibility: hidden;
+}
+/* The words change at once. Under reduced motion every element has a
+ * 1 ms transition on everything, visibility too. */
+.copy,
+.copy * {
+	transition: none;
+}
+.copy[data-on] {
+	visibility: visible;
 }
 .title {
 	font-size: 28px;
 	font-weight: 800;
 	letter-spacing: -0.03em;
 	line-height: 1.15;
+	text-wrap: balance;
 }
 .body {
-	max-width: 360px;
-	margin: 10px auto 0;
+	margin-top: 10px;
 	color: var(--text-2);
+	text-wrap: pretty;
 }
 
-.foot {
+.actions {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
-	padding: 20px 20px 24px;
-}
-.dots {
-	display: flex;
-	gap: 2px;
-}
-.dot {
-	width: 44px;
-	height: 44px;
-	display: grid;
-	place-items: center;
-	border-radius: 999px;
-}
-:global(html.desktop) .dots {
-	gap: 6px;
-}
-:global(html.desktop) .dot {
-	width: 24px;
-	height: 24px;
-}
-.dot::after {
-	content: "";
-	width: 8px;
-	height: 8px;
-	border-radius: 999px;
-	background: var(--line-control);
-	transition: transform var(--t-med) var(--ease), background-color var(--t-med)
-		var(--ease);
-}
-.dotOn::after {
-	transform: scaleX(2.75);
-	background: var(--accent);
+	flex-direction: column;
+	align-items: stretch;
+	gap: 4px;
+	width: 100%;
+	max-width: 360px;
+	padding-top: 20px;
 }
 .next {
 	display: inline-flex;
 	align-items: center;
+	justify-content: center;
 	gap: 8px;
-	height: 52px;
-	padding: 0 22px;
-	border-radius: 14px;
+	min-height: 52px;
+	padding: 0 24px;
+	border-radius: var(--r-m);
 	background: var(--accent);
 	color: var(--on-accent);
 	font-weight: 800;
 	font-size: 16px;
 	transition: background-color var(--t-fast) var(--ease);
 }
-
 .next:active {
 	background: var(--accent-hover);
+}
+.skip {
+	min-height: 44px;
+	padding: 0 20px;
+	border-radius: var(--r-m);
+	font-weight: 700;
+	color: var(--text-2);
+	transition: background-color var(--t-fast) var(--ease);
 }
 @media (hover: hover) {
 	.next:hover {
 		background: var(--accent-hover);
 	}
+	.skip:hover {
+		background: var(--surface-2);
+	}
+}
+.skip:active {
+	background: var(--surface-3);
+}
+
+.promise {
+	display: flex;
+	align-items: flex-start;
+	justify-content: center;
+	gap: 8px;
+	padding-top: 8px;
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--text-2);
+	text-align: start;
+}
+.promise svg {
+	flex-shrink: 0;
+	margin-top: 1px;
+	color: var(--accent);
+}
+
+/* The step marker: equal bars, evenly spaced, and one in the accent
+ * colour that slides to the slide on show. */
+.foot {
+	display: flex;
+	flex-shrink: 0;
+	justify-content: center;
+	padding: 4px 20px 8px;
+}
+.steps {
+	--step: 44px;
+	position: relative;
+	display: flex;
+}
+.step {
+	display: grid;
+	place-items: center;
+	width: var(--step);
+	height: 44px;
+	border-radius: var(--r-s);
+}
+.step::after,
+.steps::after {
+	content: "";
+	width: 28px;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--line-control);
+}
+.steps::after {
+	position: absolute;
+	top: 50%;
+	inset-inline-start: calc((var(--step) - 28px) / 2);
+	margin-top: -3px;
+	background: var(--accent);
+	pointer-events: none;
+	transform: translateX(calc(var(--i) * var(--dir) * var(--step)));
+	transition: transform var(--t-slow) var(--ease);
+}
+/* Under the accent bar, so its edge never shows. */
+.step[aria-selected="true"]::after {
+	background: transparent;
+}
+@media (hover: hover) {
+	.step:hover::after {
+		background: var(--text-2);
+	}
+	.step[aria-selected="true"]:hover::after {
+		background: transparent;
+	}
+}
+
+/* A short phone held upright: the looks need the wren's room. */
+@media (max-height: 700px) and (orientation: portrait) {
+	.top {
+		min-height: 44px;
+	}
+	.title {
+		font-size: 24px;
+	}
+	.body {
+		margin-top: 6px;
+		font-size: 14px;
+	}
+	.words,
+	.actions {
+		padding-top: 14px;
+	}
+	.next {
+		min-height: 48px;
+	}
+	.promise {
+		padding-top: 4px;
+		font-size: 12px;
+	}
+	.foot {
+		padding-block: 0;
+	}
+	.perch {
+		display: none;
+	}
+	.look {
+		width: min(100%, 38vh);
+		width: min(100%, 360px, calc(112cqh - 50px));
+		padding: 0;
+	}
+	.panel {
+		padding: 10px;
+	}
+}
+
+/* A tall tablet or window: the group keeps to a comfortable width. */
+@media (min-width: 600px) and (orientation: portrait) {
+	.group {
+		grid-template-columns: minmax(0, 480px);
+	}
+	.title {
+		font-size: 34px;
+	}
+	.body {
+		max-width: 420px;
+		margin-inline: auto;
+		font-size: 16px;
+	}
+}
+
+/* Wider than tall: the picture beside the words. */
+@media (min-width: 540px) and (orientation: landscape) {
+	.group {
+		--gap: clamp(24px, 6vw, 88px);
+		grid-template-columns: minmax(0, 560px) minmax(260px, 400px);
+		grid-template-rows: minmax(0, 1fr) auto auto auto minmax(0, 1fr);
+		column-gap: var(--gap);
+		align-content: stretch;
+		justify-items: start;
+		text-align: start;
+	}
+	.scene {
+		grid-area: 1 / 1 / -1 / 2;
+		min-height: 180px;
+		max-height: 520px;
+		align-self: center;
+	}
+	.words {
+		grid-area: 2 / 2;
+		padding: 0;
+	}
+	.actions {
+		grid-area: 3 / 2;
+		flex-flow: row wrap;
+		gap: 8px;
+		padding-top: 24px;
+	}
+	.next {
+		min-width: 160px;
+	}
+	.promise {
+		grid-area: 4 / 2;
+		padding-top: 20px;
+	}
+	.look {
+		width: min(100%, 400px, 60vh);
+		width: min(100%, 460px, calc(112cqh - 104px));
+	}
+}
+@media (min-width: 900px) and (min-height: 600px) and (orientation: landscape) {
+	.title {
+		font-size: 40px;
+	}
+	.body {
+		margin-top: 14px;
+		font-size: 16px;
+	}
+	.actions {
+		padding-top: 28px;
+	}
+	.foot {
+		padding-bottom: 20px;
+	}
+}
+/* A large monitor: the picture grows with it. */
+@media (min-width: 1600px) and (min-height: 860px) and (orientation: landscape) {
+	.group {
+		--gap: 112px;
+		grid-template-columns: minmax(0, 700px) minmax(260px, 440px);
+	}
+	.scene {
+		max-height: 640px;
+	}
+	.look {
+		width: min(100%, 540px, calc(112cqh - 104px));
+	}
+}
+/* A phone on its side: every row gives a little. */
+@media (max-height: 480px) and (min-width: 540px) {
+	.top {
+		min-height: 40px;
+	}
+	.title {
+		font-size: 24px;
+	}
+	.body {
+		margin-top: 6px;
+		font-size: 14px;
+	}
+	.actions {
+		padding-top: 12px;
+	}
+	.next {
+		min-height: 44px;
+	}
+	.promise {
+		padding-top: 10px;
+		font-size: 12px;
+	}
+	.foot {
+		padding-block: 0;
+	}
+	.perch {
+		display: none;
+	}
+	.look {
+		width: min(100%, 50vh);
+		width: min(100%, calc(112cqh - 50px));
+		padding: 0;
+	}
+	.panel {
+		padding: 10px;
+	}
 }
 
 @media (forced-colors: active) {
 	/* Highlight fill, HighlightText label: keep both (see Button). */
-	.next {
+	.next,
+	.step::after,
+	.steps::after {
 		forced-color-adjust: none;
 	}
-	.dot::after {
-		forced-color-adjust: none;
+	.step::after {
 		background: ButtonText;
 	}
-	.dotOn::after {
-		background: HighlightText;
+	/* The bar marks the slide on show; not a filled square behind it too. */
+	.steps .step[aria-selected="true"] {
+		border-color: transparent;
+		background: Canvas;
 	}
-}
-
-.dot:active,
-.skip:active {
-	background: var(--surface-3);
+	/* The one on show is the system's own highlight, and taller, so it is
+	 * told by its shape as well. */
+	.steps::after {
+		height: 12px;
+		margin-top: -6px;
+		background: Highlight;
+	}
 }

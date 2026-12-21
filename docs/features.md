@@ -160,7 +160,7 @@ On Windows the keyboard works from the moment a file opens, and keeps working af
   Textures sit on page backgrounds only; cards and documents stay plain.
 
   ![The home screen in the Paper, Sand and Ink themes](screenshots/themes.jpg)
-- A flat wren mascot (also the app icon), a four-step welcome with a live theme picker. Files opened from other apps skip it.
+- A flat wren mascot (also the app icon), a three-slide welcome: what the app opens, what it can do (sign, scan, mark up), and a live theme picker with **Open file** beside **Get started**. The privacy promise is on every slide. Files opened from other apps skip it.
 - Motion respects the system "reduce motion" setting.
 
 The same app on Windows:

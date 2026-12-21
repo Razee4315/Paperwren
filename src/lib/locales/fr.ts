@@ -114,14 +114,10 @@ export const fr: Table = {
 	"No documents in this folder.": "Aucun document dans ce dossier.",
 	"No files of this type here.": "Aucun fichier de ce type ici.",
 	"Showing the first {n} documents.": "Affichage des {n} premiers documents.",
-	Offline: "Hors ligne",
-	"No accounts": "Sans compte",
-	"No ads": "Sans publicité",
 	"Meet Paperwren": "Voici Paperwren",
 	"Opens everything": "Ouvre tout",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, livres EPUB, BD, images et texte. Même les anciens fichiers .doc et .ppt.",
-	"Private by design": "Privé par nature",
 	"Pick a look": "Choisissez un style",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"Papier, Sable ou Encre, tous doux pour les yeux. Changez-le à tout moment dans les Réglages.",
@@ -294,8 +290,6 @@ export const fr: Table = {
 		"Documents, livres, images et fichiers texte",
 	"Open a document": "Ouvrir un document",
 	"Choose a folder to browse": "Choisissez un dossier à parcourir",
-	"The small, quiet way to open every document on your device.":
-		"La façon simple et discrète d'ouvrir tous les documents sur votre appareil.",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"Pas d'internet, pas de compte, pas de publicité. Vos fichiers ne quittent jamais votre appareil.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -1624,4 +1618,7 @@ export const fr: Table = {
 	"Document timestamp": "Horodatage du document",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Certains champs n'ont pas pu être remplis, donc aucune copie n'a été enregistrée",
+	"Sign, scan and mark up": "Signez, numérisez, annotez",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"Remplissez un formulaire et signez-le. Transformez le papier en PDF net avec l'appareil photo. Surlignez des mots et ajoutez des notes.",
 };

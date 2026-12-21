@@ -113,14 +113,10 @@ export const ru: Table = {
 	"No documents in this folder.": "В этой папке нет документов.",
 	"No files of this type here.": "Здесь нет файлов этого типа.",
 	"Showing the first {n} documents.": "Показаны первые документы: {n}.",
-	Offline: "Офлайн",
-	"No accounts": "Без аккаунтов",
-	"No ads": "Без рекламы",
 	"Meet Paperwren": "Знакомьтесь: Paperwren",
 	"Opens everything": "Открывает всё",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, книги EPUB, комиксы, изображения и текст. Даже старые файлы .doc и .ppt.",
-	"Private by design": "Приватность заложена в основу",
 	"Pick a look": "Выберите оформление",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"Бумага, Песок или Чернила — все приятны для глаз. Это можно изменить в любой момент в настройках.",
@@ -293,8 +289,6 @@ export const ru: Table = {
 		"Документы, книги, изображения и текстовые файлы",
 	"Open a document": "Открыть документ",
 	"Choose a folder to browse": "Выберите папку для просмотра",
-	"The small, quiet way to open every document on your device.":
-		"Небольшой и тихий способ открыть любой документ на вашем устройстве.",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"Без интернета, без аккаунтов, без рекламы. Ваши файлы никогда не покидают устройство.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -1646,4 +1640,7 @@ export const ru: Table = {
 	"Document timestamp": "Метка времени документа",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Некоторые поля не удалось заполнить, поэтому копия не сохранена",
+	"Sign, scan and mark up": "Подписи, сканы и пометки",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"Заполните форму и подпишите её. Превратите бумагу в чистый PDF с помощью камеры. Выделяйте слова и добавляйте заметки.",
 };

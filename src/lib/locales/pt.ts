@@ -115,14 +115,10 @@ export const pt: Table = {
 	"No documents in this folder.": "Nenhum documento nesta pasta.",
 	"No files of this type here.": "Nenhum arquivo deste tipo aqui.",
 	"Showing the first {n} documents.": "Mostrando os primeiros {n} documentos.",
-	Offline: "Offline",
-	"No accounts": "Sem contas",
-	"No ads": "Sem anúncios",
 	"Meet Paperwren": "Conheça o Paperwren",
 	"Opens everything": "Abre tudo",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, livros EPUB, quadrinhos, imagens e texto. Até arquivos .doc e .ppt antigos.",
-	"Private by design": "Privado por design",
 	"Pick a look": "Escolha um visual",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"Papel, Areia ou Tinta, todos agradáveis aos olhos. Mude quando quiser em Configurações.",
@@ -292,8 +288,6 @@ export const pt: Table = {
 		"Documentos, livros, imagens e arquivos de texto",
 	"Open a document": "Abrir um documento",
 	"Choose a folder to browse": "Escolha uma pasta para explorar",
-	"The small, quiet way to open every document on your device.":
-		"O jeito pequeno e tranquilo de abrir todos os documentos do seu dispositivo.",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"Sem internet, sem contas, sem anúncios. Seus arquivos nunca saem do seu dispositivo.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -1613,4 +1607,7 @@ export const pt: Table = {
 	"Document timestamp": "Carimbo de tempo do documento",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Alguns campos não puderam ser preenchidos, então nenhuma cópia foi salva",
+	"Sign, scan and mark up": "Assine, digitalize e marque",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"Preencha um formulário e assine. Transforme papel em um PDF limpo com a câmera. Destaque palavras e adicione notas.",
 };
