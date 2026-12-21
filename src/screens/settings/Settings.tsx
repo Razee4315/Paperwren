@@ -29,6 +29,7 @@ import {
 	useBookmarkCount,
 } from "@/state/bookmarks";
 import { useNavActions } from "@/state/navigation";
+import { clearPlaces, restorePlaces, useHasPlaces } from "@/state/places";
 import { useRecents } from "@/state/recents";
 import { useSettings } from "@/state/settings";
 import {
@@ -413,6 +414,8 @@ export function SettingsScreen() {
 	const { back } = useNavActions();
 	const { settings, update } = useSettings();
 	const { entries, clear, restore, settle, markUnavailable } = useRecents();
+	// Places in files another app opened go with Recent files.
+	const hasPlaces = useHasPlaces();
 	const [stored, setStored] = useState<{ bytes: number; files: number } | null>(
 		null,
 	);
@@ -720,12 +723,14 @@ export function SettingsScreen() {
 									}
 									// One tap must not cost the whole list: it can be undone.
 									const previous = clear();
+									const places = clearPlaces();
 									update("keepRecents", false);
 									toast(t("Recents cleared and turned off"), {
 										label: t("Undo"),
 										run: () => {
 											update("keepRecents", true);
 											restore(previous);
+											restorePlaces(places);
 										},
 										onExpire: () => settle(previous),
 									});
@@ -749,12 +754,16 @@ export function SettingsScreen() {
 							<button
 								type="button"
 								className={s.action}
-								disabled={entries.length === 0}
+								disabled={entries.length === 0 && !hasPlaces}
 								onClick={() => {
 									const previous = clear();
+									const places = clearPlaces();
 									toast(t("Recents cleared"), {
 										label: t("Undo"),
-										run: () => restore(previous),
+										run: () => {
+											restore(previous);
+											restorePlaces(places);
+										},
 										onExpire: () => settle(previous),
 									});
 								}}
@@ -763,11 +772,13 @@ export function SettingsScreen() {
 								<span className={s.actionText}>
 									{t("Clear recent files")}
 									<span className={s.hint}>
-										{tn(
-											entries.length,
-											"{n} on this device. Your files are not touched.",
-											"{n} on this device. Your files are not touched.",
-										)}
+										{entries.length === 0 && hasPlaces
+											? t("Stored only on this device")
+											: tn(
+													entries.length,
+													"{n} on this device. Your files are not touched.",
+													"{n} on this device. Your files are not touched.",
+												)}
 									</span>
 								</span>
 							</button>
