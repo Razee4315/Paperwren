@@ -1646,4 +1646,8 @@ export const ru: Table = {
 	"Document timestamp": "Метка времени документа",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Некоторые поля не удалось заполнить, поэтому копия не сохранена",
+	"Side lock": "Фиксация по горизонтали",
+	"Keeps the column you zoomed to": "Удерживает увеличенную колонку на месте",
+	"Reading pen": "Ручка для чтения",
+	"Ink fades and is never saved": "Чернила исчезают и не сохраняются",
 };
