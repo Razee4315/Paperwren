@@ -1069,10 +1069,10 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 ### Text and shapes of a .pptx or .ppt
 
 - **Before:** checked against PowerPoint's own pictures of the same slides, both formats were off. A second column took the place, size and colour of the master's footer, because the two shared a number. Gaps given as a percentage of a line were dropped. Loose text ignored the deck's default size. Shapes in a resized group were stretched with their text. About thirty named shapes (arrows, stars, callouts, bent connectors) were plain boxes. Level and upright lines were not drawn at all. Tables had no style. In a .ppt, lower list levels lost their bullets and margins, and turned or grouped shapes stood in the wrong place.
-- **Now:** a placeholder finds its master by kind, never by number. Percentage gaps, line tightening of shrunk text, the deck's default text style, table styles, named shapes, arrowheads, hanging bullets, and turns and flips inside groups are read as PowerPoint reads them. A .ppt goes through the same rules.
+- **Now:** a placeholder finds its master by kind, never by number. Percentage gaps, line tightening of shrunk text, the deck's default text style, table styles, named shapes, arrowheads, hanging bullets, and turns and flips inside groups are read as PowerPoint reads them. A .ppt goes through the same rules, and its hand-drawn shapes are drawn as drawn, not as boxes.
 - **Text size of the phone:** Android enlarges all text by the system's Font size setting. A slide's boxes do not grow with it, so its text ran out of them. `src/lib/textZoom.ts` measures that factor and slide text is divided by it. Menus still follow the setting.
 - **Visible change:** yes, most decks look closer to PowerPoint.
-- **Not covered:** numbered lists in a .ppt show bullets, and gradients and shadows in a .ppt are flat. Less common shapes (cloud, action buttons) are still boxes or ovals.
+- **Not covered:** numbered lists in a .ppt show bullets, and gradients and shadows in a .ppt are flat. Less common shapes (cloud, action buttons, outlines with arcs in a .ppt) are still boxes or ovals.
 - **Confirm on:** phone, with the system Font size at its largest: open a .pptx and a .ppt with columns, a table and a group. The text size step was checked only by faking the measurement in Chrome.
 
 ### Bold in Office files

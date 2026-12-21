@@ -39,6 +39,7 @@ import {
 	u16,
 	u32,
 } from "./escher";
+import { freeform } from "./freeform";
 import type { RichMedia } from "./model";
 
 export type StreamLookup = (name: string) => Uint8Array | null;
@@ -710,17 +711,27 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 		11: "plus",
 		12: "star5",
 		20: "line",
+		22: "can",
+		23: "donut",
 		32: "straightConnector1",
 		33: "bentConnector2",
 		34: "bentConnector3",
 		38: "curvedConnector3",
 		55: "chevron",
 		56: "pentagon",
+		61: "wedgeRectCallout",
+		62: "wedgeRoundRectCallout",
+		65: "foldedCorner",
 		66: "leftArrow",
 		67: "downArrow",
 		68: "upArrow",
 		69: "leftRightArrow",
 		70: "upDownArrow",
+		74: "heart",
+		85: "leftBracket",
+		86: "rightBracket",
+		87: "leftBrace",
+		88: "rightBrace",
 		109: "rect",
 		110: "diamond",
 		111: "flowChartInputOutput",
@@ -897,11 +908,25 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 				kind: "shape",
 				...box,
 				geom,
-				paths: presetPaths(geom, box.w, box.h)?.map((p) => ({
-					...p,
-					w: Math.max(1, box.w),
-					h: Math.max(1, box.h),
-				})),
+				paths:
+					(sp.inst === 0 ? freeform(doc, props, box.w, box.h) : undefined) ??
+					presetPaths(
+						geom,
+						box.w,
+						box.h,
+						// Where a speech bubble points: from its corner here, from
+						// its middle in a .pptx.
+						sp.inst === 61 || sp.inst === 62
+							? {
+									adj1: (((value(0x0147) ?? 1350) | 0) / 21600 - 0.5) * 1e5,
+									adj2: (((value(0x0148) ?? 25920) | 0) / 21600 - 0.5) * 1e5,
+								}
+							: {},
+					)?.map((p) => ({
+						...p,
+						w: Math.max(1, box.w),
+						h: Math.max(1, box.h),
+					})),
 				fill,
 				image: fillPicture ?? undefined,
 				line: stroke
