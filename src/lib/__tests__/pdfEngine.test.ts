@@ -21,7 +21,8 @@ describe("pdfEngine document options", () => {
 		const viewOpts = documentOptions(true);
 		expect(viewOpts.maxImageSize).toBe(-1);
 		expect(viewOpts.canvasMaxAreaInBytes).toBe(16 * 1024 * 1024);
-		expect(viewOpts.isImageDecoderSupported).toBe(false);
+		// Through scanDecoder.ts, which leaves a photo's EXIF turn out (#80).
+		expect(viewOpts.isImageDecoderSupported).toBe(true);
 
 		const toolOpts = documentOptions(false);
 		expect(toolOpts.maxImageSize).toBe(-1);
