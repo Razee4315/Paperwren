@@ -972,11 +972,38 @@ export default function PdfView({
 						v.currentScaleValue = numeric
 							? String(Number(saved.scale) / 100)
 							: saved.scale;
-						v.scrollPageIntoView({
-							pageNumber: Math.min(saved.page, doc.numPages),
-							destArray: [null, { name: "XYZ" }, saved.left, saved.top, null],
-							allowNegativeOffset: true,
-						});
+						const goBack = () =>
+							v.scrollPageIntoView({
+								pageNumber: Math.min(saved.page, doc.numPages),
+								destArray: [null, { name: "XYZ" }, saved.left, saved.top, null],
+								allowNegativeOffset: true,
+							});
+						goBack();
+						// Every page is taken to be the size of the first until its own
+						// is read. In a file of mixed sizes the place then moves, by
+						// many pages where the engine does not hold the scroll: it is
+						// gone back to once they are in, unless the reader has done
+						// anything meanwhile.
+						const touched = new AbortController();
+						const stop = () => touched.abort();
+						ended.signal.addEventListener("abort", stop);
+						for (const kind of ["pointerdown", "wheel", "keydown"])
+							window.addEventListener(kind, stop, {
+								capture: true,
+								passive: true,
+								signal: touched.signal,
+							});
+						v.pagesPromise
+							?.then(() => {
+								if (
+									!cancelled &&
+									!touched.signal.aborted &&
+									!v.hasEqualPageSizes
+								)
+									goBack();
+							})
+							.catch(() => {})
+							.finally(stop);
 					} else {
 						const jumped = v.currentPageNumber;
 						// Pages turned are read a whole page at a time.
@@ -1119,6 +1146,16 @@ export default function PdfView({
 					},
 				);
 				let saveTimer = 0;
+				/** The place not yet handed on (it waits for a pause). */
+				let unsaved: Position | null = null;
+				const savePlace = () => {
+					window.clearTimeout(saveTimer);
+					const pos = unsaved;
+					unsaved = null;
+					if (!pos || !rememberRef.current) return;
+					positionRef.current = pos;
+					onPositionRef.current(pos);
+				};
 				eventBus.on(
 					"updateviewarea",
 					(e: {
@@ -1151,24 +1188,19 @@ export default function PdfView({
 						trimMobilePages();
 						if (!loc || !rememberRef.current || !sizeSteady) return;
 						window.clearTimeout(saveTimer);
-						saveTimer = window.setTimeout(() => {
-							const pos: Position = {
-								kind: "pdf",
-								page: loc.pageNumber,
-								scale: String(loc.scale),
-								top: loc.top,
-								left: loc.left,
-								rotation: loc.rotation,
-								...(spreadRef.current ? { spread: true } : {}),
-								...(spreadRef.current && coverRef.current
-									? { cover: true }
-									: {}),
-								...(cropRef.current ? { crop: cropRef.current } : {}),
-								pages: doc.numPages,
-							};
-							positionRef.current = pos;
-							onPositionRef.current(pos);
-						}, 400);
+						unsaved = {
+							kind: "pdf",
+							page: loc.pageNumber,
+							scale: String(loc.scale),
+							top: loc.top,
+							left: loc.left,
+							rotation: loc.rotation,
+							...(spreadRef.current ? { spread: true } : {}),
+							...(spreadRef.current && coverRef.current ? { cover: true } : {}),
+							...(cropRef.current ? { crop: cropRef.current } : {}),
+							pages: doc.numPages,
+						};
+						saveTimer = window.setTimeout(savePlace, 400);
 					},
 				);
 				eventBus.on(
@@ -1235,7 +1267,8 @@ export default function PdfView({
 					})
 					.catch(() => {});
 				cleanup = () => {
-					window.clearTimeout(saveTimer);
+					// Left within the pause after the last scroll: that place counts.
+					savePlace();
 					pageLabels.current = null;
 					v.cleanup();
 					// Letting go of the document is what takes the viewer's own
@@ -2173,8 +2206,9 @@ export default function PdfView({
 		cancelResize.current = cancelSettle;
 		const lockResize = () => {
 			const v = pdfViewer.current;
-			if (!v || !shownRef.current || !el.clientWidth || !el.clientHeight)
-				return;
+			// No pages yet: there is no place to hold (see measure).
+			if (!v?.pagesCount) return;
+			if (!shownRef.current || !el.clientWidth || !el.clientHeight) return;
 			if (!resizing.current) {
 				resizeAnchor.current = captureAnchor(v);
 				resizing.current = true;
@@ -2197,7 +2231,11 @@ export default function PdfView({
 			lastWinSize.current = { w: window.innerWidth, h: window.innerHeight };
 			if (!widthChanged && !heightChanged) return;
 			const vNow = pdfViewer.current;
-			if (!vNow || (width === 0 && height === 0)) {
+			// Until the pages are in, the viewer says "page 1". The bars that
+			// come in as a document opens resize it then, and holding that
+			// page put the reader back on it just after the saved place was
+			// restored: the slower the file, the surer (#139).
+			if (!vNow?.pagesCount || (width === 0 && height === 0)) {
 				width = el.clientWidth;
 				height = el.clientHeight;
 				lastSize.current = { w: width, h: height };
