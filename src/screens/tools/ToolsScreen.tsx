@@ -35,22 +35,24 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
 	Suspense,
 	lazy,
+	memo,
+	useCallback,
 	useContext,
 	useEffect,
 	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
+import { SearchField } from "../home/ListTools";
 import { useDocMarks } from "../viewer/useDocMarks";
 import s from "./Tools.module.css";
-import { SearchField } from "../home/ListTools";
 import {
 	Choice,
 	CopyNote,
 	FileList,
+	FilePicked,
 	Go,
 	PageThumb,
-	FilePicked,
 	SignedNote,
 	usePdf,
 	useRun,
@@ -59,9 +61,9 @@ import {
 import { drawPages, recodePicture } from "./pdfFiles";
 import { type ReadSource, bytesSource, pdfSource } from "./readSource";
 import { announceSaved } from "./saved";
+import { ALSO, type Findable, TOOLS, type ToolId, findTools } from "./toolList";
 
 const FillSign = lazy(() =>
-import { ALSO, type Findable, TOOLS, type ToolId, findTools } from "./toolList";
 	import("./FillSign").then((m) => ({ default: m.FillSign })),
 );
 const MarkUp = lazy(() =>
@@ -206,8 +208,6 @@ export function ToolsScreen({
 }) {
 	const { back, push } = useNavActions();
 	const [tool, setTool] = useState<ToolId | null>(start ?? null);
-	// Back from a tool opened from the list returns to the list, once
-	// what the tool holds unsaved has been asked about.
 	const [query, setQuery] = useState("");
 	const found = findTools<Findable>([...TOOLS, ...ALSO], query);
 	// With its file in, a tool no longer says what to choose: the room is
@@ -222,6 +222,8 @@ export function ToolsScreen({
 				.catch(() => toast(t("Couldn't open the file picker")));
 		else setTool(id as ToolId);
 	};
+	// Back from a tool opened from the list returns to the list, once
+	// what the tool holds unsaved has been asked about.
 	const scope = useContext(LeaveScope);
 	const toList = () => askLeave([scope], () => setTool(null));
 	useBackClose("tool", !!tool && !start, toList);
@@ -1055,6 +1057,38 @@ function MergeTool({ file, onOpen }: ToolProps) {
 	);
 }
 
+/** One page of the grid. Drawn again only when it changes itself: a tap
+ * on one page of a long PDF leaves the others alone. */
+const PageCell = memo(function PageCell({
+	doc,
+	page,
+	turn,
+	index,
+	picked,
+	onToggle,
+}: {
+	doc: PDFDocumentProxy;
+	page: number;
+	turn: number;
+	index: number;
+	picked: boolean;
+	onToggle: (index: number) => void;
+}) {
+	return (
+		<button
+			type="button"
+			className={s.cell}
+			aria-pressed={picked}
+			aria-label={t("Page {n}", { n: page + 1 })}
+			onClick={() => onToggle(index)}
+			data-testid="tool-page"
+		>
+			<PageThumb doc={doc} page={page} turn={turn} />
+			<span className={s.cellNumber}>{page + 1}</span>
+		</button>
+	);
+});
+
 /** Pages to pick from, drawn small: tap to select. */
 function PageGrid({
 	doc,
@@ -1070,18 +1104,15 @@ function PageGrid({
 	return (
 		<div className={s.grid} data-testid="tool-pages">
 			{order.map((p, i) => (
-				<button
-					key={`${p.page}-${i}`}
-					type="button"
-					className={s.cell}
-					aria-pressed={selected.has(i)}
-					aria-label={t("Page {n}", { n: p.page + 1 })}
-					onClick={() => onToggle(i)}
-					data-testid="tool-page"
-				>
-					<PageThumb doc={doc} page={p.page} turn={p.turn} />
-					<span className={s.cellNumber}>{p.page + 1}</span>
-				</button>
+				<PageCell
+					key={p.page}
+					doc={doc}
+					page={p.page}
+					turn={p.turn}
+					index={i}
+					picked={selected.has(i)}
+					onToggle={onToggle}
+				/>
 			))}
 		</div>
 	);
@@ -1183,6 +1214,20 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 				: document.scrollingElement;
 		box?.scrollBy({ top: by, behavior: "instant" });
 	});
+	const now = useRef(selected);
+	now.current = selected;
+	// The same function every time, so the pages not tapped stay as drawn.
+	const toggle = useCallback((i: number) => {
+		const was = now.current;
+		if (!was.size || (was.size === 1 && was.has(i)))
+			gridAt.current =
+				bar.current?.nextElementSibling?.getBoundingClientRect().bottom ?? null;
+		const next = new Set(was);
+		if (next.has(i)) next.delete(i);
+		else next.add(i);
+		now.current = next;
+		setSelected(next);
+	}, []);
 	const any = selected.size > 0;
 	const first = sel[0] === 0;
 	const last = sel[sel.length - 1] === pages.length - 1;
@@ -1220,17 +1265,24 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 						 * more ready to press than Select all. */}
 						{any && (
 							<>
-								<Button variant="secondary" onClick={() => turn(-90)}>
+								<Button
+									variant="secondary"
+									onClick={() => turn(-90)}
+									title={t("Turn left")}
+									data-icon=""
+								>
 									<RotateCcw size={18} />
-									{t("Turn left")}
+									<span>{t("Turn left")}</span>
 								</Button>
 								<Button
 									variant="secondary"
 									onClick={() => turn(90)}
+									title={t("Turn right")}
+									data-icon=""
 									data-testid="tool-turn-right"
 								>
 									<RotateCw size={18} />
-									{t("Turn right")}
+									<span>{t("Turn right")}</span>
 								</Button>
 								<Button
 									variant="ghost"
@@ -1241,9 +1293,12 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 										shift(-1);
 									}}
 									data-testid="tool-earlier"
+									title={t("Earlier")}
+									data-icon=""
 									data-earlier=""
 								>
-									{t("Earlier")}
+									<ArrowLeft size={18} className="pw-flip" />
+									<span>{t("Earlier")}</span>
 								</Button>
 								<Button
 									variant="ghost"
@@ -1253,9 +1308,12 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 											keepFocus("[data-earlier]");
 										shift(1);
 									}}
+									title={t("Later")}
+									data-icon=""
 									data-later=""
 								>
-									{t("Later")}
+									<ArrowRight size={18} className="pw-flip" />
+									<span>{t("Later")}</span>
 								</Button>
 								<Button
 									variant="danger"
@@ -1265,10 +1323,12 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 										change(pages.filter((_, i) => !selected.has(i)));
 										setSelected(new Set());
 									}}
+									title={t("Take out")}
+									data-icon=""
 									data-testid="tool-delete"
 								>
 									<Trash2 size={18} />
-									{t("Take out")}
+									<span>{t("Take out")}</span>
 								</Button>
 							</>
 						)}
@@ -1294,16 +1354,7 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 						doc={doc}
 						order={pages}
 						selected={selected}
-						onToggle={(i) => {
-							const only = selected.size === 1 && selected.has(i);
-							if (!selected.size || only) gridAt.current = gridTop();
-							setSelected((was) => {
-								const next = new Set(was);
-								if (next.has(i)) next.delete(i);
-								else next.add(i);
-								return next;
-							});
-						}}
+						onToggle={toggle}
 					/>
 				</>
 			)}
