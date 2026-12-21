@@ -94,7 +94,7 @@ Scanning, signing, merging, shrinking. The stuff you used to upload to random we
 | A pile of paper | **Scan a document**: a straight, clean PDF from your phone's camera |
 | A plan or a draft to check | **Mark up**: draw, write, highlight, even measure lengths on a plan |
 | A PDF too big to email | **Compress PDF**, aimed at a size such as 500 KB |
-| A scan you can't copy from | **Read text**: pulls out the words in nine languages, right on your device |
+| A scan you can't copy from | **Read text**: pulls out the words in ten languages, right on your device |
 | Five PDFs that should be one | **Merge PDFs**, picked all at once |
 | One PDF that should be five | **Split or extract pages** |
 | Pages in the wrong order | **Organize pages** |
@@ -113,7 +113,7 @@ Every tool saves a new file where you choose. Your original stays exactly as it 
 - **Tabs** on Windows and Linux, one per document, in one window
 - **Bars that step aside** while you read on a phone, and a full screen
 - **Volume keys** that turn pages on your phone
-- **Nine languages**: English, 中文, हिन्दी, Español, Français, Português, Русский, العربية and اردو
+- **Ten languages**: English, 中文, हिन्दी, Español, Français, Português, Русский, Türkçe, العربية and اردو
 
 There's a lot more. [Here's the full list](docs/features.md), and yes, it's long.
 

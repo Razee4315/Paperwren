@@ -18,10 +18,11 @@ import { fr } from "../locales/fr";
 import { hi } from "../locales/hi";
 import { pt } from "../locales/pt";
 import { ru } from "../locales/ru";
+import { tr } from "../locales/tr";
 import { ur } from "../locales/ur";
 import { zh } from "../locales/zh";
 
-const TABLES: Record<string, Table> = { ar, es, fr, hi, pt, ru, ur, zh };
+const TABLES: Record<string, Table> = { ar, es, fr, hi, pt, ru, tr, ur, zh };
 const STRING = String.raw`"((?:[^"\\]|\\.)*)"`;
 
 /** Every interface string in the source: what `t`, `tn` and `msg`
@@ -158,6 +159,7 @@ describe("t and tn", () => {
 		expect(resolveLanguage("system", ["ja"])).toBe("en");
 		expect(resolveLanguage("system", ["pt-BR"])).toBe("pt");
 		expect(resolveLanguage("system", ["ru-RU"])).toBe("ru");
+		expect(resolveLanguage("system", ["tr-TR"])).toBe("tr");
 		expect(resolveLanguage("ur", ["en-US"])).toBe("ur");
 	});
 });

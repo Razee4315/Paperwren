@@ -20,6 +20,7 @@ export const OCR_NAMES: Record<Language, string> = {
 	fr: "fra",
 	ru: "rus",
 	pt: "por",
+	tr: "tur",
 };
 
 /** Below this Tesseract is guessing, usually at a picture or a stain. */
