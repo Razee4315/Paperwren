@@ -145,6 +145,10 @@ test("a picture opens, zooms and is filed under Pictures", async ({ page }) => {
 	await expect(scale).toHaveText("Fit");
 	await page.getByTestId("viewer-back").click();
 	await expect(page.getByTestId("recent").first()).toContainText("sample.png");
+	// One family of files: nothing to choose between until there is a second.
+	await expect(page.getByTestId("filter-image")).toHaveCount(0);
+	await openFixture(page, "sample.pdf");
+	await page.getByTestId("viewer-back").click();
 	await expect(page.getByTestId("filter-image")).toContainText("Pictures");
 });
 

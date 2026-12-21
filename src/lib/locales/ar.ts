@@ -79,8 +79,6 @@ export const ar: Table = {
 		"سريع وخاص ويعمل دون اتصال. كل ما تفتحه يظهر هنا.",
 	"No ads · no accounts · no tracking": "بلا إعلانات · بلا حسابات · بلا تتبّع",
 	"Browse a folder": "تصفّح مجلدًا",
-	"Search your files": "ابحث في ملفاتك",
-	"Search recent files": "البحث في الملفات الأخيرة",
 	"Clear search": "مسح البحث",
 	"Filter by type": "التصفية حسب النوع",
 	"Nothing matches “{query}”.": "لا شيء يطابق “{query}”.",
@@ -785,10 +783,7 @@ export const ar: Table = {
 	"Get started": "ابدأ الآن",
 	"Your original files stay unchanged.": "تبقى ملفاتك الأصلية دون تغيير.",
 	"Reset pages": "إعادة ضبط الصفحات",
-	"A little help with your paperwork": "مساعدة بسيطة في مستنداتك",
 	"What would you like to do?": "ماذا تريد أن تفعل؟",
-	"Choose a tool below. We'll guide you through it.":
-		"اختر أداة أدناه. سنرشدك خطوة بخطوة.",
 	"Private. On your device.": "بخصوصية. على جهازك.",
 	"Forms made simple": "النماذج بكل سهولة",
 	"Arrange your pages": "رتّب صفحاتك",
@@ -1640,4 +1635,29 @@ export const ar: Table = {
 	"Keeps the column you zoomed to": "يُبقي العمود الذي كبّرته في مكانه",
 	"Reading pen": "قلم القراءة",
 	"Ink fades and is never saved": "يتلاشى الحبر ولا يُحفظ أبدًا",
+	"Search files and tools": "ابحث عن ملف أو أداة",
+	"Print a file": "طباعة ملف",
+	"Open the file, then choose Print in its menu":
+		"افتح الملف، ثم اختر «طباعة» من قائمته",
+	"sign signature signing fill form initials date":
+		"توقيع وقع إمضاء تعبئة نموذج استمارة تاريخ",
+	"scan scanner camera photo paper receipt":
+		"مسح ماسح سكان كاميرا صورة ورق إيصال",
+	"highlight draw write annotate comment underline marker":
+		"تمييز تظليل رسم كتابة تعليق تسطير",
+	"shrink smaller reduce compress size email": "تصغير أصغر تقليل ضغط حجم بريد",
+	"copy text extract words recognize handwriting ocr":
+		"نسخ نص استخراج كلمات التعرف",
+	"join combine merge put together one file add":
+		"دمج جمع ضم ربط ملف واحد إضافة",
+	"rotate turn reorder move delete remove pages":
+		"تدوير ترتيب نقل حذف إزالة صفحات",
+	"split separate cut divide extract save pages": "تقسيم فصل قص استخراج صفحات",
+	"photo picture image jpg jpeg png convert": "صورة صور تحويل",
+	"number numbering count pages": "ترقيم رقم أرقام عدد",
+	"stamp draft confidential logo": "ختم مسودة سري شعار",
+	"lock protect encrypt secure password": "قفل حماية تشفير كلمة سر",
+	"unlock decrypt password": "فتح إلغاء القفل كلمة سر",
+	"print printer printing": "طباعة طابعة اطبع",
+	"note write memo list": "ملاحظة اكتب كتابة مذكرة قائمة",
 };

@@ -40,11 +40,59 @@ test("a phone's Open file covers nothing on Home", async ({ page }) => {
 		await expect(page.getByTestId("empty-state")).toBeVisible();
 		expect(await covered()).toEqual([]);
 	}
-	// With files to scroll past, it floats at the foot again.
+	// With files to scroll past, it has a bar of its own under the list.
 	await openFixture(page, "sample.pdf");
 	await page.getByTestId("viewer-back").click();
 	await expect(page.getByTestId("recent").first()).toBeVisible();
-	await expect(page.getByTestId("open-file")).toHaveCSS("position", "fixed");
+	await expect(page.getByTestId("open-file")).toBeInViewport({ ratio: 1 });
+	expect(
+		await page.evaluate(() => {
+			const button = document.querySelector("[data-testid=open-file]");
+			const list = document.querySelector("[data-testid=home] main");
+			if (!button || !list) return false;
+			return (
+				!list.contains(button) &&
+				list.getBoundingClientRect().bottom <=
+					button.getBoundingClientRect().top
+			);
+		}),
+	).toBe(true);
+});
+
+test("Home shows the last file at once, on a small phone and on its side", async ({
+	page,
+}) => {
+	await boot(page);
+	await openFixture(page, "sample.pdf");
+	await page.getByTestId("viewer-back").click();
+	for (const size of [
+		{ width: 320, height: 640 },
+		{ width: 812, height: 375 },
+	]) {
+		await page.setViewportSize(size);
+		await expect(page.getByTestId("recent").first()).toBeInViewport({
+			ratio: 1,
+		});
+		await expect(page.getByTestId("home-tool-sign")).toBeInViewport();
+	}
+});
+
+test("Home finds a tool by the word a person has for it", async ({ page }) => {
+	await boot(page);
+	await openFixture(page, "sample.pdf");
+	await page.getByTestId("viewer-back").click();
+	const field = page.getByTestId("home").getByRole("searchbox");
+	await field.fill("shrink");
+	await expect(page.getByTestId("found-compress")).toBeVisible();
+	await field.fill("zzzz");
+	await expect(page.getByText("Nothing matches “zzzz”.")).toBeInViewport({
+		ratio: 1,
+	});
+	await field.fill("combine");
+	await page.getByTestId("found-merge").click();
+	await expect(page.getByTestId("tools").locator("h1")).toHaveText(
+		"Merge PDFs",
+	);
 });
 
 test("recents survive a reload and reopen", async ({ page }) => {

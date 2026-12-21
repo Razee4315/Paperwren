@@ -1421,7 +1421,7 @@ test("home exposes labeled shortcuts and the complete tools collection on a smal
 }) => {
 	await page.setViewportSize({ width: 320, height: 568 });
 	await boot(page);
-	for (const id of ["scan", "sign", "merge", "organize"] as const) {
+	for (const id of ["scan", "sign", "merge", "compress"] as const) {
 		const shortcut = page.getByTestId(`home-tool-${id}`);
 		await expect(shortcut).toBeInViewport();
 		await shortcut.click();
@@ -1431,7 +1431,7 @@ test("home exposes labeled shortcuts and the complete tools collection on a smal
 				scan: "Scan a document",
 				sign: "Fill & sign",
 				merge: "Merge PDFs",
-				organize: "Organize pages",
+				compress: "Compress PDF",
 			}[id],
 		);
 		await page.getByTestId("tools-back").click();

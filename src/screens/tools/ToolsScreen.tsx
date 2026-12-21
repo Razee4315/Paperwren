@@ -1,4 +1,4 @@
-import { formatBytes } from "@/lib/backend";
+import { backend, formatBytes } from "@/lib/backend";
 import { contentKeyAsync, fileSample } from "@/lib/docMarks";
 import { unreadNote } from "@/lib/errors";
 import { copyName, splitName } from "@/lib/fileName";
@@ -23,29 +23,16 @@ import {
 	ArrowRight,
 	Camera,
 	Check,
-	Combine,
-	Droplet,
-	FileDown,
-	FileImage,
-	Hash,
-	Highlighter,
 	Images,
-	LayoutGrid,
-	LockKeyhole,
-	LockKeyholeOpen,
 	PenLine,
 	RotateCcw,
 	RotateCw,
-	ScanLine,
-	Scissors,
 	ShieldCheck,
 	Sparkles,
-	TextSearch,
 	Trash2,
 } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
-	type ReactNode,
 	Suspense,
 	lazy,
 	useContext,
@@ -56,12 +43,14 @@ import {
 } from "react";
 import { useDocMarks } from "../viewer/useDocMarks";
 import s from "./Tools.module.css";
+import { SearchField } from "../home/ListTools";
 import {
 	Choice,
 	CopyNote,
 	FileList,
 	Go,
 	PageThumb,
+	FilePicked,
 	SignedNote,
 	usePdf,
 	useRun,
@@ -72,6 +61,7 @@ import { type ReadSource, bytesSource, pdfSource } from "./readSource";
 import { announceSaved } from "./saved";
 
 const FillSign = lazy(() =>
+import { ALSO, type Findable, TOOLS, type ToolId, findTools } from "./toolList";
 	import("./FillSign").then((m) => ({ default: m.FillSign })),
 );
 const MarkUp = lazy(() =>
@@ -84,21 +74,7 @@ const ScanTool = lazy(() =>
 	import("./scan/ScanTool").then((m) => ({ default: m.ScanTool })),
 );
 
-export type ToolId =
-	| "sign"
-	| "scan"
-	| "markup"
-	| "compress"
-	| "ocr"
-	| "merge"
-	| "organize"
-	| "extract"
-	| "images"
-	| "pictures"
-	| "numbers"
-	| "watermark"
-	| "protect"
-	| "unlock";
+export type { ToolId };
 
 const PDF = "application/pdf";
 
@@ -156,99 +132,6 @@ function parseSize(text: string, unit: "kb" | "mb"): SizeLimit | null {
 	if (unit === "kb" ? n < 1 : n < 0.001) return null;
 	return sizeLimit(n, unit);
 }
-
-/** The tools, as the list shows them. */
-const TOOLS: Array<{
-	id: ToolId;
-	icon: ReactNode;
-	title: string;
-	hint: string;
-}> = [
-	{
-		id: "sign",
-		icon: <PenLine size={22} />,
-		title: msg("Fill & sign"),
-		hint: msg("Fill in a form and sign it"),
-	},
-	{
-		id: "scan",
-		icon: <ScanLine size={22} />,
-		title: msg("Scan a document"),
-		hint: msg("Photos of paper as a clean, straight PDF"),
-	},
-	{
-		id: "markup",
-		icon: <Highlighter size={22} />,
-		title: msg("Mark up"),
-		hint: msg("Write on a PDF, highlight words, add notes"),
-	},
-	{
-		id: "compress",
-		icon: <FileDown size={22} />,
-		title: msg("Compress PDF"),
-		hint: msg("A smaller copy, easier to send"),
-	},
-	{
-		id: "ocr",
-		icon: <TextSearch size={22} />,
-		title: msg("Read text"),
-		hint: msg("Get the words from a PDF, a scan or a photo"),
-	},
-	{
-		id: "merge",
-		icon: <Combine size={22} />,
-		title: msg("Merge PDFs"),
-		hint: msg("Put several PDFs together, in the order you choose"),
-	},
-	{
-		id: "organize",
-		icon: <LayoutGrid size={22} />,
-		title: msg("Organize pages"),
-		hint: msg("Turn, move or take out pages"),
-	},
-	{
-		id: "extract",
-		icon: <Scissors size={22} />,
-		title: msg("Split or extract pages"),
-		hint: msg("Some pages as a new PDF, or every page as its own"),
-	},
-	{
-		id: "images",
-		icon: <Images size={22} />,
-		title: msg("Pictures to PDF"),
-		hint: msg("Photos or scans as the pages of one PDF"),
-	},
-	{
-		id: "pictures",
-		icon: <FileImage size={22} />,
-		title: msg("PDF to pictures"),
-		hint: msg("Each page as a JPEG or PNG picture"),
-	},
-	{
-		id: "numbers",
-		icon: <Hash size={22} />,
-		title: msg("Page numbers"),
-		hint: msg("Number every page"),
-	},
-	{
-		id: "watermark",
-		icon: <Droplet size={22} />,
-		title: msg("Watermark"),
-		hint: msg("A word such as DRAFT across every page"),
-	},
-	{
-		id: "protect",
-		icon: <LockKeyhole size={22} />,
-		title: msg("Add a password"),
-		hint: msg("A copy that asks for a password to open"),
-	},
-	{
-		id: "unlock",
-		icon: <LockKeyholeOpen size={22} />,
-		title: msg("Remove a password"),
-		hint: msg("A copy that opens without one, if you know it"),
-	},
-];
 
 const GROUPS = [
 	{ title: msg("Arrange your pages"), ids: ["merge", "organize", "extract"] },
@@ -321,10 +204,24 @@ export function ToolsScreen({
 	file?: OpenRequest;
 	onOpen: (request: OpenRequest) => void;
 }) {
-	const { back } = useNavActions();
+	const { back, push } = useNavActions();
 	const [tool, setTool] = useState<ToolId | null>(start ?? null);
 	// Back from a tool opened from the list returns to the list, once
 	// what the tool holds unsaved has been asked about.
+	const [query, setQuery] = useState("");
+	const found = findTools<Findable>([...TOOLS, ...ALSO], query);
+	// With its file in, a tool no longer says what to choose: the room is
+	// for its settings and its button.
+	const [picked, setPicked] = useState(!!file);
+	const pick = (id: string) => {
+		if (id === "notes") push({ kind: "notes" });
+		else if (id === "print")
+			backend
+				.pickFile()
+				.then((request) => request && onOpen(request))
+				.catch(() => toast(t("Couldn't open the file picker")));
+		else setTool(id as ToolId);
+	};
 	const scope = useContext(LeaveScope);
 	const toList = () => askLeave([scope], () => setTool(null));
 	useBackClose("tool", !!tool && !start, toList);
@@ -342,12 +239,12 @@ export function ToolsScreen({
 				?.focus();
 		previousTool.current = tool;
 	}, [tool]);
-	const card = (x: (typeof TOOLS)[number], featured = false) => (
+	const card = (x: Findable, featured = false) => (
 		<button
 			key={x.id}
 			type="button"
 			className={featured ? s.featured : s.toolCard}
-			onClick={() => setTool(x.id)}
+			onClick={() => pick(x.id)}
 			data-testid={`tool-${x.id}`}
 		>
 			<span className={s.toolIcon}>{x.icon}</span>
@@ -401,38 +298,55 @@ export function ToolsScreen({
 					{!tool && (
 						<>
 							<div className={s.intro}>
-								<div>
-									<p className={s.eyebrow}>
-										{t("A little help with your paperwork")}
-									</p>
-									<h2>{t("What would you like to do?")}</h2>
-									<p className={s.lead}>
-										{t("Choose a tool below. We'll guide you through it.")}
-									</p>
+								<h2 className="visually-hidden">
+									{t("What would you like to do?")}
+								</h2>
+								<div className={s.toolSearch}>
+									<SearchField
+										value={query}
+										onChange={setQuery}
+										placeholder={t("What would you like to do?")}
+										label={t("What would you like to do?")}
+										testId="tools-search"
+									/>
 								</div>
 								<span className={s.privacy}>
 									<ShieldCheck size={18} />
 									{t("Private. On your device.")}
 								</span>
 							</div>
-							<div className={s.featuredRow}>
-								{card(TOOLS[0], true)}
-								{card(TOOLS[1], true)}
-							</div>
-							{GROUPS.map((group) => (
-								<section
-									className={s.toolGroup}
-									key={group.title}
-									aria-label={t(group.title)}
-								>
-									<h3>{t(group.title)}</h3>
-									<div className={s.toolList}>
-										{TOOLS.filter((x) => group.ids.includes(x.id)).map((x) =>
-											card(x),
-										)}
+							{query.trim() ? (
+								found.length ? (
+									<div className={s.toolList} data-testid="tools-found">
+										{found.map((x) => card(x))}
 									</div>
-								</section>
-							))}
+								) : (
+									<p className={s.nothing} data-testid="tools-none">
+										{t("Nothing matches “{query}”.", { query: query.trim() })}
+									</p>
+								)
+							) : (
+								<>
+									<div className={s.featuredRow}>
+										{card(TOOLS[0], true)}
+										{card(TOOLS[1], true)}
+									</div>
+									{GROUPS.map((group) => (
+										<section
+											className={s.toolGroup}
+											key={group.title}
+											aria-label={t(group.title)}
+										>
+											<h3>{t(group.title)}</h3>
+											<div className={s.toolList}>
+												{TOOLS.filter((x) => group.ids.includes(x.id)).map(
+													(x) => card(x),
+												)}
+											</div>
+										</section>
+									))}
+								</>
+							)}
 							<p className={s.safetyNote}>
 								<ShieldCheck size={16} />
 								{t(
@@ -441,7 +355,7 @@ export function ToolsScreen({
 							</p>
 						</>
 					)}
-					{tool && shown && (
+					{tool && shown && !picked && (
 						<div className={s.taskIntro}>
 							<span className={s.toolIcon}>{shown.icon}</span>
 							<div>
@@ -450,34 +364,42 @@ export function ToolsScreen({
 							</div>
 						</div>
 					)}
-					<div className={tool ? s.taskPanel : undefined}>
-						{tool === "sign" && <SignTool file={file} onOpen={onOpen} />}
-						{tool === "scan" && (
-							<Suspense fallback={null}>
-								<ScanTool file={file} onOpen={onOpen} />
-							</Suspense>
-						)}
-						{tool === "markup" && <MarkUpTool file={file} onOpen={onOpen} />}
-						{tool === "compress" && (
-							<CompressTool file={file} onOpen={onOpen} />
-						)}
-						{tool === "ocr" && <ReadTool file={file} onOpen={onOpen} />}
-						{tool === "merge" && <MergeTool file={file} onOpen={onOpen} />}
-						{tool === "organize" && (
-							<OrganizeTool file={file} onOpen={onOpen} />
-						)}
-						{tool === "extract" && <ExtractTool file={file} onOpen={onOpen} />}
-						{tool === "images" && <ImagesTool file={file} onOpen={onOpen} />}
-						{tool === "pictures" && (
-							<PicturesTool file={file} onOpen={onOpen} />
-						)}
-						{tool === "numbers" && <NumbersTool file={file} onOpen={onOpen} />}
-						{tool === "watermark" && (
-							<WatermarkTool file={file} onOpen={onOpen} />
-						)}
-						{tool === "protect" && <ProtectTool file={file} onOpen={onOpen} />}
-						{tool === "unlock" && <UnlockTool file={file} onOpen={onOpen} />}
-					</div>
+					<FilePicked.Provider value={setPicked}>
+						<div className={tool ? s.taskPanel : undefined}>
+							{tool === "sign" && <SignTool file={file} onOpen={onOpen} />}
+							{tool === "scan" && (
+								<Suspense fallback={null}>
+									<ScanTool file={file} onOpen={onOpen} />
+								</Suspense>
+							)}
+							{tool === "markup" && <MarkUpTool file={file} onOpen={onOpen} />}
+							{tool === "compress" && (
+								<CompressTool file={file} onOpen={onOpen} />
+							)}
+							{tool === "ocr" && <ReadTool file={file} onOpen={onOpen} />}
+							{tool === "merge" && <MergeTool file={file} onOpen={onOpen} />}
+							{tool === "organize" && (
+								<OrganizeTool file={file} onOpen={onOpen} />
+							)}
+							{tool === "extract" && (
+								<ExtractTool file={file} onOpen={onOpen} />
+							)}
+							{tool === "images" && <ImagesTool file={file} onOpen={onOpen} />}
+							{tool === "pictures" && (
+								<PicturesTool file={file} onOpen={onOpen} />
+							)}
+							{tool === "numbers" && (
+								<NumbersTool file={file} onOpen={onOpen} />
+							)}
+							{tool === "watermark" && (
+								<WatermarkTool file={file} onOpen={onOpen} />
+							)}
+							{tool === "protect" && (
+								<ProtectTool file={file} onOpen={onOpen} />
+							)}
+							{tool === "unlock" && <UnlockTool file={file} onOpen={onOpen} />}
+						</div>
+					</FilePicked.Provider>
 					{tool && (
 						<p className={s.safetyNote}>
 							<ShieldCheck size={16} />
@@ -1838,7 +1760,11 @@ function WatermarkTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("pdf", file);
 	const picked = kit.files[0];
 	const { running, run, feedback } = useRun(onOpen);
-	const [text, setText] = useState(t("DRAFT"));
+	// Written only with the letters a PDF's standard fonts have: where the
+	// word is in others, the tool would begin with an error.
+	const [text, setText] = useState(() =>
+		standardText(t("DRAFT")) ? t("DRAFT") : "DRAFT",
+	);
 	const [size, setSize] = useState<MarkSize>("large");
 	const [tiled, setTiled] = useState<"one" | "tiled">("one");
 	const [opacity, setOpacity] = useState<"0.12" | "0.18" | "0.35">("0.18");
