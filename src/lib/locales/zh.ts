@@ -1474,6 +1474,10 @@ export const zh: Table = {
 	"Document timestamp": "文档时间戳",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"有些字段无法填写，因此未保存副本",
+	"Side lock": "横向锁定",
+	"Keeps the column you zoomed to": "保持你放大的那一栏不动",
+	"Reading pen": "阅读笔",
+	"Ink fades and is never saved": "墨迹会淡去，不会被保存",
 	"Sign, scan and mark up": "签名、扫描、标注",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"填写表单并签名。用相机把纸张变成干净的 PDF。高亮文字，添加注释。",

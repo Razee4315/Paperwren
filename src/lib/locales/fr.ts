@@ -1617,6 +1617,11 @@ export const fr: Table = {
 	"Document timestamp": "Horodatage du document",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Certains champs n'ont pas pu être remplis, donc aucune copie n'a été enregistrée",
+	"Side lock": "Verrouillage latéral",
+	"Keeps the column you zoomed to": "Garde la colonne que vous avez agrandie",
+	"Reading pen": "Stylo de lecture",
+	"Ink fades and is never saved":
+		"L'encre s'efface et n'est jamais enregistrée",
 	"Sign, scan and mark up": "Signez, numérisez, annotez",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"Remplissez un formulaire et signez-le. Transformez le papier en PDF net avec l'appareil photo. Surlignez des mots et ajoutez des notes.",

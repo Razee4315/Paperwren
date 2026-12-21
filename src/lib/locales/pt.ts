@@ -1606,6 +1606,10 @@ export const pt: Table = {
 	"Document timestamp": "Carimbo de tempo do documento",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Alguns campos não puderam ser preenchidos, então nenhuma cópia foi salva",
+	"Side lock": "Trava lateral",
+	"Keeps the column you zoomed to": "Mantém a coluna que você ampliou",
+	"Reading pen": "Caneta de leitura",
+	"Ink fades and is never saved": "A tinta some e nunca é salva",
 	"Sign, scan and mark up": "Assine, digitalize e marque",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"Preencha um formulário e assine. Transforme papel em um PDF limpo com a câmera. Destaque palavras e adicione notas.",

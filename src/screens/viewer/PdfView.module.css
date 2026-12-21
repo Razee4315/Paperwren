@@ -11,6 +11,14 @@
 	background: var(--canvas);
 	scroll-padding-block: var(--bars-top, 0px) var(--bars-bottom, 0px);
 }
+/* Side lock: the reader cannot move the pages sideways, by finger,
+ * wheel or keys, so a scroll down stays on the column they zoomed to.
+ * Zoom still moves them: it sets scrollLeft, which `hidden` allows. No
+ * scroll listener, so nothing runs per scroll. */
+.container[data-side-lock] {
+	overflow-x: hidden;
+	touch-action: pan-y;
+}
 /* Touch screens show Scrubber on the edge; hide the native scrollbar so
  * two scrollbars never appear side by side. */
 @media (hover: none) and (pointer: coarse) {

@@ -1599,6 +1599,10 @@ export const es: Table = {
 	"Document timestamp": "Marca de tiempo del documento",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Algunos campos no se pudieron rellenar, así que no se guardó ninguna copia",
+	"Side lock": "Bloqueo lateral",
+	"Keeps the column you zoomed to": "Mantiene la columna que ampliaste",
+	"Reading pen": "Lápiz de lectura",
+	"Ink fades and is never saved": "La tinta se desvanece y nunca se guarda",
 	"Sign, scan and mark up": "Firma, escanea y marca",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"Rellena un formulario y fírmalo. Convierte papel en un PDF limpio con la cámara. Resalta palabras y añade notas.",

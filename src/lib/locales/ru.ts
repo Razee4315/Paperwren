@@ -1639,6 +1639,10 @@ export const ru: Table = {
 	"Document timestamp": "Метка времени документа",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"Некоторые поля не удалось заполнить, поэтому копия не сохранена",
+	"Side lock": "Фиксация по горизонтали",
+	"Keeps the column you zoomed to": "Удерживает увеличенную колонку на месте",
+	"Reading pen": "Ручка для чтения",
+	"Ink fades and is never saved": "Чернила исчезают и не сохраняются",
 	"Sign, scan and mark up": "Подписи, сканы и пометки",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"Заполните форму и подпишите её. Превратите бумагу в чистый PDF с помощью камеры. Выделяйте слова и добавляйте заметки.",

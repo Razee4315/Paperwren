@@ -1629,6 +1629,10 @@ export const ar: Table = {
 	"Document timestamp": "ختم زمني للمستند",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"تعذّر ملء بعض الحقول، لذا لم تُحفظ أي نسخة",
+	"Side lock": "تثبيت الجانب",
+	"Keeps the column you zoomed to": "يُبقي العمود الذي كبّرته في مكانه",
+	"Reading pen": "قلم القراءة",
+	"Ink fades and is never saved": "يتلاشى الحبر ولا يُحفظ أبدًا",
 	"Sign, scan and mark up": "وقّع وامسح ضوئيًا وضع علامات",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"املأ نموذجًا ووقّعه. حوّل الورق إلى ملف PDF نظيف بالكاميرا. ميّز الكلمات وأضف ملاحظات.",

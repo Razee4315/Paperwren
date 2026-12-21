@@ -1560,6 +1560,10 @@ export const hi: Table = {
 	"Document timestamp": "दस्तावेज़ का टाइमस्टैम्प",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"कुछ खाने भरे नहीं जा सके, इसलिए कोई कॉपी सहेजी नहीं गई",
+	"Side lock": "साइड लॉक",
+	"Keeps the column you zoomed to": "ज़ूम किया हुआ कॉलम अपनी जगह रखता है",
+	"Reading pen": "पढ़ने का पेन",
+	"Ink fades and is never saved": "स्याही मिट जाती है और कभी सहेजी नहीं जाती",
 	"Sign, scan and mark up": "हस्ताक्षर, स्कैन और निशान",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"फ़ॉर्म भरें और हस्ताक्षर करें। कैमरे से काग़ज़ को साफ़ PDF बनाएँ। शब्द हाइलाइट करें और नोट जोड़ें।",

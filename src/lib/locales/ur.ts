@@ -1583,6 +1583,10 @@ export const ur: Table = {
 	"Document timestamp": "دستاویز کا ٹائم اسٹیمپ",
 	"Some fields couldn't be filled in, so no copy was saved":
 		"کچھ خانے پُر نہیں ہو سکے، اس لیے کوئی کاپی محفوظ نہیں ہوئی",
+	"Side lock": "سائیڈ لاک",
+	"Keeps the column you zoomed to": "زوم کیا ہوا کالم اپنی جگہ رکھتا ہے",
+	"Reading pen": "پڑھنے کا قلم",
+	"Ink fades and is never saved": "سیاہی مٹ جاتی ہے اور کبھی محفوظ نہیں ہوتی",
 	"Sign, scan and mark up": "دستخط، اسکین اور نشان",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"فارم بھریں اور دستخط کریں۔ کیمرے سے کاغذ کو صاف PDF بنائیں۔ الفاظ نمایاں کریں اور نوٹ شامل کریں۔",

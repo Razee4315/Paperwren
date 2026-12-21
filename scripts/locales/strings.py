@@ -917,6 +917,15 @@ ROWS += SIGNATURE_CHECK_ROWS
 from pdf_tools_fidelity import ROWS as PDF_TOOLS_FIDELITY_ROWS
 ROWS += PDF_TOOLS_FIDELITY_ROWS
 
+# Side lock in the PDF view. Its rows carry Turkish as a tenth column.
+from side_lock import ROWS as SIDE_LOCK_ROWS
+ROWS += SIDE_LOCK_ROWS
+
+# The reading pen: ink that fades, in the PDF viewer. Its rows carry
+# Turkish as a tenth column.
+from reading_pen import ROWS as READING_PEN_ROWS
+ROWS += READING_PEN_ROWS
+
 # The three-slide welcome, and signing with fewer steps.
 from welcome_and_signing import RETIRED as WELCOME_RETIRED, ROWS as WELCOME_AND_SIGNING_ROWS
 ROWS = [row for row in ROWS if row[0] not in WELCOME_RETIRED] + WELCOME_AND_SIGNING_ROWS
