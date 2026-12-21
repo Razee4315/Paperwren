@@ -2692,7 +2692,7 @@ export default function PdfView({
 					{t("Crop margins")}
 				</SheetItem>
 			)}
-			{!isDesktop && status === "ready" && (
+			{status === "ready" && (
 				<SheetItem
 					icon={<LineSquiggle size={20} />}
 					hint={t("Ink fades and is never saved")}
@@ -3081,19 +3081,6 @@ export default function PdfView({
 					data-testid="pdf-mark-button"
 				>
 					<PenLine size={20} />
-				</IconButton>
-			)}
-			{/* A phone's bar needs the room for the file's name: there the
-			    pen is in the menu. */}
-			{isDesktop && (
-				<IconButton
-					label={t("Reading pen")}
-					onClick={() => (penOut ? putPenAway() : setPenOut(true))}
-					active={penOut}
-					disabled={status !== "ready"}
-					data-testid="pdf-reading-pen"
-				>
-					<LineSquiggle size={20} />
 				</IconButton>
 			)}
 			<IconButton
