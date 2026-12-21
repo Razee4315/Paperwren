@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Walks an installed build through what only Android can show, on an
+# emulator with `adb root`: a first start, a PDF handed over by another
+# app, rotation, Back, a dead page renderer, and a second one.
+# Usage: android-emulator-check.sh <apk> <folder for screenshots>
+set -uo pipefail
+
+APK="$1"
+OUT="$2"
+PKG=app.paperwren.docs
+FAILED=0
+mkdir -p "$OUT"
+
+pass() { echo "PASS  $1"; }
+fail() {
+	echo "::error::$1"
+	FAILED=1
+}
+shot() { adb exec-out screencap -p >"$OUT/$1.png"; }
+app_pid() { adb shell pidof "$PKG" | tr -d '\r' | awk '{print $1}'; }
+in_front() { adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q "$PKG"; }
+# The words on screen, as a screen reader gets them.
+words() {
+	adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+	adb exec-out cat /sdcard/ui.xml 2>/dev/null
+}
+# wait_for <seconds> <extended regex>
+wait_for() {
+	local until=$((SECONDS + $1))
+	while [ $SECONDS -lt $until ]; do
+		words | grep -qE "$2" && return 0
+		sleep 1
+	done
+	return 1
+}
+# The page's own renderer, for this app only.
+renderer() {
+	adb shell ps -A -o PID,NAME | tr -d '\r' | grep -E 'webview.*sandboxed_process|sandboxed_process.*webview' | awk '{print $1}' | tail -1
+}
+
+adb wait-for-device
+adb root >/dev/null
+adb wait-for-device
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb logcat -c
+adb install -r "$APK" || {
+	fail "the APK did not install"
+	exit 1
+}
+adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true
+
+echo "== First start"
+adb shell am start -W -n "$PKG/.MainActivity" | grep -E 'TotalTime|Status'
+if wait_for 60 'Skip'; then pass "the welcome shows"; else fail "the welcome did not show"; fi
+sleep 1
+shot 01-welcome
+
+echo "== A PDF from another app"
+adb shell mkdir -p /sdcard/Download
+adb push fixtures/sample.pdf /sdcard/Download/sample.pdf >/dev/null
+adb push fixtures/sample.pptx /sdcard/Download/sample.pptx >/dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/sample.pdf >/dev/null
+sleep 2
+ID=$(adb shell "content query --uri content://media/external/file --projection _id --where \"_display_name='sample.pdf'\"" | tr -d '\r' | sed -nE 's/.*_id=([0-9]+).*/\1/p' | tail -1)
+if [ -n "$ID" ]; then
+	adb shell am start -W -a android.intent.action.VIEW -t application/pdf \
+		-d "content://media/external/file/$ID" --grant-read-uri-permission \
+		-n "$PKG/.MainActivity" | grep -E 'Status'
+	if wait_for 45 'sample'; then pass "the PDF opens"; else fail "the PDF did not open"; fi
+	sleep 2
+	shot 02-pdf
+else
+	echo "::warning::the media store has no id for the PDF; opening it was not checked"
+fi
+
+echo "== Rotation"
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+sleep 4
+shot 03-landscape
+if in_front; then pass "still open in landscape"; else fail "rotation closed the app"; fi
+adb shell settings put system user_rotation 0
+sleep 3
+shot 04-portrait-again
+
+echo "== A dead page is built again"
+BEFORE=$(app_pid)
+R=$(renderer)
+if [ -n "$R" ]; then
+	adb shell kill -9 "$R"
+	sleep 8
+	shot 05-after-first-death
+	AFTER=$(app_pid)
+	if in_front; then pass "the app is still in front"; else fail "a dead renderer sent the app away"; fi
+	if [ -n "$AFTER" ] && [ "$BEFORE" = "$AFTER" ]; then
+		pass "in the same process ($AFTER)"
+	else
+		fail "the process changed: ${BEFORE:-none} to ${AFTER:-none}"
+	fi
+	if wait_for 30 'Paperwren|Skip|Open'; then pass "the page is drawn again"; else fail "the page stayed blank"; fi
+	shot 06-page-again
+
+	echo "== A second death within a minute closes it and says so next time"
+	R=$(renderer)
+	if [ -n "$R" ]; then
+		adb shell kill -9 "$R"
+		sleep 6
+		if in_front; then fail "the app stayed after a second death"; else pass "the app closed"; fi
+		adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+		if wait_for 30 'closed unexpectedly'; then pass "the next start offers the details"; else fail "no word about the close"; fi
+		shot 07-offer
+	fi
+else
+	echo "::warning::no renderer process found; the dead page was not checked"
+fi
+
+adb logcat -d >"$OUT/logcat.txt"
+# A crash the walk did not cause itself.
+if grep -E 'FATAL EXCEPTION|panicked at' "$OUT/logcat.txt" | head -5 | grep .; then
+	fail "the log shows a crash"
+else
+	pass "no crash in the log"
+fi
+exit $FAILED

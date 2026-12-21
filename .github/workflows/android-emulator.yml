@@ -1,0 +1,136 @@
+name: Android emulator
+
+# Installs an optimized x86_64 build on an Android emulator and walks
+# through it: first start, a PDF from another app, rotation, Back and a
+# page whose renderer dies. Screenshots and the log are kept. It never
+# publishes anything. A real phone is still needed for touch feel, a
+# stylus and slow hardware.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src-tauri/android/**"
+      - "scripts/install-android.mjs"
+      - "scripts/android-emulator-check.sh"
+      - ".github/workflows/android-emulator.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build APK (x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: x86_64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Android SDK and NDK environment
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/*/ 2>/dev/null | sort -V | tail -1 || true)
+          if [ -z "$NDK_DIR" ]; then
+            echo "No preinstalled NDK found" >&2
+            exit 1
+          fi
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "GRADLE_OPTS=-Dorg.gradle.daemon=false" >> "$GITHUB_ENV"
+
+      - name: Generate app icons
+        run: |
+          npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
+          npx tauri icon assets/brand/app-icon-foreground.svg --output .tauri-icons-android
+
+      - name: Create the Android project
+        run: |
+          npx tauri android init
+          node scripts/patch-android-signing.mjs
+          node scripts/patch-android-icons.mjs
+          node scripts/install-android.mjs
+
+      - name: Build APK
+        run: npx tauri android build --apk --target x86_64
+
+      - name: Collect APK
+        run: |
+          set -eo pipefail
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*release.apk" | head -1)
+          test -n "$APK"
+          mkdir -p artifacts
+          cp "$APK" artifacts/paperwren-x86_64.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Paperwren-emulator-x86_64
+          path: artifacts/paperwren-x86_64.apk
+          if-no-files-found: error
+
+  walk:
+    name: Walk through (API ${{ matrix.api }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # An older WebView, and a recent Android.
+        api: [30, 34]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: Paperwren-emulator-x86_64
+          path: artifacts
+
+      - name: Let the runner use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Walk through the app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          # Not a Play image: `adb root` is needed to end the renderer.
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/android-emulator-check.sh artifacts/paperwren-x86_64.apk shots
+
+      - name: Keep the screenshots and the log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-emulator-api${{ matrix.api }}
+          path: shots
+          if-no-files-found: warn
