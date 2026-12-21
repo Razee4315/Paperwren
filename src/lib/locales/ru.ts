@@ -1650,4 +1650,5 @@ export const ru: Table = {
 	"Keeps the column you zoomed to": "Удерживает увеличенную колонку на месте",
 	"Reading pen": "Ручка для чтения",
 	"Ink fades and is never saved": "Чернила исчезают и не сохраняются",
+	"In this document": "В этом документе",
 };

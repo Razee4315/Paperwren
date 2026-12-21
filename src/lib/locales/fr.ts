@@ -1629,4 +1629,5 @@ export const fr: Table = {
 	"Reading pen": "Stylo de lecture",
 	"Ink fades and is never saved":
 		"L'encre s'efface et n'est jamais enregistrée",
+	"In this document": "Dans ce document",
 };

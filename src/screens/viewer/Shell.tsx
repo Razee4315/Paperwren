@@ -5,6 +5,7 @@ import type { FindOptions } from "@/lib/find";
 import type { FileFormat } from "@/lib/formats";
 import { inFullscreen, toggleFullscreen } from "@/lib/fullscreen";
 import { msg, t, uiDir } from "@/lib/i18n";
+import { FULLSCREEN_KEYS } from "@/lib/keys";
 import { idForReopen } from "@/lib/recents";
 import { screenStop } from "@/lib/screenStep";
 import { MAX_DIM, PAGE_COLORS, resolvePageColor } from "@/lib/settings";
@@ -23,8 +24,10 @@ import {
 import {
 	IconButton,
 	Sheet,
-	SheetDivider,
+	SheetHeading,
 	SheetItem,
+	SheetTile,
+	SheetTiles,
 	formatColor,
 	ownsKeys,
 	toast,
@@ -378,8 +381,9 @@ function systemBars(hidden: boolean) {
 	}
 }
 
-/** A window too narrow for full screen's button in the bar: it is in
- * the menu instead. */
+/** A window (or half of one) too narrow for everything in one bar. Full
+ * screen's button goes to the menu, and the page counter and the zoom
+ * to a bar at the foot, as on a phone. */
 const NARROW = "(max-width: 720px)";
 function onNarrowChange(then: () => void) {
 	const query = window.matchMedia?.(NARROW);
@@ -387,6 +391,15 @@ function onNarrowChange(then: () => void) {
 	return () => query?.removeEventListener("change", then);
 }
 const narrowWindow = () => !!window.matchMedia?.(NARROW).matches;
+function useNarrow() {
+	const pane = useContext(PaneContext);
+	const narrow = useSyncExternalStore(onNarrowChange, narrowWindow);
+	return narrow || !!pane?.narrow;
+}
+/** Whether the page counter and the zoom are at the foot. */
+export function useFootBar() {
+	return useNarrow() || !isDesktop;
+}
 
 export function Shell({
 	name,
@@ -394,10 +407,13 @@ export function Shell({
 	onClose,
 	actions,
 	pager,
+	tool,
 	bottom,
 	find,
 	onFind,
+	lead,
 	menu,
+	view,
 	details,
 	onPrint,
 	hud,
@@ -422,16 +438,25 @@ export function Shell({
 	onClose: () => void;
 	actions?: ReactNode;
 	/** Where the reader is and how large: the page counter and the zoom
-	 * control. A bar at the foot on a phone; part of the top bar on a
-	 * desktop. */
+	 * control. A bar at the foot on a phone and in a narrow window; part
+	 * of the top bar on a wide desktop. */
 	pager?: ReactNode;
+	/** The controls of a tool in hand (the reading pen). They sit beside
+	 * the page counter, in place of the zoom where there is no room for
+	 * both, so they never lie over the document. The bars stay while it
+	 * is out. */
+	tool?: ReactNode;
 	/** What always sits under the document (a workbook's sheet tabs). */
 	bottom?: ReactNode;
 	find?: ReactNode;
 	/** Ctrl/Cmd+F opens the viewer's find bar, at a text when given one. */
 	onFind?: (query?: string) => void;
+	/** Tiles that open the "more" menu, before Print and Share. */
+	lead?: (close: () => void) => ReactNode;
 	/** The viewer's own entries in the "more" menu. */
 	menu?: (close: () => void) => ReactNode;
+	/** Its entries about how the document is shown, under "View". */
+	view?: (close: () => void) => ReactNode;
 	/** What the viewer knows about the document, for Details. */
 	details?: Array<[string, string]> | (() => Array<[string, string]>);
 	/** Lay the document out for paper; enables Print. */
@@ -488,8 +513,8 @@ export function Shell({
 	const [keysOpen, setKeysOpen] = useState(false);
 	const full = useSyncExternalStore(onFullscreenChange, readingFullscreen);
 	const pane = useContext(PaneContext);
-	const narrow =
-		useSyncExternalStore(onNarrowChange, narrowWindow) || !!pane?.narrow;
+	const narrow = useNarrow();
+	const foot = useFootBar();
 	useEffect(() => {
 		if (sideFocus) update("sidePanel", true);
 	}, [sideFocus, update]);
@@ -681,7 +706,7 @@ export function Shell({
 		!isDesktop && canScroll && (barMode !== "always" || immersed);
 	const topBar = useRef<HTMLElement>(null);
 	const footBar = useRef<HTMLElement>(null);
-	const footed = !!(bottom || (pager && !isDesktop));
+	const footed = !!(bottom || (pager && foot));
 	// biome-ignore lint/correctness/useExhaustiveDependencies: watched again when the bottom bar comes or goes
 	useLayoutEffect(() => {
 		const root = shell.current;
@@ -711,58 +736,18 @@ export function Shell({
 		};
 	}, [floating, footed]);
 
+	const goFull = isDesktop
+		? narrow
+			? { on: full, toggle: fullscreen }
+			: null
+		: canFull
+			? { on: immersed, toggle: togglePhoneFull }
+			: null;
 	const fileMenu = (close: () => void) => (
 		<>
-			{menu && (
-				<>
-					{menu(close)}
-					<SheetDivider />
-				</>
-			)}
-			{canScroll && (
-				<SheetItem
-					icon={<ScrollText size={20} />}
-					checked={scrolling}
-					onClick={() => {
-						close();
-						setScrolling((on) => !on);
-					}}
-					testId="auto-scroll-start"
-				>
-					{t("Scroll by itself")}
-				</SheetItem>
-			)}
-			<SheetItem
-				icon={<SunDim size={20} />}
-				hint={
-					settings.dim > 0
-						? t("{n}% darker", {
-								n: Math.round((settings.dim / MAX_DIM) * 100),
-							})
-						: undefined
-				}
-				onClick={() => {
-					close();
-					setDimOpen(true);
-				}}
-				testId="dim"
-			>
-				{t("Dim the screen")}
-			</SheetItem>
-			{canRead && (
-				<SheetItem
-					icon={<Volume2 size={20} />}
-					shortcut={hintFor("readAloud")}
-					checked={reading}
-					onClick={() => {
-						close();
-						setReading((r) => !r);
-					}}
-					testId="read-aloud-start"
-				>
-					{t("Read aloud")}
-				</SheetItem>
-			)}
+			{menu?.(close)}
+			<SheetHeading>{t("View")}</SheetHeading>
+			{view?.(close)}
 			{fileId && (
 				<SheetItem
 					icon={<Bookmark size={20} />}
@@ -802,6 +787,67 @@ export function Shell({
 					{t("Page colour")}
 				</SheetItem>
 			)}
+			<SheetTiles>
+				{canRead && (
+					<SheetTile
+						icon={<Volume2 size={20} />}
+						hint={isDesktop ? hintFor("readAloud") : undefined}
+						checked={reading}
+						onClick={() => {
+							close();
+							setReading((r) => !r);
+						}}
+						testId="read-aloud-start"
+					>
+						{t("Read aloud")}
+					</SheetTile>
+				)}
+				{canScroll && (
+					<SheetTile
+						icon={<ScrollText size={20} />}
+						checked={scrolling}
+						onClick={() => {
+							close();
+							setScrolling((on) => !on);
+						}}
+						testId="auto-scroll-start"
+					>
+						{t("Scroll by itself")}
+					</SheetTile>
+				)}
+				<SheetTile
+					icon={<SunDim size={20} />}
+					hint={
+						settings.dim > 0
+							? t("{n}% darker", {
+									n: Math.round((settings.dim / MAX_DIM) * 100),
+								})
+							: undefined
+					}
+					checked={settings.dim > 0 || undefined}
+					onClick={() => {
+						close();
+						setDimOpen(true);
+					}}
+					testId="dim"
+				>
+					{t("Dim the screen")}
+				</SheetTile>
+				{goFull && (
+					<SheetTile
+						icon={goFull.on ? <Minimize size={20} /> : <Maximize size={20} />}
+						hint={isDesktop ? FULLSCREEN_KEYS : undefined}
+						checked={goFull.on}
+						onClick={() => {
+							close();
+							goFull.toggle();
+						}}
+						testId="file-fullscreen"
+					>
+						{goFull.on ? t("Leave full screen") : t("Full screen")}
+					</SheetTile>
+				)}
+			</SheetTiles>
 		</>
 	);
 
@@ -1015,6 +1061,7 @@ export function Shell({
 
 	const barsHidden =
 		!finding &&
+		!tool &&
 		(immersed
 			? chromeHidden === fullFrom
 			: chromeHidden !== tapShows || autoHidden);
@@ -1072,7 +1119,29 @@ export function Shell({
 			]
 		: [];
 	const shown = onShow(active, pane);
+	// A message on a desktop comes up over the bar at the foot, not on it.
+	useLayoutEffect(() => {
+		const height = footBar.current?.offsetHeight;
+		if (!isDesktop || !footed || !shown || !height) return;
+		const root = document.documentElement;
+		root.style.setProperty("--toast-bottom", `${height + 12}px`);
+		return () => {
+			root.style.removeProperty("--toast-bottom");
+		};
+	}, [footed, shown]);
 	const sideOpen = settings.sidePanel && tabs.length > 0;
+	// At the start of the bar at the foot when there is one: the panel
+	// goes with the pages, and the top bar keeps room for the name.
+	const sideToggle = tabs.length > 0 && (
+		<IconButton
+			label={sideOpen ? t("Hide side panel") : t("Show side panel")}
+			active={sideOpen}
+			onClick={() => update("sidePanel", !settings.sidePanel)}
+			data-testid="side-toggle"
+		>
+			<PanelLeft size={18} className="pw-flip" />
+		</IconButton>
+	);
 
 	return (
 		<ShellActiveContext.Provider value={active}>
@@ -1116,17 +1185,13 @@ export function Shell({
 							<ArrowLeft size={isDesktop ? 20 : 22} className="pw-flip" />
 						</IconButton>
 						<Title name={name} format={format} />
-						{isDesktop && pager && <div className={s.tools}>{pager}</div>}
-						{tabs.length > 0 && (
-							<IconButton
-								label={sideOpen ? t("Hide side panel") : t("Show side panel")}
-								active={sideOpen}
-								onClick={() => update("sidePanel", !settings.sidePanel)}
-								data-testid="side-toggle"
-							>
-								<PanelLeft size={18} className="pw-flip" />
-							</IconButton>
+						{pager && !foot && (
+							<div className={s.tools} data-tool={tool ? "" : undefined}>
+								{pager}
+								{tool}
+							</div>
 						)}
+						{!(pager && foot) && sideToggle}
 						{actions}
 						{isDesktop && !narrow && (
 							<IconButton
@@ -1140,19 +1205,11 @@ export function Shell({
 							</IconButton>
 						)}
 						<FileMenu
+							lead={lead}
 							extra={fileMenu}
 							details={details}
 							onPrint={onPrint}
 							active={active}
-							fullscreen={
-								isDesktop
-									? narrow
-										? { on: full, toggle: fullscreen }
-										: undefined
-									: canFull
-										? { on: immersed, toggle: togglePhoneFull }
-										: undefined
-							}
 						/>
 					</div>
 					{find}
@@ -1243,7 +1300,13 @@ export function Shell({
 						{...inert(barsHidden)}
 					>
 						{bottom}
-						{pager && !isDesktop && <div className={s.pager}>{pager}</div>}
+						{pager && foot && (
+							<div className={s.pager} data-tool={tool ? "" : undefined}>
+								{sideToggle}
+								{pager}
+								{tool}
+							</div>
+						)}
 					</footer>
 				)}
 			</div>
@@ -1392,6 +1455,10 @@ export function FindBar({
 }) {
 	const shellActive = useContext(ShellActiveContext);
 	const isActive = active ?? shellActive;
+	// On a phone the bar stands where the document's name was: Back puts
+	// the name back, not the document away.
+	const phoneClose = useBackClose("find", isActive && !isDesktop, onClose);
+	const close = isDesktop ? onClose : phoneClose;
 	const input = useRef<HTMLInputElement>(null);
 	const bar = useRef<HTMLDivElement>(null);
 	// What had the focus before the bar took it: closing gives it back.
@@ -1444,8 +1511,8 @@ export function FindBar({
 	// goes back to the field.
 	const stepRef = useRef(onStep);
 	stepRef.current = onStep;
-	const closeRef = useRef(onClose);
-	closeRef.current = onClose;
+	const closeRef = useRef(close);
+	closeRef.current = close;
 	useEffect(() => {
 		if (!isActive) return;
 		const onKey = (e: KeyboardEvent) => {
@@ -1589,7 +1656,12 @@ export function FindBar({
 			>
 				<ChevronDown size={20} />
 			</IconButton>
-			<IconButton label={t("Close find")} shortcut="Esc" onClick={onClose}>
+			<IconButton
+				label={t("Close find")}
+				className={s.findClose}
+				shortcut="Esc"
+				onClick={close}
+			>
 				<X size={20} />
 			</IconButton>
 		</div>

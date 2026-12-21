@@ -1,7 +1,6 @@
 import { type FileRef, backend } from "@/lib/backend";
 import { isDesktop } from "@/lib/env";
 import { t } from "@/lib/i18n";
-import { FULLSCREEN_KEYS } from "@/lib/keys";
 import { printDocument } from "@/lib/print";
 import { hintFor, matches } from "@/lib/shortcuts";
 import { withFeedback } from "@/lib/taskFeedback";
@@ -22,8 +21,6 @@ import {
 	FilePlus,
 	FileText,
 	Info,
-	Maximize,
-	Minimize,
 	MoreVertical,
 	PencilLine,
 	Printer,
@@ -65,26 +62,27 @@ export interface ViewerFile {
 export const ViewerFileContext = createContext<ViewerFile | null>(null);
 
 /**
- * The "more" menu every viewer shares: the viewer's own items, then
- * share, open elsewhere, print and details. Items the platform cannot
- * do are left out rather than shown disabled.
+ * The "more" menu every viewer shares: print, share, open elsewhere,
+ * rename and details first, then the viewer's own items. Items the
+ * platform cannot do are left out rather than shown disabled.
  */
 export function FileMenu({
+	lead,
 	extra,
 	details: more,
 	onPrint,
 	active,
-	fullscreen,
 }: {
-	/** The viewer's own items; `close` dismisses the menu. */
+	/** Tiles before the file's own: what this kind of file is most often
+	 * opened for. `close` dismisses the menu. */
+	lead?: (close: () => void) => ReactNode;
+	/** The viewer's own items, after the file's. */
 	extra?: (close: () => void) => ReactNode;
 	/** What the viewer knows about the document, for Details. */
 	details?: Array<[string, string]> | (() => Array<[string, string]>);
 	/** Lay the document out for paper inside `root`. */
 	onPrint?: (root: HTMLElement) => Promise<void> | void;
 	active: boolean;
-	/** Full screen, here when the bar has no room for its button. */
-	fullscreen?: { on: boolean; toggle: () => void };
 }) {
 	const context = useContext(ViewerFileContext);
 	const [open, setOpen] = useState(false);
@@ -135,62 +133,10 @@ export function FileMenu({
 			<Sheet open={open} title={file.name} onClose={close} testId="file-menu">
 				{open && (
 					<>
-						{extra && (
-							<>
-								{extra(close)}
-								<SheetDivider />
-							</>
-						)}
-						{pair?.room && (
-							<SheetItem
-								icon={<Columns2 size={20} />}
-								checked={pair.on}
-								onClick={() => {
-									setOpen(false);
-									if (pair.on) pair.leave();
-									else if (pair.others.length) setBesideOpen(true);
-									else pair.pickBeside();
-								}}
-								testId="file-side-by-side"
-								extra={
-									pair.on ? (
-										<IconButton
-											label={t("Swap sides")}
-											onClick={() => {
-												setOpen(false);
-												pair.swap();
-											}}
-											data-testid="file-swap-sides"
-										>
-											<ArrowLeftRight size={18} />
-										</IconButton>
-									) : undefined
-								}
-							>
-								{t("Side by side")}
-							</SheetItem>
-						)}
-						{fullscreen && (
-							<SheetItem
-								icon={
-									fullscreen.on ? (
-										<Minimize size={20} />
-									) : (
-										<Maximize size={20} />
-									)
-								}
-								shortcut={FULLSCREEN_KEYS}
-								onClick={() => {
-									setOpen(false);
-									fullscreen.toggle();
-								}}
-								testId="file-fullscreen"
-							>
-								{fullscreen.on ? t("Leave full screen") : t("Full screen")}
-							</SheetItem>
-						)}
-						{/* The file itself: tiles, so the menu stays short. */}
+						{/* First what people open the menu for: what can be done with
+						 * the file. Tiles, so all of it shows without a scroll. */}
 						<SheetTiles>
+							{lead?.(close)}
 							{onPrint && (
 								<SheetTile
 									icon={<Printer size={20} />}
@@ -230,6 +176,36 @@ export function FileMenu({
 								{t("Details")}
 							</SheetTile>
 						</SheetTiles>
+						{extra?.(close)}
+						{pair?.room && (
+							<SheetItem
+								icon={<Columns2 size={20} />}
+								checked={pair.on}
+								onClick={() => {
+									setOpen(false);
+									if (pair.on) pair.leave();
+									else if (pair.others.length) setBesideOpen(true);
+									else pair.pickBeside();
+								}}
+								testId="file-side-by-side"
+								extra={
+									pair.on ? (
+										<IconButton
+											label={t("Swap sides")}
+											onClick={() => {
+												setOpen(false);
+												pair.swap();
+											}}
+											data-testid="file-swap-sides"
+										>
+											<ArrowLeftRight size={18} />
+										</IconButton>
+									) : undefined
+								}
+							>
+								{t("Side by side")}
+							</SheetItem>
+						)}
 					</>
 				)}
 			</Sheet>

@@ -1640,4 +1640,5 @@ export const ar: Table = {
 	"Keeps the column you zoomed to": "يُبقي العمود الذي كبّرته في مكانه",
 	"Reading pen": "قلم القراءة",
 	"Ink fades and is never saved": "يتلاشى الحبر ولا يُحفظ أبدًا",
+	"In this document": "في هذا المستند",
 };

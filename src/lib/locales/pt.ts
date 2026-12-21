@@ -1617,4 +1617,5 @@ export const pt: Table = {
 	"Keeps the column you zoomed to": "Mantém a coluna que você ampliou",
 	"Reading pen": "Caneta de leitura",
 	"Ink fades and is never saved": "A tinta some e nunca é salva",
+	"In this document": "Neste documento",
 };

@@ -22,26 +22,14 @@
 	}
 }
 
-/* A floating bar, so it may lift. */
+/* In the viewer's bar, beside the page counter: never over the page. */
 .bar {
-	position: absolute;
-	z-index: 5;
-	top: calc(12px + var(--bars-top, 0px));
-	left: 0;
-	right: 0;
-	margin-inline: auto;
-	width: fit-content;
-	max-width: calc(100% - 24px);
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	padding: 4px;
-	border-radius: 14px;
-	border: 1px solid var(--line-strong);
-	background: var(--surface);
+	gap: 6px;
+	flex: none;
 	color: var(--text);
-	box-shadow: var(--shadow-2);
-	font-size: 14px;
+	font-size: 13.5px;
 	white-space: nowrap;
 }
 .inks {
@@ -53,8 +41,10 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	min-height: 36px;
-	padding: 0 12px;
+	justify-content: center;
+	min-width: 44px;
+	height: 44px;
+	padding: 0 10px;
 	border-radius: 10px;
 	border: 1px solid var(--line-control);
 	color: var(--text);
@@ -82,20 +72,28 @@
 	height: 10px;
 	background: var(--highlight);
 }
-.hint {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--text-2);
-	padding-inline-start: 4px;
-}
-/* A phone has no room for it beside the inks. */
-@media (max-width: 480px) {
-	.hint {
+/* The narrowest phones, and a phone held sideways, whose bar is a
+ * column: the two samples say it. */
+@media (max-width: 374px) {
+	.inkName {
 		display: none;
 	}
 }
-
+@media (orientation: landscape) and (max-height: 500px) {
+	:global(html:not(.desktop)) .bar,
+	:global(html:not(.desktop)) .inks {
+		flex-direction: column;
+	}
+	:global(html:not(.desktop)) .inkName {
+		display: none;
+	}
+}
+:global(html.desktop) .inkChoice {
+	min-width: 36px;
+	height: 30px;
+	border-radius: var(--r-s);
+	font-size: 13px;
+}
 @media (forced-colors: active) {
 	.inkChoice {
 		border-color: ButtonText;

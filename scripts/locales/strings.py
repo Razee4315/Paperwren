@@ -925,3 +925,7 @@ ROWS += SIDE_LOCK_ROWS
 # Turkish as a tenth column.
 from reading_pen import ROWS as READING_PEN_ROWS
 ROWS += READING_PEN_ROWS
+
+# The viewer's menu, in groups. Its row carries Turkish as a tenth column.
+from viewer_room import ROWS as VIEWER_ROOM_ROWS
+ROWS += VIEWER_ROOM_ROWS

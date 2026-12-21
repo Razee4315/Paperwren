@@ -37,7 +37,7 @@ import {
 	ErrorArt,
 	IconButton,
 	Sheet,
-	SheetDivider,
+	SheetHeading,
 	SheetItem,
 	SheetTile,
 	SheetTiles,
@@ -128,7 +128,7 @@ import {
 } from "./PdfExtras";
 import { PdfThumbs } from "./PdfThumbs";
 import s from "./PdfView.module.css";
-import { ReadingPen } from "./ReadingPen";
+import { PenTools, ReadingPen } from "./ReadingPen";
 import { Scrubber } from "./Scrubber";
 import {
 	type BookmarkSource,
@@ -2427,54 +2427,48 @@ export default function PdfView({
 		savingPage.current = false;
 	};
 
-	const pdfMenu = (close: () => void) => (
+	// The "more" menu. First what most people open it for, beside Print
+	// and Share; then what is in the document; then the rest.
+	const menuLead = (close: () => void) => (
 		<>
-			{/* What can be done with it: tiles, so the menu stays short. */}
-			<SheetTiles>
-				<SheetTile
-					icon={<PenLine size={20} />}
-					disabled={!rights.fill}
-					hint={
-						rights.fill
-							? t("Fill in its form, sign it, add text or a date")
-							: t("Its author doesn't allow changes")
-					}
-					onClick={() => {
-						close();
-						setFillFrom(page - 1);
-						setFilling(true);
-					}}
-					testId="pdf-fill-sign"
-				>
-					{t("Fill & sign")}
-				</SheetTile>
-				<SheetTile
-					icon={<Highlighter size={20} />}
-					disabled={!rights.mark}
-					hint={
-						rights.mark
-							? t("Write on it, highlight words, add notes")
-							: t("Its author doesn't allow changes")
-					}
-					onClick={() => {
-						close();
-						setMarkingUp("pen");
-					}}
-					testId="pdf-mark-up"
-				>
-					{t("Mark up")}
-				</SheetTile>
-				<SheetTile
-					icon={<ScanText size={20} />}
-					hint={t("Copy its words, even from a scan")}
-					onClick={() => {
-						close();
-						setReadingText(true);
-					}}
-					testId="pdf-read-text"
-				>
-					{t("Read text")}
-				</SheetTile>
+			<SheetTile
+				icon={<PenLine size={20} />}
+				disabled={!rights.fill}
+				hint={
+					rights.fill
+						? t("Fill in its form, sign it, add text or a date")
+						: t("Its author doesn't allow changes")
+				}
+				onClick={() => {
+					close();
+					setFillFrom(page - 1);
+					setFilling(true);
+				}}
+				testId="pdf-fill-sign"
+			>
+				{t("Fill & sign")}
+			</SheetTile>
+			<SheetTile
+				icon={<Highlighter size={20} />}
+				disabled={!rights.mark}
+				hint={
+					rights.mark
+						? t("Write on it, highlight words, add notes")
+						: t("Its author doesn't allow changes")
+				}
+				onClick={() => {
+					close();
+					setMarkingUp("pen");
+				}}
+				testId="pdf-mark-up"
+			>
+				{t("Mark up")}
+			</SheetTile>
+		</>
+	);
+	const pdfMenu = (close: () => void) => {
+		const own = (
+			<>
 				<SheetTile
 					icon={<MessageSquareText size={20} />}
 					hint={t("Everything you marked, in one list")}
@@ -2488,21 +2482,6 @@ export default function PdfView({
 						? `${t("Highlights and notes")} (${marks.list.length})`
 						: t("Highlights and notes")}
 				</SheetTile>
-				{file?.openTools && (
-					<SheetTile
-						icon={<Wrench size={20} />}
-						hint={t(
-							"Merge, split, organize pages, number them, add a password",
-						)}
-						onClick={() => {
-							close();
-							file.openTools?.();
-						}}
-						testId="pdf-tools"
-					>
-						{t("More PDF tools")}
-					</SheetTile>
-				)}
 				{(signedHint || signed === true) && (
 					<SheetTile
 						icon={<FileSignature size={20} />}
@@ -2516,123 +2495,147 @@ export default function PdfView({
 						{t("Signatures")}
 					</SheetTile>
 				)}
-				<SheetTile
-					icon={<ImageDown size={20} />}
-					hint={t("Page {n}, as a picture of its own", { n: page })}
-					onClick={() => {
-						close();
-						void savePage();
-					}}
-					testId="pdf-save-page"
-				>
-					{t("Save page as picture")}
-				</SheetTile>
-				{marks.list.length > 0 && (
+			</>
+		);
+		return (
+			<>
+				{/* A phone has no side panel: its lists are here. */}
+				{!isDesktop && (
+					<>
+						<SheetHeading>{t("In this document")}</SheetHeading>
+						<SheetTiles>
+							<SheetTile
+								icon={<LayoutGrid size={20} />}
+								onClick={() => {
+									close();
+									setThumbsOpen(true);
+								}}
+								testId="pdf-pages"
+							>
+								{t("Pages")}
+							</SheetTile>
+							<SheetTile
+								icon={<ListTree size={20} />}
+								disabled={!outline?.length}
+								hint={
+									outline && !outline.length
+										? t("This PDF has no outline")
+										: undefined
+								}
+								onClick={() => {
+									close();
+									setOutlineOpen(true);
+								}}
+							>
+								{t("Contents")}
+							</SheetTile>
+							<SheetTile
+								icon={<MessageSquare size={20} />}
+								onClick={() => {
+									close();
+									setExtra("comments");
+								}}
+								testId="pdf-comments"
+							>
+								{t("Comments")}
+							</SheetTile>
+							{own}
+							{attachments.length > 0 && (
+								<SheetTile
+									icon={<Paperclip size={20} />}
+									onClick={() => {
+										close();
+										setExtra("attachments");
+									}}
+									testId="pdf-attachments"
+								>
+									{`${t("Attachments")} (${attachments.length})`}
+								</SheetTile>
+							)}
+							{layers.length > 0 && (
+								<SheetTile
+									icon={<LayersIcon size={20} />}
+									onClick={() => {
+										close();
+										setExtra("layers");
+									}}
+									testId="pdf-layers"
+								>
+									{t("Layers")}
+								</SheetTile>
+							)}
+						</SheetTiles>
+					</>
+				)}
+				<SheetHeading>{t("More")}</SheetHeading>
+				<SheetTiles>
+					{isDesktop && own}
 					<SheetTile
-						icon={<FileDown size={20} />}
-						hint={t("A new PDF other apps can show them in")}
+						icon={<ScanText size={20} />}
+						hint={t("Copy its words, even from a scan")}
 						onClick={() => {
 							close();
-							askSaveMarks();
+							setReadingText(true);
 						}}
-						testId="pdf-save-marks"
+						testId="pdf-read-text"
 					>
-						{t("Save a copy with my marks")}
+						{t("Read text")}
 					</SheetTile>
-				)}
-			</SheetTiles>
-			{!isDesktop && (
-				<>
-					<SheetDivider />
-					{/* A phone has no side panel: its lists are here. */}
-					<SheetTiles>
+					<SheetTile
+						icon={<ImageDown size={20} />}
+						hint={t("Page {n}, as a picture of its own", { n: page })}
+						onClick={() => {
+							close();
+							void savePage();
+						}}
+						testId="pdf-save-page"
+					>
+						{t("Save page as picture")}
+					</SheetTile>
+					{marks.list.length > 0 && (
 						<SheetTile
-							icon={<LayoutGrid size={20} />}
+							icon={<FileDown size={20} />}
+							hint={t("A new PDF other apps can show them in")}
 							onClick={() => {
 								close();
-								setThumbsOpen(true);
+								askSaveMarks();
 							}}
-							testId="pdf-pages"
+							testId="pdf-save-marks"
 						>
-							{t("Pages")}
+							{t("Save a copy with my marks")}
 						</SheetTile>
+					)}
+					{file?.openTools && (
 						<SheetTile
-							icon={<ListTree size={20} />}
-							disabled={!outline?.length}
-							hint={
-								outline && !outline.length
-									? t("This PDF has no outline")
-									: undefined
-							}
+							icon={<Wrench size={20} />}
+							hint={t(
+								"Merge, split, organize pages, number them, add a password",
+							)}
 							onClick={() => {
 								close();
-								setOutlineOpen(true);
+								file.openTools?.();
 							}}
+							testId="pdf-tools"
 						>
-							{t("Contents")}
+							{t("More PDF tools")}
 						</SheetTile>
-						<SheetTile
-							icon={<MessageSquare size={20} />}
-							onClick={() => {
-								close();
-								setExtra("comments");
-							}}
-							testId="pdf-comments"
-						>
-							{t("Comments")}
-						</SheetTile>
-						{attachments.length > 0 && (
-							<SheetTile
-								icon={<Paperclip size={20} />}
-								onClick={() => {
-									close();
-									setExtra("attachments");
-								}}
-								testId="pdf-attachments"
-							>
-								{`${t("Attachments")} (${attachments.length})`}
-							</SheetTile>
-						)}
-						{layers.length > 0 && (
-							<SheetTile
-								icon={<LayersIcon size={20} />}
-								onClick={() => {
-									close();
-									setExtra("layers");
-								}}
-								testId="pdf-layers"
-							>
-								{t("Layers")}
-							</SheetTile>
-						)}
-						<SheetTile
-							icon={<StretchHorizontal size={20} />}
-							onClick={() => {
-								setPreset("page-width");
-								close();
-							}}
-							testId="pdf-fit-width"
-						>
-							{t("Fit width")}
-						</SheetTile>
-						<SheetTile
-							icon={<Maximize size={20} />}
-							onClick={() => {
-								setPreset("page-fit");
-								close();
-							}}
-							testId="pdf-whole-page"
-						>
-							{t("Whole page")}
-						</SheetTile>
-					</SheetTiles>
-				</>
-			)}
-			<SheetDivider />
-			{/* How it is shown. */}
+					)}
+				</SheetTiles>
+			</>
+		);
+	};
+	const pdfViewMenu = (close: () => void) => (
+		<>
 			<SheetItem
 				icon={<PageViewIcon flow={flow} />}
-				hint={t(pageViewName(flow))}
+				hint={[
+					t(pageViewName(flow)),
+					spread && t("Two pages side by side"),
+					cropAvailable && cropOn(crop) && t("Crop margins"),
+					sideLock && !paged && t("Side lock"),
+				]
+					.filter(Boolean)
+					.join(" · ")}
 				onClick={() => {
 					close();
 					setViewOpen(true);
@@ -2641,6 +2644,76 @@ export default function PdfView({
 			>
 				{t("Page view")}
 			</SheetItem>
+			<SheetItem
+				icon={<RotateCw size={20} />}
+				shortcut={isDesktop ? hintFor("rotate") : undefined}
+				onClick={() => {
+					rotate(90);
+					close();
+				}}
+				testId="pdf-rotate"
+				extra={
+					<IconButton
+						label={t("Rotate left")}
+						shortcut={hintFor("rotateLeft")}
+						onClick={() => {
+							rotate(-90);
+							close();
+						}}
+						data-testid="pdf-rotate-left"
+					>
+						<RotateCcw size={18} />
+					</IconButton>
+				}
+			>
+				{t("Rotate")}
+			</SheetItem>
+			{status === "ready" && (
+				<SheetItem
+					icon={<LineSquiggle size={20} />}
+					hint={t("Ink fades and is never saved")}
+					checked={penOut}
+					onClick={() => {
+						close();
+						if (penOut) putPenAway();
+						else setPenOut(true);
+					}}
+					testId="pdf-reading-pen"
+				>
+					{t("Reading pen")}
+				</SheetItem>
+			)}
+		</>
+	);
+	/** How the pages lie, under the choice of page view. */
+	const closeView = () => setViewOpen(false);
+	const pageLayout = (close: () => void) => (
+		<>
+			{/* A desktop has these two in the zoom menu. */}
+			{!isDesktop && (
+				<>
+					<SheetItem
+						icon={<StretchHorizontal size={20} />}
+						onClick={() => {
+							setPreset("page-width");
+							close();
+						}}
+						testId="pdf-fit-width"
+					>
+						{t("Fit width")}
+					</SheetItem>
+					<SheetItem
+						icon={<Maximize size={20} />}
+						onClick={() => {
+							setPreset("page-fit");
+							close();
+						}}
+						testId="pdf-whole-page"
+					>
+						{t("Whole page")}
+					</SheetItem>
+				</>
+			)}
 			{(roomForTwo || spread) && (
 				<SheetItem
 					icon={<BookOpen size={20} />}
@@ -2692,21 +2765,6 @@ export default function PdfView({
 					{t("Crop margins")}
 				</SheetItem>
 			)}
-			{status === "ready" && (
-				<SheetItem
-					icon={<LineSquiggle size={20} />}
-					hint={t("Ink fades and is never saved")}
-					checked={penOut}
-					onClick={() => {
-						close();
-						if (penOut) putPenAway();
-						else setPenOut(true);
-					}}
-					testId="pdf-reading-pen"
-				>
-					{t("Reading pen")}
-				</SheetItem>
-			)}
 			{!paged && (
 				<SheetItem
 					icon={<MoveVertical size={20} />}
@@ -2721,30 +2779,6 @@ export default function PdfView({
 					{t("Side lock")}
 				</SheetItem>
 			)}
-			<SheetItem
-				icon={<RotateCw size={20} />}
-				shortcut={isDesktop ? hintFor("rotate") : undefined}
-				onClick={() => {
-					rotate(90);
-					close();
-				}}
-				testId="pdf-rotate"
-				extra={
-					<IconButton
-						label={t("Rotate left")}
-						shortcut={hintFor("rotateLeft")}
-						onClick={() => {
-							rotate(-90);
-							close();
-						}}
-						data-testid="pdf-rotate-left"
-					>
-						<RotateCcw size={18} />
-					</IconButton>
-				}
-			>
-				{t("Rotate")}
-			</SheetItem>
 		</>
 	);
 
@@ -3161,7 +3195,14 @@ export default function PdfView({
 					pageTops={paged ? undefined : pageTops}
 					progress={one ? (page - 1) / Math.max(1, pages - 1) : undefined}
 					onFind={status === "ready" ? openFind : undefined}
+					tool={
+						penOut && active && status === "ready" ? (
+							<PenTools onClose={putPenAway} />
+						) : undefined
+					}
+					lead={status === "ready" ? menuLead : undefined}
 					menu={status === "ready" ? pdfMenu : undefined}
+					view={status === "ready" ? pdfViewMenu : undefined}
 					onPrint={doc ? printPages : undefined}
 					paper
 					chromeHidden={chromeHidden && !findOpen}
@@ -3221,7 +3262,9 @@ export default function PdfView({
 							onTurn={turn}
 						/>
 					)}
-					<PageViewSheet open={viewOpen} onClose={() => setViewOpen(false)} />
+					<PageViewSheet open={viewOpen} onClose={closeView}>
+						{viewOpen && pageLayout(closeView)}
+					</PageViewSheet>
 					{steps.back > 0 && trailHint && (
 						<button
 							type="button"

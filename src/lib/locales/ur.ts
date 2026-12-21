@@ -1594,4 +1594,5 @@ export const ur: Table = {
 	"Keeps the column you zoomed to": "زوم کیا ہوا کالم اپنی جگہ رکھتا ہے",
 	"Reading pen": "پڑھنے کا قلم",
 	"Ink fades and is never saved": "سیاہی مٹ جاتی ہے اور کبھی محفوظ نہیں ہوتی",
+	"In this document": "اس دستاویز میں",
 };

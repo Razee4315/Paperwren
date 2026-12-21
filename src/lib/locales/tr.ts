@@ -1598,4 +1598,5 @@ export const tr: Table = {
 	"Keeps the column you zoomed to": "Yakınlaştırdığınız sütunu yerinde tutar",
 	"Reading pen": "Okuma kalemi",
 	"Ink fades and is never saved": "Mürekkep kaybolur ve asla kaydedilmez",
+	"In this document": "Bu belgede",
 };

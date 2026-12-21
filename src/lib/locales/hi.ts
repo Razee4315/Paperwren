@@ -1571,4 +1571,5 @@ export const hi: Table = {
 	"Keeps the column you zoomed to": "ज़ूम किया हुआ कॉलम अपनी जगह रखता है",
 	"Reading pen": "पढ़ने का पेन",
 	"Ink fades and is never saved": "स्याही मिट जाती है और कभी सहेजी नहीं जाती",
+	"In this document": "इस दस्तावेज़ में",
 };

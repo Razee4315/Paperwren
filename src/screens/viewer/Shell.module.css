@@ -20,7 +20,8 @@
 }
 .top {
 	position: relative;
-	z-index: 5;
+	/* Over a sheet's pinned headers, which are at 5. */
+	z-index: 6;
 	flex-shrink: 0;
 	background: var(--surface);
 	border-bottom: 1px solid var(--line);
@@ -43,6 +44,15 @@
 	gap: 8px;
 	flex-shrink: 0;
 	margin-inline-end: 6px;
+}
+/* A tool in hand and the zoom, side by side only where both fit. */
+.pager[data-tool] .zoom {
+	display: none;
+}
+@media (max-width: 1000px) {
+	.tools[data-tool] .zoom {
+		display: none;
+	}
 }
 .pageField {
 	display: flex;
@@ -93,6 +103,13 @@
 .ext {
 	flex-shrink: 0;
 	white-space: nowrap;
+}
+/* The narrowest screens: the few letters there is room for are the
+ * name's. The dot's colour still tells the kind. */
+@media (max-width: 374px) {
+	.ext {
+		display: none;
+	}
 }
 .dot {
 	width: 10px;
@@ -401,7 +418,8 @@
 		height: auto;
 		min-height: 0;
 		margin-block: auto;
-		padding: 8px 4px;
+		align-items: center;
+		padding: 8px 2px;
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		touch-action: pan-y;
@@ -409,20 +427,19 @@
 	:global(html:not(.desktop)) .bottom .zoom {
 		order: -1;
 		flex-direction: column;
-		width: 44px;
+		flex-shrink: 0;
+		/* The longest word it may hold ("Страница") on one line. */
+		width: 54px;
 		height: auto;
 	}
 	:global(html:not(.desktop)) .bottom .zoomValue {
 		min-width: 0;
-		width: 44px;
+		width: 54px;
 		height: auto;
-		min-height: 40px;
-		padding: 2px;
-		font-size: 11.5px;
+		min-height: 44px;
+		padding: 2px 0;
+		font-size: 11px;
 		line-height: 1.15;
-		white-space: normal;
-		overflow-wrap: anywhere;
-		text-align: center;
 	}
 	:global(html:not(.desktop)) .bottom .group {
 		flex-direction: column;
@@ -432,7 +449,7 @@
 		min-width: 0;
 		width: 44px;
 		height: auto;
-		min-height: 40px;
+		min-height: 44px;
 		padding: 4px 2px;
 		border-radius: 22px;
 		font-size: 12px;
@@ -457,6 +474,14 @@
 	height: var(--bar-h);
 	padding: 0 calc(4px + var(--safe-right)) 0 calc(12px + var(--safe-left));
 	border-top: 1px solid var(--line);
+}
+/* On a phone the find bar stands in place of the document's name and
+ * its buttons, so opening it takes no room from the document. */
+:global(html:not(.desktop)) .pinned > .row {
+	display: none;
+}
+:global(html:not(.desktop)) .find {
+	border-top: 0;
 }
 :global(html[dir="rtl"]) .find {
 	padding-left: calc(4px + var(--safe-left));
@@ -489,16 +514,11 @@
 .findCount:empty {
 	min-width: 0;
 }
-/* A phone's bar is tight: the count takes only what it needs, and the
- * steps between matches wait until there is something to look for. */
-:global(html:not(.desktop)) .findCount {
-	min-width: 0;
-	padding-inline: 4px;
+:global(html:not(.desktop)) .find input,
+:global(html:not(.desktop)) button.findCount {
+	height: 44px;
 }
-:global(html:not(.desktop)) .find[data-empty] .findStep {
-	display: none;
-}
-/* A phone has no room for one more button: the count is the way in. */
+/* On a phone the count is the way in to all the results. */
 :global(html:not(.desktop)) .findAll {
 	display: none;
 }
@@ -528,28 +548,59 @@ button.findCount {
 	color: var(--accent);
 }
 
+/* A narrow screen or window: what to look for has a row of its own, and
+ * the count, the options and the steps share the next. In one row the
+ * box had 26px left. */
+@media (max-width: 480px) {
+	.find {
+		flex-wrap: wrap;
+		height: auto;
+		padding-block: 6px 0;
+	}
+	.find input {
+		flex: 1 1 calc(100% - 52px);
+	}
+	.findClose {
+		order: 1;
+	}
+	.findCount,
+	.findOption,
+	.findStep {
+		order: 2;
+	}
+	.findCount {
+		flex: 1;
+		text-align: start;
+		padding-inline: 4px;
+	}
+}
+
 /* ---------- Desktop ---------- */
-/* Find is a small box over the corner of the document, so opening it
- * does not push the page down. */
+/* Find is a strip under the bar, at its end. It takes its own room:
+ * over the document it hid the first line, a sheet's headers and what
+ * a Word file says about its page breaks. */
 :global(html.desktop) .find {
-	position: absolute;
-	top: calc(100% + 8px);
-	inset-inline-end: 16px;
-	width: min(460px, calc(100vw - 32px));
-	height: 44px;
-	padding-block: 0;
-	padding-inline: 6px 4px;
-	border: 1px solid var(--line-control);
-	border-radius: var(--r-m);
-	background: var(--surface);
+	justify-content: flex-end;
+	min-height: 40px;
+	height: auto;
+	padding-inline: 8px 4px;
 }
 :global(html.desktop) .findOption {
 	min-width: 0;
 	height: 28px;
 }
 :global(html.desktop) .find input {
+	max-width: 320px;
 	height: 30px;
 	font-size: 14px;
+}
+@media (max-width: 480px) {
+	:global(html.desktop) .find input {
+		max-width: none;
+	}
+	:global(html.desktop) .dot {
+		display: none;
+	}
 }
 :global(html.desktop) .title {
 	font-size: 14px;
@@ -577,9 +628,9 @@ button.findCount {
 	font-size: 13px;
 }
 /* Full screen (F11): the bars step aside. The top one comes back over
- * the page, without moving it, while the pointer is at the top edge
- * or a search is open. */
-:global(html[data-fullscreen="page"]) .top {
+ * the page, without moving it, while the pointer is at the top edge.
+ * A search open keeps it, above the page. */
+:global(html[data-fullscreen="page"]) .top:not(.pinned) {
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -630,12 +681,21 @@ button.findCount {
 	height: 52px;
 	padding: 0 calc(8px + var(--safe-right)) 0 calc(8px + var(--safe-left));
 }
+/* A narrow desktop window has it too, at a pointer's size. */
+:global(html.desktop) .pager {
+	height: 40px;
+}
+.bottom .pageError {
+	top: auto;
+	bottom: 100%;
+}
 /* A viewer with no page counter (a 3D model) has only the zoom: it
  * keeps its place at the end. */
 .pager > :only-child {
 	margin-inline-start: auto;
 }
 .pill {
+	flex-shrink: 0;
 	min-width: 88px;
 	height: 38px;
 	padding: 0 16px;
@@ -698,31 +758,43 @@ button.findCount {
 .group {
 	display: flex;
 	align-items: center;
+	flex-shrink: 0;
 	gap: 2px;
+}
+@media (max-width: 374px) {
+	.pill {
+		min-width: 60px;
+		padding: 0 8px;
+	}
 }
 /* The shared zoom control: one quiet capsule, level in the middle. */
 .zoom {
 	display: flex;
 	align-items: center;
-	flex-shrink: 0;
+	min-width: 0;
 	height: 40px;
 	border-radius: 999px;
 	background: var(--surface-2);
 }
 .zoom > button:first-child,
 .zoom > button:last-child {
+	flex-shrink: 0;
 	width: 40px;
 	height: 40px;
 }
+/* Where the bar is short of room ("Страница целиком" at 320px) the
+ * label takes two lines, and both buttons stay on the screen. */
 .zoomValue {
-	min-width: 76px;
+	flex: 0 1 auto;
+	min-width: 48px;
 	height: 40px;
 	padding: 0 6px;
 	border-radius: var(--r-s);
 	font-weight: 750;
 	font-size: 13.5px;
 	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
+	line-height: 1.15;
+	text-align: center;
 	color: var(--text);
 	transition: color var(--t-fast) var(--ease);
 }

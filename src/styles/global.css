@@ -88,6 +88,18 @@ html.frame {
 html.lights {
 	--win-lights: 76px;
 }
+/* The narrowest windows (320px is the least): smaller buttons, so a
+ * document's name still has room beside them. */
+@media (max-width: 480px) {
+	html.frame {
+		--win-controls: 102px;
+	}
+}
+@media (max-width: 360px) {
+	html.desktop {
+		--icon-btn: 32px;
+	}
+}
 /* A full-screen window has no buttons to leave room for. */
 html.lights[data-fullscreen] {
 	--win-lights: 0px;
