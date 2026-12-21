@@ -1072,3 +1072,11 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 - **Visible change:** yes.
 - **Checked in the dev server** (headless Chrome): 320x568, 360x640, 375x812, 812x375, 800x1200, 900x560, 1280x800 and 1920x1080; light, dark, Sand; Arabic, Russian and French; forced colours; swipe with touch events; Back; arrows both ways; Open file asks for a file.
 - **Confirm on:** a phone (safe areas, the swipe, the system picker from Open file, coming back from it with nothing chosen lands on Home) and the Windows release (the bar drags the window; the window buttons are clear of the name).
+
+## Cyrillic names in the handwriting faces (`ui/welcome-and-signing`)
+
+- **Before:** Caveat and Great Vibes were declared with their Latin files only. A Russian or Ukrainian name typed as a signature was drawn in the system's own face, so the three choices looked alike. Typed text in Quick note with a Cyrillic letter was shown and saved in Plain, as a picture.
+- **Now:** both faces have their Cyrillic files (about 170 KB more in the app, each read only when such a letter is shown). Dancing Script and Patrick Hand have no Cyrillic, so the first choice still falls back to the system's face. Typed text in Quick note is written in Caveat and saved as real text; a line with letters from both files is cut where they change, each piece in its own file.
+- **Visible change:** yes, for Cyrillic only.
+- **Checked:** in the dev server, "Іван Щербаков" was 268, 264 and 267 px wide in the three choices before and 268, 200 and 191 px after. A unit test saves "Іван Kovalenko" and reads it back from the PDF.
+- **Confirm on:** a phone and the Windows release: a Russian name in each choice, and a saved copy with typed Russian text opened in another reader.

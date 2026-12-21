@@ -6,11 +6,13 @@
  *
  * A face is saved as real text in the PDF (selectable, searchable),
  * with only the letters used embedded. Each face's file is its Latin
- * part, so a line is written in it only when the file has every
- * letter; any other line is shown and saved as before, in Plain, or as
- * a picture of it for other scripts (which keeps right-to-left order).
+ * part (Caveat has a second one, Cyrillic), so a line is written in it
+ * only when its files have every letter; any other line is shown and
+ * saved as before, in Plain, or as a picture of it for other scripts
+ * (which keeps right-to-left order).
  */
 
+import caveatCyrillicUrl from "@fontsource/caveat/files/caveat-cyrillic-400-normal.woff?url";
 import caveatUrl from "@fontsource/caveat/files/caveat-latin-400-normal.woff?url";
 import dancingUrl from "@fontsource/dancing-script/files/dancing-script-latin-400-normal.woff?url";
 import patrickUrl from "@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff?url";
@@ -38,6 +40,10 @@ const FILE: Record<HandFace, string> = {
 	cursive: dancingUrl,
 	quick: caveatUrl,
 };
+/** The Cyrillic part, for the face that has one. */
+const CYRILLIC_FILE: Partial<Record<HandFace, string>> = {
+	quick: caveatCyrillicUrl,
+};
 
 export const faceFamily = (face: Face) => FAMILY[face];
 
@@ -46,13 +52,18 @@ export const faceFamily = (face: Face) => FAMILY[face];
  * dashes, quotes, bullet, ellipsis and euro. */
 const WRITTEN =
 	/^[\x20-\x7e\xa0-\xff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac]*$/;
+/** The letters of Russian, Ukrainian, Belarusian, Bulgarian, Serbian and
+ * Macedonian, and the numero sign: what a Cyrillic file has. */
+const CYRILLIC = /[\u0400-\u045f\u0490\u0491\u2116]/g;
 /** What a face's file lacks of those: Patrick Hand has no micro sign. */
 const LACKS: Partial<Record<Face, RegExp>> = { neat: /\xb5/ };
 
 /** Whether `face` writes the whole of `text` (Plain never: it is
  * Helvetica's, as before). */
 export function handWrites(face: Face, text: string): boolean {
-	return face !== "plain" && WRITTEN.test(text) && !LACKS[face]?.test(text);
+	if (face === "plain") return false;
+	const latin = CYRILLIC_FILE[face] ? text.replace(CYRILLIC, "") : text;
+	return WRITTEN.test(latin) && !LACKS[face]?.test(latin);
 }
 
 /** The family a line is shown in: the face when it writes every letter,
@@ -67,23 +78,41 @@ export interface HandFont {
 	bytes: Uint8Array;
 	ascent: number;
 	descent: number;
+	/** The face's other file, for the letters this one lacks. */
+	more?: HandFont;
 	/** Whether the file has a glyph for every letter of `text`. */
 	writes(text: string): boolean;
 }
 
-/** Read a face for saving. Nothing is kept after: a copy is saved
- * seldom, and the file is small. */
-export async function loadHand(face: HandFace): Promise<HandFont> {
+/** Whether the files read have every letter of `text` between them. */
+export const handHas = (hand: HandFont, text: string): boolean =>
+	[...text].every((ch) => hand.writes(ch) || !!hand.more?.writes(ch));
+
+/** Read a face for saving `text`: its Cyrillic file too when a letter
+ * needs it. Nothing is kept after: a copy is saved seldom, and the
+ * files are small. */
+export async function loadHand(face: HandFace, text = ""): Promise<HandFont> {
+	const second = CYRILLIC_FILE[face];
+	const [hand, more] = await Promise.all([
+		readFont(face, FILE[face]),
+		second && text.search(CYRILLIC) >= 0
+			? readFont(`${face}-cyrillic`, second)
+			: undefined,
+	]);
+	return more ? { ...hand, more } : hand;
+}
+
+async function readFont(name: string, url: string): Promise<HandFont> {
 	const [answer, { default: fontkit }] = await Promise.all([
-		fetch(FILE[face]),
+		fetch(url),
 		import("@cantoo/fontkit"),
 	]);
-	if (!answer.ok) throw new Error(`${face}: ${answer.status}`);
+	if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
 	const bytes = new Uint8Array(await answer.arrayBuffer());
 	const font = fontkit.create(bytes);
-	if (!font || !("unitsPerEm" in font)) throw new Error(`${face}: not a font`);
+	if (!font || !("unitsPerEm" in font)) throw new Error(`${name}: not a font`);
 	return {
-		name: face,
+		name,
 		bytes,
 		ascent: font.ascent / font.unitsPerEm,
 		descent: Math.abs(font.descent) / font.unitsPerEm,

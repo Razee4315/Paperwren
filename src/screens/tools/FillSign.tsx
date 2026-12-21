@@ -9,6 +9,7 @@ import {
 	PLAIN_FAMILY,
 	faceFamily,
 	familyFor,
+	handHas,
 	handWrites,
 	loadHand,
 } from "@/lib/handwriting";
@@ -523,10 +524,17 @@ export function FillSign({
 		const ready =
 			face === "plain"
 				? Promise.resolve()
-				: (document.fonts?.load(`20px ${faceFamily(face)}`, "Aa").then(
-						() => {},
-						() => {},
-					) ?? Promise.resolve());
+				: (document.fonts
+						?.load(
+							`20px ${faceFamily(face)}`,
+							// The file each letter is in is read only once one is asked
+							// for.
+							`Aa${itemsNow.current.map((item) => item.text ?? "").join("")}`,
+						)
+						.then(
+							() => {},
+							() => {},
+						) ?? Promise.resolve());
 		void ready.then(() => {
 			if (!live) return;
 			measuredFace.current = face;
@@ -944,15 +952,13 @@ export function FillSign({
 	const marksOf = async (list: Item[]): Promise<Mark[]> => {
 		const marks: Mark[] = [];
 		// The face is read only when a line is written in it.
+		const written = list
+			.filter((item) => item.kind === "text" || item.kind === "date")
+			.map((item) => item.text ?? "")
+			.filter((text) => text && handWrites(face, text));
 		const hand: HandFont | null =
-			face !== "plain" &&
-			list.some(
-				(item) =>
-					(item.kind === "text" || item.kind === "date") &&
-					!!item.text &&
-					handWrites(face, item.text),
-			)
-				? await loadHand(face)
+			face !== "plain" && written.length
+				? await loadHand(face, written.join(""))
 				: null;
 		for (const item of list) {
 			const [pw, ph] = sizes[item.page] ?? [600, 800];
@@ -969,7 +975,7 @@ export function FillSign({
 				(item.kind === "text" || item.kind === "date") &&
 				hand &&
 				handWrites(face, item.text ?? "") &&
-				hand.writes(item.text ?? "")
+				handHas(hand, item.text ?? "")
 			)
 				marks.push({
 					...box,
