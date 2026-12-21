@@ -2826,6 +2826,9 @@
 		background: Highlight;
 		border-color: Canvas;
 	}
+	.penWidth > span {
+		forced-color-adjust: none;
+	}
 	.ways {
 		border: 1px solid ButtonText;
 	}

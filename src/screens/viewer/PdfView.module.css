@@ -216,6 +216,7 @@
 }
 @media (forced-colors: active) {
 	.signButton[data-here] {
+		forced-color-adjust: none;
 		border: 1px solid ButtonText;
 	}
 }
