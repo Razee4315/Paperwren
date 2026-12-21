@@ -1464,7 +1464,16 @@
 		padding-inline: 6px;
 		font-size: 14px;
 	}
+	/* Its words take two lines before the last picture takes a new row. */
+	.actions > button:first-child {
+		flex: 1 1 66px;
+		max-width: 140px;
+		min-width: 66px;
+		line-height: 1.15;
+		white-space: normal;
+	}
 	.actions > button[data-icon] {
+		flex: none;
 		width: 44px;
 		padding: 0;
 		background: none;
