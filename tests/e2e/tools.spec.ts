@@ -861,7 +861,7 @@ test.describe("fill & sign", () => {
 		await expect(editor.getByTestId("fill-sign-here")).toHaveCount(0);
 
 		// A line of text, typed where it was put.
-		await editor.getByTestId("fill-tool-text").click();
+		await pickTool(page, "text");
 		const first = await editor.getByTestId("fill-page").first().boundingBox();
 		if (!first) throw new Error("no page");
 		await page.mouse.click(
@@ -871,7 +871,7 @@ test.describe("fill & sign", () => {
 		await page.keyboard.type("Approved by the club");
 		await page.keyboard.press("Enter");
 		// A tick, then taken away again.
-		await editor.getByTestId("fill-tool-check").click();
+		await pickTool(page, "check");
 		await page.mouse.click(
 			first.x + first.width * 0.8,
 			first.y + first.height * 0.6,

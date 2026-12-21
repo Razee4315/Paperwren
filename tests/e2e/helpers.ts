@@ -38,9 +38,12 @@ export async function openFixture(
 }
 
 /** A Fill & sign tool, from the bar or, where a phone keeps the rarer
- * ones, from More. */
+ * ones, from More. A mark still picked there has the bar: it is let go
+ * of first. */
 export async function pickTool(page: Page, kind: string) {
 	await page.getByTestId("fill-sign").waitFor({ state: "visible" });
+	const done = page.getByTestId("fill-item-done");
+	if (await done.isVisible()) await done.click();
 	const more = page.getByTestId("fill-tool-more");
 	const inBar = page.getByTestId("fill-sign").getByTestId(`fill-tool-${kind}`);
 	if ((await more.isVisible()) && !(await inBar.count())) await more.click();
