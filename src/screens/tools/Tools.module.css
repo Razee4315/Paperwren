@@ -2187,10 +2187,125 @@
 	}
 	:global(html.desktop) .markFill .toolbar {
 		justify-content: safe center;
+/* Mark up on a phone (MarkUp.tsx, compact). */
+.markFill[data-compact] {
+	grid-template-areas: "title" "tools" "hint" "pages";
+	grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+.markFill[data-compact] .fillBar {
+	gap: 0;
+	min-height: calc(52px + var(--safe-top));
+	padding: calc(4px + var(--safe-top)) calc(8px + var(--safe-right)) 4px
+		calc(4px + var(--safe-left));
+	border-bottom: 0;
+}
+.markBar {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-width: 0;
+}
+.markBar > button:last-child {
+	min-height: 44px;
+	margin-inline-start: auto;
+	padding-inline: 14px;
+	font-size: 14px;
+}
+.markFill[data-compact] .fillPages {
+	padding-bottom: calc(24px + var(--safe-bottom));
+}
+/* Ten tools at a finger's size: two rows of five on a narrow phone. */
+@media (max-width: 480px) {
+	.markFill[data-compact] .markTools {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		padding: 0 6px 4px;
+	}
+}
+/* On its side, tools and choices each keep to one low row. */
+@media (min-width: 521px) {
+	.markFill[data-compact] .markTools {
+		gap: 0;
+		padding: 0 calc(8px + var(--safe-right)) 4px calc(8px + var(--safe-left));
+	}
+	.markFill[data-compact] .markTools .tool {
+		flex: 1 1 0;
+		min-width: 0;
+		min-height: 44px;
+		padding: 0;
+	}
+	.markFill[data-compact] .markTools .tool span {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.markFill[data-compact] .markOptions {
+		flex-wrap: nowrap;
+		min-height: 48px;
+		padding: 2px 16px;
+	}
+	.markFill[data-compact] .fillPages {
+		padding-top: 8px;
+	}
+}
+/* Wide enough for the bar and the tools on one line. */
+@media (min-width: 760px) {
+	.markFill[data-compact] {
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-areas: "title tools" "hint hint" "pages pages";
+		grid-template-rows: auto auto minmax(0, 1fr);
+	}
+	.markFill[data-compact] .fillBar,
+	.markFill[data-compact] .markTools {
+		align-items: center;
+		border-bottom: 1px solid var(--line);
+	}
+	.markFill[data-compact] .markTools {
+		padding-top: calc(4px + var(--safe-top));
+	}
+	.markBar > button:last-child {
+		margin-inline-start: 6px;
+	}
+}
 		padding: 6px 12px;
 	}
 	:global(html.desktop) .markFill .fillActions {
 		gap: 8px;
+/* A tablet or a middling window: ten tools with their names do not fit on
+ * one line, and the last ones were past the edge. Two lines of five. */
+@media (min-width: 521px) and (max-width: 1199px) {
+	.markFill:not([data-compact]) .markTools {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 2px 6px;
+	}
+	.markFill:not([data-compact]) .markTools .tool {
+		justify-content: center;
+		min-width: 0;
+		padding-inline: 6px;
+	}
+	:global(html:not(.desktop)) .markFill .markTools .tool {
+		min-height: 44px;
+	}
+}
+/* A finger's 44px to each ink, side by side and not over each other. */
+:global(html:not(.desktop)) .markFill .swatches {
+	gap: 16px;
+	padding-inline: 8px;
+}
+:global(html:not(.desktop)) .markFill .swatch::after {
+	inset: -10px;
+}
+:global(html:not(.desktop)) .markFill .segment button {
+	min-width: 44px;
+	min-height: 44px;
+}
+:global(html:not(.desktop)) .markFill .measureRow > button {
+	min-height: 44px;
+}
 	}
 	:global(html.desktop) .markFill .fillActions > button {
 		margin-inline-start: 0;
@@ -2207,8 +2322,9 @@
 	}
 	.markFill .fillActions > button {
 		margin-inline-start: 0;
-		padding-inline: 14px;
-		white-space: nowrap;
+		padding: 2px 12px;
+		line-height: 1.15;
+		white-space: normal;
 	}
 	.markFill .fillActions > button:first-of-type {
 		margin-inline-start: auto;
@@ -2366,7 +2482,10 @@
 }
 .signFill[data-compact] .toolbar {
 	gap: 2px;
+	/* A narrow window: long words take two lines rather than run past the
+	 * edge. */
 	padding: 4px calc(6px + var(--safe-right)) calc(4px + var(--safe-bottom))
+		min-width: 0;
 		calc(6px + var(--safe-left));
 	overflow: visible;
 	border-top: 1px solid var(--line);
