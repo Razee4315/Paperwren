@@ -1190,7 +1190,6 @@ export const ur: Table = {
 		"اس فون کا ویب انجن (Android System WebView) پرانا ہے، اس لیے یہ فائل نہیں دکھائی جا سکی۔ اسے اپنے ایپ اسٹور سے اپ ڈیٹ کریں (Huawei فونز پر AppGallery سے Huawei WebView اپ ڈیٹ کریں)، پھر دوبارہ کوشش کریں۔",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"اس فون کا ویب انجن پرانا ہے۔ Android System WebView اپ ڈیٹ کریں (Huawei فونز پر Huawei WebView)، پھر دوبارہ کوشش کریں۔",
-	"Place another": "ایک اور لگائیں",
 	"File in use": "فائل استعمال میں ہے",
 	"Unavailable · click to locate": "دستیاب نہیں · تلاش کرنے کے لیے کلک کریں",
 	"Nothing to crop on these pages": "ان صفحات پر کاٹنے کو کچھ نہیں",
@@ -1587,4 +1586,10 @@ export const ur: Table = {
 	"Sign, scan and mark up": "دستخط، اسکین اور نشان",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"فارم بھریں اور دستخط کریں۔ کیمرے سے کاغذ کو صاف PDF بنائیں۔ الفاظ نمایاں کریں اور نوٹ شامل کریں۔",
+	Sign: "دستخط کریں",
+	Change: "بدلیں",
+	"Drag it into place, or tap where it should go.":
+		"اسے کھینچ کر جگہ پر رکھیں، یا جہاں چاہیے وہاں ٹیپ کریں۔",
+	"Drag to move, pull the corner to resize.":
+		"جگہ بدلنے کو کھینچیں، سائز کو کونا۔",
 };

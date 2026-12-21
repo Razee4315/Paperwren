@@ -292,6 +292,41 @@
 	}
 }
 
+/* A phone on its side with the keyboard open leaves about 200px: the
+ * buttons stand beside what is typed, not over it. */
+@media (max-height: 300px) and (min-width: 480px) {
+	:global(html:not(.desktop)) .wide:not(.fullScreen) {
+		padding: 4px;
+	}
+	:global(html:not(.desktop)) .wide:not(.fullScreen) .dialog {
+		flex-direction: row;
+		align-items: center;
+		gap: 12px;
+		max-height: calc(100vh - 8px);
+		max-height: calc(100dvh - 8px);
+		padding-block: 6px;
+	}
+	:global(html:not(.desktop)) .wide:not(.fullScreen) .dialogTitle {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	:global(html:not(.desktop)) .wide:not(.fullScreen) .dialogBody {
+		flex: 1;
+		align-self: stretch;
+		min-width: 0;
+		margin-block: 0;
+	}
+	:global(html:not(.desktop)) .wide:not(.fullScreen) .dialogActions {
+		flex-direction: column-reverse;
+		flex-wrap: nowrap;
+		min-width: 96px;
+	}
+}
+
 .fullScreen {
 	padding: 0;
 }
@@ -319,6 +354,23 @@
 }
 .fullScreen .dialogActions {
 	flex-shrink: 0;
+}
+/* A phone on its side: the height goes to what is made. The title is
+ * still read out. */
+@media (max-height: 500px) {
+	:global(html:not(.desktop)) .fullScreen .dialogTitle {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	:global(html:not(.desktop)) .fullScreen .dialog {
+		padding-top: calc(8px + var(--safe-top));
+		padding-bottom: calc(8px + var(--safe-bottom));
+	}
 }
 
 .item {
@@ -481,6 +533,14 @@
 	bottom: auto;
 	padding-block: 4px;
 }
+/* A full-screen editor counts as a layer too, but its foot is its own
+ * (--toast-bottom) and Save is at its top: the message stays below,
+ * unless a sheet or dialog is open over the editor. */
+:global(html:not(.desktop) body:has([data-toast-foot])):not(:has(.scrim))
+	.toast[data-over] {
+	top: auto;
+	bottom: var(--toast-bottom, calc(88px + var(--safe-bottom)));
+}
 .toastAction {
 	font-weight: 800;
 	color: var(--accent-soft);
@@ -492,13 +552,19 @@
 }
 /* A desktop's message is a small one at the foot of the window. */
 :global(html.desktop) .toast {
-	bottom: calc(20px + var(--safe-bottom));
+	bottom: var(--toast-bottom, calc(20px + var(--safe-bottom)));
 	max-width: 420px;
 	padding-block: 8px;
 	padding-inline: 14px 8px;
 	font-size: 13px;
 	font-weight: 550;
 	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+/* Over an editor's sheet, whose choices are at the foot: at the top. */
+:global(html.desktop body:has([data-toast-foot])):has(.scrim)
+	.toast[data-over] {
+	top: calc(var(--bar-h) + 8px);
+	bottom: auto;
 }
 :global(html.desktop) .toastAction {
 	min-height: 0;

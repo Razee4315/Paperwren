@@ -441,11 +441,14 @@ async function sign(page: Page) {
 	await page.mouse.up();
 }
 
-/** Save the editor's copy and return its bytes. */
+/** Save the editor's copy and return its bytes. A question comes first
+ * only when there is something to say. */
 async function saveCopy(page: Page) {
-	await page.getByTestId("fill-save").click();
 	const download = page.waitForEvent("download");
-	await page.getByTestId("fill-save-go").click();
+	await page.getByTestId("fill-save").click();
+	const go = page.getByTestId("fill-save-go");
+	await Promise.race([download, go.waitFor()]);
+	if (await go.isVisible()) await go.click();
 	const file = await download;
 	const path = await file.path();
 	return {
@@ -462,7 +465,6 @@ test.describe("fill & sign", () => {
 		await boot(page, { settings_v2: { theme: "dark" } }, "?desktop&frame");
 		await page.getByTestId("home-tool-sign").click();
 		await addFile(page, "features/form.pdf");
-		await page.getByTestId("tool-go").click();
 		const editor = page.getByTestId("fill-sign");
 		const pages = page.getByTestId("fill-pages");
 		const actions = page.getByTestId("fill-actions");
@@ -531,9 +533,15 @@ test.describe("fill & sign", () => {
 		});
 		await page.setViewportSize({ width: 360, height: 800 });
 		await expect(page.getByTestId("fill-save")).toBeInViewport();
+		// A window as narrow as a phone gets the phone's layout: Save above
+		// the page, the tools under it.
 		const smallPage = await pages.boundingBox();
-		const smallActions = await actions.boundingBox();
-		expect(smallActions?.y).toBe(
+		const smallSave = await page.getByTestId("fill-save").boundingBox();
+		const smallTool = await page.getByTestId("fill-tool-sign").boundingBox();
+		expect(
+			(smallSave?.y ?? 999) + (smallSave?.height ?? 0),
+		).toBeLessThanOrEqual(smallPage?.y ?? 0);
+		expect(smallTool?.y).toBeGreaterThanOrEqual(
 			(smallPage?.y ?? 0) + (smallPage?.height ?? 0),
 		);
 		await page.getByTestId("fill-save").click();
@@ -547,7 +555,6 @@ test.describe("fill & sign", () => {
 		await boot(page, {}, "?desktop");
 		await page.getByTestId("home-tool-sign").click();
 		await addFile(page, "features/form.pdf");
-		await page.getByTestId("tool-go").click();
 		await pickTool(page, "initials");
 		const canvas = page.getByTestId("signature-canvas");
 		const drawLine = async (x: number) => {
@@ -644,7 +651,6 @@ test.describe("fill & sign", () => {
 		await boot(page);
 		await page.getByTestId("home-tool-sign").click();
 		await addFile(page, "features/form.pdf");
-		await page.getByTestId("tool-go").click();
 		await pickTool(page, "initials");
 		// A phone draws on the whole screen: no toggle, nothing to scroll.
 		await expect(page.getByTestId("signature-fullscreen")).toHaveCount(0);
@@ -697,7 +703,6 @@ test.describe("fill & sign", () => {
 		await boot(page);
 		await page.getByTestId("home-tool-sign").click();
 		await addFile(page, "features/form.pdf");
-		await page.getByTestId("tool-go").click();
 		await page.getByTestId("fill-sign-here").click();
 		const canvas = page.getByTestId("signature-canvas");
 		const pixels = () =>
@@ -875,10 +880,11 @@ test.describe("fill & sign", () => {
 		await editor.getByTestId("fill-item-remove").click();
 		await expect(editor.getByTestId("fill-item")).toHaveCount(2);
 
-		// The page on its side is signed with the kept signature.
+		// The page on its side is signed with the same signature: the tool
+		// puts it on the page, and a tap says where.
 		await editor.getByTestId("fill-page").nth(1).scrollIntoViewIfNeeded();
 		await editor.getByTestId("fill-tool-sign").click();
-		await page.getByTestId("signature-kept").first().click();
+		await expect(editor.getByTestId("fill-item")).toHaveCount(3);
 		const second = await editor.getByTestId("fill-page").nth(1).boundingBox();
 		if (!second) throw new Error("no page");
 		await page.mouse.click(
@@ -923,7 +929,6 @@ test.describe("fill & sign", () => {
 		await boot(page, {}, "?desktop");
 		await page.getByTestId("home-tool-sign").click();
 		await addFile(page, "features/form.pdf");
-		await page.getByTestId("tool-go").click();
 		const editor = page.getByTestId("fill-sign");
 		await expect(editor.getByTestId("fill-field")).toHaveCount(5);
 		await page.getByTestId("fill-face-neat").click();
@@ -982,7 +987,6 @@ test.describe("fill & sign", () => {
 		await boot(page, {}, "?desktop");
 		await page.getByTestId("home-tool-sign").click();
 		await addFile(page, "features/form.pdf");
-		await page.getByTestId("tool-go").click();
 		const editor = page.getByTestId("fill-sign");
 		const plan = editor.getByLabel("plan");
 		await expect(plan).toBeVisible();
@@ -1110,7 +1114,6 @@ test.describe("fill & sign by touch", () => {
 		await boot(page);
 		await page.getByTestId("home-tool-sign").click();
 		await addFile(page, "features/form.pdf");
-		await page.getByTestId("tool-go").click();
 		const editor = page.getByTestId("fill-sign");
 		await expect(editor.getByTestId("fill-field")).toHaveCount(5);
 		// Save in the top bar, above the page; the tools below it.
@@ -1163,7 +1166,6 @@ test.describe("fill & sign by touch", () => {
 		await boot(page);
 		await page.getByTestId("home-tool-sign").click();
 		await addFile(page, "features/form.pdf");
-		await page.getByTestId("tool-go").click();
 		const editor = page.getByTestId("fill-sign");
 		await expect(editor.getByTestId("fill-field")).toHaveCount(5);
 		await page.getByTestId("fill-tool-text").click();
@@ -1200,7 +1202,6 @@ test.describe("fill & sign by touch", () => {
 		await boot(page);
 		await page.getByTestId("home-tool-sign").click();
 		await addFile(page, "features/form.pdf");
-		await page.getByTestId("tool-go").click();
 		const editor = page.getByTestId("fill-sign");
 		await expect(editor.getByTestId("fill-field")).toHaveCount(5);
 		await editor.getByTestId("fill-tool-sign").click();
@@ -1257,10 +1258,107 @@ test.describe("fill & sign by touch", () => {
 			el.scrollTop = 0;
 		});
 
-		// Signing again is one tap on "Place another", then one on the page.
-		await editor.getByTestId("fill-again").tap();
+		// Signing again is one tap on the tool, then one on the page.
+		await editor.getByTestId("fill-tool-sign").tap();
+		await expect(items).toHaveCount(2);
 		await page.touchscreen.tap(box.x + box.width / 2, box.y + 450);
 		await expect(items).toHaveCount(2);
+	});
+
+	test("a page that asks for a signature is signed in three taps, and in two the next time", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openFixture(page, "features/form.pdf");
+		// The button says so in words while the page has a place to sign.
+		const button = page.getByTestId("pdf-sign");
+		await expect(button).toHaveText("Sign", { timeout: 20_000 });
+		await button.tap();
+		await sign(page);
+		await page.getByTestId("signature-done").tap();
+		const editor = page.getByTestId("fill-sign");
+		await expect(editor.getByTestId("fill-item")).toHaveCount(1);
+		await expect(editor.getByTestId("fill-sign-here")).toHaveCount(0);
+		// Nothing to ask: Save saves.
+		const saves = async () => {
+			const download = page.waitForEvent("download");
+			await page.getByTestId("fill-save").tap();
+			expect((await download).suggestedFilename()).toBe("form (signed).pdf");
+			await expect(editor).toHaveCount(0);
+		};
+		await saves();
+		// One is kept now: it is on the page at once.
+		await button.tap();
+		await expect(editor.getByTestId("fill-item")).toHaveCount(1);
+		await expect(page.getByTestId("signature-pad")).toHaveCount(0);
+		await saves();
+	});
+
+	test("nothing covers anything in the editor, and the page keeps most of the screen", async ({
+		page,
+	}) => {
+		await boot(page, { settings_v2: { language: "ru" } });
+		await openFixture(page, "features/form.pdf");
+		await expect(page.getByTestId("pdf-sign")).toHaveAttribute(
+			"data-here",
+			"true",
+			{ timeout: 20_000 },
+		);
+		await page.getByTestId("pdf-sign").tap();
+		await sign(page);
+		await page.getByTestId("signature-done").tap();
+		await expect(page.getByTestId("fill-item")).toHaveCount(1);
+		for (const picked of [true, false]) {
+			if (!picked) await page.getByTestId("fill-item-done").tap();
+			for (const [width, height] of [
+				[375, 812],
+				[812, 375],
+				[320, 568],
+				[568, 320],
+			]) {
+				await page.setViewportSize({ width, height });
+				const look = () =>
+					page.getByTestId("fill-sign").evaluate((editor) => {
+						const pages = editor.querySelector('[data-testid="fill-pages"]');
+						if (!pages) return { problems: ["no pages"], share: 0 };
+						const named = [
+							...editor.querySelectorAll("header button, [role=toolbar] > *"),
+							pages,
+						].map((el) => ({
+							name: (el as HTMLElement).dataset.testid ?? el.textContent,
+							box: el.getBoundingClientRect(),
+						}));
+						const problems: string[] = [];
+						named.forEach((a, i) => {
+							if (a.box.left < -1 || a.box.right > innerWidth + 1)
+								problems.push(`${a.name} is off the side`);
+							if (a.box.top < -1 || a.box.bottom > innerHeight + 1)
+								problems.push(`${a.name} is off the end`);
+							for (const b of named.slice(i + 1))
+								if (
+									Math.min(a.box.right, b.box.right) -
+										Math.max(a.box.left, b.box.left) >
+										1 &&
+									Math.min(a.box.bottom, b.box.bottom) -
+										Math.max(a.box.top, b.box.top) >
+										1
+								)
+									problems.push(`${a.name} over ${b.name}`);
+						});
+						const paper = pages.getBoundingClientRect();
+						return {
+							problems,
+							share: (paper.width * paper.height) / (innerWidth * innerHeight),
+						};
+					});
+				await expect
+					.poll(async () => (await look()).problems, {
+						message: `${width}x${height}`,
+					})
+					.toEqual([]);
+				expect((await look()).share).toBeGreaterThan(0.7);
+			}
+		}
 	});
 
 	test("the pad fits a phone on its side, and two fingers draw nothing", async ({
@@ -1270,7 +1368,6 @@ test.describe("fill & sign by touch", () => {
 		await boot(page);
 		await page.getByTestId("home-tool-sign").click();
 		await addFile(page, "features/form.pdf");
-		await page.getByTestId("tool-go").click();
 		await page.getByTestId("fill-tool-sign").click();
 		const pad = page.getByTestId("signature-pad");
 		await expect(page.getByTestId("signature-done")).toBeInViewport();
@@ -1996,7 +2093,6 @@ test.describe("PDF tools", () => {
 		await expect(page.getByTestId("copy-note")).toContainText(
 			"The copy will open without a password",
 		);
-		await page.getByTestId("tool-go").click();
 		const sheet = page.locator('[data-page="0"]');
 		await expect(sheet.locator("canvas[data-drawn]")).toHaveCount(1, {
 			timeout: 20_000,
@@ -2213,12 +2309,53 @@ test("a long file name does not stretch fill & sign past a narrow phone", async 
 	expect((save?.x ?? 999) + (save?.width ?? 0)).toBeLessThanOrEqual(360);
 });
 
+test("the PDF bar keeps every button in view in a narrow window", async ({
+	page,
+}) => {
+	for (const mode of ["", "?desktop", "?desktop&frame"]) {
+		await page.setViewportSize({ width: 412, height: 760 });
+		await boot(page, {}, mode);
+		await openFixture(page, "features/form.pdf");
+		await expect(page.getByTestId("pdf-sign")).toHaveAttribute(
+			"data-here",
+			"true",
+			{ timeout: 20_000 },
+		);
+		for (const width of [412, 360, 320]) {
+			await page.setViewportSize({ width, height: 760 });
+			await expect
+				.poll(
+					() =>
+						page.getByTestId("viewer").evaluate((viewer) => {
+							const frame = document
+								.querySelector('[data-testid="window-controls"]')
+								?.getBoundingClientRect();
+							const end = frame ? frame.left : innerWidth;
+							return [...viewer.querySelectorAll("header button")]
+								.map((el) => ({
+									name: (el as HTMLElement).dataset.testid,
+									box: el.getBoundingClientRect(),
+								}))
+								.filter(
+									({ name, box }) =>
+										name &&
+										box.width > 0 &&
+										(box.left < -1 || box.right > end + 1),
+								)
+								.map(({ name }) => name);
+						}),
+					{ message: `${mode || "phone"} at ${width}` },
+				)
+				.toEqual([]);
+		}
+	}
+});
+
 test("fill & sign starts from the tools too", async ({ page }) => {
 	await boot(page);
 	await openTool(page, "sign");
 	await expect(page.getByTestId("tool-go")).toHaveCount(0);
 	await addFile(page, "features/form.pdf");
-	await page.getByTestId("tool-go").click();
 	const editor = page.getByTestId("fill-sign");
 	await expect(editor.getByTestId("fill-field")).toHaveCount(5);
 	await editor.getByLabel("fullname").fill("Lena");
@@ -2239,7 +2376,6 @@ test("editor keeps window controls separate and nested dialogs keep keyboard foc
 	await boot(page, {}, "?desktop&frame");
 	await openTool(page, "sign");
 	await addFile(page, "features/form.pdf");
-	await page.getByTestId("tool-go").click();
 	const editor = page.getByTestId("fill-sign");
 	await expect(editor.getByTestId("fill-field")).toHaveCount(5);
 	const save = await page.getByTestId("fill-save").boundingBox();
@@ -2314,7 +2450,6 @@ test("kept signatures move to their own keys, each with its own name, and a fail
 	});
 	await page.getByTestId("home-tool-sign").click();
 	await addFile(page, "features/form.pdf");
-	await page.getByTestId("tool-go").click();
 	const editor = page.getByTestId("fill-sign");
 	await expect(editor.getByTestId("fill-field")).toHaveCount(5);
 	// Moved over, nothing lost, and the old value let go.
@@ -2325,24 +2460,22 @@ test("kept signatures move to their own keys, each with its own name, and a fail
 		await page.evaluate(() => localStorage.getItem("paperwren.signatures_v1")),
 	).toBeNull();
 
-	const newSignature = async (typed: string, label?: string) => {
-		await editor.getByTestId("fill-tool-sign").click();
+	const newSignature = async (from: string, typed: string, label?: string) => {
+		await editor.getByTestId(from).click();
 		await page.getByTestId("signature-new").click();
 		await page.getByTestId("signature-type").click();
 		await page.getByTestId("signature-name").fill(typed);
 		if (label) await page.getByTestId("signature-label").fill(label);
 		await page.getByTestId("signature-done").click();
 		await expect(page.getByTestId("signature-pad")).toHaveCount(0);
-		await page
-			.getByTestId("fill-guidance")
-			.getByRole("button", { name: "Cancel", exact: true })
-			.click();
+		await expect(editor.getByTestId("fill-item")).toHaveCount(1);
 	};
-	await newSignature("Ayesha Khan", "Work");
+	await newSignature("fill-tool-sign", "Ayesha Khan", "Work");
 	// Past the old limit of 6: none is dropped.
 	await expect.poll(async () => (await keptSignatures(page)).length).toBe(7);
 	expect((await keptSignatures(page))[0].name).toBe("Work");
-	await editor.getByTestId("fill-tool-sign").click();
+	// It is on the page; "Change" shows them all.
+	await editor.getByTestId("fill-change").click();
 	const kept = page.getByTestId("signature-kept");
 	await expect(kept).toHaveCount(7);
 	// Each by its own name: the one given, or its place.
@@ -2385,11 +2518,11 @@ test("kept signatures move to their own keys, each with its own name, and a fail
 			return set.call(this, key, value);
 		};
 	});
-	await newSignature("Lena Park");
+	await newSignature("fill-change", "Lena Park");
 	await expect(page.getByTestId("toast")).toContainText(
 		"Couldn't keep it on this device",
 	);
-	await editor.getByTestId("fill-tool-sign").click();
+	await editor.getByTestId("fill-change").click();
 	await expect(kept).toHaveCount(6);
 });
 
@@ -2410,7 +2543,6 @@ test("a full list of signatures says how to make room, and the chooser can be se
 	await boot(page, storage);
 	await page.getByTestId("home-tool-sign").click();
 	await addFile(page, "features/form.pdf");
-	await page.getByTestId("tool-go").click();
 	const editor = page.getByTestId("fill-sign");
 	await expect(editor.getByTestId("fill-field")).toHaveCount(5);
 	await editor.getByTestId("fill-tool-sign").click();
@@ -2447,10 +2579,6 @@ test("a full list of signatures says how to make room, and the chooser can be se
 		),
 	).toHaveLength(50);
 	// Initials have room of their own.
-	await page
-		.getByTestId("fill-guidance")
-		.getByRole("button", { name: "Cancel", exact: true })
-		.click();
 	await pickTool(page, "initials");
 	await expect(page.getByTestId("signature-pad")).toBeVisible();
 	await expect(page.getByTestId("signature-full")).toHaveCount(0);
@@ -2777,7 +2905,6 @@ async function openForm(page: Page, fixture = "features/form.pdf") {
 	await boot(page, {}, "?desktop");
 	await openTool(page, "sign");
 	await addFile(page, fixture);
-	await page.getByTestId("tool-go").click();
 	const editor = page.getByTestId("fill-sign");
 	await expect(editor).toBeVisible();
 	return editor;
@@ -3112,7 +3239,7 @@ test.describe("sign with a digital ID", () => {
 		);
 		await expect(item).toHaveCount(1);
 		// One at a time: placing again moves it, never adds a second.
-		await expect(page.getByTestId("fill-again")).toHaveCount(0);
+		await expect(page.getByTestId("fill-change")).toHaveCount(0);
 		const placed = await placedBox(page, 1);
 		const saved = await saveCopy(page);
 		emit("e2e-rotated-p256", saved.bytes);
@@ -3235,7 +3362,6 @@ test.describe("sign with a digital ID", () => {
 		await boot(page, {}, "?desktop");
 		await openTool(page, "sign");
 		await addFile(page, linearized(), "web.pdf");
-		await page.getByTestId("tool-go").click();
 		await expect(page.getByTestId("fill-sign")).toBeVisible();
 		await chooseDigitalId(page);
 		await page.getByTestId("digital-id-invisible").click();
@@ -3269,7 +3395,6 @@ test.describe("sign with a digital ID", () => {
 		await page.getByTestId("tools-back").click();
 		await page.getByTestId("tool-sign").click();
 		await addFile(page, "digital-id/certified-nochanges.pdf");
-		await page.getByTestId("tool-go").click();
 		await nextDigitalId(page, "rsa-aes256.p12");
 		await page.getByTestId("fill-tool-digital").click();
 		await expect(page.getByTestId("digital-id-problem-text")).toHaveText(
@@ -3294,7 +3419,6 @@ test.describe("sign with a digital ID", () => {
 		await page.getByTestId("tool-password").fill("wren");
 		await page.getByTestId("tool-unlock").click();
 		await expect(page.getByTestId("tool-file")).toHaveCount(1);
-		await page.getByTestId("tool-go").click();
 		await expect(page.getByTestId("fill-tool-digital")).toHaveAttribute(
 			"aria-disabled",
 			"true",

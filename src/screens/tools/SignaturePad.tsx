@@ -31,6 +31,15 @@ import {
 import "@/styles/signature-fonts.css";
 import { InkChoice } from "./InkChoice";
 import s from "./Tools.module.css";
+import {
+	type PenSample,
+	type PenStroke,
+	WIDEST,
+	addSample,
+	drawPieces,
+	drawStrokes,
+	drawTail,
+} from "./penStroke";
 import { MAX_WIDTH, canvasOf, cut, pickPicture, pixelsOf } from "./pictures";
 
 type Way = "draw" | "type" | "photo";
@@ -54,48 +63,11 @@ const INKS = [BLACK_INK, BLUE_INK];
 const PICTURE_NOT_CERTIFICATE = msg(
 	"This adds a picture of your signature, not a digital certificate.",
 );
-/** Pixels per CSS pixel the pad draws at, for a sharp signature. */
-const DENSITY = 2;
-
-type Stroke = { points: Array<[number, number]>; width: number };
-type View = { scale: number; x: number; y: number };
-
-/** Draw from the original points, so previews and exports keep the same ink. */
-function paint(
-	canvas: HTMLCanvasElement,
-	strokes: Stroke[],
-	ink: string,
-	view: View,
-) {
-	const ctx = canvas.getContext("2d");
-	if (!ctx) return;
-	ctx.clearRect(0, 0, canvas.width, canvas.height);
-	ctx.strokeStyle = ink;
-	ctx.lineCap = "round";
-	ctx.lineJoin = "round";
-	for (const { points: line, width } of strokes) {
-		ctx.lineWidth = width * view.scale;
-		const at = (i: number) =>
-			[
-				line[i][0] * view.scale + view.x,
-				line[i][1] * view.scale + view.y,
-			] as const;
-		ctx.beginPath();
-		const [x0, y0] = at(0);
-		ctx.moveTo(x0, y0);
-		if (line.length === 1) ctx.lineTo(x0 + 0.01 * view.scale, y0);
-		for (let i = 1; i < line.length - 1; i++) {
-			const [x, y] = at(i);
-			const [nx, ny] = at(i + 1);
-			ctx.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
-		}
-		if (line.length > 1) {
-			const [x, y] = at(line.length - 1);
-			ctx.lineTo(x, y);
-		}
-		ctx.stroke();
-	}
-}
+/** Canvas pixels per CSS pixel: the screen's own, so the line is as
+ * sharp as the words round it; at least 2, at most 3. */
+const density = () => between(2, window.devicePixelRatio || 1, 3);
+const between = (low: number, n: number, high: number) =>
+	Math.max(low, Math.min(high, n));
 
 /**
  * Make a signature: draw it with a finger, a pen or the mouse; type it
@@ -172,8 +144,21 @@ export function SignaturePad({
 		setRead(readPicture(pixelsOf(out)));
 	};
 	const pad = useRef<HTMLCanvasElement>(null);
-	const strokes = useRef<Stroke[]>([]);
-	const undone = useRef<Stroke[]>([]);
+	/** Over the pad: the end of the line being drawn, a frame at a time. */
+	const wet = useRef<HTMLCanvasElement>(null);
+	const strokes = useRef<PenStroke[]>([]);
+	const undone = useRef<PenStroke[]>([]);
+	// The stroke in hand: where the pad is (read once, as it begins), the
+	// last thing the pointer said, how much of it is on the pad, and the
+	// frame asked for.
+	const drawing = useRef<{
+		box: DOMRect;
+		last: PenSample | null;
+		next: number;
+		ahead: Array<[number, number]>;
+		frame: number;
+		tail: [number, number, number, number] | null;
+	} | null>(null);
 	const activePointer = useRef<number | null>(null);
 	// A second finger came down while drawing: the stroke is dropped and
 	// nothing more is drawn until the fingers are lifted.
@@ -202,7 +187,7 @@ export function SignaturePad({
 			let right = baseSize.current.w;
 			let bottom = baseSize.current.h;
 			for (const line of [...strokes.current, ...undone.current]) {
-				const margin = line.width / 2 + 2;
+				const margin = (line.width * WIDEST) / 2 + 2;
 				for (const [x, y] of line.points) {
 					left = Math.min(left, x - margin);
 					top = Math.min(top, y - margin);
@@ -219,8 +204,16 @@ export function SignaturePad({
 				x: (box.width - (right - left) * scale) / 2 - left * scale,
 				y: (box.height - (bottom - top) * scale) / 2 - top * scale,
 			};
-			canvas.width = Math.round(box.width * DENSITY);
-			canvas.height = Math.round(box.height * DENSITY);
+			dense.current = density();
+			for (const each of [canvas, wet.current]) {
+				if (!each) continue;
+				each.width = Math.round(box.width * dense.current);
+				each.height = Math.round(box.height * dense.current);
+			}
+			if (drawing.current) {
+				drawing.current.box = box;
+				drawing.current.tail = null;
+			}
 			redraw();
 		};
 		fit();
@@ -229,27 +222,99 @@ export function SignaturePad({
 		return () => ro.disconnect();
 	}, [way, ink]);
 
+	/** Canvas pixels per CSS pixel the pad was last sized at. */
+	const dense = useRef(2);
+	const onCanvas = () => ({
+		scale: view.current.scale * dense.current,
+		x: view.current.x * dense.current,
+		y: view.current.y * dense.current,
+	});
+	const dryTail = () => {
+		const d = drawing.current;
+		if (!d?.tail) return;
+		wet.current?.getContext("2d")?.clearRect(...d.tail);
+		d.tail = null;
+	};
 	const redraw = () => {
 		const canvas = pad.current;
-		if (canvas)
-			paint(canvas, strokes.current, ink, {
-				scale: view.current.scale * DENSITY,
-				x: view.current.x * DENSITY,
-				y: view.current.y * DENSITY,
-			});
+		if (!canvas) return;
+		dryTail();
+		drawStrokes(canvas, strokes.current, ink, onCanvas());
+		if (drawing.current)
+			drawing.current.next = Math.max(
+				1,
+				(strokes.current.at(-1)?.points.length ?? 0) - 1,
+			);
 	};
 
-	const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
-		const box = e.currentTarget.getBoundingClientRect();
+	const sampleOf = (e: PointerEvent): PenSample => ({
+		x: e.clientX,
+		y: e.clientY,
+		at: e.timeStamp,
+		pressure: e.pressure,
+		kind: e.pointerType,
+	});
+	/** Where on the drawing plane a spot of the screen is. */
+	const place = ({ x, y }: { x: number; y: number }): [number, number] => {
+		const box = drawing.current?.box;
+		if (!box) return [0, 0];
 		return [
-			(Math.max(0, Math.min(box.width, e.clientX - box.left)) -
-				view.current.x) /
+			(between(0, x - box.left, box.width) - view.current.x) /
 				view.current.scale,
-			(Math.max(0, Math.min(box.height, e.clientY - box.top)) -
-				view.current.y) /
+			(between(0, y - box.top, box.height) - view.current.y) /
 				view.current.scale,
-		] as [number, number];
+		];
 	};
+	/** Add everything the pointer did since the last event: a screen reads
+	 * a finger more often than it is redrawn. */
+	const follow = (e: PointerEvent) => {
+		const d = drawing.current;
+		const stroke = strokes.current.at(-1);
+		if (!d || !stroke) return;
+		const all = e.getCoalescedEvents?.() ?? [];
+		for (const event of all.length ? all : [e]) {
+			const sample = sampleOf(event);
+			if (addSample(stroke, sample, d.last, place)) d.last = sample;
+		}
+	};
+	/** Once a frame: the pieces that are new, and the end of the line up to
+	 * where the pen will be when the frame is seen. */
+	const drawFrame = () => {
+		const d = drawing.current;
+		const stroke = strokes.current.at(-1);
+		const ctx = pad.current?.getContext("2d");
+		const over = wet.current?.getContext("2d");
+		if (!d) return;
+		d.frame = 0;
+		if (!stroke || !ctx || !over || dropped.current) return;
+		d.next = drawPieces(ctx, stroke, ink, onCanvas(), d.next);
+		dryTail();
+		d.tail = drawTail(over, stroke, ink, onCanvas(), d.ahead);
+		// A pen that stops is not ahead of itself: drawn again without.
+		if (d.ahead.length) {
+			d.ahead = [];
+			d.frame = requestAnimationFrame(drawFrame);
+		}
+	};
+	const askFrame = () => {
+		const d = drawing.current;
+		if (d && !d.frame) d.frame = requestAnimationFrame(drawFrame);
+	};
+	/** The pen lifted, or was taken away: the line drawn whole. */
+	const lift = () => {
+		const d = drawing.current;
+		if (!d) return;
+		cancelAnimationFrame(d.frame);
+		redraw();
+		drawing.current = null;
+	};
+	useEffect(
+		() => () => {
+			if (drawing.current) cancelAnimationFrame(drawing.current.frame);
+			drawing.current = null;
+		},
+		[],
+	);
 
 	const tabsId = useId();
 	const pickingPhoto = useRef(false);
@@ -308,7 +373,7 @@ export function SignaturePad({
 			const canvas = document.createElement("canvas");
 			canvas.width = Math.max(1, Math.ceil((right - left) * scale));
 			canvas.height = Math.max(1, Math.ceil((bottom - top) * scale));
-			paint(canvas, strokes.current, ink, {
+			drawStrokes(canvas, strokes.current, ink, {
 				scale,
 				x: -left * scale,
 				y: -top * scale,
@@ -585,7 +650,7 @@ export function SignaturePad({
 											dropped.current = true;
 											strokes.current.pop();
 											setDrawn(strokes.current.length > 0);
-											redraw();
+											lift();
 										}
 										return;
 									}
@@ -595,30 +660,56 @@ export function SignaturePad({
 									e.currentTarget.setPointerCapture(e.pointerId);
 									undone.current = [];
 									setCanRedo(false);
-									strokes.current.push({
-										points: [point(e)],
-										// Width lives in the same drawing plane as the points:
-										// expanding the pad must not make new strokes thinner.
-										width: penWidth,
-									});
+									drawing.current = {
+										box: e.currentTarget.getBoundingClientRect(),
+										last: null,
+										next: 1,
+										ahead: [],
+										frame: 0,
+										tail: null,
+									};
+									// Width lives in the same drawing plane as the points:
+									// expanding the pad must not make new strokes thinner.
+									strokes.current.push({ points: [], width: penWidth });
+									follow(e.nativeEvent);
 									setDrawn(true);
-									redraw();
+									askFrame();
 								}}
 								onPointerMove={(e) => {
+									const d = drawing.current;
+									if (
+										!d ||
+										activePointer.current !== e.pointerId ||
+										dropped.current
+									)
+										return;
+									follow(e.nativeEvent);
+									// One step ahead only: further is a guess that shows.
+									d.ahead = (e.nativeEvent.getPredictedEvents?.() ?? [])
+										.slice(0, 1)
+										.map((next) => place({ x: next.clientX, y: next.clientY }));
+									askFrame();
+								}}
+								onPointerUp={(e) => {
 									if (activePointer.current !== e.pointerId || dropped.current)
 										return;
-									strokes.current[strokes.current.length - 1]?.points.push(
-										point(e),
-									);
-									redraw();
+									follow(e.nativeEvent);
+									lift();
 								}}
 								onLostPointerCapture={(e) => {
-									if (activePointer.current === e.pointerId)
-										activePointer.current = null;
+									if (activePointer.current !== e.pointerId) return;
+									activePointer.current = null;
+									lift();
 								}}
 								data-testid="signature-canvas"
 							/>
+							<canvas ref={wet} className={s.padWet} />
 							<span className={s.padLine} aria-hidden="true" />
+							{!drawn && (
+								<span className={s.padHint} aria-hidden="true">
+									{initials ? t("Your initials") : t("Sign here")}
+								</span>
+							)}
 						</div>
 						<div
 							className={s.padTools}
@@ -830,7 +921,7 @@ export function SignaturePad({
 										value={name}
 										maxLength={MAX_NAME}
 										// Shown only when the label is hidden: a phone on its side.
-										placeholder={t("Name (optional)")}
+										placeholder={t("Name")}
 										spellCheck={false}
 										autoComplete="off"
 										data-no-focus=""

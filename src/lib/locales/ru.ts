@@ -1235,7 +1235,6 @@ export const ru: Table = {
 		"Веб-движок этого телефона (Android System WebView) устарел, поэтому файл не удалось показать. Обновите его в магазине приложений (на телефонах Huawei обновите Huawei WebView в AppGallery) и попробуйте снова.",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"Веб-движок этого телефона устарел. Обновите Android System WebView (Huawei WebView на телефонах Huawei) и попробуйте снова.",
-	"Place another": "Поставить ещё",
 	"File in use": "Файл занят",
 	"Unavailable · click to locate": "Недоступен · нажмите, чтобы найти",
 	"Nothing to crop on these pages": "На этих страницах нечего обрезать",
@@ -1643,4 +1642,10 @@ export const ru: Table = {
 	"Sign, scan and mark up": "Подписи, сканы и пометки",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"Заполните форму и подпишите её. Превратите бумагу в чистый PDF с помощью камеры. Выделяйте слова и добавляйте заметки.",
+	Sign: "Подписать",
+	Change: "Заменить",
+	"Drag it into place, or tap where it should go.":
+		"Перетащите на место или коснитесь нужного места.",
+	"Drag to move, pull the corner to resize.":
+		"Тяните, чтобы двигать; за угол, чтобы менять размер.",
 };

@@ -1230,7 +1230,6 @@ export const ar: Table = {
 		"محرّك الويب في هذا الهاتف (Android System WebView) قديم، لذا تعذّر عرض هذا الملف. حدّثه من متجر التطبيقات (على هواتف Huawei حدّث Huawei WebView من AppGallery)، ثم حاول مجددًا.",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"محرّك الويب في هذا الهاتف قديم. حدّث Android System WebView (أو Huawei WebView على هواتف Huawei)، ثم حاول مجددًا.",
-	"Place another": "ضع واحدًا آخر",
 	"File in use": "الملف قيد الاستخدام",
 	"Unavailable · click to locate": "غير متاح · انقر لتحديد موقعه",
 	"Nothing to crop on these pages": "لا شيء لقصّه في هذه الصفحات",
@@ -1633,4 +1632,9 @@ export const ar: Table = {
 	"Sign, scan and mark up": "وقّع وامسح ضوئيًا وضع علامات",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"املأ نموذجًا ووقّعه. حوّل الورق إلى ملف PDF نظيف بالكاميرا. ميّز الكلمات وأضف ملاحظات.",
+	Sign: "توقيع",
+	Change: "تغيير",
+	"Drag it into place, or tap where it should go.":
+		"اسحبه إلى مكانه، أو انقر حيث تريده.",
+	"Drag to move, pull the corner to resize.": "اسحب للنقل، والزاوية للحجم.",
 };

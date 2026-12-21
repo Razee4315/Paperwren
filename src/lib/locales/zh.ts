@@ -1100,7 +1100,6 @@ export const zh: Table = {
 		"此手机的网页引擎（Android System WebView）版本过旧，无法显示此文件。请在应用商店中更新它（华为手机请在应用市场更新华为 WebView），然后重试。",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"此手机的网页引擎版本过旧。请更新 Android System WebView（华为手机请更新华为 WebView），然后重试。",
-	"Place another": "再放一个",
 	"File in use": "文件正在使用",
 	"Unavailable · click to locate": "不可用 · 点击以查找",
 	"Nothing to crop on these pages": "这些页面没有可裁剪的边距",
@@ -1478,4 +1477,9 @@ export const zh: Table = {
 	"Sign, scan and mark up": "签名、扫描、标注",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"填写表单并签名。用相机把纸张变成干净的 PDF。高亮文字，添加注释。",
+	Sign: "签名",
+	Change: "更换",
+	"Drag it into place, or tap where it should go.":
+		"拖到合适的位置，或点按要放的地方。",
+	"Drag to move, pull the corner to resize.": "拖动可移动，拖角可缩放。",
 };

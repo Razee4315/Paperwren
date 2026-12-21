@@ -63,7 +63,6 @@ import {
 	MessageSquare,
 	MessageSquareText,
 	Paperclip,
-	PenLine,
 	RotateCcw,
 	RotateCw,
 	ScanText,
@@ -105,6 +104,7 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from "react";
 import { PageJump, PasswordDialog } from "./Dialogs";
 import { ViewerFileContext } from "./FileMenu";
@@ -229,6 +229,15 @@ type Spot = { page: number; top: number; left: number };
 const TRAIL_MAX = 50;
 /** How long "Back to page 3" stays on show after a link is followed. */
 const TRAIL_HINT_MS = 8000;
+/** A desktop window too narrow for the page and the zoom in the bar
+ * beside its buttons: they go to the foot, as on a phone. */
+const SLIM = "(max-width: 699px)";
+function onSlimChange(then: () => void) {
+	const query = window.matchMedia?.(SLIM);
+	query?.addEventListener("change", then);
+	return () => query?.removeEventListener("change", then);
+}
+const slimWindow = () => isDesktop && !!window.matchMedia?.(SLIM).matches;
 /** The largest bitmap a page is drawn into before pdf.js stretches a
  * smaller one. A desktop has the memory for sharp pages at high zoom.
  * A phone is held to 2 MP (8 MB a page), which covers native fit-width
@@ -470,6 +479,8 @@ export default function PdfView({
 	// filling in its form.
 	const [rights, setRights] = useState({ mark: true, fill: true });
 	const [filling, setFilling] = useState(false);
+	const [signNow, setSignNow] = useState(false);
+	const slim = useSyncExternalStore(onSlimChange, slimWindow);
 	const [markingUp, setMarkingUp] = useState<MarkTool | null>(null);
 	const [viewOpen, setViewOpen] = useState(false);
 	// The password the reader opened it with, held for saving copies.
@@ -2390,12 +2401,18 @@ export default function PdfView({
 		savingPage.current = false;
 	};
 
+	/** Open Fill & sign at this page; `now` asks for the signature too. */
+	const fillAndSign = (now = false) => {
+		setFillFrom(page - 1);
+		setSignNow(now);
+		setFilling(true);
+	};
 	const pdfMenu = (close: () => void) => (
 		<>
 			{/* What can be done with it: tiles, so the menu stays short. */}
 			<SheetTiles>
 				<SheetTile
-					icon={<PenLine size={20} />}
+					icon={<Signature size={20} />}
 					disabled={!rights.fill}
 					hint={
 						rights.fill
@@ -2404,8 +2421,7 @@ export default function PdfView({
 					}
 					onClick={() => {
 						close();
-						setFillFrom(page - 1);
-						setFilling(true);
+						fillAndSign();
 					}}
 					testId="pdf-fill-sign"
 				>
@@ -3005,8 +3021,28 @@ export default function PdfView({
 		...percentPresets(ZOOM_LEVELS, preset ? 0 : scale, (z) => zoomTo(z)),
 	];
 
+	// On a page with a place to sign, the button says so in words and
+	// starts there: nothing has to lie over the page to offer it.
+	const signHere = offer === "sign" && rights.mark;
 	const actions = (
 		<>
+			{rights.fill && (
+				<button
+					type="button"
+					className={s.signButton}
+					data-here={signHere || undefined}
+					aria-label={signHere ? t("Sign") : t("Fill & sign")}
+					title={
+						signHere ? t("This page has a place to sign.") : t("Fill & sign")
+					}
+					onClick={() => fillAndSign(signHere)}
+					disabled={status !== "ready"}
+					data-testid="pdf-sign"
+				>
+					<Signature size={20} aria-hidden="true" />
+					{signHere && <span>{t("Sign")}</span>}
+				</button>
+			)}
 			{rights.mark && (
 				<IconButton
 					label={t("Mark up")}
@@ -3014,7 +3050,7 @@ export default function PdfView({
 					disabled={status !== "ready"}
 					data-testid="pdf-mark-button"
 				>
-					<PenLine size={20} />
+					<Highlighter size={20} />
 				</IconButton>
 			)}
 			<IconButton
@@ -3079,7 +3115,12 @@ export default function PdfView({
 					hud={hud}
 					progressOf={container}
 					actions={actions}
-					pager={pager}
+					pager={slim ? undefined : pager}
+					bottom={
+						slim && pager ? (
+							<div className={s.slimPager}>{pager}</div>
+						) : undefined
+					}
 					side={side}
 					sideFocus={sideFocus}
 					details={details}
@@ -3162,38 +3203,24 @@ export default function PdfView({
 						</button>
 					)}
 
-					{offer &&
+					{offer === "scan" &&
 						!refused.includes(offer) &&
 						!findOpen &&
 						status === "ready" && (
-							<div className={s.scanOffer} data-testid={`${offer}-offer`}>
-								{offer === "scan" ? (
-									<ScanText size={18} aria-hidden="true" />
-								) : (
-									<Signature size={18} aria-hidden="true" />
-								)}
-								<span>
-									{offer === "scan"
-										? t("This page is a scan.")
-										: t("This page has a place to sign.")}
-								</span>
+							<div className={s.scanOffer} data-testid="scan-offer">
+								<ScanText size={18} aria-hidden="true" />
+								<span>{t("This page is a scan.")}</span>
 								<Button
 									variant="secondary"
-									onClick={() => {
-										if (offer === "scan") setReadingText(true);
-										else {
-											setFillFrom(page - 1);
-											setFilling(true);
-										}
-									}}
-									data-testid={`${offer}-offer-go`}
+									onClick={() => setReadingText(true)}
+									data-testid="scan-offer-go"
 								>
-									{offer === "scan" ? t("Read its text") : t("Fill & sign")}
+									{t("Read its text")}
 								</Button>
 								<IconButton
 									label={t("Close")}
 									onClick={() => setRefused((list) => [...list, offer])}
-									data-testid={`${offer}-offer-close`}
+									data-testid="scan-offer-close"
 								>
 									<X size={16} />
 								</IconButton>
@@ -3279,6 +3306,7 @@ export default function PdfView({
 								signed={signed}
 								protection={protection}
 								startPage={fillFrom}
+								signNow={signNow}
 								onClose={() => setFilling(false)}
 								onSaved={(saved, size) =>
 									announceSaved(saved, file?.openOver, size)

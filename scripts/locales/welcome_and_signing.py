@@ -1,9 +1,11 @@
-"""The three-slide welcome. Same language order as strings.py, and
+"""The three-slide welcome, and signing with fewer steps. Same language order as strings.py, and
 Turkish last."""
 
-# No longer used: the four-slide welcome's own words.
+# No longer used: the four-slide welcome's own words, and the button that
+# placed a signature again (its tool does that).
 RETIRED = {
     "Offline",
+    "Place another",
     "No accounts",
     "No ads",
     "Private by design",
@@ -31,4 +33,26 @@ ROWS = [
      "Заполните форму и подпишите её. Превратите бумагу в чистый PDF с помощью камеры. Выделяйте слова и добавляйте заметки.",
      "Preencha um formulário e assine. Transforme papel em um PDF limpo com a câmera. Destaque palavras e adicione notas.",
      "Formu doldurun ve imzalayın. Kağıdı kameranızla temiz bir PDF'ye dönüştürün. Kelimeleri vurgulayın ve not ekleyin."),
+    ("Sign", "دستخط کریں", "توقيع", "签名", "हस्ताक्षर करें", "Firmar", "Signer", "Подписать", "Assinar", "İmzala"),
+    ("Change", "بدلیں", "تغيير", "更换", "बदलें", "Cambiar", "Changer", "Заменить", "Trocar", "Değiştir"),
+    ("Drag it into place, or tap where it should go.",
+     "اسے کھینچ کر جگہ پر رکھیں، یا جہاں چاہیے وہاں ٹیپ کریں۔",
+     "اسحبه إلى مكانه، أو انقر حيث تريده.",
+     "拖到合适的位置，或点按要放的地方。",
+     "इसे खींचकर जगह पर रखें, या जहाँ चाहिए वहाँ टैप करें।",
+     "Arrástralo a su sitio o toca donde deba ir.",
+     "Faites-le glisser à sa place ou touchez l'endroit voulu.",
+     "Перетащите на место или коснитесь нужного места.",
+     "Arraste até o lugar ou toque onde deve ficar.",
+     "Yerine sürükleyin veya olması gereken yere dokunun."),
+    ("Drag to move, pull the corner to resize.",
+     "جگہ بدلنے کو کھینچیں، سائز کو کونا۔",
+     "اسحب للنقل، والزاوية للحجم.",
+     "拖动可移动，拖角可缩放。",
+     "जगह बदलने को खींचें, आकार को कोना।",
+     "Arrastra para mover; la esquina, para el tamaño.",
+     "Glissez pour déplacer, tirez le coin pour la taille.",
+     "Тяните, чтобы двигать; за угол, чтобы менять размер.",
+     "Arraste para mover; o canto muda o tamanho.",
+     "Taşımak için sürükleyin, boyut için köşeyi çekin."),
 ]

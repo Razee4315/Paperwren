@@ -1206,7 +1206,6 @@ export const es: Table = {
 		"El motor web de este teléfono (Android System WebView) está desactualizado, así que no se pudo mostrar este archivo. Actualízalo desde tu tienda de aplicaciones (en teléfonos Huawei, actualiza Huawei WebView en AppGallery) y vuelve a intentarlo.",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"El motor web de este teléfono está desactualizado. Actualiza Android System WebView (Huawei WebView en teléfonos Huawei) y vuelve a intentarlo.",
-	"Place another": "Colocar otra",
 	"File in use": "Archivo en uso",
 	"Unavailable · click to locate": "No disponible · haz clic para buscarlo",
 	"Nothing to crop on these pages": "No hay nada que recortar en estas páginas",
@@ -1603,4 +1602,10 @@ export const es: Table = {
 	"Sign, scan and mark up": "Firma, escanea y marca",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"Rellena un formulario y fírmalo. Convierte papel en un PDF limpio con la cámara. Resalta palabras y añade notas.",
+	Sign: "Firmar",
+	Change: "Cambiar",
+	"Drag it into place, or tap where it should go.":
+		"Arrástralo a su sitio o toca donde deba ir.",
+	"Drag to move, pull the corner to resize.":
+		"Arrastra para mover; la esquina, para el tamaño.",
 };

@@ -1191,7 +1191,6 @@ export const tr: Table = {
 		"Bu telefonun web motoru (Android System WebView) güncel değil, bu yüzden dosya gösterilemedi. Uygulama mağazanızdan güncelleyin (Huawei telefonlarda AppGallery'den Huawei WebView'ı güncelleyin) ve yeniden deneyin.",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"Bu telefonun web motoru güncel değil. Android System WebView'ı (Huawei telefonlarda Huawei WebView'ı) güncelleyin ve yeniden deneyin.",
-	"Place another": "Başka yerleştir",
 	"File in use": "Dosya kullanımda",
 	"Unavailable · click to locate": "Kullanılamıyor · bulmak için tıklayın",
 	"Nothing to crop on these pages": "Bu sayfalarda kırpılacak bir şey yok",
@@ -1591,4 +1590,10 @@ export const tr: Table = {
 	"Sign, scan and mark up": "İmzala, tara ve işaretle",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"Formu doldurun ve imzalayın. Kağıdı kameranızla temiz bir PDF'ye dönüştürün. Kelimeleri vurgulayın ve not ekleyin.",
+	Sign: "İmzala",
+	Change: "Değiştir",
+	"Drag it into place, or tap where it should go.":
+		"Yerine sürükleyin veya olması gereken yere dokunun.",
+	"Drag to move, pull the corner to resize.":
+		"Taşımak için sürükleyin, boyut için köşeyi çekin.",
 };

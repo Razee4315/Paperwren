@@ -40,7 +40,10 @@
 	line-height: 1.25;
 }
 .fillTitle strong {
+	overflow: hidden;
 	font-size: 15px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .fillTitle span {
 	overflow: hidden;
@@ -117,6 +120,45 @@
 }
 .fillHint > svg {
 	flex-shrink: 0;
+}
+/* Not enough width for the words, the ink and the faces in one row: two,
+ * rather than any of them past the edge. */
+@media (max-width: 999px) {
+	.signFill .fillHint {
+		flex-wrap: wrap;
+	}
+	.signFill .fillHint > p[aria-live]:first-of-type {
+		flex: 1 1 130px;
+		min-width: 0;
+	}
+	.signFill .fillInk,
+	.signFill .fillFaces {
+		margin-block: 0;
+	}
+	.signFill .fillFaces {
+		flex-shrink: 1;
+		flex-wrap: wrap;
+	}
+	.signFill .saveStatus {
+		display: none;
+	}
+	/* Every tool in one row, a long name on two lines. */
+	.signFill .toolbar {
+		gap: 2px;
+	}
+	.signFill:not([data-compact]) .tool {
+		flex: 0 1 auto;
+		min-width: 0;
+		padding-inline: 6px;
+		line-height: 1.15;
+		text-align: start;
+	}
+	.signFill:not([data-compact]) .toolbar {
+		justify-content: space-between;
+	}
+	.signFill .tool svg {
+		flex-shrink: 0;
+	}
 }
 /* The ink for text and marks, small enough to keep the hint row's
  * height. */
@@ -433,13 +475,15 @@
 	 * it drags the mark. */
 	touch-action: pan-x pan-y;
 	user-select: none;
+	transform-origin: 0 0;
 	animation: pw-settle var(--t-slow) var(--ease);
 }
 .item:active {
 	cursor: grabbing;
 }
 .item[data-selected] {
-	outline: 1.5px dashed var(--accent);
+	/* Being resized it is scaled whole (--scale): its edge is not. */
+	outline: calc(1.5px / var(--scale, 1)) dashed var(--accent);
 	outline-offset: 2px;
 	touch-action: none;
 }
@@ -485,12 +529,12 @@
 }
 .itemRemove {
 	position: absolute;
-	top: -30px;
-	inset-inline-end: -6px;
+	top: -34px;
+	inset-inline-end: -10px;
 	display: grid;
 	place-items: center;
-	width: 26px;
-	height: 26px;
+	width: 28px;
+	height: 28px;
 	border: 1px solid var(--surface);
 	border-radius: 50%;
 	background: var(--danger);
@@ -498,15 +542,36 @@
 }
 .itemSize {
 	position: absolute;
-	right: -9px;
-	bottom: -9px;
-	width: 18px;
-	height: 18px;
-	border: 2px solid var(--surface);
+	right: -11px;
+	bottom: -11px;
+	width: 22px;
+	height: 22px;
+	border: 3px solid var(--surface);
 	border-radius: 50%;
 	background: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
 	cursor: nwse-resize;
 	touch-action: none;
+	transform: scale(calc(1 / var(--scale, 1)));
+}
+/* A finger needs about 44px: more of it away from the mark than on it,
+ * so a small mark can still be held to move it. */
+@media (pointer: coarse) {
+	.itemSize::after {
+		content: "";
+		position: absolute;
+		inset: -6px -20px -20px -6px;
+	}
+	.itemRemove::after {
+		content: "";
+		position: absolute;
+		inset: -14px -12px -4px;
+	}
+	.item[data-selected]::before {
+		content: "";
+		position: absolute;
+		inset: -12px;
+	}
 }
 
 /* ---------- The signature pad ---------- */
@@ -668,7 +733,7 @@
 @media (max-height: 500px) {
 	.drawSheet {
 		display: grid;
-		grid-template-columns: minmax(180px, auto) auto minmax(0, 1fr);
+		grid-template-columns: minmax(min(240px, 46%), auto) auto minmax(0, 1fr);
 		grid-template-rows: auto minmax(0, 1fr) auto;
 		grid-template-areas: "tabs head head" "pad pad pad" "tools keep keep";
 		gap: 8px 12px;
@@ -684,7 +749,12 @@
 	.drawSheet .padSurface {
 		margin: 0;
 	}
+	.drawSheet .padHint {
+		top: calc(72% + 2px);
+		font-size: 13px;
+	}
 	.drawSheet .padTools {
+		grid-template-columns: 44px 44px auto;
 		margin: 0;
 	}
 	.drawSheet .keepRow {
@@ -723,6 +793,16 @@
 	}
 	.drawSheet .hint {
 		display: none;
+	}
+}
+/* The smallest phones on their side: the choice to keep it needs the
+ * name's room. Upright, the name can be given. */
+@media (max-height: 500px) and (max-width: 700px) {
+	.drawSheet .keepName {
+		display: none;
+	}
+	.drawSheet .keepRow {
+		font-size: 12px;
 	}
 }
 .padHeading {
@@ -771,12 +851,31 @@
 	touch-action: none;
 	cursor: crosshair;
 }
+/* The end of the line being drawn, over the pad and the same size. */
+.padWet {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border: 1px solid transparent;
+	pointer-events: none;
+}
 .padLine {
 	position: absolute;
 	left: 8%;
 	right: 8%;
 	top: 72%;
 	border-top: 1px dashed var(--line-control);
+	pointer-events: none;
+}
+/* What the empty pad is for; gone with the first stroke. Ink on paper,
+ * whatever the theme. */
+.padHint {
+	position: absolute;
+	inset-inline: 8%;
+	top: calc(72% + 8px);
+	color: #595959;
+	font-size: 14px;
 	pointer-events: none;
 }
 .padTools {
@@ -967,6 +1066,7 @@
 	margin-top: 14px;
 	font-size: 14px;
 	line-height: 1.4;
+	text-align: start;
 }
 .keep input {
 	flex-shrink: 0;
@@ -1094,6 +1194,7 @@
 .keepName {
 	display: flex;
 	flex-basis: 100%;
+	min-width: 0;
 	align-items: center;
 	gap: 8px;
 	margin-top: 6px;
@@ -2343,29 +2444,37 @@
 	padding: 20px;
 }
 
-/* Fill & sign on a phone: the page first. Save sits in the top bar,
- * the tools at the foot within a thumb's reach (four, and More for the
- * rest, the ink and the zoom), and the hint floats over the page only
- * while there is a next step. */
+/* Fill & sign on a phone: the page first. Save sits in the top bar and
+ * the tools at the foot, within a thumb's reach (four, and More for the
+ * rest, the ink and the zoom). What the tool in hand or the mark picked
+ * needs takes the tools' place, so nothing ever lies over the page. */
 .signFill[data-compact] {
-	grid-template-areas: "title" "pages" "tools";
-	grid-template-rows: auto minmax(0, 1fr) auto;
+	grid-template-areas: "title" "pages" "hint" "tools";
+	grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+/* A message sits above the tools, not on them. */
+:global(body):has(.signFill[data-compact]) {
+	--toast-bottom: calc(72px + var(--safe-bottom));
 }
 .signFill[data-compact] .fillBar {
 	gap: 6px;
-	padding-inline-end: calc(10px + var(--safe-right));
+	min-height: 0;
+	padding-block: calc(4px + var(--safe-top)) 4px;
+	padding-inline-end: calc(10px + var(--safe-right) + var(--win-controls));
 }
 :global(html[dir="rtl"]) .signFill[data-compact] .fillBar {
-	padding-inline-end: calc(10px + var(--safe-left));
+	padding-inline-end: calc(10px + var(--safe-left) + var(--win-lights));
 }
 .signFill[data-compact] .fillBar > button:last-child {
 	flex-shrink: 0;
-	min-height: 40px;
+	min-height: 44px;
 	padding-inline: 14px;
 	font-size: 14px;
 }
 .signFill[data-compact] .toolbar {
+	align-items: center;
 	gap: 2px;
+	min-height: calc(56px + var(--safe-bottom));
 	padding: 4px calc(6px + var(--safe-right)) calc(4px + var(--safe-bottom))
 		calc(6px + var(--safe-left));
 	overflow: visible;
@@ -2375,52 +2484,120 @@
 .signFill[data-compact] .tool {
 	flex: 1 1 0;
 	min-width: 0;
+	min-height: 46px;
 	flex-direction: column;
 	gap: 3px;
-	padding: 6px 2px;
+	padding: 4px 2px;
 	font-size: 11.5px;
 }
+/* A long word takes a second line rather than being cut short. */
 .signFill[data-compact] .tool span {
 	max-width: 100%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	line-height: 1.15;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+/* Its buttons look like the tools they stand in for; the words between
+ * them take the rest. */
+.signFill[data-compact] .markBar .tool {
+	flex: 0 0 auto;
+	min-width: 56px;
+	max-width: 88px;
+	color: var(--accent);
+}
+.markBar > p {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.25;
+	text-align: center;
+	text-wrap: balance;
+	color: var(--text);
+}
+.markBar > p:first-child {
+	padding-inline-start: 10px;
 }
 .signFill[data-compact] .fillHint {
-	grid-area: pages;
-	align-self: end;
-	justify-self: center;
-	z-index: 2;
-	max-width: calc(100% - 24px);
-	margin-bottom: 12px;
-	padding-block: 6px;
-	padding-inline: 14px 6px;
-	border: 1px solid var(--line);
-	border-radius: 999px;
-	background: var(--surface);
-	color: var(--text);
-	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
-	align-items: center;
-	animation: pw-fade-in var(--t-fast) var(--ease);
-}
-.signFill[data-compact] .fillHint > svg {
-	display: none;
-}
-/* A message ("Couldn't keep it", Undo) sits above the floating hint, not
- * on its Cancel. Without :has, it sits where it always did. */
-:global(body):has(.signFill[data-compact] .fillHint) {
-	--toast-bottom: calc(152px + var(--safe-bottom));
+	justify-content: space-between;
+	padding-block: 4px;
+	border-top: 1px solid var(--line);
 }
 .signFill[data-compact] .cancelTool {
-	min-height: 36px;
+	flex-shrink: 0;
+	min-height: 44px;
 	padding: 0 12px;
-	border-radius: 999px;
+	border-radius: var(--r-m);
 	background: var(--accent-soft);
 	color: var(--accent);
 	text-decoration: none;
 }
 .signFill[data-compact] .fillPages {
-	padding-bottom: 72px;
+	padding: 8px 8px 16px;
+}
+/* A phone on its side has width to spare and no height: Close, the name,
+ * the tools and Save share one row, and the page has the rest. */
+@media (max-height: 500px) and (min-width: 540px) {
+	.signFill[data-compact] {
+		grid-template-areas: "close title tools save" "hint hint hint hint" "pages pages pages pages";
+		grid-template-columns: auto minmax(0, 1fr) auto auto;
+		grid-template-rows: auto auto minmax(0, 1fr);
+		padding-top: var(--safe-top);
+		background: var(--surface);
+	}
+	:global(body):has(.signFill[data-compact]) {
+		--toast-bottom: calc(16px + var(--safe-bottom));
+	}
+	.signFill[data-compact] .fillBar {
+		display: contents;
+	}
+	.signFill[data-compact] .fillBar > button:first-child {
+		grid-area: close;
+		align-self: center;
+		margin-inline-start: calc(4px + var(--safe-left));
+	}
+	.signFill[data-compact] .fillTitle {
+		grid-area: title;
+		align-self: center;
+	}
+	/* The file's name is enough beside its tools; the editor's own is
+	 * still read out. */
+	.signFill[data-compact] .fillTitle strong {
+		display: none;
+	}
+	.signFill[data-compact] .fillTitle span {
+		font-size: 13px;
+	}
+	.signFill[data-compact] .fillBar > button:last-child {
+		grid-area: save;
+		align-self: center;
+		min-height: 40px;
+		margin-inline: 8px calc(8px + var(--safe-right));
+	}
+	.signFill[data-compact] .toolbar {
+		min-height: 48px;
+		padding: 0 4px;
+		border: 0;
+	}
+	.signFill[data-compact] .tool {
+		flex: 0 1 auto;
+		min-width: 52px;
+		max-width: 84px;
+		min-height: 44px;
+		gap: 1px;
+		padding: 2px 6px;
+		font-size: 11px;
+	}
+	.signFill[data-compact] .markBar {
+		max-width: min(520px, 62vw);
+	}
+	.signFill[data-compact] .markBar .tool {
+		min-width: 52px;
+	}
+	.signFill[data-compact] .fillPages {
+		border-top: 1px solid var(--line);
+		background: var(--canvas);
+	}
 }
 /* An ink in the More sheet. */
 .inkSwatch {

@@ -1207,7 +1207,6 @@ export const pt: Table = {
 		"O mecanismo web deste celular (Android System WebView) está desatualizado, por isso não foi possível mostrar este arquivo. Atualize-o pela loja de aplicativos (em celulares Huawei, atualize o Huawei WebView na AppGallery) e tente novamente.",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"O mecanismo web deste celular está desatualizado. Atualize o Android System WebView (Huawei WebView em celulares Huawei) e tente novamente.",
-	"Place another": "Colocar outra",
 	"File in use": "Arquivo em uso",
 	"Unavailable · click to locate": "Indisponível · clique para localizar",
 	"Nothing to crop on these pages": "Nada para cortar nestas páginas",
@@ -1610,4 +1609,10 @@ export const pt: Table = {
 	"Sign, scan and mark up": "Assine, digitalize e marque",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"Preencha um formulário e assine. Transforme papel em um PDF limpo com a câmera. Destaque palavras e adicione notas.",
+	Sign: "Assinar",
+	Change: "Trocar",
+	"Drag it into place, or tap where it should go.":
+		"Arraste até o lugar ou toque onde deve ficar.",
+	"Drag to move, pull the corner to resize.":
+		"Arraste para mover; o canto muda o tamanho.",
 };

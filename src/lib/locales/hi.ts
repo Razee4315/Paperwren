@@ -1169,7 +1169,6 @@ export const hi: Table = {
 		"इस फ़ोन का वेब इंजन (Android System WebView) पुराना है, इसलिए यह फ़ाइल नहीं दिखाई जा सकी। इसे अपने ऐप स्टोर से अपडेट करें (Huawei फ़ोन पर AppGallery से Huawei WebView अपडेट करें), फिर दोबारा कोशिश करें।",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"इस फ़ोन का वेब इंजन पुराना है। Android System WebView अपडेट करें (Huawei फ़ोन पर Huawei WebView), फिर दोबारा कोशिश करें।",
-	"Place another": "एक और लगाएँ",
 	"File in use": "फ़ाइल उपयोग में है",
 	"Unavailable · click to locate": "उपलब्ध नहीं · ढूँढने के लिए क्लिक करें",
 	"Nothing to crop on these pages": "इन पन्नों पर काटने को कुछ नहीं",
@@ -1564,4 +1563,9 @@ export const hi: Table = {
 	"Sign, scan and mark up": "हस्ताक्षर, स्कैन और निशान",
 	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
 		"फ़ॉर्म भरें और हस्ताक्षर करें। कैमरे से काग़ज़ को साफ़ PDF बनाएँ। शब्द हाइलाइट करें और नोट जोड़ें।",
+	Sign: "हस्ताक्षर करें",
+	Change: "बदलें",
+	"Drag it into place, or tap where it should go.":
+		"इसे खींचकर जगह पर रखें, या जहाँ चाहिए वहाँ टैप करें।",
+	"Drag to move, pull the corner to resize.": "जगह बदलने को खींचें, आकार को कोना।",
 };

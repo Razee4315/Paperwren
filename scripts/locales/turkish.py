@@ -972,7 +972,6 @@ TR = {
     "Most PDF readers keep to these limits, but a reader can choose to ignore them.": "Çoğu PDF okuyucu bu sınırlara uyar, ancak bir okuyucu bunları yok saymayı seçebilir.",
     "This phone's web engine (Android System WebView) is out of date, so this file couldn't be shown. Update it from your app store (on Huawei phones, update Huawei WebView in AppGallery), then try again.": "Bu telefonun web motoru (Android System WebView) güncel değil, bu yüzden dosya gösterilemedi. Uygulama mağazanızdan güncelleyin (Huawei telefonlarda AppGallery'den Huawei WebView'ı güncelleyin) ve yeniden deneyin.",
     "This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.": "Bu telefonun web motoru güncel değil. Android System WebView'ı (Huawei telefonlarda Huawei WebView'ı) güncelleyin ve yeniden deneyin.",
-    "Place another": "Başka yerleştir",
     "File in use": "Dosya kullanımda",
     "Unavailable · click to locate": "Kullanılamıyor · bulmak için tıklayın",
     "Nothing to crop on these pages": "Bu sayfalarda kırpılacak bir şey yok",
