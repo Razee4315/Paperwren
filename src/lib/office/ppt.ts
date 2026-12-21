@@ -22,6 +22,8 @@
 import { startsRtl } from "../bidi";
 import { bulletGlyph } from "../pptx/bullets";
 import type { Para, Run, Slide, SlideElement, TextBody } from "../pptx/parse";
+import { presetPaths } from "../pptx/presets";
+import { type TransformBox, inGroup } from "../pptx/transform";
 import {
 	type Props,
 	RT,
@@ -75,6 +77,7 @@ const R = {
 	textChars: 0x0fa0,
 	styleTextProp: 0x0fa1,
 	masterStyle: 0x0fa3,
+	textRuler: 0x0fa6,
 	textBytes: 0x0fa8,
 	fontEntity: 0x0fb7,
 	slideList: 0x0ff0,
@@ -218,6 +221,12 @@ function readCF(b: Uint8Array, pos: number, cf: CF, end: number): number {
 	return Math.min(p, end);
 }
 
+/** Without the entries that say nothing. */
+const defined = (pf: PF | undefined): PF =>
+	Object.fromEntries(
+		Object.entries(pf ?? {}).filter(([, value]) => value !== undefined),
+	);
+
 type LevelStyle = { pf: PF; cf: CF };
 /** Master text styles: text type -> level -> style. */
 type MasterStyles = Map<number, LevelStyle[]>;
@@ -247,6 +256,33 @@ interface TextBlock {
 	text: string;
 	/** StyleTextPropAtom range in the document stream, if any. */
 	style?: [number, number];
+	/** Margins set for this text alone, by level. */
+	ruler?: PF[];
+}
+
+/** A TextRulerAtom: the margins a slide sets for its own text, over the
+ * master's. A heading whose bullet was taken away has its margin here. */
+function readRuler(b: Uint8Array, rec: Rec): PF[] {
+	const out: PF[] = Array.from({ length: 5 }, () => ({}));
+	if (rec.body + 4 > rec.end) return out;
+	const mask = u32(b, rec.body);
+	let p = rec.body + 4;
+	const next = () => {
+		const value = p + 2 <= rec.end ? i16(b, p) : undefined;
+		p += 2;
+		return value;
+	};
+	if (mask & 0x0002) next(); // how many levels
+	if (mask & 0x0001) next(); // default tab size
+	if (mask & 0x0004) {
+		const stops = Math.max(0, next() ?? 0);
+		p += stops * 4;
+	}
+	for (let i = 0; i < 5; i++) {
+		if (mask & (0x0008 << i)) out[i].leftMargin = next();
+		if (mask & (0x0100 << i)) out[i].indent = next();
+	}
+	return out;
 }
 
 /** The text records in [start, end): header, characters, styles. */
@@ -276,6 +312,8 @@ function readTexts(
 			budget.left = Math.max(0, budget.left - current.text.length);
 		} else if (rec.type === R.styleTextProp) {
 			current.style = [rec.body, rec.end];
+		} else if (rec.type === R.textRuler) {
+			current.ruler = readRuler(b, rec);
 		}
 	}
 	return out;
@@ -481,6 +519,9 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 		const raw = block.text.replace(/\r$/, "");
 		if (!raw.trim()) return undefined;
 		const levels =
+			// Text outside the placeholders follows the deck's own default
+			// before the master's.
+			(block.type === 4 ? otherStyles.get(4) : undefined) ??
 			styles.get(block.type) ??
 			styles.get(INHERITS[block.type] ?? -1) ??
 			otherStyles.get(block.type) ??
@@ -490,8 +531,16 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 		const baseLevels =
 			block.type in INHERITS ? (styles.get(INHERITS[block.type]) ?? []) : [];
 		const levelStyle = (level: number): LevelStyle => {
+			// A level stores only what differs from the level above it: the
+			// second one's bullet and spacing are often just the first one's.
 			const pick = (list: LevelStyle[]) =>
-				list[Math.min(level, list.length - 1)] ?? { pf: {}, cf: {} };
+				list.slice(0, level + 1).reduce<LevelStyle>(
+					(sum, one) => ({
+						pf: { ...sum.pf, ...one.pf },
+						cf: { ...sum.cf, ...one.cf },
+					}),
+					{ pf: {}, cf: {} },
+				);
 			const base = pick(baseLevels);
 			const own = pick(levels);
 			return {
@@ -545,7 +594,11 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 			const run = paraRuns[paraRun];
 			const level = Math.min(4, run?.level ?? 0);
 			const base = levelStyle(level);
-			const pf: PF = { ...base.pf, ...run?.pf };
+			const pf: PF = {
+				...base.pf,
+				...defined(block.ruler?.[level]),
+				...run?.pf,
+			};
 			const runs: Run[] = [];
 			let i = 0;
 			const length = line.length + 1; // with the paragraph mark
@@ -596,14 +649,15 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 							pf.bulletFont !== undefined ? fonts[pf.bulletFont] : undefined,
 						)
 					: undefined,
-				indent: pf.bullet
-					? Math.max(mu(pf.leftMargin ?? 0), first * 1.1)
-					: mu(pf.leftMargin ?? 0),
+				indent: mu(pf.leftMargin ?? 0),
+				// Where the first line, or its bullet, starts from the rest.
+				hanging: mu((pf.indent ?? 0) - (pf.leftMargin ?? 0)),
 				lineHeight:
 					pf.lineSpacing && pf.lineSpacing > 0
 						? pf.lineSpacing / 100
 						: undefined,
-				spaceBefore: spacing(pf.spaceBefore),
+				// Not kept above the first paragraph, as in PowerPoint.
+				spaceBefore: paras.length ? spacing(pf.spaceBefore) : 0,
 				spaceAfter: spacing(pf.spaceAfter),
 				endSize: first,
 			});
@@ -648,9 +702,30 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 		6: "rtTriangle",
 		13: "rightArrow",
 		15: "homePlate",
+		7: "parallelogram",
+		// This format's trapezoid stands on its short side.
+		8: "flowChartManualOperation",
+		9: "hexagon",
+		10: "octagon",
+		11: "plus",
+		12: "star5",
 		20: "line",
 		32: "straightConnector1",
+		33: "bentConnector2",
+		34: "bentConnector3",
+		38: "curvedConnector3",
 		55: "chevron",
+		56: "pentagon",
+		66: "leftArrow",
+		67: "downArrow",
+		68: "upArrow",
+		69: "leftRightArrow",
+		70: "upDownArrow",
+		109: "rect",
+		110: "diamond",
+		111: "flowChartInputOutput",
+		114: "flowChartDocument",
+		116: "flowChartTerminator",
 	};
 
 	interface Frame {
@@ -659,7 +734,24 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 		w: number;
 		h: number;
 	}
-	type Mapper = (f: Frame) => Frame;
+	/** A frame with its turn and flips; in a group, a matrix as well. */
+	type Mapper = (b: TransformBox) => TransformBox;
+	/** Where a shape stands, before any group moves it. A shape turned on
+	 * its side is stored lying down: its box has the width and the height
+	 * the other way round, about the same centre. */
+	const standing = (frame: Frame, flags: number, turn: number) => {
+		const rot = ((fixed(turn) % 360) + 360) % 360;
+		const onSide = (rot >= 45 && rot < 135) || (rot >= 225 && rot < 315);
+		return {
+			x: onSide ? frame.x + (frame.w - frame.h) / 2 : frame.x,
+			y: onSide ? frame.y + (frame.h - frame.w) / 2 : frame.y,
+			w: onSide ? frame.h : frame.w,
+			h: onSide ? frame.w : frame.h,
+			rot,
+			flipH: (flags & 0x40) !== 0,
+			flipV: (flags & 0x80) !== 0,
+		};
+	};
 
 	const readShapes = (
 		container: Rec,
@@ -690,13 +782,17 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 						const cy = i32(doc, box.body + 4);
 						const cw = i32(doc, box.body + 8) - cx || 1;
 						const ch = i32(doc, box.body + 12) - cy || 1;
-						const outer = map(frame);
-						inner = (f) => ({
-							x: outer.x + ((f.x - mu(cx)) * outer.w) / mu(cw),
-							y: outer.y + ((f.y - mu(cy)) * outer.h) / mu(ch),
-							w: (f.w * outer.w) / mu(cw),
-							h: (f.h * outer.h) / mu(ch),
-						});
+						const head = parts.find((r) => r.type === RT.sp);
+						const props: Props = { values: new Map(), data: new Map() };
+						for (const part of parts)
+							if (part.type === RT.opt) readProps(doc, part, props);
+						const outer = standing(
+							frame,
+							head ? u32(doc, head.body + 4) : 0,
+							props.values.get(0x0004) ?? 0,
+						);
+						const within = { x: mu(cx), y: mu(cy), w: mu(cw), h: mu(ch) };
+						inner = (b) => map(inGroup(outer, within, b));
 					}
 				}
 				readShapes(rec, context, out, inner, depth + 1);
@@ -727,14 +823,7 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 				: undefined;
 			if (context.decorationOnly && placeholder) continue;
 
-			const box = map(frame);
-			const rotation = fixed(value(0x0004) ?? 0);
-			const placed = {
-				...box,
-				rot: rotation,
-				flipH: (flags & 0x40) !== 0,
-				flipV: (flags & 0x80) !== 0,
-			};
+			const box = map(standing(frame, flags, value(0x0004) ?? 0));
 
 			// Text: inline in the shape, or a reference into the slide's
 			// outline text (placeholders).
@@ -766,14 +855,14 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 				) as [number, number, number, number];
 				out.push({
 					kind: "image",
-					...placed,
+					...box,
 					src: pib ? picture(pib) : null,
 					crop: crop.some((c) => c !== 0) ? crop : undefined,
 				});
 				continue;
 			}
 			if (flags & 0x10) {
-				out.push({ kind: "placeholder", ...placed, label: "Embedded object" });
+				out.push({ kind: "placeholder", ...box, label: "Embedded object" });
 				continue;
 			}
 
@@ -806,8 +895,13 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 			const geom = GEOM[sp.inst] ?? "rect";
 			out.push({
 				kind: "shape",
-				...placed,
+				...box,
 				geom,
+				paths: presetPaths(geom, box.w, box.h)?.map((p) => ({
+					...p,
+					w: Math.max(1, box.w),
+					h: Math.max(1, box.h),
+				})),
 				fill,
 				image: fillPicture ?? undefined,
 				line: stroke
@@ -815,6 +909,8 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 							color: stroke,
 							width: Math.max(0.5, emu(value(0x01cb) ?? 9525)),
 							dash: (value(0x01ce) ?? 0) !== 0,
+							head: !!value(0x01d0) || undefined,
+							tail: !!value(0x01d1) || undefined,
 						}
 					: undefined,
 				radius:

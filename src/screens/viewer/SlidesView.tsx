@@ -14,6 +14,7 @@ import {
 } from "@/lib/pptx/parse";
 import { fitted } from "@/lib/print";
 import { hintFor, matches } from "@/lib/shortcuts";
+import { textZoom } from "@/lib/textZoom";
 import { useSetting } from "@/state/settings";
 import {
 	Button,
@@ -35,6 +36,7 @@ import {
 } from "lucide-react";
 import {
 	type CSSProperties,
+	createContext,
 	memo,
 	useCallback,
 	useContext,
@@ -71,7 +73,10 @@ import { useDomFind } from "./useDomFind";
 const FALLBACK_FONTS =
 	", Calibri, Carlito, 'Segoe UI', Arial, 'Noto Naskh Arabic', 'Noto Sans Arabic', Tahoma, sans-serif";
 
-function Paragraph({ p }: { p: Para }) {
+/** What the phone multiplies text by (textZoom.ts), taken back out. */
+const TextZoom = createContext(1);
+
+function Paragraph({ p, wrap }: { p: Para; wrap: boolean }) {
 	const bullet =
 		p.bullet && p.runs.some((r) => r.text.trim())
 			? p.bullet === "#"
@@ -79,11 +84,32 @@ function Paragraph({ p }: { p: Para }) {
 				: p.bullet
 			: null;
 	const first = p.runs[0];
+	const zoom = useContext(TextZoom);
+	const own = (size: number | undefined) =>
+		size === undefined ? undefined : size / zoom;
+	// The line is as tall as its own letters. Left at the page's size, small
+	// text (table cells, captions) was spaced out and ran past its box.
+	const smallest = p.runs.reduce(
+		(least, r) => Math.min(least, r.size),
+		Number.POSITIVE_INFINITY,
+	);
+	// The bullet hangs in the margin the paragraph leaves for it. Decks
+	// read without that margin use the usual one.
+	const hang = p.hanging !== undefined ? Math.max(0, -p.hanging) : undefined;
 	return (
 		<p
 			dir={p.rtl ? "rtl" : undefined}
 			style={{
 				textAlign: p.align,
+				// Text that does not wrap may be wider than its box: it then
+				// sticks out on the side, or both sides, it is aligned from.
+				alignSelf: wrap
+					? undefined
+					: p.align === "center"
+						? "center"
+						: p.align === "right"
+							? "flex-end"
+							: "flex-start",
 				// Indent and bullet sit on the side the paragraph starts from.
 				marginInlineStart: p.indent,
 				paddingTop: p.spaceBefore,
@@ -95,14 +121,23 @@ function Paragraph({ p }: { p: Para }) {
 							? p.lineHeight * 1.2
 							: undefined,
 				textIndent: !p.bullet ? p.hanging : undefined,
-				fontSize: p.runs.length ? undefined : p.endSize,
+				fontSize: own(p.runs.length ? smallest : p.endSize),
 				minHeight: p.runs.length ? undefined : `${p.endSize * 1.2}px`,
 			}}
 		>
 			{bullet && (
 				<span
 					className={s.bullet}
-					style={{ fontSize: first?.size, color: first?.color }}
+					style={{
+						fontSize: own(p.bulletSize ?? first?.size),
+						color: p.bulletColor ?? first?.color,
+						fontWeight: first?.bold ? 700 : undefined,
+						fontFamily: first?.font
+							? `'${first.font}'${FALLBACK_FONTS}`
+							: undefined,
+						minWidth: hang,
+						marginInlineStart: hang === undefined ? undefined : -hang,
+					}}
 				>
 					{bullet}
 				</span>
@@ -110,7 +145,7 @@ function Paragraph({ p }: { p: Para }) {
 			{p.runs.map((r, i) => {
 				if (r.br) return <br key={i} />;
 				const style: CSSProperties = {
-					fontSize: r.size,
+					fontSize: own(r.size),
 					fontWeight: r.bold ? 700 : undefined,
 					fontStyle: r.italic ? "italic" : undefined,
 					textDecoration:
@@ -183,7 +218,7 @@ function Text({ body, flow = false }: { body: TextBody; flow?: boolean }) {
 			}}
 		>
 			{body.paras.map((p, i) => (
-				<Paragraph key={i} p={p} />
+				<Paragraph key={i} p={p} wrap={body.wrap} />
 			))}
 		</div>
 	);
@@ -258,7 +293,24 @@ function Geometry({ el }: { el: Extract<SlideElement, { kind: "shape" }> }) {
 		strokeWidth: sw,
 		strokeDasharray: el.line?.dash ? `${sw * 3} ${sw * 2}` : undefined,
 		vectorEffect: "non-scaling-stroke" as const,
+		markerStart: el.line?.head ? `url(#${paint}tip)` : undefined,
+		markerEnd: el.line?.tail ? `url(#${paint}tip)` : undefined,
 	};
+	const tip = (el.line?.head || el.line?.tail) && (
+		<defs>
+			<marker
+				id={`${paint}tip`}
+				viewBox="0 0 3 3"
+				refX="2.4"
+				refY="1.5"
+				markerWidth="3"
+				markerHeight="3"
+				orient="auto-start-reverse"
+			>
+				<path d="M0 0L3 1.5L0 3Z" fill={stroke} />
+			</marker>
+		</defs>
+	);
 	if (el.paths)
 		return (
 			<>
@@ -270,6 +322,7 @@ function Geometry({ el }: { el: Extract<SlideElement, { kind: "shape" }> }) {
 						aria-hidden="true"
 					>
 						{i === 0 && defs}
+						{i === 0 && tip}
 						<path
 							d={p.d}
 							{...common}
@@ -289,7 +342,6 @@ function Geometry({ el }: { el: Extract<SlideElement, { kind: "shape" }> }) {
 			break;
 		case "line":
 		case "straightConnector1":
-		case "bentConnector3":
 			shape = (
 				<line
 					x1={0}
@@ -316,23 +368,6 @@ function Geometry({ el }: { el: Extract<SlideElement, { kind: "shape" }> }) {
 				/>
 			);
 			break;
-		case "rightArrow":
-			shape = (
-				<polygon
-					points={`0,${h * 0.25} ${w * 0.7},${h * 0.25} ${w * 0.7},0 ${w},${h / 2} ${w * 0.7},${h} ${w * 0.7},${h * 0.75} 0,${h * 0.75}`}
-					{...common}
-				/>
-			);
-			break;
-		case "chevron":
-		case "homePlate":
-			shape = (
-				<polygon
-					points={`0,0 ${w * 0.8},0 ${w},${h / 2} ${w * 0.8},${h} 0,${h}${el.geom === "chevron" ? ` ${w * 0.2},${h / 2}` : ""}`}
-					{...common}
-				/>
-			);
-			break;
 		default:
 			shape = (
 				<rect
@@ -352,6 +387,7 @@ function Geometry({ el }: { el: Extract<SlideElement, { kind: "shape" }> }) {
 			aria-hidden="true"
 		>
 			{defs}
+			{tip}
 			{shape}
 		</svg>
 	);
@@ -368,6 +404,13 @@ function cropStyle([l, t, r, b]: [number, number, number, number]) {
 		left: `${(-l / kw) * 100}%`,
 		top: `${(-t / kh) * 100}%`,
 	} satisfies CSSProperties;
+}
+
+/** Whether a shape, with the groups around it, shows as in a mirror. */
+function isMirrored(el: SlideElement): boolean {
+	if (!el.matrix) return el.flipH !== el.flipV;
+	const [a, b, c, d] = el.matrix;
+	return a * d - b * c < 0;
 }
 
 function Element({ el }: { el: SlideElement }) {
@@ -407,15 +450,14 @@ function Element({ el }: { el: SlideElement }) {
 				>
 					<Geometry el={el} />
 					{el.text && (
-						// Text is never mirrored with its shape.
+						// Text is never mirrored with its shape: it reads the same
+						// after a sideways flip, and stands on its head after an
+						// upright one, as in PowerPoint.
 						<div
 							style={{
 								position: "absolute",
 								inset: 0,
-								transform:
-									el.flipH || el.flipV
-										? `scale(${el.flipH ? -1 : 1}, ${el.flipV ? -1 : 1})`
-										: undefined,
+								transform: isMirrored(el) ? "scaleX(-1)" : undefined,
 							}}
 						>
 							<Text body={el.text} />
@@ -514,15 +556,20 @@ const SlideCanvas = memo(function SlideCanvas({
 	width,
 	height,
 }: { slide: Slide; width: number; height: number }) {
+	// Asked as each slide is drawn: the setting may change while the app
+	// is open.
+	const [zoom] = useState(textZoom);
 	return (
-		<div
-			className={s.slide}
-			style={{ width, height, background: slide.background }}
-		>
-			{slide.elements.map((el, j) => (
-				<Element key={j} el={el} />
-			))}
-		</div>
+		<TextZoom.Provider value={zoom}>
+			<div
+				className={s.slide}
+				style={{ width, height, background: slide.background }}
+			>
+				{slide.elements.map((el, j) => (
+					<Element key={j} el={el} />
+				))}
+			</div>
+		</TextZoom.Provider>
 	);
 });
 

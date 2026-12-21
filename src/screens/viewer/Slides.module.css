@@ -29,6 +29,8 @@
 	font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif;
 	color: #000;
 	line-height: 1.2;
+	/* PowerPoint joins no letters ("ti"), which would set lines shorter. */
+	font-variant-ligatures: no-common-ligatures;
 }
 /* Selected text on a slide, whatever its own colours (Doc.module.css). */
 .slide ::selection {
@@ -43,6 +45,10 @@
 	inset: 0;
 	width: 100%;
 	height: 100%;
+	/* A level or upright line has no height or width of its own, and a
+	 * drawing with an empty side is not painted at all. */
+	min-width: 1px;
+	min-height: 1px;
 	overflow: visible;
 }
 .text {

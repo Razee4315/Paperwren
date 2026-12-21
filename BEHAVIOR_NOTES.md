@@ -1063,3 +1063,28 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 - **Now:** `parseWorkbook` scans the text first and tells SheetJS how many rows to read (`sheetRows`). The scan follows SheetJS's rules for separators, quotes, line ends and empty fields, and it is checked against the real parser on the first rows. If the two disagree, or the file starts with a `sep=` line, the whole file is parsed as before. Excel files and small CSVs are not affected.
 - **Visible change:** a big CSV opens about twice as fast. The grid shows the same rows and the same note about the rows left out as before.
 - **Confirm on:** desktop and Android with a CSV of 100,000 rows: it opens, shows the same cut note, and Find works in the rows shown. CI runs `csvCut.test.ts`.
+
+## Slides placed as PowerPoint places them (#137, `fix/slides-and-scanned-pdfs`)
+
+### Text and shapes of a .pptx or .ppt
+
+- **Before:** checked against PowerPoint's own pictures of the same slides, both formats were off. A second column took the place, size and colour of the master's footer, because the two shared a number. Gaps given as a percentage of a line were dropped. Loose text ignored the deck's default size. Shapes in a resized group were stretched with their text. About thirty named shapes (arrows, stars, callouts, bent connectors) were plain boxes. Level and upright lines were not drawn at all. Tables had no style. In a .ppt, lower list levels lost their bullets and margins, and turned or grouped shapes stood in the wrong place.
+- **Now:** a placeholder finds its master by kind, never by number. Percentage gaps, line tightening of shrunk text, the deck's default text style, table styles, named shapes, arrowheads, hanging bullets, and turns and flips inside groups are read as PowerPoint reads them. A .ppt goes through the same rules.
+- **Text size of the phone:** Android enlarges all text by the system's Font size setting. A slide's boxes do not grow with it, so its text ran out of them. `src/lib/textZoom.ts` measures that factor and slide text is divided by it. Menus still follow the setting.
+- **Visible change:** yes, most decks look closer to PowerPoint.
+- **Not covered:** numbered lists in a .ppt show bullets, and gradients and shadows in a .ppt are flat. Less common shapes (cloud, action buttons) are still boxes or ovals.
+- **Confirm on:** phone, with the system Font size at its largest: open a .pptx and a .ppt with columns, a table and a group. The text size step was checked only by faking the measurement in Chrome.
+
+### Bold in Office files
+
+- **Before:** where Calibri, Cambria or their relatives are installed, every weight of the substitute pointed at the regular face, so bold and italic text was plain.
+- **Now:** each weight and style names its own face.
+- **Visible change:** yes, on PCs with Microsoft's fonts, in slides and Word files.
+- **Confirm on:** Windows release: bold Calibri text in a .docx.
+
+## The tick on the chosen theme (#137)
+
+- **Before:** scrolling Settings on a phone, the tick on the chosen theme was drawn over the bar of sections at the top.
+- **Now:** the tick stays inside its picture and goes under the bar.
+- **Visible change:** yes.
+- **Confirm on:** phone, any theme. Checked in Chrome at 320, 360 and 412 px, six themes, four languages.
