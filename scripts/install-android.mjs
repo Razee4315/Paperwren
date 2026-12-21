@@ -22,6 +22,9 @@ const GEN = "src-tauri/gen/android/app/src/main";
 const ACTIVITY_DEST = `${GEN}/java/app/paperwren/docs/MainActivity.kt`;
 const MANIFEST = `${GEN}/AndroidManifest.xml`;
 const PROVIDER_PATHS = `${GEN}/res/xml/paperwren_files.xml`;
+/** In filesDir: MainActivity and lib.rs both write what made the app
+ * fail there, and the next start offers to send it. */
+const CRASH_NOTE = "last-crash.txt";
 
 /** Only the imports store is ever shareable. */
 const PROVIDER_PATHS_XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -215,6 +218,15 @@ function validateActivity(src) {
 		// comes as words, not a file: the activity must read them.
 		"Intent.EXTRA_TEXT",
 		"fun restartedAfterCrash()",
+		// .cargo/config.toml calls this from the WebView client.
+		"fun onRendererGone(view: WebView, crashed: Boolean): Boolean",
+		// A dead page is built again in this process. Starting a new
+		// activity and killing the process lost the new start as well.
+		"recreate()",
+		// What ended the last run, offered at the next start.
+		"noteUncaughtExceptions(filesDir)",
+		"showLastCrash()",
+		`"${CRASH_NOTE}"`,
 		"__paperwrenDecoded",
 		"__paperwrenSpoken",
 		"__paperwrenVolumeKey",
@@ -305,6 +317,9 @@ const mode = process.argv[2] ?? "apply";
 const activity = readFileSync(ACTIVITY_SRC, "utf8");
 validateActivity(activity);
 validateTao(readFileSync("src-tauri/Cargo.lock", "utf8"));
+// The Rust side writes a panic to the note the activity reads.
+if (!readFileSync("src-tauri/src/lib.rs", "utf8").includes(`"${CRASH_NOTE}"`))
+	fail(`src-tauri/src/lib.rs no longer writes panics to ${CRASH_NOTE}.`);
 
 if (mode === "check") {
 	const sample = `<manifest>

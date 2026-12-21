@@ -66,6 +66,7 @@ export function cleanPosition(value: unknown): Position | undefined {
 				...(p.spread === true ? { spread: true } : {}),
 				...(p.spread === true && p.cover === true ? { cover: true } : {}),
 				...(crop ? { crop } : {}),
+				...(p.sideLock === true ? { sideLock: true } : {}),
 				...(Number.isInteger(p.pages) && (p.pages as number) > 0
 					? { pages: p.pages as number }
 					: {}),

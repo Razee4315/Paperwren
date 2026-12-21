@@ -360,6 +360,14 @@
 .itemOn svg {
 	color: var(--accent);
 }
+/* A contrast theme drops the accent: a toggle that is on keeps a
+ * system colour of its own. */
+@media (forced-colors: active) {
+	.itemOn,
+	.itemOn svg {
+		color: Highlight;
+	}
+}
 .itemText {
 	flex: 1;
 	min-width: 0;
