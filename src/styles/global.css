@@ -570,9 +570,31 @@ html.touch ::-webkit-scrollbar {
 	#pw-print .pw-page:last-child {
 		break-after: auto;
 	}
+	/* A page that is a picture (a PDF's, a comic's) fills the sheet's
+	 * width, and is never taller than the sheet, whatever paper is chosen
+	 * and whichever way round: the strip that ran over, with the page's
+	 * footer in it, took a sheet of its own (#136). A percentage of the
+	 * page's box is the one measure of the sheet every engine has. */
+	html:has(#pw-print > img.pw-page),
+	:has(> #pw-print > img.pw-page),
+	#pw-print:has(> img.pw-page) {
+		height: 100% !important;
+	}
 	#pw-print img.pw-page {
 		display: block;
 		width: 100%;
+		max-height: 100%;
+		object-fit: contain;
+	}
+	/* A page drawn at the sheet's scale (print.ts, fitPages). Its size is
+	 * the box's alone, so nothing in it is carried to the next sheet. */
+	#pw-print .pw-fit {
+		contain: size;
+		flex: none;
+		margin-inline: auto;
+	}
+	#pw-print .pw-fit > * {
+		transform-origin: 0 0;
 	}
 	#pw-print .pw-keep {
 		break-inside: avoid;
