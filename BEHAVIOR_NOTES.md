@@ -1088,3 +1088,19 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 - **Now:** the tick stays inside its picture and goes under the bar.
 - **Visible change:** yes.
 - **Confirm on:** phone, any theme. Checked in Chrome at 320, 360 and 412 px, six themes, four languages.
+
+## Scanned PDFs on a phone (#130, #131)
+
+### Large pictures are read by the browser
+
+- **Before:** pdf.js read every JPEG itself, in JavaScript, at full size. A page photographed at 12 MP kept its worker busy for seconds, and pages the reader had scrolled past waited in line before the one on show. The browser's decoder had been turned off because it obeyed a photo's EXIF turn (#80).
+- **Now:** in the viewer on a phone, the browser's decoder is used through `src/lib/scanDecoder.ts`. It leaves the EXIF part out, asks for the picture at a smaller size, and reads one at a time. What it cannot read goes to pdf.js's decoder as before. Two lines of pdf.js's worker are changed while it is built (`vite.config.ts`); the build stops if a new pdf.js no longer has them. Desktop and the PDF tools are not affected.
+- **Visible change:** yes. Scans open and scroll much faster. Numbers are in PERFORMANCE.md section 6.
+- **Confirm on:** phone: a CamScanner file of 100 MB, a grey scan, and a page that is a phone photo taken sideways (it must stand as in other readers). A WebView older than version 94 has no such decoder and is as slow as before.
+
+### A small copy shows until the page is sharp
+
+- **Before:** a phone keeps only the pages around the one being read. Any other page came back white, with a spinner, until it was drawn again.
+- **Now:** each drawn page leaves a small picture behind (at most 60, about 6 MB). It shows, without a spinner, until the page is drawn. In a file whose pages are slow, the next few pages get theirs when nothing else is going on. Turning the pages, cropping, layers and paper colour throw the copies away.
+- **Visible change:** yes: a slightly soft page for a moment, in place of a white one.
+- **Confirm on:** phone: scroll far and back in a long scan, on white and dark paper. Memory after ten minutes of it.

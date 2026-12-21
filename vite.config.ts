@@ -91,8 +91,71 @@ const mathFonts = (): Plugin => ({
 	},
 });
 
+/**
+ * Two small changes to pdf.js's worker, for large scans on a phone
+ * (src/lib/scanDecoder.ts). A grey JPEG over the size limit is offered
+ * to the browser's decoder, as a colour one already is. And a picture
+ * says the size it was read at, which may be less than it was stored
+ * at. A new pdf.js that no longer reads like this stops the build.
+ */
+const PDF_WORKER = "pdfjs-dist/legacy/build/pdf.worker.mjs";
+const PDF_WORKER_EDITS: Array<[string, string]> = [
+	[
+		`!this.needsDecode) {
+        let imageLength = originalHeight * rowBytes;`,
+		`!this.needsDecode) {
+        if (mustBeResized && this.colorSpace.name === "DeviceGray") {
+          const image = await this.#getImage(drawWidth, drawHeight);
+          if (image) {
+            return image;
+          }
+        }
+        let imageLength = originalHeight * rowBytes;`,
+	],
+	[
+		`    const bitmap = await this.image.getTransferableImage();
+    if (!bitmap) {
+      return null;
+    }
+    return {
+      data: null,
+      width,
+      height,`,
+		`    const bitmap = await this.image.getTransferableImage();
+    if (!bitmap) {
+      return null;
+    }
+    return {
+      data: null,
+      width: bitmap.width ?? width,
+      height: bitmap.height ?? height,`,
+	],
+];
+const pdfWorkerEdits = (): Plugin => ({
+	name: "paperwren-pdf-worker-edits",
+	enforce: "pre",
+	transform(code, id) {
+		if (!id.replace(/\\/g, "/").split("?")[0].endsWith(PDF_WORKER)) return;
+		let edited = code.replace(/\r\n/g, "\n");
+		for (const [from, to] of PDF_WORKER_EDITS) {
+			if (edited.split(from).length !== 2)
+				this.error("pdf.js's worker has changed: see PDF_WORKER_EDITS");
+			edited = edited.replace(from, () => to);
+		}
+		return { code: edited, map: null };
+	},
+});
+
 export default defineConfig({
-	plugins: [react(), dropFixtures(), pdfAssets(), mathFonts()],
+	plugins: [
+		react(),
+		dropFixtures(),
+		pdfAssets(),
+		mathFonts(),
+		pdfWorkerEdits(),
+	],
+	// Served as it is in development, so the edits above reach it.
+	optimizeDeps: { exclude: [PDF_WORKER] },
 	define: {
 		"import.meta.env.VITE_APP_VERSION": JSON.stringify(pkg.version),
 	},
@@ -109,7 +172,7 @@ export default defineConfig({
 		host: "0.0.0.0",
 		watch: { ignored: ["**/src-tauri/**"] },
 	},
-	worker: { format: "es" },
+	worker: { format: "es", plugins: () => [pdfWorkerEdits()] },
 	build: {
 		// Not every Android WebView is kept up to date: phones without
 		// Google Play (Huawei's HarmonyOS among them) can be years behind.

@@ -6,6 +6,7 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { isDesktop } from "./env";
 import workerUrl from "./pdfWorker?worker&url";
+import { MAX_PIXELS } from "./scanDecoder";
 
 /** Where pdf.js finds its character maps and standard fonts: beside
  * the app (see vite.config.ts), never on the network. */
@@ -21,6 +22,9 @@ export const pdfAsset = (dir: string) =>
  * orientation, which a PDF must ignore: a page that is a phone photo
  * came out turned on its side on Android only (#80). pdf.js's own
  * decoder draws the picture as stored, as every other reader does.
+ * In the viewer on a phone that decoder took seconds for a camera scan
+ * (#130, #131), so there the browser's is used after all, through
+ * scanDecoder.ts, which takes the EXIF part out first.
  *
  * A phone downscales oversized embedded images in the PDF worker rather
  * than dropping them (#104) or allocating unbounded RGBA bitmaps in the
@@ -34,18 +38,14 @@ export const pdfAsset = (dir: string) =>
 export function documentOptions(viewing = false) {
 	return {
 		isEvalSupported: false,
-		isImageDecoderSupported: false,
+		isImageDecoderSupported: viewing && !isDesktop,
 		maxImageSize: -1,
-		canvasMaxAreaInBytes: viewing && !isDesktop ? MAX_PHONE_IMAGE_BYTES : -1,
+		canvasMaxAreaInBytes: viewing && !isDesktop ? MAX_PIXELS * 4 : -1,
 		cMapUrl: pdfAsset("cmaps"),
 		cMapPacked: true,
 		standardFontDataUrl: pdfAsset("standard_fonts"),
 	};
 }
-
-/** Max RGBA byte budget before pdf.js's worker downscales an image on a
- * phone (`canvasMaxAreaInBytes = 16 MiB` -> 4 MP `ImageResizer` cap). */
-const MAX_PHONE_IMAGE_BYTES = 16 * 1024 * 1024;
 
 let loadedEngine: Promise<{
 	pdfjs: typeof import("pdfjs-dist/legacy/build/pdf.mjs");
