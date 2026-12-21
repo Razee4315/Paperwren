@@ -1147,12 +1147,19 @@ export default function PdfView({
 				);
 				let saveTimer = 0;
 				/** The place not yet handed on (it waits for a pause). */
-				let unsaved: Position | null = null;
+				let unsaved: Extract<Position, { kind: "pdf" }> | null = null;
 				const savePlace = () => {
 					window.clearTimeout(saveTimer);
-					const pos = unsaved;
+					if (!unsaved || !rememberRef.current) return;
+					// How the pages are laid out is read now: a change of it moves
+					// the pages first, and is only then what these refs say.
+					const pos: Position = {
+						...unsaved,
+						...(spreadRef.current ? { spread: true } : {}),
+						...(spreadRef.current && coverRef.current ? { cover: true } : {}),
+						...(cropRef.current ? { crop: cropRef.current } : {}),
+					};
 					unsaved = null;
-					if (!pos || !rememberRef.current) return;
 					positionRef.current = pos;
 					onPositionRef.current(pos);
 				};
@@ -1195,9 +1202,6 @@ export default function PdfView({
 							top: loc.top,
 							left: loc.left,
 							rotation: loc.rotation,
-							...(spreadRef.current ? { spread: true } : {}),
-							...(spreadRef.current && coverRef.current ? { cover: true } : {}),
-							...(cropRef.current ? { crop: cropRef.current } : {}),
 							pages: doc.numPages,
 						};
 						saveTimer = window.setTimeout(savePlace, 400);
