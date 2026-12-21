@@ -99,8 +99,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # An older WebView, and a recent Android.
-        api: [30, 34]
+        # 30 has a WebView too old for the app, which must say so; 31 has
+        # one close to the oldest it supports; 34 is a recent Android.
+        api: [30, 31, 34]
     steps:
       - uses: actions/checkout@v7
 

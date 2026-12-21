@@ -51,16 +51,21 @@ adb shell dumpsys package com.google.android.webview | grep -m1 versionName || t
 
 echo "== First start"
 adb shell am start -W -n "$PKG/.MainActivity" | grep -E 'TotalTime|Status'
-if wait_for 60 'Skip'; then pass "the welcome shows"; else fail "the welcome did not show"; fi
+if wait_for 60 'Skip|newer WebView'; then pass "the first screen shows"; else fail "nothing was drawn"; fi
 sleep 1
 shot 01-welcome
+# An image whose WebView the app does not support says so and stops here.
+if words | grep -q 'newer WebView'; then
+	pass "an old WebView is explained"
+	exit $FAILED
+fi
 
 echo "== A PDF from another app"
 adb shell mkdir -p /sdcard/Download
 adb push fixtures/sample.pdf /sdcard/Download/sample.pdf >/dev/null
 adb push fixtures/sample.pptx /sdcard/Download/sample.pptx >/dev/null
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/sample.pdf >/dev/null
-sleep 2
+adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
+sleep 3
 ID=$(adb shell "content query --uri content://media/external/file --projection _id --where \"_display_name='sample.pdf'\"" | tr -d '\r' | sed -nE 's/.*_id=([0-9]+).*/\1/p' | tail -1)
 if [ -n "$ID" ]; then
 	adb shell am start -W -a android.intent.action.VIEW -t application/pdf \
@@ -70,7 +75,8 @@ if [ -n "$ID" ]; then
 	sleep 2
 	shot 02-pdf
 else
-	echo "::warning::the media store has no id for the PDF; opening it was not checked"
+	adb shell content query --uri content://media/external/file --projection _id:_data 2>&1 | tail -5
+	fail "the media store has no id for the PDF, so opening it was not checked"
 fi
 
 echo "== Rotation"
@@ -116,7 +122,9 @@ fi
 
 adb logcat -d >"$OUT/logcat.txt"
 # A crash the walk did not cause itself.
-if grep -E 'FATAL EXCEPTION|panicked at' "$OUT/logcat.txt" | head -5 | grep .; then
+# uiautomator can crash too, so only this app's process counts.
+if grep -A1 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep "Process: $PKG" ||
+	grep -E 'panicked at|Fatal signal.*paperwren' "$OUT/logcat.txt"; then
 	fail "the log shows a crash"
 else
 	pass "no crash in the log"
