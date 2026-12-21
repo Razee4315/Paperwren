@@ -27,6 +27,7 @@ describe("pdfEngine document options", () => {
 		const toolOpts = documentOptions(false);
 		expect(toolOpts.maxImageSize).toBe(-1);
 		expect(toolOpts.canvasMaxAreaInBytes).toBe(-1);
+		expect(toolOpts.isImageDecoderSupported).toBe(false);
 	});
 
 	it("keeps desktop image sizing unbounded", async () => {
@@ -34,6 +35,7 @@ describe("pdfEngine document options", () => {
 		const viewOpts = documentOptions(true);
 		expect(viewOpts.maxImageSize).toBe(-1);
 		expect(viewOpts.canvasMaxAreaInBytes).toBe(-1);
+		expect(viewOpts.isImageDecoderSupported).toBe(false);
 	});
 
 	it("does not spawn a spare background worker on phones (#106)", async () => {
