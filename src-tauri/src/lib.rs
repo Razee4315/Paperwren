@@ -340,6 +340,39 @@ fn imports_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
     data_dir(app, "imports")
 }
 
+/// A panic ends the app at once (release builds abort), and on a phone
+/// it just disappears. Write what panicked, and where, to the note that
+/// MainActivity reads at the next start (`last-crash.txt` in
+/// `Context.filesDir`, which is `<dataDir>/files` as for the imports),
+/// then let the default hook log it as before.
+#[cfg(target_os = "android")]
+fn note_panics(files: PathBuf) {
+    const MAX_NOTE: u64 = 64 * 1024;
+    let _ = std::fs::create_dir_all(&files);
+    let note = files.join("last-crash.txt");
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        use std::io::Write;
+        let full = matches!(std::fs::metadata(&note), Ok(m) if m.len() > MAX_NOTE);
+        if !full {
+            let thread = std::thread::current();
+            let text = format!(
+                "Rust panic on thread \"{}\": {}\n\n",
+                thread.name().unwrap_or("unnamed"),
+                info
+            );
+            if let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&note)
+            {
+                let _ = file.write_all(text.as_bytes());
+            }
+        }
+        previous(info);
+    }));
+}
+
 /// Run blocking filesystem work off the async runtime's workers so a
 /// large directory walk can never stall IPC (or the UI on Android).
 async fn blocking<T, F>(f: F) -> AppResult<T>
@@ -1185,6 +1218,10 @@ pub fn run() {
         // any opened later, is watched the same way (windows.rs).
         .setup(|_app| {
             trace::mark("window created");
+            #[cfg(target_os = "android")]
+            if let Ok(dir) = _app.path().app_data_dir() {
+                note_panics(dir.join("files"));
+            }
             #[cfg(desktop)]
             if let Some(window) = _app.get_webview_window(windows::MAIN) {
                 windows::watch(&window);
