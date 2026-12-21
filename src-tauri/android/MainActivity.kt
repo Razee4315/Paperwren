@@ -1,7 +1,9 @@
 package app.paperwren.docs
 
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -37,6 +39,8 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
@@ -95,7 +99,10 @@ import java.util.concurrent.atomic.AtomicInteger
  *    leaves the photo in the app's own Pictures folder. They are only
  *    needed while the page reads them, so each start clears them out.
  * 9. A page whose renderer died (crashed, or taken back for memory):
- *    the app starts afresh instead of vanishing.
+ *    the page is built again instead of the app vanishing. When the
+ *    app does close without warning (a crash, a panic in the Rust
+ *    side, not responding, or the system ending it), the next start
+ *    says so and offers to send the details (showLastCrash).
  * 10. A large PDF read a piece at a time (readRange), so pdf.js never
  *    holds the whole file. A file too large to copy in is handed to
  *    the page by its content:// address instead, for this run only.
@@ -323,6 +330,8 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // First of all, so a crash anywhere after this is written down.
+    noteUncaughtExceptions(filesDir)
     // Restore pending picker tokens before super.onCreate so
     // ActivityResultRegistry callbacks delivered on recreation still
     // match. Full screen and the volume keys are not restored: a
@@ -377,6 +386,7 @@ class MainActivity : TauriActivity() {
     clearCameraPhotos()
     clearAbandonedCopies()
     sayIfRestarted()
+    showLastCrash()
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
@@ -424,15 +434,22 @@ class MainActivity : TauriActivity() {
    * build time, see .cargo/config.toml) when the page's
    * renderer process crashed or the system took it back for memory.
    * Left unanswered, Android closes the whole app without a word. The
-   * dead WebView can never draw again and the Rust side is tied to it,
-   * so the app starts afresh. A second time within a minute it closes
-   * with a message instead, so a page that dies on every start cannot
-   * go round and round. */
+   * dead WebView can never draw again, so the activity is made anew in
+   * this process, as for a configuration change: wry and Tauri keep the
+   * Rust side and give the new activity a new WebView with the page.
+   *
+   * The app used to start a new activity and end its own process at
+   * once. The system can hand that new activity to the process that is
+   * ending, and then it ends too: the app vanishes to the home screen
+   * with no restart and no message.
+   *
+   * A second time within a minute it closes with a message instead, so
+   * a page that dies on every start cannot go round and round, and the
+   * next start offers to send what happened (showLastCrash). */
   fun onRendererGone(view: WebView, crashed: Boolean): Boolean {
     lastAppUrl = null
-    android.util.Log.w(
-      "Paperwren", "WebView renderer gone (" + (if (crashed) "crashed" else "killed") + ")"
-    )
+    val how = if (crashed) "crashed" else "was stopped by the system"
+    android.util.Log.w("Paperwren", "WebView renderer gone ($how)")
     (view.parent as? android.view.ViewGroup)?.removeView(view)
     view.destroy()
     val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -444,6 +461,11 @@ class MainActivity : TauriActivity() {
       .putBoolean(REOPEN_SKIP, true)
       .commit()
     if (again) {
+      writeCrashNote(
+        filesDir,
+        "The page's renderer $how at ${stamp(now)}, the second time within a minute, " +
+          "so the app closed."
+      )
       Toast.makeText(this, "Paperwren stopped. Please open it again.", Toast.LENGTH_LONG).show()
       main.postDelayed({
         finishAndRemoveTask()
@@ -451,13 +473,8 @@ class MainActivity : TauriActivity() {
       }, 2500)
       return true
     }
-    val start = packageManager.getLaunchIntentForPackage(packageName)
-    if (start != null) {
-      start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-      startActivity(start)
-    }
-    finishAffinity()
-    android.os.Process.killProcess(android.os.Process.myPid())
+    // Posted: not from inside the WebView client's own callback.
+    main.post { if (!destroyed && !isFinishing) recreate() }
     return true
   }
 
@@ -498,6 +515,225 @@ class MainActivity : TauriActivity() {
       "(window.__paperwrenNativeError && window.__paperwrenNativeError(\"restarted\")) ? 'ok' : 'wait'"
     ) { result ->
       if (!destroyed && result != "\"ok\"") main.postDelayed({ sayIfRestarted(attempt + 1) }, 250)
+    }
+  }
+
+  // ---------- What ended the last run ----------
+
+  /** Looks, at each start, for what ended the last run: a note the app
+   * wrote as it failed (a Java exception, a panic in the Rust side, a
+   * renderer that died twice in a minute) and, on Android 11 and later,
+   * the system's own record of how the process ended (a native crash,
+   * not responding, or ended for memory or by a signal while on
+   * screen). If either is there, the reader is asked whether to send
+   * the details: without them a close on a device we do not have
+   * cannot be found. */
+  private fun showLastCrash() {
+    val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+    try {
+      scanExecutor.execute {
+        val parts = ArrayList<String>()
+        val note = File(filesDir, CRASH_FILE)
+        try {
+          if (note.isFile) {
+            note.readText().take(MAX_CRASH_NOTE).trim().takeIf { it.isNotEmpty() }?.let { parts.add(it) }
+          }
+        } catch (_: Exception) {
+          // Unreadable: nothing to say about it.
+        } finally {
+          note.delete()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          try {
+            exitRecords(prefs)?.let { parts.add(it) }
+          } catch (_: Exception) {
+            // The system's record is a help, not a need.
+          }
+        }
+        if (parts.isEmpty()) return@execute
+        val report = (deviceSummary() + "\n\n" + parts.joinToString("\n\n")).take(MAX_CRASH_REPORT)
+        main.post { if (!destroyed && !isFinishing) askToSendCrash(report) }
+      }
+    } catch (_: Exception) {
+      // The executor is shut down: the activity is ending anyway.
+    }
+  }
+
+  /** How earlier runs ended, as the system recorded it: the ones not
+   * reported yet, from the last two days, that look like a failure. */
+  @RequiresApi(Build.VERSION_CODES.R)
+  private fun exitRecords(prefs: android.content.SharedPreferences): String? {
+    val manager = getSystemService(ActivityManager::class.java) ?: return null
+    val exits = manager.getHistoricalProcessExitReasons(packageName, 0, 5)
+    val seen = prefs.getLong(EXIT_SEEN, 0L)
+    val newest = exits.maxOfOrNull { it.timestamp } ?: return null
+    if (newest > seen) prefs.edit().putLong(EXIT_SEEN, newest).apply()
+    val since = maxOf(seen, System.currentTimeMillis() - EXIT_LOOKBACK_MS)
+    val failed = exits.filter { it.timestamp > since && endedBadly(it) }
+    if (failed.isEmpty()) return null
+    return failed.joinToString("\n\n") { describeExit(it) }
+  }
+
+  /** The app's own process only: the WebView's renderers are listed
+   * too, and end in ordinary ways when the app does (a dead renderer
+   * is answered by onRendererGone). A crash or a hang always counts.
+   * The system ending the app counts only while it was on screen: in
+   * the background that is normal. */
+  @RequiresApi(Build.VERSION_CODES.R)
+  private fun endedBadly(exit: ApplicationExitInfo): Boolean {
+    if (exit.processName != packageName) return false
+    val onScreen = exit.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+    return when (exit.reason) {
+      ApplicationExitInfo.REASON_CRASH,
+      ApplicationExitInfo.REASON_CRASH_NATIVE,
+      ApplicationExitInfo.REASON_ANR,
+      ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> true
+      ApplicationExitInfo.REASON_LOW_MEMORY,
+      ApplicationExitInfo.REASON_SIGNALED,
+      ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
+      ApplicationExitInfo.REASON_DEPENDENCY_DIED -> onScreen
+      else -> false
+    }
+  }
+
+  @RequiresApi(Build.VERSION_CODES.R)
+  private fun describeExit(exit: ApplicationExitInfo): String {
+    val what = when (exit.reason) {
+      ApplicationExitInfo.REASON_CRASH -> "crashed (Java)"
+      ApplicationExitInfo.REASON_CRASH_NATIVE -> "crashed (native code)"
+      ApplicationExitInfo.REASON_ANR -> "stopped responding"
+      ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "failed to start"
+      ApplicationExitInfo.REASON_LOW_MEMORY -> "was ended by the system for memory"
+      ApplicationExitInfo.REASON_SIGNALED -> "was ended by signal ${exit.status}"
+      ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "was ended for using too much"
+      ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "was ended because a part it needs stopped"
+      else -> "was ended (reason ${exit.reason})"
+    }
+    val out = StringBuilder()
+      .append("The process ").append(what).append(" at ").append(stamp(exit.timestamp)).append('\n')
+      .append("Description: ").append(exit.description ?: "none").append('\n')
+      .append("Importance ").append(exit.importance)
+      .append(", PSS ").append(exit.pss / 1024).append(" MB")
+      .append(", RSS ").append(exit.rss / 1024).append(" MB")
+    val trace = when (exit.reason) {
+      ApplicationExitInfo.REASON_ANR -> exitTrace(exit, text = true)
+      ApplicationExitInfo.REASON_CRASH_NATIVE -> exitTrace(exit, text = false)
+      else -> null
+    }
+    if (!trace.isNullOrBlank()) out.append("\n\n").append(trace)
+    return out.toString()
+  }
+
+  /** An ANR's thread dump is text. A native crash's tombstone is a
+   * protocol buffer: its readable strings (the abort message, the
+   * functions and libraries on the stack) are what tell the cause. */
+  @RequiresApi(Build.VERSION_CODES.R)
+  private fun exitTrace(exit: ApplicationExitInfo, text: Boolean): String? {
+    val bytes = try {
+      exit.traceInputStream?.use { readUpTo(it, MAX_TRACE_BYTES) }
+    } catch (_: Exception) {
+      null
+    } ?: return null
+    if (text) return String(bytes, Charsets.UTF_8).take(MAX_TRACE_CHARS)
+    val found = LinkedHashSet<String>()
+    val run = StringBuilder()
+    for (b in bytes) {
+      val c = b.toInt() and 0xff
+      if (c in 0x20..0x7e) {
+        run.append(c.toChar())
+      } else {
+        if (run.length >= 6) found.add(run.toString())
+        run.setLength(0)
+      }
+    }
+    if (run.length >= 6) found.add(run.toString())
+    return found.joinToString("\n").take(MAX_TRACE_CHARS)
+  }
+
+  private fun readUpTo(input: InputStream, limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (out.size() < limit) {
+      val read = input.read(buffer, 0, minOf(buffer.size, limit - out.size()))
+      if (read < 0) break
+      out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
+  }
+
+  /** The app, the device and its WebView: a close on one panel or phone
+   * often comes from what that device is. */
+  private fun deviceSummary(): String {
+    val metrics = resources.displayMetrics
+    val version = try {
+      @Suppress("DEPRECATION")
+      packageManager.getPackageInfo(packageName, 0).versionName
+    } catch (_: Exception) {
+      null
+    } ?: "unknown"
+    val webView = try {
+      WebView.getCurrentWebViewPackage()?.let { "${it.packageName} ${it.versionName}" }
+    } catch (_: Throwable) {
+      null
+    } ?: "unknown"
+    val memory = try {
+      getSystemService(ActivityManager::class.java)?.let {
+        "${it.memoryClass} MB heap (large ${it.largeMemoryClass} MB)"
+      }
+    } catch (_: Exception) {
+      null
+    } ?: "unknown"
+    return "Paperwren $version\n" +
+      "Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.HARDWARE}), " +
+      "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), " +
+      Build.SUPPORTED_ABIS.joinToString(" ") + "\n" +
+      "Screen: ${metrics.widthPixels} x ${metrics.heightPixels} at ${metrics.densityDpi} dpi\n" +
+      "WebView: $webView\n" +
+      "Memory: $memory"
+  }
+
+  /** Main thread. */
+  private fun askToSendCrash(report: String) {
+    try {
+      AlertDialog.Builder(this)
+        .setTitle("Paperwren closed unexpectedly")
+        .setMessage(
+          "The last time it ran, Paperwren closed without warning. " +
+            "Sending the details to the developer helps fix it. " +
+            "They describe the error and this device. You can read them before you send them."
+        )
+        .setPositiveButton("Send details") { _, _ -> shareCrash(report) }
+        .setNeutralButton("Copy") { _, _ -> copyCrash(report) }
+        .setNegativeButton("Not now", null)
+        .show()
+    } catch (_: Exception) {
+      // No window to show it in: the details are lost, as before.
+    }
+  }
+
+  private fun shareCrash(report: String) {
+    try {
+      val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Paperwren crash report")
+        putExtra(Intent.EXTRA_TEXT, report)
+      }
+      startActivity(Intent.createChooser(send, "Send details"))
+    } catch (_: Exception) {
+      copyCrash(report)
+    }
+  }
+
+  private fun copyCrash(report: String) {
+    try {
+      getSystemService(ClipboardManager::class.java)
+        ?.setPrimaryClip(ClipData.newPlainText("Paperwren crash report", report))
+      // Android 13 and later confirm a copy themselves.
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Toast.makeText(this, "Details copied.", Toast.LENGTH_SHORT).show()
+      }
+    } catch (_: Exception) {
+      // Nothing more to try.
     }
   }
 
@@ -2217,6 +2453,66 @@ private const val RESTART_PENDING = "rendererRestartPending"
 /** Set with every dead renderer, cleared by the next start. */
 private const val REOPEN_SKIP = "rendererReopenSkip"
 private const val RESTART_WINDOW_MS = 60_000L
+
+/** Where the app writes down what made it fail, in filesDir, for the
+ * next start to offer to send (MainActivity.showLastCrash). The Rust
+ * side writes a panic to the same file (note_panics in lib.rs): keep
+ * the two names the same. */
+private const val CRASH_FILE = "last-crash.txt"
+private const val MAX_CRASH_NOTE = 64 * 1024
+/** The newest exit record already looked at (ApplicationExitInfo). */
+private const val EXIT_SEEN = "exitSeenAt"
+/** Older exits are not brought up: an update must not ask about a
+ * crash from weeks ago. */
+private const val EXIT_LOOKBACK_MS = 2 * 24 * 60 * 60 * 1000L
+private const val MAX_TRACE_BYTES = 1024 * 1024
+private const val MAX_TRACE_CHARS = 24_000
+/** Well inside what one Intent can carry. */
+private const val MAX_CRASH_REPORT = 200_000
+
+/** Adds to the crash note. Best effort and small: it runs while the
+ * app is failing, and must never throw. */
+private fun writeCrashNote(dir: File, text: String) {
+  try {
+    val file = File(dir, CRASH_FILE)
+    if (file.length() > MAX_CRASH_NOTE) return
+    FileOutputStream(file, true).use {
+      it.write((text.trimEnd() + "\n\n").toByteArray(Charsets.UTF_8))
+    }
+  } catch (_: Throwable) {
+    // Nowhere to write: the system's own record may still say it.
+  }
+}
+
+private fun stamp(millis: Long = System.currentTimeMillis()): String =
+  java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.ROOT).format(java.util.Date(millis))
+
+private val uncaughtNoted = AtomicBoolean(false)
+
+/** Writes an uncaught Java exception down, then hands it to Android's
+ * own handler, which ends the app as before. Once per process. */
+private fun noteUncaughtExceptions(dir: File) {
+  if (!uncaughtNoted.compareAndSet(false, true)) return
+  val previous = Thread.getDefaultUncaughtExceptionHandler()
+  Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+    try {
+      val trace = java.io.StringWriter()
+      error.printStackTrace(java.io.PrintWriter(trace))
+      writeCrashNote(
+        dir,
+        "Java exception on thread \"${thread.name}\" at ${stamp()}\n" + trace.toString().take(16_000)
+      )
+    } catch (_: Throwable) {
+      // Never stand between the crash and the system.
+    }
+    if (previous != null) {
+      previous.uncaughtException(thread, error)
+    } else {
+      android.os.Process.killProcess(android.os.Process.myPid())
+      kotlin.system.exitProcess(10)
+    }
+  }
+}
 
 /** The most one readRange answers with (before base64): pdf.js asks for
  * 64 KiB pieces, and a bound keeps any one answer small. */
