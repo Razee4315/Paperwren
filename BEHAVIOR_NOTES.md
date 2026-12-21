@@ -1098,3 +1098,42 @@ Reported 2026-12-08 on an interactive classroom panel (Android 14, 3840 x 2160, 
 - **Now:** three writers add to `last-crash.txt` in `Context.filesDir`: an uncaught Java exception (stack trace, then Android's own handler runs as before), a Rust panic (`note_panics` in `lib.rs`: message and source line, then the default hook), and a renderer that died twice in a minute. At each start `showLastCrash` reads and deletes that note, and on Android 11 and later adds the system's record of how the app's main process ended (`ApplicationExitInfo`): crashes, native crashes (the readable strings of the tombstone), ANRs (the start of the thread dump), and ends for memory, by a signal, for resource use or for a dependency while the app was on screen. Only records newer than the last one looked at, and from the last two days. If anything is found, a dialog says "Paperwren closed unexpectedly" and offers Send details (the share sheet, plain text), Copy, or Not now. The report starts with the app version, device, Android version, ABIs, screen size and density, WebView package and version, and heap size. The dialog and report are in English only, like the shell's other native messages.
 - **Visible change:** only after a crash. Installing this build over the version that closed on the panel should bring up the dialog at the first start, with the old crash in it (exit records survive an update, not an uninstall).
 - **Confirm on:** the panel first: install over the current version (do not uninstall), open, and send the details. A phone: force a Java crash and a Rust panic in a debug build and check each shows once and only once; press Back on Home, swipe the app from recent apps, and let the system end it in the background, and check no dialog appears after any of those. A WebView update while the app is on screen ends it, and that one is reported.
+
+## More room and nothing covered in the viewer (`ui/viewer-room`)
+
+Measured with one script in the dev server (headless Chrome) before and after, at 320 × 640, 375 × 812, 812 × 375, 768 × 1024 and 1280 × 800, and as a desktop window 320, 412, 600 and 800 px wide, in English, Russian and Arabic. `tests/e2e/room.spec.ts` keeps the main results.
+
+### The bars in a narrow window
+
+- **Before:** the desktop layout kept the page counter and the zoom in the top bar at every width. In a 320 px window Find and More were pushed off the edge and the file's name had no width. With the window's own buttons in the row (Windows) it also happened at 412 px.
+- **Now:** in a window (or half of one) of 720 px or less, the page counter and the zoom are in a bar at the foot, as on a phone, with the side panel's button at its start. The rule is the one that already moved Full screen to the menu. Messages come up above that bar. A window of 480 px or less has slightly narrower window buttons. On the narrowest phones the zoom's label takes the room it needs and no more, so "+" stays on the screen, and the file's extension is left out so the name can be read.
+- **Visible change:** yes, in a narrow desktop window. The document gives up one row there and gets every button back.
+- **Confirm on:** Windows release at the smallest window, with one and several tabs, and side by side. macOS and Linux at the smallest window.
+
+### The file menu's order
+
+- **Before:** a viewer's own items came first. In a PDF, Print, Share, Rename and Details were about two screens down.
+- **Now:** Print, Share (or Save a copy), Open with, Rename and Details are first, as tiles; a PDF has Fill & sign and Mark up in front of them. Then come groups with a heading: "In this document", "More" and "View". Side by side is last. Inside a PDF's Page view are now also Fit width and Whole page (phone), Two pages, Cover, Crop margins and Side lock, because they all set how the pages lie. The Page view row says which of them are on. Tiles take fewer columns when a word would break in two.
+- **Visible change:** yes. No item is gone; two pages, cover, crop and side lock are one tap deeper.
+- **Confirm on:** a phone: Fill & sign, Print and Share show without a scroll. TalkBack reads the headings.
+
+### Find
+
+- **Before:** on a phone Find was a second row, and at 320 px the field was about 30 px wide. On a desktop it floated over the first line, over Word's note about page breaks, and a sheet's column headers were painted over it.
+- **Now:** on a phone Find takes the place of the row with the name, and has two rows of its own at 480 px or less. Back closes it before it leaves the document. On a desktop it is a strip under the bar, and the document starts below it.
+- **Visible change:** yes. The document moves down by the strip's height when Find opens on a desktop. Back with Find open no longer closes the document.
+- **Confirm on:** a phone: the keyboard opens, Back hides the keyboard and then Find.
+
+### The reading pen, the bar over a selection, and small targets
+
+- **Before:** the pen's bar lay over the first lines, and with one finger drawing they could not be scrolled out from under it. The selection's bar was cut off at 320 px with nothing to say so. Several controls were under 44 px, and a book's note marks were 9 × 22 px.
+- **Now:** the pen's two inks and Close are in the viewer's own bar, in place of the zoom where there is no room for both (pinch still zooms). The bars stay while the pen is out. The hint that the ink fades is in the menu row only. The selection's bar has two rows at 480 px or less, and goes to the top when the selection is at the foot. Phone targets are 44 px. `markNotes` in `epub.ts` marks links of four letters or less, and the style sheet gives them a 44 px area; two marks side by side each keep to their own width.
+- **Visible change:** yes.
+- **Confirm on:** a phone: draw on the first line with a finger; tap a note's mark in a book, and a line of text near one (it must not follow the note by mistake).
+
+### The page counter in Arabic and Urdu
+
+- **Before:** "1 / 3" was laid out right to left and read "3 / 1".
+- **Now:** the counter keeps left-to-right order.
+- **Visible change:** yes, in Arabic and Urdu.
+- **Confirm on:** nothing more.

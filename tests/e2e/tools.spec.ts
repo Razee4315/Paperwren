@@ -16,6 +16,7 @@ import {
 	boot,
 	keptSignatures,
 	openFixture,
+	openPageView,
 	pickTool,
 	solidPng,
 } from "./helpers";
@@ -2037,7 +2038,7 @@ test.describe("PDF tools", () => {
 			await expect(page.getByTestId("pdf-page")).toHaveText(/1 \/ \d/, {
 				timeout: 20_000,
 			});
-			await page.getByTestId("file-more").click();
+			await openPageView(page);
 			await page.getByTestId("pdf-crop-hand").click();
 			await expect(page.getByTestId("crop-handle-7")).toBeVisible({
 				timeout: 20_000,
