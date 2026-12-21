@@ -359,8 +359,11 @@ test("the welcome fits small, sideways, tall and wide screens", async ({
 	const welcome = page.getByTestId("onboarding");
 	await expect(welcome).toBeVisible();
 	const sizes = [
+		[320, 480],
 		[360, 640],
+		[568, 320],
 		[740, 360],
+		[890, 410],
 		[800, 1200],
 		[1920, 1080],
 	];
