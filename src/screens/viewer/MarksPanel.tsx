@@ -283,6 +283,17 @@ export function MarksPanel({
 			)}
 			{any && (
 				<div className={s.marksActions}>
+					{store.list.length > 0 && (
+						<Button
+							variant="ghost"
+							onClick={onSaveCopy}
+							disabled={savingCopy}
+							aria-busy={savingCopy}
+							data-testid="marks-pdf"
+						>
+							<FileDown size={16} /> {t("Save a PDF with the highlights")}
+						</Button>
+					)}
 					<Button variant="ghost" onClick={copy} data-testid="marks-copy">
 						<Copy size={16} /> {t("Copy all")}
 					</Button>
@@ -293,7 +304,7 @@ export function MarksPanel({
 						aria-busy={textBusy}
 						data-testid="marks-save"
 					>
-						<Download size={16} /> {t("Save as a file")}
+						<Download size={16} /> {t("Save as a text file (.md)")}
 					</Button>
 					<Button
 						variant="ghost"
@@ -304,17 +315,6 @@ export function MarksPanel({
 					>
 						<NotebookPen size={16} /> {t("Add to Notes")}
 					</Button>
-					{store.list.length > 0 && (
-						<Button
-							variant="ghost"
-							onClick={onSaveCopy}
-							disabled={savingCopy}
-							aria-busy={savingCopy}
-							data-testid="marks-pdf"
-						>
-							<FileDown size={16} /> {t("Save a copy with them")}
-						</Button>
-					)}
 				</div>
 			)}
 			<p className={s.marksFoot}>
