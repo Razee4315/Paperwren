@@ -184,7 +184,6 @@ export const ru: Table = {
 	"Provided by another app": "Предоставлено другим приложением",
 	"This browser": "Этот браузер",
 	Name: "Имя",
-	Type: "Тип",
 	Size: "Размер",
 	Unknown: "Неизвестно",
 	Location: "Расположение",
@@ -791,10 +790,6 @@ export const ru: Table = {
 	"Start with your pictures": "Начните со своих изображений",
 	"Choose a file from your device to get started.":
 		"Выберите файл на устройстве, чтобы начать.",
-	"{tool}: select a spot on the page to place it.":
-		"{tool}: выберите место на странице, чтобы разместить.",
-	"Choose Text or Signature above, then select a spot on the page.":
-		"Выберите выше Текст или Подпись, затем выберите место на странице.",
 	"Changes ready to save": "Изменения готовы к сохранению",
 	"Add your details to get started": "Добавьте свои данные, чтобы начать",
 	"All tools": "Все инструменты",
@@ -904,18 +899,12 @@ export const ru: Table = {
 	Colour: "Цвет",
 	"Colour {n}": "Цвет {n}",
 	Thickness: "Толщина",
-	"Write with a finger, stylus or mouse. Two fingers scroll.":
-		"Пишите пальцем, стилусом или мышью. Двумя пальцами — прокрутка.",
-	"Colour over anything on the page. Two fingers scroll.":
-		"Закрашивайте что угодно на странице. Двумя пальцами — прокрутка.",
 	"Drag across the words to highlight them.":
 		"Проведите по словам, чтобы выделить их.",
 	"Drag across the words to underline them.":
 		"Проведите по словам, чтобы подчеркнуть их.",
 	"Drag across the words to strike them out.":
 		"Проведите по словам, чтобы зачеркнуть их.",
-	"Tap the page where the note belongs.":
-		"Нажмите на страницу там, где должна быть заметка.",
 	"Tap or drag over a mark to remove it.":
 		"Нажмите или проведите по пометке, чтобы убрать её.",
 	Notes: "Заметки",
@@ -989,8 +978,6 @@ export const ru: Table = {
 	Darker: "Темнее",
 	"Enter a length above zero.": "Введите длину больше нуля.",
 	Measure: "Измерить",
-	"Scroll and zoom the pages. Tap a note or a text box to change it.":
-		"Прокручивайте и масштабируйте страницы. Нажмите на заметку или текстовое поле, чтобы изменить.",
 	"Tap the page where the text goes.":
 		"Нажмите на страницу там, где должен быть текст.",
 	"Drag along something whose real length you know.":
@@ -1473,7 +1460,6 @@ export const ru: Table = {
 	"Search your signatures": "Поиск по подписям",
 	"Search your initials": "Поиск по инициалам",
 	"Search your stamps": "Поиск по штампам",
-	"Name (optional)": "Имя (необязательно)",
 	Handwriting: "Почерк",
 	Plain: "Обычный",
 	"Neat print": "Аккуратный",
@@ -1687,7 +1673,6 @@ export const ru: Table = {
 		"Сохранено штампов: {n}, больше нельзя. Удалите один из списка, чтобы сохранить новый.",
 	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
 		"Paperwren хранит свои копии открытых файлов, чтобы открывать их позже. Удаление копий освобождает место и не затрагивает ваши файлы. Некоторые файлы, возможно, придётся выбрать снова.",
-	"Keep full quality": "Сохранить полное качество",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"Не удалось проверить обновления. Проверьте подключение к интернету и повторите.",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1736,4 +1721,49 @@ export const ru: Table = {
 		"Файл защищён паролем. Сначала сохраните копию без пароля, затем повторите с ней.",
 	"Paperwren can't read the hidden details of this file, so no copy was made.":
 		"Paperwren не может прочитать скрытые сведения этого файла, поэтому копия не сделана.",
+	Type: "Ввести",
+	"File type": "Тип файла",
+	"A name to find it by (optional)": "Название для поиска (необязательно)",
+	"Tap the page where the date goes.":
+		"Нажмите на страницу там, где должна быть дата.",
+	"Click the page where the date goes.":
+		"Щёлкните страницу там, где должна быть дата.",
+	"Click the page where the text goes.":
+		"Щёлкните страницу там, где должен быть текст.",
+	"Tap the page where the tick goes.":
+		"Нажмите на страницу там, где должна быть галочка.",
+	"Click the page where the tick goes.":
+		"Щёлкните страницу там, где должна быть галочка.",
+	"Tap the page where the cross goes.":
+		"Нажмите на страницу там, где должен быть крестик.",
+	"Click the page where the cross goes.":
+		"Щёлкните страницу там, где должен быть крестик.",
+	"Tap the page where the signature goes.":
+		"Нажмите на страницу там, где должна быть подпись.",
+	"Click the page where the signature goes.":
+		"Щёлкните страницу там, где должна быть подпись.",
+	"Tap the page where the note goes.":
+		"Нажмите на страницу там, где должна быть заметка.",
+	"Click the page where the note goes.":
+		"Щёлкните страницу там, где должна быть заметка.",
+	"Tap the page where it goes.": "Нажмите на нужное место на странице.",
+	"Click the page where it goes.": "Щёлкните нужное место на странице.",
+	"Choose what to add above, then tap the page where it goes.":
+		"Выберите вверху, что добавить, затем нажмите на нужное место страницы.",
+	"Choose what to add above, then click the page where it goes.":
+		"Выберите вверху, что добавить, затем щёлкните нужное место страницы.",
+	"Choose a tool, or tap a note to change it.":
+		"Выберите инструмент или нажмите на заметку, чтобы изменить её.",
+	"Choose a tool, or click a note to change it.":
+		"Выберите инструмент или щёлкните заметку, чтобы изменить её.",
+	"One finger draws, two fingers zoom.": "Один палец рисует, два увеличивают.",
+	"Draw on the page with the mouse.": "Рисуйте на странице мышью.",
+	"Colour over anything on the page.": "Закрашивайте что угодно на странице.",
+	"Saved as {name}. The original is unchanged.":
+		"Сохранено как {name}. Исходный файл не изменён.",
+	"Your changes are lost unless you save a copy.":
+		"Изменения пропадут, если не сохранить копию.",
+	"Keep pictures as they are": "Оставить картинки как есть",
+	"This PDF is {size} now": "Сейчас этот PDF занимает {size}",
+	"{n} of {total} pages": "Страниц: {n} из {total}",
 };

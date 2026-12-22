@@ -951,3 +951,7 @@ ROWS += DOCUMENTS_RIGHT_ROWS
 # Plainer words, messages that say what to do next, and hidden details.
 from plain_words import RETIRED as PLAIN_WORDS_RETIRED, ROWS as PLAIN_WORDS_ROWS
 ROWS = [row for row in ROWS if row[0] not in PLAIN_WORDS_RETIRED] + PLAIN_WORDS_ROWS
+
+# What two people found hard to read in the tools and on Home.
+from review_tools import RETIRED as REVIEW_TOOLS_RETIRED, ROWS as REVIEW_TOOLS_ROWS
+ROWS = [row for row in ROWS if row[0] not in REVIEW_TOOLS_RETIRED] + REVIEW_TOOLS_ROWS

@@ -181,7 +181,6 @@ export const tr: Table = {
 	"Provided by another app": "Başka bir uygulama tarafından sağlandı",
 	"This browser": "Bu tarayıcı",
 	Name: "Ad",
-	Type: "Tür",
 	Size: "Boyut",
 	Unknown: "Bilinmiyor",
 	Location: "Konum",
@@ -764,10 +763,6 @@ export const tr: Table = {
 	"Start with your pictures": "Resimlerinizle başlayın",
 	"Choose a file from your device to get started.":
 		"Başlamak için cihazınızdan bir dosya seçin.",
-	"{tool}: select a spot on the page to place it.":
-		"{tool}: yerleştirmek için sayfada bir konum seçin.",
-	"Choose Text or Signature above, then select a spot on the page.":
-		"Yukarıdan Metin veya İmza'yı seçin, ardından sayfada bir konum belirleyin.",
 	"Changes ready to save": "Değişiklikler kaydedilmeye hazır",
 	"Add your details to get started": "Başlamak için bilgilerinizi ekleyin",
 	"All tools": "Tüm araçlar",
@@ -874,18 +869,12 @@ export const tr: Table = {
 	Colour: "Renk",
 	"Colour {n}": "Renk {n}",
 	Thickness: "Kalınlık",
-	"Write with a finger, stylus or mouse. Two fingers scroll.":
-		"Parmakla, kalemle veya fareyle yazın. İki parmak kaydırır.",
-	"Colour over anything on the page. Two fingers scroll.":
-		"Sayfadaki herhangi bir yeri boyayın. İki parmak kaydırır.",
 	"Drag across the words to highlight them.":
 		"Vurgulamak için sözcüklerin üzerinden sürükleyin.",
 	"Drag across the words to underline them.":
 		"Altını çizmek için sözcüklerin üzerinden sürükleyin.",
 	"Drag across the words to strike them out.":
 		"Üstünü çizmek için sözcüklerin üzerinden sürükleyin.",
-	"Tap the page where the note belongs.":
-		"Sayfada notun duracağı yere dokunun.",
 	"Tap or drag over a mark to remove it.":
 		"Kaldırmak için bir işaretin üzerine dokunun veya sürükleyin.",
 	Notes: "Notlar",
@@ -953,8 +942,6 @@ export const tr: Table = {
 	Darker: "Daha koyu",
 	"Enter a length above zero.": "Sıfırdan büyük bir uzunluk girin.",
 	Measure: "Ölç",
-	"Scroll and zoom the pages. Tap a note or a text box to change it.":
-		"Sayfaları kaydırın ve yakınlaştırın. Değiştirmek için bir nota veya metin kutusuna dokunun.",
 	"Tap the page where the text goes.": "Metnin gideceği sayfaya dokunun.",
 	"Drag along something whose real length you know.":
 		"Gerçek uzunluğunu bildiğiniz bir öğe boyunca sürükleyin.",
@@ -1421,7 +1408,6 @@ export const tr: Table = {
 	"Search your signatures": "İmzalarınızda arayın",
 	"Search your initials": "Paraflarınızda arayın",
 	"Search your stamps": "Damgalarınızda arayın",
-	"Name (optional)": "Ad (isteğe bağlı)",
 	Handwriting: "El yazısı",
 	Plain: "Düz",
 	"Neat print": "Düzgün yazı",
@@ -1631,7 +1617,6 @@ export const tr: Table = {
 		"{n} damga kayıtlı; daha fazlası olamaz. Yenisini kaydetmek için listeden birini silin.",
 	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
 		"Paperwren, açtığınız dosyaları sonra yeniden açabilmek için kendi kopyasını saklar. Kopyaları silmek yer açar ve kendi dosyalarınıza dokunmaz. Bazı dosyaları yeniden seçmeniz gerekebilir.",
-	"Keep full quality": "Tam kaliteyi koru",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"Güncellemeler denetlenemedi. İnternete bağlı olduğunuzu kontrol edip yeniden deneyin.",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1680,4 +1665,40 @@ export const tr: Table = {
 		"Bu dosya parolayla kilitli. Önce parolasız bir kopya kaydedin, sonra o kopyayla yeniden deneyin.",
 	"Paperwren can't read the hidden details of this file, so no copy was made.":
 		"Paperwren bu dosyanın gizli bilgilerini okuyamıyor, bu yüzden kopya oluşturulmadı.",
+	Type: "Yaz",
+	"File type": "Dosya türü",
+	"A name to find it by (optional)": "Bulmak için bir ad (isteğe bağlı)",
+	"Tap the page where the date goes.": "Tarihin gideceği yere dokunun.",
+	"Click the page where the date goes.": "Tarihin gideceği yere tıklayın.",
+	"Click the page where the text goes.": "Metnin gideceği yere tıklayın.",
+	"Tap the page where the tick goes.": "Onay işaretinin gideceği yere dokunun.",
+	"Click the page where the tick goes.":
+		"Onay işaretinin gideceği yere tıklayın.",
+	"Tap the page where the cross goes.": "Çarpının gideceği yere dokunun.",
+	"Click the page where the cross goes.": "Çarpının gideceği yere tıklayın.",
+	"Tap the page where the signature goes.": "İmzanın gideceği yere dokunun.",
+	"Click the page where the signature goes.": "İmzanın gideceği yere tıklayın.",
+	"Tap the page where the note goes.": "Notun gideceği yere dokunun.",
+	"Click the page where the note goes.": "Notun gideceği yere tıklayın.",
+	"Tap the page where it goes.": "Sayfada gideceği yere dokunun.",
+	"Click the page where it goes.": "Sayfada gideceği yere tıklayın.",
+	"Choose what to add above, then tap the page where it goes.":
+		"Yukarıdan ne ekleyeceğinizi seçin, sonra sayfada yerine dokunun.",
+	"Choose what to add above, then click the page where it goes.":
+		"Yukarıdan ne ekleyeceğinizi seçin, sonra sayfada yerine tıklayın.",
+	"Choose a tool, or tap a note to change it.":
+		"Bir araç seçin ya da değiştirmek için bir nota dokunun.",
+	"Choose a tool, or click a note to change it.":
+		"Bir araç seçin ya da değiştirmek için bir nota tıklayın.",
+	"One finger draws, two fingers zoom.":
+		"Bir parmak çizer, iki parmak yakınlaştırır.",
+	"Draw on the page with the mouse.": "Fareyle sayfanın üzerine çizin.",
+	"Colour over anything on the page.": "Sayfadaki herhangi bir yeri boyayın.",
+	"Saved as {name}. The original is unchanged.":
+		"{name} olarak kaydedildi. Özgün dosya değişmedi.",
+	"Your changes are lost unless you save a copy.":
+		"Bir kopya kaydetmezseniz değişiklikleriniz kaybolur.",
+	"Keep pictures as they are": "Resimleri olduğu gibi bırak",
+	"This PDF is {size} now": "Bu PDF şu anda {size}",
+	"{n} of {total} pages": "{total} sayfadan {n} tanesi",
 };

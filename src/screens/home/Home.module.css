@@ -1045,8 +1045,7 @@
 	color: var(--on-accent);
 }
 
-/* A narrow window: the picture over the name, as on a phone, and the
- * button in the bar without its word. */
+/* A narrow window: the picture over the name, as on a phone. */
 @media (max-width: 519px) {
 	:global(html.desktop) .toolShortcut {
 		flex-direction: column;
@@ -1057,12 +1056,39 @@
 		text-align: center;
 	}
 }
-@media (max-width: 419px) {
-	:global(html.desktop) .open {
-		padding-inline: 9px;
+/* What Home is for keeps its words. The app's own name gives way to them:
+ * its bird stays, and the window's title says it. */
+@media (max-width: 379px) {
+	:global(html.desktop) .brandCol {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
-	:global(html.desktop) .open span {
+	:global(html.desktop) .open {
+		margin-inline-start: auto;
+	}
+}
+@media (max-width: 519px) {
+	:global(html.desktop.frame) .brandCol {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	:global(html.desktop.frame) .open {
+		margin-inline-start: auto;
+	}
+}
+/* The narrowest window there can be, with its buttons in the bar. */
+@media (max-width: 379px) {
+	:global(html.desktop.frame) .logo {
 		display: none;
+	}
+	:global(html.desktop.frame) .bar {
+		gap: 4px;
 	}
 }
 

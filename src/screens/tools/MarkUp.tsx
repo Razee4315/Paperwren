@@ -6,7 +6,7 @@ import {
 	PEN_COLORS,
 	newMarkId,
 } from "@/lib/docMarks";
-import { isDesktop } from "@/lib/env";
+import { isDesktop, isTouch } from "@/lib/env";
 import { copyName } from "@/lib/fileName";
 import { fitWhenSettled } from "@/lib/fullscreen";
 import { t } from "@/lib/i18n";
@@ -31,10 +31,22 @@ import { whole } from "@/screens/viewer/pdfCrop";
 import type { MarkStore } from "@/screens/viewer/useDocMarks";
 import { useLeaveGuard } from "@/state/leave";
 import { useBackClose } from "@/state/navigation";
-import { Button, Dialog, IconButton, NoteField, Spinner, toast } from "@/ui";
+import {
+	Button,
+	Dialog,
+	IconButton,
+	NoteField,
+	Sheet,
+	SheetDivider,
+	SheetItem,
+	Spinner,
+	toast,
+} from "@/ui";
 import { useModalFocus } from "@/ui/Overlay";
 import {
 	ArrowLeft,
+	Brush,
+	Ellipsis,
 	Eraser,
 	Hand,
 	Highlighter,
@@ -49,7 +61,6 @@ import {
 	Type,
 	Underline,
 	Undo2,
-	WholeWord,
 } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
@@ -64,9 +75,12 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CopyWarnings } from "./CopyWarnings";
-import { FillPage } from "./PdfPageCanvas";
+import { FillPage, type Press, isTap } from "./PdfPageCanvas";
 import s from "./Tools.module.css";
 import { curve, markHit, pushPoint } from "./ink";
+import { useRoomy } from "./roomy";
+import { usePageZoom } from "./usePageZoom";
+import { MAX_ZOOM, MIN_ZOOM } from "./zoomSteps";
 
 export type MarkTool =
 	| "move"
@@ -99,11 +113,10 @@ type Writing = {
 	text: string;
 };
 
-/** A phone, upright or on its side: one bar at the top holds the way
- * out, Undo, Redo and Save, so the page gets the foot of the screen. */
-const SMALL = "(max-width: 520px), (max-height: 480px)";
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 4;
+/** Room for every tool with its name in one row. With less, the ones few
+ * people use wait in More. */
+const ALL_TOOLS = "(min-width: 1200px) and (min-height: 501px)";
+const RARE: MarkTool[] = ["move", "marker", "underline", "strike", "measure"];
 /** Shorter than this on screen, a measuring line is a slip. */
 const MIN_LINE = 8;
 /** A new text box: how wide as a share of its page, and how large. */
@@ -124,7 +137,7 @@ export function MarkUp({
 	name,
 	password,
 	store,
-	start = "pen",
+	start = "highlight",
 	startPage = 0,
 	signed = false,
 	protection = null,
@@ -147,8 +160,12 @@ export function MarkUp({
 	onClose: () => void;
 	onSaved?: (saved: SavedFile, size?: number) => void;
 }) {
-	const small = useMediaQuery(SMALL);
-	const compact = small && !isDesktop;
+	// As Fill & sign on a phone or a narrow window: the way out, Undo,
+	// Redo and Save on top, the tools at the foot.
+	const compact = !useRoomy();
+	// A finger needs them larger than a mouse does: on a tablet they wait
+	// in More at any width.
+	const every = useMediaQuery(ALL_TOOLS) && isDesktop;
 	const items = store.list;
 	const marks = useRef(items);
 	marks.current = items;
@@ -166,7 +183,10 @@ export function MarkUp({
 	const [writing, setWriting] = useState<Writing | null>(null);
 	const [sizes, setSizes] = useState<Array<[number, number]>>([]);
 	const [width, setWidth] = useState(0);
-	const [zoom, setZoom] = useState(1);
+	const [moreOpen, setMoreOpen] = useState(false);
+	// On a phone a tool says what to do until it has been done once: the
+	// line then goes to the page.
+	const [learnt, setLearnt] = useState<ReadonlySet<MarkTool>>(new Set());
 	// Once a stylus has touched the page, a finger only scrolls.
 	const [stylus, setStylus] = useState(false);
 	const [leaving, setLeaving] = useState(false);
@@ -187,6 +207,7 @@ export function MarkUp({
 	const [scaleText, setScaleText] = useState("");
 	const [scaleUnit, setScaleUnit] = useState("m");
 	const scroller = useRef<HTMLDivElement>(null);
+	const stage = useRef<HTMLDivElement>(null);
 	const editor = useRef<HTMLDivElement>(null);
 	const textOf = useRef(new Map<number, Promise<TextLine[]>>());
 	const lines = useRef<TextLine[]>([]);
@@ -331,12 +352,34 @@ export function MarkUp({
 		return () => document.removeEventListener("keydown", onKey);
 	}, [ownsKeys]);
 
-	const pageWidth = Math.max(200, width) * zoom;
 	const draws = tool !== "move";
+	// Two quick taps zoom while no tool is in hand, but not on a note,
+	// which the first of them opens.
+	const { zoom, zoomIn, zoomOut } = usePageZoom(
+		scroller,
+		stage,
+		(x, y) =>
+			!draws && !document.elementFromPoint(x, y)?.closest('[role="button"]'),
+	);
+	const pageWidth = Math.max(200, width) * zoom;
+	/** Tools that follow the words: a finger that goes up or down scrolls
+	 * the page instead (touch-action), one that goes along a line marks. */
+	const alongWords =
+		tool === "highlight" || tool === "underline" || tool === "strike";
+	const learn = (kind: MarkTool) =>
+		setLearnt((was) => (was.has(kind) ? was : new Set(was).add(kind)));
 
 	// --- the pointers on the pages ---
 	const touches = useRef(new Map<number, [number, number]>());
 	const stroke = useRef<Live | null>(null);
+	// A press of a tool that puts one thing down: done when it ends as a
+	// tap, so the first of two fingers puts nothing on the page.
+	// Where words go: asked for on the click that ends the tap. Asked for
+	// any sooner, that click would fall beside the dialog, and close it.
+	const tapped = useRef<Writing | null>(null);
+	const press = useRef<(Press & { page: number; u: number; v: number }) | null>(
+		null,
+	);
 	const activeRect = useRef<DOMRect | null>(null);
 	const frame = useRef(0);
 	const showLive = () => {
@@ -389,6 +432,7 @@ export function MarkUp({
 			// not a stroke.
 			if (touches.current.size > 1) {
 				stroke.current = null;
+				press.current = null;
 				activeRect.current = null;
 				setLive(null);
 				return;
@@ -402,26 +446,32 @@ export function MarkUp({
 		if (!at) return;
 		e.preventDefault();
 		scroller.current?.setPointerCapture(e.pointerId);
-		if (tool === "note" || tool === "text") {
-			setWriting({ kind: tool, page, x: at[0], y: at[1], text: "" });
+		if (
+			tool === "note" ||
+			tool === "text" ||
+			// Corners are tapped one at a time, all on one page.
+			(tool === "measure" && measuring === "area" && !settingScale)
+		) {
+			press.current = {
+				id: e.pointerId,
+				x: e.clientX,
+				y: e.clientY,
+				at: e.timeStamp,
+				page,
+				u: at[0],
+				v: at[1],
+			};
 			return;
 		}
 		activeRect.current = rect;
 		if (tool === "erase") {
-			stroke.current = { kind: "ink", page, points: [] };
-			eraseAt(page, at[0], at[1]);
+			// The mark under a finger goes once it moves or lifts: a second
+			// finger may still come down to zoom.
+			stroke.current = { kind: "ink", page, points: [at] };
 			return;
 		}
 		if (tool === "pen" || tool === "marker") {
 			stroke.current = { kind: "ink", page, points: [at] };
-		} else if (tool === "measure" && measuring === "area" && !settingScale) {
-			// Corners are tapped one at a time, all on one page.
-			setCorners((was) =>
-				was?.page === page
-					? { page, points: [...was.points, at] }
-					: { page, points: [at] },
-			);
-			return;
 		} else if (tool === "measure") {
 			stroke.current = { kind: "line", page, from: at, to: at };
 		} else {
@@ -440,31 +490,14 @@ export function MarkUp({
 	};
 
 	const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-		const finger = touches.current.get(e.pointerId);
-		if (finger && touches.current.size === 2) {
-			const other = [...touches.current].find(
-				([id]) => id !== e.pointerId,
-			)?.[1];
-			if (other) {
-				const was = Math.hypot(finger[0] - other[0], finger[1] - other[1]);
-				const now = Math.hypot(e.clientX - other[0], e.clientY - other[1]);
-				scroller.current?.scrollBy(
-					(finger[0] - e.clientX) / 2,
-					(finger[1] - e.clientY) / 2,
-				);
-				if (was > 0)
-					setZoom((z) =>
-						Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (z * now) / was)),
-					);
-			}
-			touches.current.set(e.pointerId, [e.clientX, e.clientY]);
-			return;
-		}
 		const now = stroke.current;
 		if (!now) return;
 		if (tool === "erase") {
 			const at = place(e.nativeEvent, now.page);
-			if (at) eraseAt(now.page, at[0], at[1]);
+			const from = now.kind === "ink" ? now.points.pop() : null;
+			// Where it came down first, then under it as it goes.
+			const spot = from ?? at;
+			if (spot) eraseAt(now.page, spot[0], spot[1]);
 			return;
 		}
 		if (now.kind === "text" || now.kind === "line") {
@@ -484,10 +517,29 @@ export function MarkUp({
 	const onUp = async (e: ReactPointerEvent<HTMLDivElement>) => {
 		touches.current.delete(e.pointerId);
 		const now = stroke.current;
+		const pressed = press.current;
+		press.current = null;
 		stroke.current = null;
 		activeRect.current = null;
 		setLive(null);
-		if (!now || tool === "erase") return;
+		if (pressed?.id === e.pointerId && isTap(pressed, e)) {
+			const { page, u, v } = pressed;
+			if (tool === "note" || tool === "text")
+				tapped.current = { kind: tool, page, x: u, y: v, text: "" };
+			else
+				setCorners((was) =>
+					was?.page === page
+						? { page, points: [...was.points, [u, v]] }
+						: { page, points: [[u, v]] },
+				);
+			return;
+		}
+		if (!now) return;
+		if (tool === "erase") {
+			if (now.kind === "ink" && now.points.length)
+				eraseAt(now.page, now.points[0][0], now.points[0][1]);
+			return;
+		}
 		if (now.kind === "line") {
 			const [pw, ph] = sizes[now.page] ?? [600, 800];
 			const line = [now.from, now.to];
@@ -509,6 +561,7 @@ export function MarkUp({
 					color: penColor,
 				},
 			]);
+			learn(tool);
 			return;
 		}
 		if (now.kind === "ink") {
@@ -526,6 +579,7 @@ export function MarkUp({
 					marker: tool === "marker" || undefined,
 				},
 			]);
+			learn(tool);
 			return;
 		}
 		if (tool !== "highlight" && tool !== "underline" && tool !== "strike")
@@ -554,11 +608,13 @@ export function MarkUp({
 				...picked,
 			},
 		]);
+		learn(tool);
 	};
 
 	const onCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
 		touches.current.delete(e.pointerId);
 		stroke.current = null;
+		press.current = null;
 		activeRect.current = null;
 		setLive(null);
 	};
@@ -657,6 +713,9 @@ export function MarkUp({
 		});
 	}, []);
 
+	/** Something to say before the copy is made. Otherwise Save saves, as
+	 * in Fill & sign. */
+	const asks = signed || !!protection;
 	const save = async () => {
 		if (savingRef.current) return;
 		savingRef.current = true;
@@ -683,15 +742,15 @@ export function MarkUp({
 			);
 			if (!alive.current) return;
 			if (!saved) {
-				setSaving("ask");
+				setSaving(asks ? "ask" : null);
 				return;
 			}
 			setSaving(null);
-			onSaved?.(saved, bytes.byteLength);
+			onSaved?.({ ...saved, ofOriginal: true }, bytes.byteLength);
 			onClose();
 		} catch (err) {
 			if (!alive.current) return;
-			setSaving("ask");
+			setSaving(asks ? "ask" : null);
 			toast(
 				err instanceof ToolError && err.reason === "password"
 					? t("This PDF's password is needed to save a copy")
@@ -702,18 +761,20 @@ export function MarkUp({
 		}
 	};
 
+	// The ones most people come for first.
 	const tools: Array<[MarkTool, string, JSX.Element]> = [
-		["move", t("Move"), <Hand key="m" size={20} />],
+		["highlight", t("Highlight text"), <Highlighter key="h" size={20} />],
 		["pen", t("Pen"), <PenLine key="p" size={20} />],
-		["marker", t("Marker"), <Highlighter key="k" size={20} />],
-		["highlight", t("Highlight text"), <WholeWord key="h" size={20} />],
-		["underline", t("Underline"), <Underline key="u" size={20} />],
-		["strike", t("Strike out"), <Strikethrough key="s" size={20} />],
 		["note", t("Note"), <StickyNote key="n" size={20} />],
 		["text", t("Text"), <Type key="t" size={20} />],
-		["measure", t("Measure"), <Ruler key="r" size={20} />],
 		["erase", t("Eraser"), <Eraser key="e" size={20} />],
+		["move", t("Move"), <Hand key="m" size={20} />],
+		["marker", t("Marker"), <Brush key="k" size={20} />],
+		["underline", t("Underline"), <Underline key="u" size={20} />],
+		["strike", t("Strike out"), <Strikethrough key="s" size={20} />],
+		["measure", t("Measure"), <Ruler key="r" size={20} />],
 	];
+	const atHand = every ? tools : tools.filter(([kind]) => !RARE.includes(kind));
 
 	const usesPen =
 		tool === "pen" ||
@@ -735,16 +796,24 @@ export function MarkUp({
 		return out;
 	}, [items]);
 	const hint = {
-		move: t(
-			"Scroll and zoom the pages. Tap a note or a text box to change it.",
-		),
-		pen: t("Write with a finger, stylus or mouse. Two fingers scroll."),
-		marker: t("Colour over anything on the page. Two fingers scroll."),
+		move: isTouch
+			? t("Choose a tool, or tap a note to change it.")
+			: t("Choose a tool, or click a note to change it."),
+		pen: isTouch
+			? t("One finger draws, two fingers zoom.")
+			: t("Draw on the page with the mouse."),
+		marker: isTouch
+			? t("One finger draws, two fingers zoom.")
+			: t("Colour over anything on the page."),
 		highlight: t("Drag across the words to highlight them."),
 		underline: t("Drag across the words to underline them."),
 		strike: t("Drag across the words to strike them out."),
-		note: t("Tap the page where the note belongs."),
-		text: t("Tap the page where the text goes."),
+		note: isTouch
+			? t("Tap the page where the note goes.")
+			: t("Click the page where the note goes."),
+		text: isTouch
+			? t("Tap the page where the text goes.")
+			: t("Click the page where the text goes."),
 		measure: settingScale
 			? t("Drag along something whose real length you know.")
 			: measuring === "area"
@@ -783,7 +852,7 @@ export function MarkUp({
 			<IconButton
 				label={t("Zoom out")}
 				disabled={zoom <= MIN_ZOOM}
-				onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.25))}
+				onClick={zoomOut}
 			>
 				<Minus size={18} />
 			</IconButton>
@@ -791,7 +860,7 @@ export function MarkUp({
 			<IconButton
 				label={t("Zoom in")}
 				disabled={zoom >= MAX_ZOOM}
-				onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.25))}
+				onClick={zoomIn}
 			>
 				<Plus size={18} />
 			</IconButton>
@@ -799,13 +868,12 @@ export function MarkUp({
 	);
 	const saveButton = (
 		<Button
-			variant="secondary"
-			onClick={() => setSaving("ask")}
+			onClick={() => (asks ? setSaving("ask") : void save())}
 			disabled={!items.length || saving === "busy"}
 			aria-busy={saving === "busy" || undefined}
 			data-testid="mark-save"
 		>
-			{t("Save a copy")}
+			{saving === "busy" && !asks ? t("Saving…") : t("Save a copy")}
 		</Button>
 	);
 
@@ -821,6 +889,7 @@ export function MarkUp({
 			aria-modal="true"
 			aria-label={t("Mark up")}
 			data-testid="mark-up"
+			data-toast-foot=""
 		>
 			<header className={s.fillBar} data-tauri-drag-region="deep">
 				<IconButton
@@ -833,10 +902,12 @@ export function MarkUp({
 				</IconButton>
 				{compact ? (
 					// The arrow leaves, as Done does: marks need no saving to stay.
-					<div className={s.markBar} data-testid="mark-actions">
-						{steps}
+					<>
+						<div className={s.markSteps} data-testid="mark-actions">
+							{steps}
+						</div>
 						{saveButton}
-					</div>
+					</>
 				) : (
 					<div className={s.fillTitle} title={name}>
 						<strong>{t("Mark up")}</strong>
@@ -849,58 +920,64 @@ export function MarkUp({
 				role="toolbar"
 				aria-label={t("Mark up")}
 			>
-				{tools.map(([kind, label, icon]) => (
+				{atHand.map(([kind, label, icon]) => (
 					<button
 						key={kind}
 						type="button"
 						className={s.tool}
 						title={label}
+						aria-label={label}
 						aria-pressed={tool === kind}
-						onClick={() => setTool(kind)}
+						// The tool in hand, tapped again, is put down.
+						onClick={() => setTool(tool === kind ? "move" : kind)}
 						data-testid={`mark-tool-${kind}`}
 					>
 						{icon}
-						<span>{label}</span>
+						{/* A phone's foot has room for one word. */}
+						<span>
+							{compact && kind === "highlight" ? t("Highlight") : label}
+						</span>
 					</button>
 				))}
+				{!every && (
+					<button
+						type="button"
+						className={s.tool}
+						title={t("More")}
+						aria-haspopup="dialog"
+						aria-pressed={RARE.includes(tool) && tool !== "move"}
+						onClick={() => setMoreOpen(true)}
+						data-testid="mark-tool-more"
+					>
+						<Ellipsis size={20} />
+						<span>{t("More")}</span>
+					</button>
+				)}
 			</div>
 			{!compact && (
 				<div className={s.fillActions} data-testid="mark-actions">
-					<div
-						className={`${s.zoom} ${s.markZoom}`}
-						role="toolbar"
-						aria-label={t("Tools")}
-					>
+					<div className={s.zoom} role="toolbar" aria-label={t("Tools")}>
 						{steps}
 						{zoomer}
 					</div>
-					{saveButton}
 					<Button
+						variant="secondary"
 						onClick={close}
 						disabled={saving === "busy"}
 						data-testid="mark-done"
 					>
 						{t("Done")}
 					</Button>
+					{saveButton}
 				</div>
 			)}
 
-			{/* Classes, not :has(), say what the bar holds: a WebView older
-			 * than Chrome 105 has no :has(). */}
-			<div
-				className={[
-					s.markOptions,
-					tool === "pen" || tool === "marker" ? s.withSlider : "",
-					tool === "measure" || tool === "text" ? s.withSegment : "",
-				]
-					.filter(Boolean)
-					.join(" ")}
-				data-testid="mark-options"
-			>
-				<p aria-live="polite" data-testid="mark-hint">
-					{hint}
-				</p>
-				{compact && tool === "move" && <div className={s.zoom}>{zoomer}</div>}
+			<div className={s.markOptions} data-testid="mark-options">
+				{!(compact && colors && learnt.has(tool)) && (
+					<p aria-live="polite" data-testid="mark-hint">
+						{hint}
+					</p>
+				)}
 				{colors && (
 					<div
 						className={s.swatches}
@@ -911,14 +988,16 @@ export function MarkUp({
 							<button
 								key={c}
 								type="button"
+								// biome-ignore lint/a11y/useSemanticElements: buttons with radio semantics
 								role="radio"
 								aria-checked={color === c}
 								aria-label={t("Colour {n}", { n: i + 1 })}
 								className={s.swatch}
-								style={{ background: c }}
 								onClick={() => setColor(c)}
 								data-testid="mark-color"
-							/>
+							>
+								<span style={{ background: c }} aria-hidden="true" />
+							</button>
 						))}
 					</div>
 				)}
@@ -1006,82 +1085,146 @@ export function MarkUp({
 				)}
 			</div>
 
+			{/* biome-ignore lint/a11y/useKeyWithClickEvents: each page takes Enter itself (onKeyPlace) */}
 			<div
 				ref={scroller}
 				className={s.fillPages}
+				data-scroller=""
 				data-tool={draws ? tool : undefined}
-				data-draws={(draws && !stylus) || undefined}
+				data-draws={draws && !stylus ? (alongWords ? "words" : "") : undefined}
 				data-testid="mark-pages"
 				onPointerDown={onDown}
 				onPointerMove={onMove}
 				onPointerUp={onUp}
 				onPointerCancel={onCancel}
+				onClick={() => {
+					if (tapped.current) setWriting(tapped.current);
+					tapped.current = null;
+				}}
 			>
-				{!sizes.length && <Spinner label={t("Opening")} />}
-				{sizes.map(([pw, ph], page) => (
-					<FillPage
-						key={page}
-						doc={doc}
-						page={page}
-						width={pageWidth}
-						height={(pageWidth * ph) / pw}
-						placing={tool === "note" || tool === "text"}
-						label={t("Page {n}: place it here", { n: page + 1 })}
-						onTap={() => {}}
-						onKeyPlace={(u, v) => {
-							if (tool === "note" || tool === "text")
-								setWriting({ kind: tool, page, x: u, y: v, text: "" });
-						}}
-					>
-						<Marks
+				<div ref={stage} className={s.pageStage}>
+					{!sizes.length && <Spinner label={t("Opening")} />}
+					{sizes.map(([pw, ph], page) => (
+						<FillPage
+							key={page}
+							doc={doc}
 							page={page}
-							pw={pw}
-							ph={ph}
-							items={byPage.get(page) ?? EMPTY_ITEMS}
-							canOpen={tool === "move"}
-							labelOf={labelFor}
-							onOpen={openNote}
-						/>
-						{corners?.page === page && (
-							<svg
-								className={s.markOver}
-								viewBox={`0 0 ${pw} ${ph}`}
-								aria-hidden="true"
-							>
-								<polyline
-									points={corners.points
-										.map(([u, v]) => `${u * pw},${v * ph}`)
-										.join(" ")}
-									fill="none"
-									stroke={penColor}
-									strokeWidth={1.2}
-								/>
-								{corners.points.map(([u, v]) => (
-									<circle
-										key={`${u}-${v}`}
-										cx={u * pw}
-										cy={v * ph}
-										r={3}
-										fill={penColor}
-									/>
-								))}
-							</svg>
-						)}
-						{live?.page === page && (
-							<LiveMark
-								live={live}
+							width={pageWidth}
+							height={(pageWidth * ph) / pw}
+							placing={tool === "note" || tool === "text"}
+							label={t("Page {n}: place it here", { n: page + 1 })}
+							onTap={() => {}}
+							onKeyPlace={(u, v) => {
+								if (tool === "note" || tool === "text")
+									setWriting({ kind: tool, page, x: u, y: v, text: "" });
+							}}
+						>
+							<Marks
+								page={page}
 								pw={pw}
 								ph={ph}
-								color={tool === "marker" ? markerColor : penColor}
-								width={tool === "marker" ? markerWidth : penWidth}
-								marker={tool === "marker"}
-								boxes={previewBoxes}
-								boxColor={tool === "highlight" ? markerColor : penColor}
+								items={byPage.get(page) ?? EMPTY_ITEMS}
+								canOpen={tool === "move"}
+								labelOf={labelFor}
+								onOpen={openNote}
 							/>
-						)}
-					</FillPage>
-				))}
+							{corners?.page === page && (
+								<svg
+									className={s.markOver}
+									viewBox={`0 0 ${pw} ${ph}`}
+									aria-hidden="true"
+								>
+									<polyline
+										points={corners.points
+											.map(([u, v]) => `${u * pw},${v * ph}`)
+											.join(" ")}
+										fill="none"
+										stroke={penColor}
+										strokeWidth={1.2}
+									/>
+									{corners.points.map(([u, v]) => (
+										<circle
+											key={`${u}-${v}`}
+											cx={u * pw}
+											cy={v * ph}
+											r={3}
+											fill={penColor}
+										/>
+									))}
+								</svg>
+							)}
+							{live?.page === page && (
+								<LiveMark
+									live={live}
+									pw={pw}
+									ph={ph}
+									color={tool === "marker" ? markerColor : penColor}
+									width={tool === "marker" ? markerWidth : penWidth}
+									marker={tool === "marker"}
+									boxes={previewBoxes}
+									boxColor={tool === "highlight" ? markerColor : penColor}
+								/>
+							)}
+						</FillPage>
+					))}
+				</div>
 			</div>
+
+			<Sheet
+				open={moreOpen}
+				title={t("More")}
+				onClose={() => setMoreOpen(false)}
+				testId="mark-more"
+			>
+				{moreOpen && (
+					<>
+						{tools
+							.filter(([kind]) => RARE.includes(kind))
+							.map(([kind, label, icon]) => (
+								<SheetItem
+									key={kind}
+									icon={icon}
+									hint={
+										kind === "marker"
+											? t("Colour over anything on the page.")
+											: undefined
+									}
+									checked={tool === kind}
+									onClick={() => {
+										setMoreOpen(false);
+										setTool(kind);
+									}}
+									testId={`mark-tool-${kind}`}
+								>
+									{label}
+								</SheetItem>
+							))}
+						{/* The buttons are in the bar where there is room. */}
+						{compact && (
+							<>
+								<SheetDivider />
+								<SheetItem
+									icon={<Plus size={20} />}
+									hint={`${Math.round(zoom * 100)}%`}
+									disabled={zoom >= MAX_ZOOM}
+									onClick={zoomIn}
+									testId="mark-zoom-in"
+								>
+									{t("Zoom in")}
+								</SheetItem>
+								<SheetItem
+									icon={<Minus size={20} />}
+									disabled={zoom <= MIN_ZOOM}
+									onClick={zoomOut}
+									testId="mark-zoom-out"
+								>
+									{t("Zoom out")}
+								</SheetItem>
+							</>
+						)}
+					</>
+				)}
+			</Sheet>
 
 			{writing && (
 				<Dialog
@@ -1178,7 +1321,7 @@ export function MarkUp({
 					</p>
 				</Dialog>
 			)}
-			{saving && (
+			{saving && asks && (
 				<Dialog
 					open
 					title={t("Save a copy")}

@@ -179,7 +179,6 @@ export const ur: Table = {
 	"Provided by another app": "کسی اور ایپ کی فراہم کردہ",
 	"This browser": "یہ براؤزر",
 	Name: "نام",
-	Type: "قسم",
 	Size: "حجم",
 	Unknown: "نامعلوم",
 	Location: "مقام",
@@ -763,10 +762,6 @@ export const ur: Table = {
 	"Start with your pictures": "اپنی تصویروں سے شروع کریں",
 	"Choose a file from your device to get started.":
 		"شروع کرنے کے لیے اپنے آلے سے ایک فائل منتخب کریں۔",
-	"{tool}: select a spot on the page to place it.":
-		"{tool}: اسے رکھنے کے لیے صفحے پر جگہ منتخب کریں۔",
-	"Choose Text or Signature above, then select a spot on the page.":
-		"اوپر متن یا دستخط منتخب کریں، پھر صفحے پر جگہ چنیں۔",
 	"Changes ready to save": "تبدیلیاں محفوظ کرنے کے لیے تیار ہیں",
 	"Add your details to get started": "شروع کرنے کے لیے اپنی تفصیلات شامل کریں",
 	"All tools": "تمام ٹولز",
@@ -874,18 +869,12 @@ export const ur: Table = {
 	Colour: "رنگ",
 	"Colour {n}": "رنگ {n}",
 	Thickness: "موٹائی",
-	"Write with a finger, stylus or mouse. Two fingers scroll.":
-		"انگلی، اسٹائلس یا ماؤس سے لکھیں۔ دو انگلیوں سے سکرول کریں۔",
-	"Colour over anything on the page. Two fingers scroll.":
-		"صفحے پر کسی بھی چیز کے اوپر رنگ پھیریں۔ دو انگلیوں سے سکرول کریں۔",
 	"Drag across the words to highlight them.":
 		"الفاظ پر ڈریگ کریں تاکہ وہ نمایاں ہو جائیں۔",
 	"Drag across the words to underline them.":
 		"الفاظ پر ڈریگ کریں تاکہ ان کے نیچے لکیر لگ جائے۔",
 	"Drag across the words to strike them out.":
 		"الفاظ پر ڈریگ کریں تاکہ وہ کٹ جائیں۔",
-	"Tap the page where the note belongs.":
-		"صفحے پر جہاں نوٹ رکھنا ہو وہاں ٹیپ کریں۔",
 	"Tap or drag over a mark to remove it.":
 		"کسی نشان کو ہٹانے کے لیے اس پر ٹیپ کریں یا ڈریگ کریں۔",
 	Notes: "نوٹس",
@@ -953,8 +942,6 @@ export const ur: Table = {
 	Darker: "گہرا",
 	"Enter a length above zero.": "صفر سے زیادہ لمبائی درج کریں۔",
 	Measure: "ناپیں",
-	"Scroll and zoom the pages. Tap a note or a text box to change it.":
-		"صفحات کو سکرول اور زوم کریں۔ کسی نوٹ یا ٹیکسٹ باکس کو بدلنے کے لیے اس پر ٹیپ کریں۔",
 	"Tap the page where the text goes.":
 		"صفحے پر جہاں متن رکھنا ہو وہاں ٹیپ کریں۔",
 	"Drag along something whose real length you know.":
@@ -1420,7 +1407,6 @@ export const ur: Table = {
 	"Search your signatures": "اپنے دستخط تلاش کریں",
 	"Search your initials": "اپنے مخففات تلاش کریں",
 	"Search your stamps": "اپنی مہریں تلاش کریں",
-	"Name (optional)": "نام (اختیاری)",
 	Handwriting: "لکھائی",
 	Plain: "سادہ",
 	"Neat print": "صاف لکھائی",
@@ -1628,7 +1614,6 @@ export const ur: Table = {
 		"{n} مہریں محفوظ ہیں، اس سے زیادہ نہیں ہو سکتیں۔ نئی محفوظ کرنے کے لیے فہرست سے ایک حذف کریں۔",
 	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
 		"Paperwren آپ کی کھولی ہوئی فائلوں کی اپنی نقل رکھتا ہے تاکہ انہیں بعد میں دوبارہ کھول سکے۔ نقلیں حذف کرنے سے جگہ خالی ہوتی ہے اور آپ کی اپنی فائلیں ویسی ہی رہتی ہیں۔ ہو سکتا ہے کچھ فائلیں دوبارہ منتخب کرنی پڑیں۔",
-	"Keep full quality": "پورا معیار برقرار رکھیں",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"اپ ڈیٹس نہیں دیکھی جا سکیں۔ دیکھیں کہ انٹرنیٹ چل رہا ہے، پھر کوشش کریں۔",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1677,4 +1662,51 @@ export const ur: Table = {
 		"یہ فائل پاس ورڈ سے مقفل ہے۔ پہلے بغیر پاس ورڈ کی نقل محفوظ کریں، پھر اس نقل کے ساتھ کوشش کریں۔",
 	"Paperwren can't read the hidden details of this file, so no copy was made.":
 		"Paperwren اس فائل کی پوشیدہ تفصیلات نہیں پڑھ سکتا، اس لیے نقل نہیں بنائی گئی۔",
+	Type: "ٹائپ کریں",
+	"File type": "فائل کی قسم",
+	"A name to find it by (optional)": "پہچان کے لیے نام (اختیاری)",
+	"Tap the page where the date goes.":
+		"صفحے پر جہاں تاریخ رکھنی ہو وہاں ٹیپ کریں۔",
+	"Click the page where the date goes.":
+		"صفحے پر جہاں تاریخ رکھنی ہو وہاں کلک کریں۔",
+	"Click the page where the text goes.":
+		"صفحے پر جہاں متن رکھنا ہو وہاں کلک کریں۔",
+	"Tap the page where the tick goes.":
+		"صفحے پر جہاں ٹک لگانا ہو وہاں ٹیپ کریں۔",
+	"Click the page where the tick goes.":
+		"صفحے پر جہاں ٹک لگانا ہو وہاں کلک کریں۔",
+	"Tap the page where the cross goes.":
+		"صفحے پر جہاں کراس لگانا ہو وہاں ٹیپ کریں۔",
+	"Click the page where the cross goes.":
+		"صفحے پر جہاں کراس لگانا ہو وہاں کلک کریں۔",
+	"Tap the page where the signature goes.":
+		"صفحے پر جہاں دستخط رکھنے ہوں وہاں ٹیپ کریں۔",
+	"Click the page where the signature goes.":
+		"صفحے پر جہاں دستخط رکھنے ہوں وہاں کلک کریں۔",
+	"Tap the page where the note goes.":
+		"صفحے پر جہاں نوٹ رکھنا ہو وہاں ٹیپ کریں۔",
+	"Click the page where the note goes.":
+		"صفحے پر جہاں نوٹ رکھنا ہو وہاں کلک کریں۔",
+	"Tap the page where it goes.": "صفحے پر جہاں اسے رکھنا ہو وہاں ٹیپ کریں۔",
+	"Click the page where it goes.": "صفحے پر جہاں اسے رکھنا ہو وہاں کلک کریں۔",
+	"Choose what to add above, then tap the page where it goes.":
+		"اوپر سے چنیں کہ کیا لگانا ہے، پھر صفحے پر اس کی جگہ ٹیپ کریں۔",
+	"Choose what to add above, then click the page where it goes.":
+		"اوپر سے چنیں کہ کیا لگانا ہے، پھر صفحے پر اس کی جگہ کلک کریں۔",
+	"Choose a tool, or tap a note to change it.":
+		"کوئی اوزار چنیں، یا کسی نوٹ کو بدلنے کے لیے اس پر ٹیپ کریں۔",
+	"Choose a tool, or click a note to change it.":
+		"کوئی اوزار چنیں، یا کسی نوٹ کو بدلنے کے لیے اس پر کلک کریں۔",
+	"One finger draws, two fingers zoom.":
+		"ایک انگلی لکھتی ہے، دو انگلیاں زوم کرتی ہیں۔",
+	"Draw on the page with the mouse.": "ماؤس سے صفحے پر لکھیں۔",
+	"Colour over anything on the page.":
+		"صفحے پر کسی بھی چیز کے اوپر رنگ پھیریں۔",
+	"Saved as {name}. The original is unchanged.":
+		"{name} کے نام سے محفوظ۔ اصل فائل نہیں بدلی۔",
+	"Your changes are lost unless you save a copy.":
+		"جب تک آپ نقل محفوظ نہ کریں، آپ کی تبدیلیاں ضائع ہو جائیں گی۔",
+	"Keep pictures as they are": "تصویریں جوں کی توں رکھیں",
+	"This PDF is {size} now": "یہ PDF ابھی {size} ہے",
+	"{n} of {total} pages": "{total} میں سے {n} صفحات",
 };

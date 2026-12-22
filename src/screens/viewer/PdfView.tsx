@@ -2648,7 +2648,7 @@ export default function PdfView({
 				}
 				onClick={() => {
 					close();
-					setMarkingUp("pen");
+					setMarkingUp("highlight");
 				}}
 				testId="pdf-mark-up"
 			>
@@ -3337,7 +3337,7 @@ export default function PdfView({
 						data-long={longNames ? "" : undefined}
 						aria-label={t("Mark up")}
 						title={t("Mark up")}
-						onClick={() => setMarkingUp("pen")}
+						onClick={() => setMarkingUp("highlight")}
 						disabled={status !== "ready"}
 						data-testid="pdf-mark-button"
 					>

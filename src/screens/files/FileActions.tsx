@@ -110,7 +110,7 @@ export function FileDetails({
 	if (cleaning) return <HiddenDetailsHost file={file} onClose={onClose} />;
 	const rows: Array<[string, string]> = [
 		[t("Name"), file.name],
-		[t("Type"), typeLabel(file)],
+		[t("File type"), typeLabel(file)],
 		[t("Size"), size > 0 ? formatBytes(size) : t("Unknown")],
 		[t("Location"), whereabouts(file)],
 		...(extra ?? []),

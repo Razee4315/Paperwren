@@ -1366,3 +1366,20 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Now:** each says the next step ("Try another folder, or free some space."), in plain words. "Forget" is "Delete" for saved signatures and stamps, "Locate file" is "Choose the file again", "outline" is "contents list". What each button does has not changed.
 - **Visible change:** words only, in all ten languages.
 - **Confirm on:** someone who reads each language, for the new sentences.
+
+
+## Mark up and Fill & sign, after two people tried them (`fix/review-round-1-tools`)
+
+- **Mark up's tools, before:** ten pictures with no words on a phone, the drawing marker under a highlighter's icon, the pen in hand. **Now:** Highlight text, Pen, Note, Text and Eraser, each with its word; Move, Marker, Underline, Strike out and Measure are in **More**. A computer window from 1200 px shows all ten. Tapping the tool in hand puts it down. From Tools and Home it opens with Highlight text in hand.
+- **Mark up's bars, before:** 37% of a 320 x 640 screen, and up to five lines of hint. **Now:** the way out, Undo, Redo and Save on top, the tools at the foot, what the tool needs in a row over them. The hint is short, and goes once the tool has been used.
+- **Two fingers** zoom and move the page in both tools, with the reader's own gesture code. What the first finger had begun is taken back. A note, a text or a corner is put down when the finger lifts, not when it lands.
+- **Highlighting on a touch screen:** a finger along the line marks, a finger up or down scrolls.
+- **Typing in a small form field** zooms in until the words are 16 px, and brings the field to the upper part of the screen, over the keyboard. A small field answers a tap up to 22 px from its middle, and never past half way to its neighbour.
+- **A placed item:** its round handle is outside the corner, and Remove is in the bar on a tablet and a computer too, so neither covers words.
+- **Save a copy** in Mark up saves at once, as in Fill & sign. It asks first only when there is something to say (a signed or protected file). Both say "The original is unchanged."
+- **Tools:** what a tool saved is said once, in the row over its button, not in a passing message as well. Compress shows the file's size now. Organize says "11 of 12 pages". The number of a scanned page is under its picture.
+- **Home in a narrow computer window:** "Open file" keeps its words. The app's name gives way.
+- **Words:** the signature's tab "Type" is a verb in every language; the file's details say "File type".
+- **Visible change:** yes.
+- **Checked in the dev server** (headless Chrome with touch): 320 x 640, 375 x 812, 812 x 375, 768 x 1024, 1280 x 800 and a 412 px computer window, in English, Russian and Arabic; two fingers sent as touch events; frame times while drawing with the processor slowed four times.
+- **Confirm on:** a phone: two fingers in both tools, a stylus, the keyboard over a form's last field (no real keyboard was tried), the list of a small choice field opening on the first tap. The Windows release: Ctrl and the wheel in both tools.

@@ -182,7 +182,6 @@ export const ar: Table = {
 	"Provided by another app": "وفّره تطبيق آخر",
 	"This browser": "هذا المتصفح",
 	Name: "الاسم",
-	Type: "النوع",
 	Size: "الحجم",
 	Unknown: "غير معروف",
 	Location: "الموقع",
@@ -785,10 +784,6 @@ export const ar: Table = {
 	"Start with your PDF": "ابدأ بملف PDF",
 	"Start with your pictures": "ابدأ بصورك",
 	"Choose a file from your device to get started.": "اختر ملفًا من جهازك للبدء.",
-	"{tool}: select a spot on the page to place it.":
-		"{tool}: اختر موضعًا على الصفحة لوضعه.",
-	"Choose Text or Signature above, then select a spot on the page.":
-		"اختر نصًا أو توقيعًا أعلاه، ثم حدد موضعًا على الصفحة.",
 	"Changes ready to save": "التغييرات جاهزة للحفظ",
 	"Add your details to get started": "أضف بياناتك للبدء",
 	"All tools": "كل الأدوات",
@@ -897,15 +892,9 @@ export const ar: Table = {
 	Colour: "اللون",
 	"Colour {n}": "اللون {n}",
 	Thickness: "السُّمك",
-	"Write with a finger, stylus or mouse. Two fingers scroll.":
-		"اكتب بإصبعك أو بالقلم الرقمي أو بالفأرة. التمرير بإصبعين.",
-	"Colour over anything on the page. Two fingers scroll.":
-		"لوّن فوق أي شيء في الصفحة. التمرير بإصبعين.",
 	"Drag across the words to highlight them.": "اسحب فوق الكلمات لتمييزها.",
 	"Drag across the words to underline them.": "اسحب فوق الكلمات لتسطيرها.",
 	"Drag across the words to strike them out.": "اسحب فوق الكلمات لشطبها.",
-	"Tap the page where the note belongs.":
-		"انقر على الصفحة حيث تريد وضع الملاحظة.",
 	"Tap or drag over a mark to remove it.": "انقر أو اسحب فوق علامة لإزالتها.",
 	Notes: "الملاحظات",
 	"This isn't a Paperwren notes backup":
@@ -981,8 +970,6 @@ export const ar: Table = {
 	Darker: "أغمق",
 	"Enter a length above zero.": "أدخل طولًا أكبر من صفر.",
 	Measure: "قياس",
-	"Scroll and zoom the pages. Tap a note or a text box to change it.":
-		"مرّر الصفحات وكبّرها. انقر على ملاحظة أو مربع نص لتغييره.",
 	"Tap the page where the text goes.": "انقر على الصفحة حيث تريد وضع النص.",
 	"Drag along something whose real length you know.":
 		"اسحب على امتداد شيء تعرف طوله الحقيقي.",
@@ -1466,7 +1453,6 @@ export const ar: Table = {
 	"Search your signatures": "ابحث في تواقيعك",
 	"Search your initials": "ابحث في أحرفك الأولى",
 	"Search your stamps": "ابحث في أختامك",
-	"Name (optional)": "الاسم (اختياري)",
 	Handwriting: "خط اليد",
 	Plain: "عادي",
 	"Neat print": "خط مرتب",
@@ -1671,7 +1657,6 @@ export const ar: Table = {
 		"حُفظ {n} من الأختام، وهو الحد الأقصى. احذف واحدًا من القائمة لحفظ غيره.",
 	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
 		"يحتفظ Paperwren بنسخة خاصة من الملفات التي تفتحها ليتمكن من فتحها لاحقًا. حذف النسخ يوفّر مساحة ولا يمس ملفاتك. قد تحتاج إلى اختيار بعض الملفات من جديد.",
-	"Keep full quality": "الحفاظ على الجودة الكاملة",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"تعذّر البحث عن تحديثات. تأكد من اتصالك بالإنترنت، ثم حاول مرة أخرى.",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1718,4 +1703,46 @@ export const ar: Table = {
 		"هذا الملف مقفل بكلمة مرور. احفظ أولًا نسخة بلا كلمة مرور، ثم حاول مع تلك النسخة.",
 	"Paperwren can't read the hidden details of this file, so no copy was made.":
 		"لا يستطيع Paperwren قراءة التفاصيل المخفية في هذا الملف، لذلك لم تُنشأ نسخة.",
+	Type: "اكتب",
+	"File type": "نوع الملف",
+	"A name to find it by (optional)": "اسم تجده به لاحقًا (اختياري)",
+	"Tap the page where the date goes.": "انقر على الصفحة حيث تريد وضع التاريخ.",
+	"Click the page where the date goes.":
+		"انقر على الصفحة حيث تريد وضع التاريخ.",
+	"Click the page where the text goes.": "انقر على الصفحة حيث تريد وضع النص.",
+	"Tap the page where the tick goes.":
+		"انقر على الصفحة حيث تريد وضع علامة الصح.",
+	"Click the page where the tick goes.":
+		"انقر على الصفحة حيث تريد وضع علامة الصح.",
+	"Tap the page where the cross goes.":
+		"انقر على الصفحة حيث تريد وضع علامة الخطأ.",
+	"Click the page where the cross goes.":
+		"انقر على الصفحة حيث تريد وضع علامة الخطأ.",
+	"Tap the page where the signature goes.":
+		"انقر على الصفحة حيث تريد وضع التوقيع.",
+	"Click the page where the signature goes.":
+		"انقر على الصفحة حيث تريد وضع التوقيع.",
+	"Tap the page where the note goes.": "انقر على الصفحة حيث تريد وضع الملاحظة.",
+	"Click the page where the note goes.":
+		"انقر على الصفحة حيث تريد وضع الملاحظة.",
+	"Tap the page where it goes.": "انقر على الصفحة في الموضع المطلوب.",
+	"Click the page where it goes.": "انقر على الصفحة في الموضع المطلوب.",
+	"Choose what to add above, then tap the page where it goes.":
+		"اختر من الأعلى ما تريد إضافته، ثم انقر على موضعه في الصفحة.",
+	"Choose what to add above, then click the page where it goes.":
+		"اختر من الأعلى ما تريد إضافته، ثم انقر على موضعه في الصفحة.",
+	"Choose a tool, or tap a note to change it.":
+		"اختر أداة، أو انقر على ملاحظة لتغييرها.",
+	"Choose a tool, or click a note to change it.":
+		"اختر أداة، أو انقر على ملاحظة لتغييرها.",
+	"One finger draws, two fingers zoom.": "إصبع للرسم، وإصبعان للتكبير.",
+	"Draw on the page with the mouse.": "ارسم على الصفحة بالفأرة.",
+	"Colour over anything on the page.": "لوّن فوق أي شيء في الصفحة.",
+	"Saved as {name}. The original is unchanged.":
+		"حُفظ باسم {name}. الملف الأصلي لم يتغير.",
+	"Your changes are lost unless you save a copy.":
+		"ستضيع تغييراتك ما لم تحفظ نسخة.",
+	"Keep pictures as they are": "أبقِ الصور كما هي",
+	"This PDF is {size} now": "حجم ملف PDF هذا الآن {size}",
+	"{n} of {total} pages": "{n} من {total} صفحة",
 };
