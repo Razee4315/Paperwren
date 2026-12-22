@@ -61,6 +61,9 @@ export interface ZoomOptions {
 export interface ZoomApi {
 	zoomTo(zoom: number, origin?: [number, number], after?: () => void): void;
 	zoomBy(factor: number, origin?: [number, number]): void;
+	/** Ends a step under way where it was heading. To be called before the
+	 * reader is taken elsewhere: ending later, it moved the new place. */
+	settle(): void;
 }
 
 const ZOOM_MS = 180;
@@ -293,6 +296,7 @@ export function useZoom(options: ZoomOptions): ZoomApi {
 				finish();
 				zoomTo(get() * factor, origin);
 			},
+			settle: finish,
 		};
 
 		// --- touch: pinch, tap, double tap ---
@@ -446,6 +450,7 @@ export function useZoom(options: ZoomOptions): ZoomApi {
 		() => ({
 			zoomTo: (...args) => api.current?.zoomTo(...args),
 			zoomBy: (...args) => api.current?.zoomBy(...args),
+			settle: () => api.current?.settle(),
 		}),
 		[],
 	);

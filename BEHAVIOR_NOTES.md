@@ -1278,6 +1278,7 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 
 - **Before:** with "reduce motion" on, each zoom step with the buttons, a key or a double tap moved the reader towards the first page (page 7 became page 4 after four steps). The rule for reduced motion gave every element a 1 ms transition of every property, so sizes read right after a change were the old ones.
 - **Now:** no transition at all with reduced motion. The point in the middle of the screen stays put while zooming, as with motion on.
+- **A page turned right after a zoom** (within a fifth of a second, one page at a time) opened part way down, as the zoom ended after the turn. The zoom now ends first.
 - **Quick taps:** each tap on + or - counts, also while the last step is still moving (four quick taps gave two steps).
 - **Confirm on:** a phone with animations off, and Windows with "Show animations" off: go to a page in the middle, zoom in four times, and the page number stays.
 

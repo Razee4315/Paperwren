@@ -1458,7 +1458,7 @@ export default function PdfView({
 		}
 		setChromeHidden((h) => !h);
 	};
-	const { zoomBy, zoomTo } = useZoom({
+	const { zoomBy, zoomTo, settle } = useZoom({
 		scroller: container,
 		content: viewerEl,
 		stage: viewerEl,
@@ -1532,6 +1532,7 @@ export default function PdfView({
 
 	const goTo = (n: number) => {
 		cancelResize.current();
+		settle();
 		const v = pdfViewer.current;
 		if (v && n >= 1 && n <= pages) v.currentPageNumber = n;
 	};
@@ -1539,6 +1540,7 @@ export default function PdfView({
 	 * it from its foot (back a page from the top of one zoomed in). */
 	const turn = (dir: 1 | -1, fromFoot = false) => {
 		cancelResize.current();
+		settle();
 		const v = pdfViewer.current;
 		if (dir > 0) v?.nextPage();
 		else v?.previousPage();
