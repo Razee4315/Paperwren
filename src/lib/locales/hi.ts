@@ -1636,6 +1636,8 @@ export const hi: Table = {
 	"Files kept inside it": "इसके अंदर रखी फ़ाइलें",
 	"Details in a picture that couldn't be read":
 		"एक चित्र की जानकारी जो पढ़ा नहीं जा सका",
+	"Links to other files, with their folders":
+		"दूसरी फ़ाइलों के लिंक, उनके फ़ोल्डरों के साथ",
 	"This file has a digital signature, and any change would break it. So no copy was made.":
 		"इस फ़ाइल पर डिजिटल हस्ताक्षर है, और कोई भी बदलाव उसे तोड़ देगा। इसलिए प्रति नहीं बनाई गई।",
 	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":

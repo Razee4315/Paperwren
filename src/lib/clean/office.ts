@@ -151,11 +151,19 @@ function noteDetails(xml: string, found: Findings) {
 /** Parts that hold only details. */
 const PROPERTIES =
 	/^(docProps\/(core|app|custom)\.xml|meta\.xml|[^/]+\/metadata\/core-properties\/[^/]+\.psmdcp)$/;
+/** Parts nothing on a page needs, dropped whole: who changed which slide
+ * and when, and the printer's own settings with its name. */
+const DROPPED =
+	/^(ppt\/(changesInfos\/[^/]+|revisionInfo\.xml)|(word|xl|ppt)\/printerSettings\/[^/]+)$/;
+/** What a company's file store wrote about a document (who it is shared
+ * with, for one), and the address and dates typed on a cover page. */
+const RECORDS =
+	/office\/2006\/(metadata\/properties|coverPageProps)|sharepoint\/v3\/contenttype/;
 /** The people who wrote comments; kept only while there are comments. */
 const PEOPLE =
 	/^(word\/people\.xml|xl\/persons\/[^/]+\.xml|ppt\/(commentAuthors|authors)\.xml)$/;
 const COMMENTS =
-	/^(word\/comments\.xml|xl\/(comments[^/]*\.xml|comments\/[^/]+|threadedComments\/[^/]+)|ppt\/comments\/[^/]+)$/;
+	/^(word\/comments\.xml|xl\/(comments[^/]*\.xml|revisions\/[^/]+|comments\/[^/]+|threadedComments\/[^/]+)|ppt\/comments\/[^/]+)$/;
 const THUMBNAIL = /^(docProps\/thumbnail\.[^/]+|Thumbnails\/[^/]+)$/;
 const NESTED = /\.(docx|docm|xlsx|xlsm|pptx|pptm)$/i;
 
@@ -179,10 +187,21 @@ export function cleanOffice(source: Uint8Array, depth = 0): Cleaned {
 	const inPictures = new Findings();
 	const stays = new Set<string>();
 	const changes = new Map<string, Uint8Array | null>();
+	/** Older Office wrote where a picture came from as its description. */
+	const withoutPaths = (xml: string) =>
+		xml.replace(
+			/(\bdescr=")((?:[A-Za-z]:\\|\\\\|file:)[^"]*)"/g,
+			(_all, a, path) => {
+				found.add(LABEL.folder, plain(path));
+				return `${a}"`;
+			},
+		);
 	const read = (entry: ZipEntryIndex) => extractZipEntry(source, entry);
 	const text = (entry: ZipEntryIndex) => utf8.decode(read(entry));
 	const write = (entry: ZipEntryIndex, xml: string) =>
 		changes.set(entry.name, encoder.encode(xml));
+
+	const dropped = new Set<string>();
 
 	const comments = entries.some((e) => COMMENTS.test(e.name));
 	for (const entry of entries) {
@@ -202,6 +221,17 @@ export function cleanOffice(source: Uint8Array, depth = 0): Cleaned {
 		} else if (THUMBNAIL.test(name)) {
 			changes.set(name, null);
 			found.add(LABEL.other);
+		} else if (DROPPED.test(name)) {
+			changes.set(name, null);
+			dropped.add(name);
+			found.add(LABEL.other);
+		} else if (/^customXml\/item\d+\.xml$/.test(name)) {
+			const xml = text(entry);
+			const root = /<(?![?!])[^>]*>/.exec(xml)?.[0] ?? "";
+			if (RECORDS.test(root) && hasChildren(xml)) {
+				write(entry, emptied(xml));
+				found.add(LABEL.other);
+			}
 		} else if (PEOPLE.test(name)) {
 			const xml = text(entry);
 			if (comments) stays.add(STAYS.comments);
@@ -210,9 +240,15 @@ export function cleanOffice(source: Uint8Array, depth = 0): Cleaned {
 				found.add(LABEL.other);
 			}
 		} else if (COMMENTS.test(name)) {
-			if (/<(?:\w+:)?(comment|cm|threadedComment)\b/.test(text(entry)))
+			if (
+				/<(?:\w+:)?(comment|cm|threadedComment|userInfo|header)\b/.test(
+					text(entry),
+				)
+			)
 				stays.add(STAYS.comments);
-		} else if (/\.(jpe?g|png|webp|gif|heic|heif|avif)$/i.test(name)) {
+		} else if (/\.tiff?$/i.test(name)) {
+			stays.add(STAYS.pictures);
+		} else if (/\.(jpe?g|jfif|png|webp|gif|heic|heif|avif)$/i.test(name)) {
 			const bytes = read(entry);
 			if (!pictureKind(bytes)) continue;
 			const before = inPictures.list.length;
@@ -243,10 +279,12 @@ export function cleanOffice(source: Uint8Array, depth = 0): Cleaned {
 		}
 	}
 
+	/** Changes on top of any change already made to that part. */
 	const edit = (name: string, change: (xml: string) => string) => {
 		const entry = entries.find((e) => e.name === name);
-		if (!entry) return;
-		const before = text(entry);
+		const made = changes.get(name);
+		if (!entry || made === null) return;
+		const before = made ? utf8.decode(made) : text(entry);
 		const after = change(before);
 		if (after !== before) write(entry, after);
 	};
@@ -280,9 +318,78 @@ export function cleanOffice(source: Uint8Array, depth = 0): Cleaned {
 			return `${a}Normal.dotm"`;
 		}),
 	);
-	const story = entries.find((e) => e.name === "word/document.xml");
-	if (story && /<w:(ins|del|moveFrom|moveTo)\s[^>]*w:author=/.test(text(story)))
-		stays.add(STAYS.comments);
+	// Who locked a workbook against changes.
+	edit("xl/workbook.xml", (xml) =>
+		xml.replace(
+			/(<(?:\w+:)?fileSharing\b[^>]*?)\s+userName="([^"]*)"/g,
+			(_all, a, name) => {
+				found.add(LABEL.author, plain(name));
+				return a;
+			},
+		),
+	);
+	// The printer an OpenDocument file was last set up for.
+	edit("settings.xml", (xml) =>
+		xml.replace(
+			/(<config:config-item\b[^>]*config:name="Printer(?:Name|Setup|FaxName)"[^>]*>)[^<]+/g,
+			(_all, a) => {
+				found.add(LABEL.other);
+				return a;
+			},
+		),
+	);
+	for (const { name } of entries) {
+		if (name.endsWith(".rels")) {
+			// A part that is gone takes the lines that lead to it along, and
+			// the mark in the sheet or section that used it.
+			const [, folder, owner] = /^(.*?)_rels\/([^/]+)\.rels$/.exec(name) ?? [];
+			const gone: string[] = [];
+			edit(name, (xml) =>
+				xml.replace(/<Relationship\b[^>]*\/>/g, (line) => {
+					const target = /\bTarget="([^"]*)"/.exec(line)?.[1] ?? "";
+					if (/^file:/i.test(target)) stays.add(STAYS.links);
+					if (!dropped.size || /TargetMode="External"/.test(line)) return line;
+					const path = new URL(target, `http://x/${folder ?? ""}`).pathname;
+					if (!dropped.has(decodeURIComponent(path.slice(1)))) return line;
+					gone.push(/\bId="([^"]*)"/.exec(line)?.[1] ?? "");
+					return "";
+				}),
+			);
+			if (gone.length)
+				edit(`${folder}${owner}`, (xml) =>
+					xml
+						.replace(/<w:printerSettings\b[^>]*\/>/g, "")
+						.replace(/<(?:\w+:)?pageSetup\b[^>]*>/g, (tag) =>
+							tag.replace(/\s+r:id="([^"]*)"/, (all, id) =>
+								gone.includes(id) ? "" : all,
+							),
+						),
+				);
+		} else if (/^word\/[^/]+\.xml$/.test(name)) {
+			edit(name, (xml) => {
+				if (/\sw:author="[^"]/.test(xml)) stays.add(STAYS.comments);
+				// A title or a name on a cover page can be tied to the details
+				// taken out, and Word would then clear it. Untied, the words
+				// stay as they are written there.
+				return withoutPaths(xml).replace(
+					/<w(?:15)?:dataBinding\b[^>]*(?:core-properties|extended-properties|coverPageProps|metadata\/properties)[^>]*\/>/g,
+					"",
+				);
+			});
+		} else if (
+			/^(xl\/drawings|ppt\/(slides|slideLayouts|slideMasters|notesSlides))\/[^/]+\.xml$/.test(
+				name,
+			)
+		)
+			edit(name, withoutPaths);
+	}
+	if (dropped.size)
+		edit("[Content_Types].xml", (xml) =>
+			xml.replace(
+				/<Override\b[^>]*\bPartName="\/([^"]*)"[^>]*\/>/g,
+				(line, part) => (dropped.has(part) ? "" : line),
+			),
+		);
 	const odf = entries.find((e) => e.name === "content.xml");
 	if (odf && /<(office:annotation|text:tracked-changes)\b/.test(text(odf)))
 		stays.add(STAYS.comments);

@@ -1706,6 +1706,8 @@ export const ar: Table = {
 		"التعليقات والتغييرات المعلَّمة مع الأسماء المكتوبة عليها",
 	"Files kept inside it": "الملفات المحفوظة داخله",
 	"Details in a picture that couldn't be read": "تفاصيل صورة تعذّرت قراءتها",
+	"Links to other files, with their folders":
+		"روابط إلى ملفات أخرى مع مجلداتها",
 	"This file has a digital signature, and any change would break it. So no copy was made.":
 		"يحمل هذا الملف توقيعًا رقميًا، وأي تغيير سيبطله. لذلك لم تُنشأ نسخة.",
 	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":

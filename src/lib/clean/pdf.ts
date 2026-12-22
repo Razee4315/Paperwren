@@ -9,6 +9,7 @@ import type {
 	PDFObject,
 	PDFRawStream as RawStream,
 } from "@cantoo/pdf-lib";
+import { unzlibSync } from "fflate";
 import { dropUnreachable } from "../pdfKeep";
 import { ToolError, digitallySigned, isProtected, open } from "../pdfTools";
 import { cleanPicture, pictureKind } from "./pictures";
@@ -71,12 +72,13 @@ export async function cleanPdf(source: Uint8Array): Promise<Cleaned> {
 	context.trailerInfo.ID = undefined;
 
 	const strip = (dict: Dict) => {
-		for (const name of ["Metadata", "PieceInfo", "LastModified"])
+		for (const name of ["Metadata", "PieceInfo", "LastModified", "CreatorInfo"])
 			if (dict.has(key(name))) {
 				dict.delete(key(name));
 				found.add(LABEL.other);
 			}
-		if (dict.has(key("EmbeddedFiles"))) stays.add(STAYS.attached);
+		if (dict.has(key("EmbeddedFiles")) || dict.has(key("EF")))
+			stays.add(STAYS.attached);
 		const kind = dict.get(key("Subtype"));
 		if (kind === key("FileAttachment")) stays.add(STAYS.attached);
 		// A mark or a comment, with the name of who made it.
@@ -90,6 +92,28 @@ export async function cleanPdf(source: Uint8Array): Promise<Cleaned> {
 		} else if (value instanceof L.PDFArray)
 			for (const inner of value.asArray()) walk(inner);
 	};
+	/** The photo a stream holds, "unread" when it is packed in a way that
+	 * can't be opened here, or null when it holds none. */
+	const photoIn = (stream: RawStream): Uint8Array | "unread" | null => {
+		const filter = stream.dict.lookup(key("Filter"));
+		const steps =
+			filter instanceof L.PDFArray
+				? filter.asArray().map((f) => String(context.lookup(f)))
+				: [String(filter)];
+		const last = steps.pop();
+		if (last === "/JPXDecode") {
+			const text = new TextDecoder("latin1").decode(stream.contents);
+			return /<x:xmpmeta|Exif\0/.test(text) ? "unread" : null;
+		}
+		if (last !== "/DCTDecode" && last !== "/DCT") return null;
+		if (!steps.length) return stream.contents;
+		if (steps.some((s) => s !== "/FlateDecode" && s !== "/Fl")) return "unread";
+		try {
+			return steps.reduce((data) => unzlibSync(data), stream.contents);
+		} catch {
+			return "unread";
+		}
+	};
 	for (const [ref, object] of context.enumerateIndirectObjects()) {
 		if (!(object instanceof L.PDFStream)) {
 			walk(object);
@@ -97,9 +121,9 @@ export async function cleanPdf(source: Uint8Array): Promise<Cleaned> {
 		}
 		walk(object.dict);
 		if (!(object instanceof L.PDFRawStream)) continue;
-		if (object.dict.lookup(key("Filter")) !== key("DCTDecode")) continue;
-		const photo = (object as RawStream).contents;
-		if (!pictureKind(photo)) continue;
+		const photo = photoIn(object);
+		if (photo === "unread") stays.add(STAYS.pictures);
+		if (!photo || photo === "unread" || !pictureKind(photo)) continue;
 		const inside = new Findings();
 		try {
 			const cleaned = cleanPicture(photo, inside);
@@ -107,6 +131,14 @@ export async function cleanPdf(source: Uint8Array): Promise<Cleaned> {
 			for (const f of inside.list) inPictures.add(f.label, f.value);
 			const dict = object.dict.clone(context);
 			dict.set(key("Length"), L.PDFNumber.of(cleaned.length));
+			// Only the photo's own packing is left, and what it needs to know.
+			dict.set(key("Filter"), key("DCTDecode"));
+			const how = object.dict.lookup(key("DecodeParms"));
+			if (how instanceof L.PDFArray) {
+				const last = how.lookup(how.size() - 1);
+				if (last instanceof L.PDFDict) dict.set(key("DecodeParms"), last);
+				else dict.delete(key("DecodeParms"));
+			}
 			context.assign(ref, L.PDFRawStream.of(dict, cleaned));
 		} catch {
 			stays.add(STAYS.pictures);

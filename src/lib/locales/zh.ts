@@ -1545,6 +1545,8 @@ export const zh: Table = {
 		"批注和修订，以及上面的姓名",
 	"Files kept inside it": "其中附带的文件",
 	"Details in a picture that couldn't be read": "一张无法读取的图片中的信息",
+	"Links to other files, with their folders":
+		"指向其他文件的链接，以及它们所在的文件夹",
 	"This file has a digital signature, and any change would break it. So no copy was made.":
 		"此文件带有数字签名，任何改动都会使签名失效，因此没有生成副本。",
 	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":

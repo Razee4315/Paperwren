@@ -1724,6 +1724,8 @@ export const ru: Table = {
 	"Files kept inside it": "вложенные в него файлы",
 	"Details in a picture that couldn't be read":
 		"сведения в изображении, которое не удалось прочитать",
+	"Links to other files, with their folders":
+		"ссылки на другие файлы с их папками",
 	"This file has a digital signature, and any change would break it. So no copy was made.":
 		"У файла есть цифровая подпись, и любое изменение её нарушит. Поэтому копия не сделана.",
 	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":

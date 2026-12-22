@@ -1682,6 +1682,8 @@ export const es: Table = {
 	"Files kept inside it": "archivos que lleva dentro",
 	"Details in a picture that couldn't be read":
 		"datos de una imagen que no se pudo leer",
+	"Links to other files, with their folders":
+		"enlaces a otros archivos, con sus carpetas",
 	"This file has a digital signature, and any change would break it. So no copy was made.":
 		"Este archivo tiene una firma digital y cualquier cambio la rompería. Por eso no se hizo ninguna copia.",
 	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":

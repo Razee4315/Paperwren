@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
-import { PDFDocument, PDFHexString, PDFName, PDFString } from "@cantoo/pdf-lib";
-import { strToU8, unzipSync, zipSync } from "fflate";
+import {
+	PDFDocument,
+	PDFHexString,
+	PDFName,
+	PDFRawStream,
+	PDFString,
+} from "@cantoo/pdf-lib";
+import { strToU8, unzipSync, zipSync, zlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { cleanFile } from "../clean";
 import type { Cleaned } from "../clean/types";
@@ -186,6 +192,114 @@ describe("an Office file without its details", () => {
 		}
 	});
 
+	/** Every name and folder below is one Office really writes there. */
+	const rels = (...rows: Array<[id: string, target: string, mode?: string]>) =>
+		strToU8(
+			`<Relationships>${rows.map(([id, target, mode]) => `<Relationship Id="${id}" Type="x/y" Target="${target}"${mode ? ` TargetMode="${mode}"` : ""}/>`).join("")}</Relationships>`,
+		);
+	const everything = (bytes: Uint8Array) =>
+		Object.entries(unzipSync(bytes))
+			.map(([name, part]) => `${name}\n${latin(part)}`)
+			.join("\n");
+
+	it("drops who worked on a presentation together", async () => {
+		const made = await clean(
+			zipSync({
+				"[Content_Types].xml": strToU8(
+					'<Types><Override PartName="/ppt/presentation.xml" ContentType="p"/><Override PartName="/ppt/changesInfos/changesInfo1.xml" ContentType="c"/></Types>',
+				),
+				"ppt/presentation.xml": strToU8("<p:presentation/>"),
+				"ppt/_rels/presentation.xml.rels": rels(
+					["rId1", "slides/slide1.xml"],
+					["rId9", "changesInfos/changesInfo1.xml"],
+				),
+				"ppt/changesInfos/changesInfo1.xml": strToU8(
+					'<pc:chgInfo><pc:chgData name="Maria Lopez" userId="abc"/></pc:chgInfo>',
+				),
+			}),
+			"pptx",
+		);
+		expect(labels(made)).toContain("Other details");
+		expect(everything(made.bytes)).not.toMatch(/Maria|changesInfo/);
+		expect(everything(made.bytes)).toContain("slides/slide1.xml");
+	});
+
+	it("drops the printer, who locked a workbook and a picture's folder", async () => {
+		const made = await clean(
+			zipSync({
+				"[Content_Types].xml": strToU8("<Types/>"),
+				"xl/workbook.xml": strToU8(
+					'<workbook><fileSharing readOnlyRecommended="1" userName="Maria Lopez"/></workbook>',
+				),
+				"xl/worksheets/sheet1.xml": strToU8(
+					'<worksheet><sheetData/><pageSetup paperSize="9" r:id="rId1"/><drawing r:id="rId2"/></worksheet>',
+				),
+				"xl/worksheets/_rels/sheet1.xml.rels": rels(
+					["rId1", "../printerSettings/printerSettings1.bin"],
+					["rId2", "../drawings/drawing1.xml"],
+				),
+				"xl/printerSettings/printerSettings1.bin": strToU8("HOME-PC-HP"),
+				"xl/drawings/drawing1.xml": strToU8(
+					'<d><xdr:cNvPr id="2" name="Picture 1" descr="C:\\Users\\maria\\a.jpg"/><xdr:cNvPr id="3" descr="A red bird"/></d>',
+				),
+			}),
+			"xlsx",
+		);
+		const all = everything(made.bytes);
+		expect(all).not.toMatch(/Maria|maria|HOME-PC|printerSettings|rId1/);
+		expect(all).toContain('<pageSetup paperSize="9"/>');
+		expect(all).toContain('<drawing r:id="rId2"/>');
+		expect(all).toContain("A red bird");
+	});
+
+	it("drops the names a shared Word file keeps, not the words on the page", async () => {
+		const made = await clean(
+			zipSync({
+				"docProps/core.xml": strToU8(core),
+				"word/document.xml": strToU8(
+					'<w:document><w:sdt><w:sdtPr><w:dataBinding w:prefixMappings="xmlns:ns0=\'http://schemas.openxmlformats.org/package/2006/metadata/core-properties\'" w:xpath="/x" w:storeItemID="{6C3C8BC8}"/></w:sdtPr>Offer to you</w:sdt><w:rPrChange w:id="1" w:author="Olga"/></w:document>',
+				),
+				"word/_rels/document.xml.rels": rels([
+					"rId4",
+					"file:///D:\\Work\\plan.xlsx",
+					"External",
+				]),
+				"customXml/item1.xml": strToU8(
+					'<p:properties xmlns:p="http://schemas.microsoft.com/office/2006/metadata/properties"><SharedWithUsers><DisplayName>Maria Lopez</DisplayName></SharedWithUsers></p:properties>',
+				),
+				"customXml/item2.xml": strToU8(
+					'<b:Sources xmlns:b="b">Books</b:Sources>',
+				),
+			}),
+			"docx",
+		);
+		const all = everything(made.bytes);
+		expect(all).not.toMatch(/Maria|dataBinding/);
+		expect(all).toMatch(/Offer to you/);
+		expect(all).toContain("Books");
+		// What can't go without changing the document is said.
+		expect(made.stays).toEqual(
+			expect.arrayContaining([
+				"Comments and marked changes, with the names on them",
+				"Links to other files, with their folders",
+			]),
+		);
+	});
+
+	it("drops the printer an OpenDocument file remembers", async () => {
+		const made = await clean(
+			zipSync({
+				"settings.xml": strToU8(
+					'<s><config:config-item config:name="PrinterName" config:type="string">HOME-PC-HP</config:config-item><config:config-item config:name="PrinterSetup" config:type="base64Binary">SFA=</config:config-item><config:config-item config:name="Zoom" config:type="int">90</config:config-item></s>',
+				),
+				"content.xml": strToU8("<office:document-content/>"),
+			}),
+			"odt",
+		);
+		expect(everything(made.bytes)).not.toMatch(/HOME-PC|SFA=/);
+		expect(everything(made.bytes)).toContain(">90<");
+	});
+
 	it("leaves a locked file alone and says why", async () => {
 		await expect(
 			cleanFile(fixture("viewer-regressions/locked-standard.docx"), "docx"),
@@ -247,6 +361,52 @@ describe("a PDF without its details", () => {
 		// Written out plainly, so nothing hides in a packed stream.
 		const flat = latin(await back.save({ useObjectStreams: false }));
 		expect(flat).not.toMatch(/Maria|Lopez|Acme|xmpmeta|PieceInfo|Canon/);
+	});
+
+	it("finds a photo however it is packed, and files kept anywhere", async () => {
+		const photo = fixture("features/photo.jpg");
+		for (const packed of [false, true]) {
+			const doc = await PDFDocument.create({ updateMetadata: false });
+			const { context } = doc;
+			const data = packed ? zlibSync(photo) : photo;
+			const ref = context.register(
+				PDFRawStream.of(
+					context.obj({
+						Type: "XObject",
+						Subtype: "Image",
+						Width: 4,
+						Height: 4,
+						Length: data.length,
+						Filter: packed ? ["FlateDecode", "DCTDecode"] : ["DCTDecode"],
+					}),
+					data,
+				),
+			);
+			const page = doc.addPage([300, 300]);
+			page.node.set(
+				PDFName.of("Resources"),
+				context.obj({ XObject: { A: ref } }),
+			);
+			page.node.set(
+				PDFName.of("AF"),
+				context.obj([{ Type: "Filespec", EF: { F: ref } }]),
+			);
+			const made = await clean(await doc.save(), "pdf");
+			expect(labels(made)).toContain("Details inside its pictures");
+			expect(made.stays).toEqual(["Files kept inside it"]);
+			const back = await PDFDocument.load(made.bytes, {
+				updateMetadata: false,
+			});
+			const kept = back.context
+				.enumerateIndirectObjects()
+				.map(([, o]) => o)
+				.filter((o) => o instanceof PDFRawStream) as PDFRawStream[];
+			const image = kept.find((o) => String(o.dict).includes("/Image"));
+			expect(latin(image?.contents ?? photo)).not.toContain("Canon");
+			expect(image?.contents.subarray(0, 2)).toEqual(
+				new Uint8Array([255, 216]),
+			);
+		}
 	});
 
 	it("refuses a signed or a locked PDF", async () => {

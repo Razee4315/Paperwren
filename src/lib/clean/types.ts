@@ -50,6 +50,7 @@ export const STAYS = {
 	comments: msg("Comments and marked changes, with the names on them"),
 	attached: msg("Files kept inside it"),
 	pictures: msg("Details in a picture that couldn't be read"),
+	links: msg("Links to other files, with their folders"),
 } as const;
 
 /** The list being gathered: one row for each label and value. */

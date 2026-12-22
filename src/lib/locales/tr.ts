@@ -1669,6 +1669,8 @@ export const tr: Table = {
 	"Files kept inside it": "içinde saklanan dosyalar",
 	"Details in a picture that couldn't be read":
 		"okunamayan bir resimdeki bilgiler",
+	"Links to other files, with their folders":
+		"başka dosyalara bağlantılar, klasörleriyle birlikte",
 	"This file has a digital signature, and any change would break it. So no copy was made.":
 		"Bu dosyada dijital imza var ve herhangi bir değişiklik onu bozar. Bu yüzden kopya oluşturulmadı.",
 	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":

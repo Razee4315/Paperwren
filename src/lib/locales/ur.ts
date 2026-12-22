@@ -1664,6 +1664,8 @@ export const ur: Table = {
 	"Files kept inside it": "اس کے اندر رکھی فائلیں",
 	"Details in a picture that couldn't be read":
 		"ایک تصویر کی تفصیلات جو پڑھی نہیں جا سکی",
+	"Links to other files, with their folders":
+		"دوسری فائلوں کے لنکس، ان کے فولڈرز سمیت",
 	"This file has a digital signature, and any change would break it. So no copy was made.":
 		"اس فائل پر ڈیجیٹل دستخط ہے، اور کوئی بھی تبدیلی اسے توڑ دے گی۔ اس لیے نقل نہیں بنائی گئی۔",
 	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":
