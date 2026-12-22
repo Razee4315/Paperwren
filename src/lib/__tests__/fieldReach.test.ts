@@ -71,7 +71,7 @@ describe("the area of a form field that answers a finger", () => {
 
 describe("the zoom buttons", () => {
 	it("go to the next step, also from between two", () => {
-		expect(nextStep(1, 1)).toBe(1.25);
+		expect(nextStep(1, 1)).toBe(1.5);
 		expect(nextStep(1.7, 1)).toBe(2);
 		expect(nextStep(1.7, -1)).toBe(1.5);
 		expect(nextStep(4, 1)).toBe(4);

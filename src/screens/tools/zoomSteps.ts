@@ -1,7 +1,7 @@
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 4;
 /** Where the zoom buttons stop. */
-const STEPS = [1, 1.25, 1.5, 2, 3, 4];
+const STEPS = [1, 1.5, 2, 3, 4];
 
 /** The next step up (1) or down (-1) from a zoom, which two fingers may
  * have left between two steps. */

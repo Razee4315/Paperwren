@@ -1171,7 +1171,7 @@
 :global(html:not(.desktop)) .keep {
 	align-items: center;
 	min-height: 44px;
-	margin-top: 4px;
+	margin-top: 0;
 }
 :global(html:not(.desktop)) .keepRow .keep {
 	margin-top: 0;
@@ -2903,6 +2903,16 @@
 	}
 	.preset {
 		flex-shrink: 0;
+	}
+}
+/* The smallest phones: the lines to tick are a finger high, and the
+ * preview gives them the room. */
+@media (max-height: 700px) {
+	.stampStage {
+		height: 68px;
+	}
+	.stampMake {
+		gap: 8px;
 	}
 }
 

@@ -42,7 +42,7 @@ export function usePageZoom(
 		},
 		[stage],
 	);
-	const { zoomTo } = useZoom({
+	const { zoomTo, zoomBy } = useZoom({
 		scroller,
 		content: stage,
 		stage,
@@ -57,10 +57,10 @@ export function usePageZoom(
 			if (doubleTap(x, y)) zoomTo(now.current > 1.02 ? 1 : 2.5, [x, y]);
 		},
 	});
-	return {
-		zoom,
-		zoomTo,
-		zoomIn: () => zoomTo(nextStep(now.current, 1)),
-		zoomOut: () => zoomTo(nextStep(now.current, -1)),
+	const step = (by: 1 | -1) => {
+		// Ends a step still under way, so that quick taps all count.
+		zoomBy(1);
+		zoomTo(nextStep(now.current, by));
 	};
+	return { zoom, zoomTo, zoomIn: () => step(1), zoomOut: () => step(-1) };
 }

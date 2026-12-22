@@ -855,7 +855,20 @@ test.describe("fill & sign", () => {
 		await expect(editor.getByTestId("fill-field")).toHaveCount(5);
 		await expect(page.getByTestId("fill-save")).toBeDisabled();
 
-		await editor.getByLabel("fullname").fill("Ayesha Khan");
+		const name = editor.getByLabel("fullname");
+		await name.fill("Ayesha Khan");
+		// Too small to read on a screen this narrow, it came closer.
+		await expect
+			.poll(() =>
+				name.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+			)
+			.toBeGreaterThanOrEqual(15);
+		// Back to the whole page, to put things on it.
+		const out = page.getByTestId("fill-zoom-out");
+		await page.getByTestId("fill-tool-more").click();
+		while (await out.isEnabled()) await out.click();
+		await page.keyboard.press("Escape");
+		await expect(out).toHaveCount(0);
 		await editor.getByLabel("agree").click();
 		await editor.getByLabel("plan").selectOption("Yearly");
 		await editor.getByLabel("size").nth(1).click();
