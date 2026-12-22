@@ -266,6 +266,11 @@
 		border: 1px solid ButtonText;
 	}
 }
+.inFile {
+	margin: 16px 4px 6px;
+	font-size: 13px;
+	color: var(--text-2);
+}
 /* A scan offers to be read. */
 .scanOffer {
 	position: absolute;

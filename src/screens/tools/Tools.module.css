@@ -45,6 +45,14 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+/* Two lines where the words are long: "Заполнить и подписать". */
+:global(html:not(.desktop)) .fillTitle strong {
+	display: -webkit-box;
+	line-height: 1.2;
+	white-space: normal;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
 /* Under the title in Arabic and Urdu too, whatever the name reads. */
 .fillTitle span {
 	align-self: flex-start;
