@@ -9,6 +9,7 @@ import { type FileFormat, formatFromName } from "./formats";
 import { isGlb } from "./glb";
 import { guardedUnzip } from "./safeZip";
 import { decodeText } from "./text";
+import { utf16WithoutMark } from "./textEncoding";
 
 /** ISO media brands of pictures (the box after "ftyp"). */
 const AVIF = ["avif", "avis"];
@@ -276,7 +277,9 @@ export function sniffFormat(buffer: ArrayBuffer, nameHint = ""): FileFormat {
 	if (isGlb(bytes)) return "glb";
 
 	const utf16 =
-		startsWith(bytes, [0xff, 0xfe]) || startsWith(bytes, [0xfe, 0xff]);
+		startsWith(bytes, [0xff, 0xfe]) ||
+		startsWith(bytes, [0xfe, 0xff]) ||
+		utf16WithoutMark(head) !== null;
 	if (
 		/^\uFEFF?(?:[ \t]*\r?\n)*BEGIN:VCARD[ \t]*(?:\r?\n|$)/i.test(
 			decodeText(bytes.slice(0, 8192).buffer),

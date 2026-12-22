@@ -1256,3 +1256,11 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Visible change:** yes.
 - **Checked in the dev server** with a made file, and by unit tests.
 - **Confirm on:** nothing more.
+
+### Text files in older encodings
+
+- **Before:** a text file or CSV that was not UTF-8 was always read as Windows-1252, so Russian, Greek, Arabic, Hebrew, Turkish, Japanese, Chinese and Korean files showed as nonsense until an encoding was picked by hand. UTF-16 without its mark was refused as a kind that is not supported. One broken character in a UTF-8 file made all of it nonsense.
+- **Now:** `src/lib/textEncoding.ts` follows the traces each of these leaves in the first 64 KB beyond ASCII. Without a clear one the file is read as Windows-1252, as before. The choice by hand still wins. Central European files (Windows-1250) are not told apart.
+- **Visible change:** yes, for such files.
+- **Checked in the dev server** with five made files, and by unit tests in eleven encodings.
+- **Confirm on:** nothing more.
