@@ -12,7 +12,7 @@ export function getStaticPaths() {
 const { c } = Astro.props as { c: Competitor };
 const others = competitors.filter((o) => o.slug !== c.slug);
 const title = `Paperwren vs ${c.name}`;
-const description = `Paperwren vs ${c.name}: a free document viewer with no account, no ads and no internet access, compared with ${c.name} on ads, accounts and data collection.`;
+const description = `Paperwren or ${c.name}? Ads, accounts, paid extras and data collection side by side, from their Google Play listings.`;
 ---
 
 <Base title={title} description={description} crumbs={[{ name: "Compare", path: "/compare/" }, { name: c.name, path: `/compare/${c.slug}/` }]}>
