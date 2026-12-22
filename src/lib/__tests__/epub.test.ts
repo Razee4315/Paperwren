@@ -128,6 +128,25 @@ describe("parseEpub", () => {
 		);
 	});
 
+	it("keeps a formula, made anew from its known parts", () => {
+		const { chapters } = parseEpub(
+			book(
+				{
+					"OEBPS/nav.xhtml": NAV,
+					"OEBPS/text/one.xhtml": chapter(
+						`<p>So <math xmlns="http://www.w3.org/1998/Math/MathML" onclick="x()"><semantics><msup><mi href="javascript:x()">x</mi><mn>2</mn></msup><mo>&lt;</mo><annotation>x^2</annotation><script>bad()</script></semantics></math>.</p>`,
+					),
+					"OEBPS/text/two.xhtml": chapter("<p>two</p>"),
+				},
+				OPF3,
+			),
+		);
+		expect(chapters[0].html).toContain(
+			"<math><msup><mi>x</mi><mn>2</mn></msup><mo>&lt;</mo>",
+		);
+		expect(chapters[0].html).not.toMatch(/onclick|javascript|<script|x\^2/);
+	});
+
 	it("reads the contents from the nav document", () => {
 		expect(read.toc).toEqual([
 			{ label: "One", target: "pw-c0", items: [] },

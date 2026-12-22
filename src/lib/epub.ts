@@ -141,6 +141,40 @@ function markNotes(doc: Document, body: Element) {
 	}
 }
 
+/** What a formula may be made of. */
+const MATH_PARTS = new Set(
+	"mrow mi mn mo ms mtext mspace mfrac msqrt mroot msup msub msubsup munder mover munderover mmultiscripts mprescripts none mtable mtr mtd mpadded mphantom menclose mstyle merror".split(
+		" ",
+	),
+);
+const escaped = (text: string) =>
+	text.replace(
+		/[&<>"]/g,
+		(c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c,
+	);
+
+/** A formula's markup, made anew: its known parts and their text, and no
+ * attributes. "" when there is nothing in it to show. */
+function mathMarkup(math: Element): string {
+	const write = (el: Element, depth: number): string => {
+		if (depth > 64) return "";
+		let inside = "";
+		for (const child of Array.from(el.childNodes)) {
+			if (child.nodeType === Node.TEXT_NODE)
+				inside += escaped(child.nodeValue ?? "");
+			else if (child instanceof Element) inside += write(child, depth + 1);
+		}
+		const name = el.localName;
+		// The same formula again in another language, for other programs.
+		if (/^annotation/.test(name)) return "";
+		return MATH_PARTS.has(name) ? `<${name}>${inside}</${name}>` : inside;
+	};
+	const inside = write(math, 0);
+	if (!math.textContent?.trim() || !inside.trim()) return "";
+	const block = math.getAttribute("display") === "block";
+	return `<math${block ? ' display="block"' : ""}>${inside}</math>`;
+}
+
 /** Read an EPUB. Throws EpubError: "drm" for a locked book, "corrupt"
  * for one that is not a readable EPUB. */
 export function parseEpub(bytes: Uint8Array): EpubBook {
@@ -221,6 +255,7 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
 	};
 
 	// --- the chapters ---
+	const formulas: string[] = [];
 	spine.forEach((item, n) => {
 		const doc = chapterDocument(text(entries, item.path));
 		const body = doc.body ?? byName(doc, "body")[0];
@@ -236,6 +271,18 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
 			img.setAttribute("src", href);
 			img.setAttribute("alt", "");
 			svg.replaceWith(img);
+		}
+		// A formula is written out again from what is known of it, and kept
+		// out of the way of the cleaning, which has no safe half measure.
+		for (const math of byName(body, "math")) {
+			const place = doc.createElementNS("http://www.w3.org/1999/xhtml", "span");
+			const drawn = mathMarkup(math);
+			// (Never empty: a chapter is XML, which writes an empty one as
+			// "<span/>", and read as HTML that one is never closed.)
+			place.textContent = drawn ? "=" : math.getAttribute("alttext") || " ";
+			if (drawn)
+				place.setAttribute("data-pw-math", String(formulas.push(drawn) - 1));
+			math.replaceWith(place);
 		}
 		for (const el of body.querySelectorAll("[id]"))
 			el.setAttribute("id", anchorId(n, el.getAttribute("id") ?? ""));
@@ -290,7 +337,10 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
 				"textarea",
 			],
 			FORBID_ATTR: ["style", "class"],
-		});
+		}).replace(
+			/<span\b[^>]*\bdata-pw-math="(\d+)"[^>]*>=<\/span>/g,
+			(_, i: string) => formulas[Number(i)] ?? "",
+		);
 		const dir =
 			body.getAttribute("dir") ?? doc.documentElement.getAttribute("dir");
 		book.chapters.push({

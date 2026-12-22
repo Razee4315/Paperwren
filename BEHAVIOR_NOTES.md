@@ -1271,3 +1271,11 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Now:** the name of the file says which reader and engine it needs, and they are asked for the moment the file is (`src/screens/viewer/readers.ts`). For a sheet, an old Word file or an old deck, a worker starts at the same time; the parse takes it, or it is ended after 15 s.
 - **Visible change:** documents open sooner, most of all the first one, or one the app was started with.
 - **Confirm on:** the Windows release and a phone: open a sheet, a Word file and a PDF by double-click or "Open with", with the app closed.
+
+### Footnotes in OpenDocument text; lists and formulas in books
+
+- **Before:** an `.odt` file's footnotes and endnotes were dropped, both the mark and the note. In a book, the numbers and bullets of a list fell outside the chapter's box and were cut off, and a formula (MathML) was removed.
+- **Now:** a note's mark is raised in the text and the notes follow the text, each beside its mark. Lists in a book are set in, so their numbers show. A formula is written anew from a fixed list of MathML parts, with no attributes, and drawn.
+- **Visible change:** yes.
+- **Checked in the dev server** with made files, and by unit tests.
+- **Confirm on:** a phone with an Android WebView before 109: a book's formula shows as letters in a row.

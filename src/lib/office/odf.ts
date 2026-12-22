@@ -362,6 +362,10 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 		};
 	};
 
+	/** Footnotes and endnotes met in the text: their mark and content. */
+	const notes: Array<[string, Element]> = [];
+	let inNotes = false;
+
 	/** Inline content of a paragraph as formatted runs. */
 	const inline = (
 		node: Element,
@@ -424,7 +428,16 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 					if (picture) out.push({ ...format, text: "", image: picture });
 					break;
 				}
-				case "note":
+				case "note": {
+					const mark =
+						kids(child, "note-citation")[0]?.textContent?.trim() || "*";
+					const text = kids(child, "note-body")[0];
+					// (A note inside a note has nowhere to go.)
+					if (!text || inNotes) break;
+					out.push({ ...format, script: "super", href, text: mark });
+					notes.push([mark, text]);
+					break;
+				}
 				case "annotation":
 				case "annotation-end":
 				case "bookmark":
@@ -644,6 +657,15 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 		const last = blocks[blocks.length - 1];
 		if (last.kind === "para" && last.runs.length === 0) blocks.pop();
 		else break;
+	}
+	// There are no pages here to put a note at the foot of: they follow the
+	// text, each beside its mark.
+	inNotes = true;
+	for (const [mark, content] of notes) {
+		const from = blocks.length;
+		blocksOf(content, blocks);
+		const first = blocks[from];
+		if (first?.kind === "para") first.list ??= { level: 0, marker: mark };
 	}
 	return { kind: "rich", blocks, media };
 }

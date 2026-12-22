@@ -333,6 +333,12 @@
 	height: auto;
 	margin: 1em auto;
 }
+/* Room for the numbers and bullets: without it they fall outside the
+ * chapter's box, which is cut off at its edge. */
+.book :is(ol, ul) {
+	margin: 0.8em 0;
+	padding-inline-start: 1.8em;
+}
 .book blockquote {
 	margin: 1em 0;
 	padding-inline-start: 1em;

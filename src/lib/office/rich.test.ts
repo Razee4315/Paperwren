@@ -243,6 +243,25 @@ describe("OpenDocument text (.odt)", () => {
 		expect(bold.runs[0]).toMatchObject({ text: "Hello World!", bold: true });
 	});
 
+	it("keeps footnotes: the mark in the text, the note after it", () => {
+		const ns = "urn:oasis:names:tc:opendocument:xmlns:";
+		const { blocks } = parseOdt(
+			zipSync({
+				"content.xml": strToU8(
+					`<office:document-content xmlns:office="${ns}office:1.0" xmlns:text="${ns}text:1.0"><office:body><office:text><text:p>Said<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p>Where it was said</text:p></text:note-body></text:note> so.</text:p></office:text></office:body></office:document-content>`,
+				),
+				"styles.xml": strToU8(
+					`<office:document-styles xmlns:office="${ns}office:1.0"/>`,
+				),
+			}),
+		);
+		const [text, note] = paras(blocks);
+		expect(textOf(text)).toBe("Said1 so.");
+		expect(text.runs[1]).toMatchObject({ text: "1", script: "super" });
+		expect(textOf(note)).toBe("Where it was said");
+		expect(note.list?.marker).toBe("1");
+	});
+
 	it("collapses formatting white space the way the format defines", () => {
 		const blocks = paras(parseOdt(bytes("odf/MadeByLO7.odt")).blocks);
 		expect(textOf(blocks[1]).startsWith("Er hörte leise Schritte")).toBe(true);
