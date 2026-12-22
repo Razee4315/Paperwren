@@ -6,24 +6,36 @@ import FlyingWren from "../components/FlyingWren.astro";
 import Formats from "../components/Formats.astro";
 import Hero from "../components/Hero.astro";
 import Icon from "../components/Icon.astro";
+import Signing from "../components/Signing.astro";
 import Themes from "../components/Themes.astro";
 import Tools from "../components/Tools.astro";
 import Windows from "../components/Windows.astro";
 import { competitors } from "../data/competitors";
 import { FAQ } from "../data/faq";
+import { shot } from "../data/shots";
 import { SITE, url } from "../data/site";
 import Base from "../layouts/Base.astro";
 
 const schema = [
 	{
 		"@context": "https://schema.org",
+		"@type": "WebSite",
+		name: SITE.name,
+		url: new URL(import.meta.env.BASE_URL, Astro.site).href,
+	},
+	{
+		"@context": "https://schema.org",
 		"@type": "SoftwareApplication",
 		name: SITE.name,
 		description: SITE.description,
-		applicationCategory: "UtilitiesApplication",
+		applicationCategory: "BusinessApplication",
+		isAccessibleForFree: true,
+		author: { "@type": "Person", name: "Razee4315", url: "https://github.com/Razee4315" },
+		screenshot: ["light-home", "sign", "light-view-xlsx"].map((n) => new URL(shot(n).src, Astro.site).href),
+		releaseNotes: new URL(url("/whats-new/"), Astro.site).href,
 		operatingSystem: "Android, Windows, macOS, Linux",
 		softwareVersion: SITE.version,
-		fileSize: SITE.androidSize,
+		datePublished: SITE.date,
 		offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 		license: "https://opensource.org/licenses/MIT",
 		downloadUrl: SITE.releases,
@@ -44,6 +56,7 @@ const schema = [
 <Base title="Paperwren" description={SITE.description} schema={schema}>
 	<Hero />
 	<Formats />
+	<Signing />
 	<Tools />
 	<Themes />
 	<Windows />

@@ -15,6 +15,7 @@ const $$ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = doc
 	Array.from(root.querySelectorAll<T & Element>(sel)) as T[];
 
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+	document.documentElement.dataset.moving = "";
 	smoothScroll();
 	document.fonts.ready.then(() => {
 		hero();
@@ -57,7 +58,7 @@ function hero() {
 
 	gsap
 		.timeline({ defaults: { ease: EXPO, duration: 1.2 } })
-		.from(title, { y: 28, opacity: 0, duration: 1 })
+		.from(title, { y: 18, duration: 1 })
 		.from("[data-hero=kicker]", { y: 14, autoAlpha: 0 }, 0.1)
 		.from("[data-hero=copy]", { y: 26, autoAlpha: 0 }, 0.5)
 		.from("[data-hero=cta]", { autoAlpha: 0, stagger: 0.08 }, 0.4);

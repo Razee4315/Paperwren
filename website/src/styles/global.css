@@ -411,7 +411,7 @@ table.compare.wide {
 /* Elements animated by JS start hidden only when motion is on, so
  * with JS off or reduced motion everything is simply there. */
 .motion [data-reveal],
-.motion [data-hero] {
+.motion [data-hero]:not([data-hero="title"]) {
 	visibility: hidden;
 }
 

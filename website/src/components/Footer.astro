@@ -1,5 +1,6 @@
 ---
 import { competitors } from "../data/competitors";
+import { guides } from "../data/guides";
 import { SITE, url } from "../data/site";
 import Wren from "./Wren.astro";
 ---
@@ -17,8 +18,13 @@ import Wren from "./Wren.astro";
 				<h2 class="label" data-perch="text">Product</h2>
 				<a class="link" href={url("/#formats")}>Formats</a>
 				<a class="link" href={url("/#themes")}>Themes</a>
+				<a class="link" href={url("/whats-new/")}>What's new</a>
 				<a class="link" href={url("/#download")}>Download</a>
 				<a class="link" href={SITE.repo} rel="noopener">Source code</a>
+			</nav>
+			<nav aria-label="Guides">
+				<h2 class="label" data-perch="text">Guides</h2>
+				{guides.map((g) => <a class="link" href={url(`/guides/${g.slug}/`)}>{g.name}</a>)}
 			</nav>
 			<nav aria-label="Compare">
 				<h2 class="label" data-perch="text">Compare</h2>
@@ -59,7 +65,7 @@ import Wren from "./Wren.astro";
 	}
 	.cols {
 		display: grid;
-		grid-template-columns: 2fr 1fr 1.3fr 1fr;
+		grid-template-columns: 1.5fr 0.9fr 1.5fr 1.2fr 1fr;
 		gap: 2.5rem;
 	}
 	.about p {

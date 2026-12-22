@@ -1,7 +1,14 @@
 ---
-import { SITE } from "../data/site";
+import { type Platform, SITE, url } from "../data/site";
 import Icon from "./Icon.astro";
 import Wren from "./Wren.astro";
+
+const ways: Array<{ id: Platform; name: string; needs: string; file: string; more?: Array<[string, Platform]> }> = [
+	{ id: "android", name: "Android", needs: "Android 8 or later", file: "APK", more: [["Smaller, for 64-bit ARM phones", "androidArm"]] },
+	{ id: "windows", name: "Windows", needs: "Windows 10 or 11", file: "Installer" },
+	{ id: "mac", name: "Mac", needs: "Apple silicon or Intel", file: "Disk image" },
+	{ id: "linux", name: "Linux", needs: "64-bit", file: "AppImage", more: [[".deb", "deb"], [".rpm", "rpm"]] },
+];
 ---
 
 <section class="download" id="download" aria-labelledby="download-title">
@@ -9,20 +16,25 @@ import Wren from "./Wren.astro";
 		<div class="inner">
 			<Wren size={88} class="wren" />
 			<h2 id="download-title" data-split data-perch="text">Get <em>Paperwren.</em></h2>
-			<p class="lede">Free on Android, Windows, macOS and Linux. Install it, open a file, done.</p>
-			<div class="ctas">
-				<a class="btn" href={SITE.releases} rel="noopener" data-perch>
-					<Icon name="android" />
-					<span class="roll"><span>Android APK</span><span>Android APK</span></span>
-					<small>{SITE.androidSize}</small>
-				</a>
-				<a class="btn" href={SITE.releases} rel="noopener" data-perch>
-					<Icon name="windows" />
-					<span class="roll"><span>Windows installer</span><span>Windows installer</span></span>
-					<small>{SITE.windowsSize}</small>
-				</a>
-			</div>
-			<p class="fine" data-perch="text">Download from <a class="link" href={SITE.releases} rel="noopener">GitHub Releases</a>. <a class="link" href={SITE.repo} rel="noopener">Open source</a>, always.</p>
+			<p class="lede">Free on Android, Windows, Mac and Linux. Install it, open a file, done.</p>
+			<ul class="ways">
+				{ways.map((w) => (
+					<li data-for={w.id} data-reveal>
+						<a href={SITE.downloads[w.id].url} rel="noopener" data-perch>
+							<span class="os">{w.name}</span>
+							<span class="needs">{w.needs}</span>
+							<span class="go">{w.file}{SITE.downloads[w.id].size && `, ${SITE.downloads[w.id].size}`} <Icon name="down" /></span>
+						</a>
+						{w.more && <p>{w.more.map(([label, id]) => <a class="link" href={SITE.downloads[id].url} rel="noopener">{label}</a>)}</p>}
+					</li>
+				))}
+			</ul>
+			<details class="first">
+				<summary>The first time you open it</summary>
+				<p><strong>Android</strong> asks once whether your browser may install apps. Paperwren itself asks for no permission at all.</p>
+				<p><strong>Mac</strong>: Apple has not notarised it. Go to System Settings, Privacy &amp; Security, and press Open Anyway.</p>
+			</details>
+			<p class="fine" data-perch="text">Version {SITE.version}. Every file comes from <a class="link" href={SITE.releases} rel="noopener">GitHub Releases</a>, built in the open from the <a class="link" href={SITE.repo} rel="noopener">public source</a>. <a class="link" href={url("/whats-new/")}>What's new</a></p>
 		</div>
 	</div>
 </section>
@@ -54,20 +66,98 @@ import Wren from "./Wren.astro";
 	.lede {
 		color: #d6e6e1;
 	}
-	.ctas {
+	.ways {
+		list-style: none;
+		width: 100%;
+		max-width: 1060px;
+		margin: 2.6rem 0 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 14px;
+		text-align: left;
+	}
+	.ways li > a {
+		display: grid;
+		gap: 0.2rem;
+		height: 172px;
+		align-content: start;
+		padding: 1.3rem 1.3rem 1.2rem;
+		border: 1px solid #ffffff38;
+		border-radius: 16px;
+		text-decoration: none;
+		transition: background-color 0.3s, color 0.3s, translate 0.4s var(--ease);
+	}
+	.ways li > a:hover {
+		background: var(--on-pine);
+		color: var(--pine-ink);
+		translate: 0 -4px;
+	}
+	.os {
+		font-size: 1.5rem;
+		font-weight: 650;
+		letter-spacing: -0.02em;
+	}
+	.needs {
+		font-size: 0.85rem;
+		opacity: 0.8;
+	}
+	.go {
 		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: 0.8rem;
-		margin-top: 2.5rem;
+		align-items: center;
+		gap: 0.5rem;
+		align-self: end;
+		margin-top: 2rem;
+		font-size: 0.92rem;
+		font-weight: 600;
 	}
-	.btn {
-		--bg: var(--on-pine);
-		--fg: var(--pine-ink);
+	.go :global(svg) {
+		width: 1.1em;
 	}
-	.btn:hover {
-		--bg: var(--ink);
-		--fg: var(--paper);
+	.ways p {
+		display: flex;
+		gap: 1rem;
+		margin: 0.7rem 0 0 1.3rem;
+		font-size: 0.82rem;
+		color: #cfe3dd;
+	}
+	/* The visitor's own system stands out. */
+	:global(html[data-os="android"]) li[data-for="android"] > a,
+	:global(html[data-os="windows"]) li[data-for="windows"] > a,
+	:global(html[data-os="mac"]) li[data-for="mac"] > a,
+	:global(html[data-os="linux"]) li[data-for="linux"] > a {
+		background: var(--on-pine);
+		color: var(--pine-ink);
+	}
+	.first {
+		margin-top: 1.6rem;
+		max-width: 40em;
+		font-size: 0.95rem;
+		color: #d6e6e1;
+	}
+	.first summary {
+		cursor: pointer;
+		font-weight: 600;
+		padding: 0.6rem;
+	}
+	.first p {
+		margin-top: 0.6rem;
+	}
+	@media (max-width: 900px) {
+		.ways {
+			grid-template-columns: 1fr 1fr;
+		}
+	}
+	@media (max-width: 480px) {
+		.ways {
+			grid-template-columns: 1fr;
+		}
+		.ways li > a {
+			height: auto;
+		}
+		.go {
+			margin-top: 0.9rem;
+		}
 	}
 	.fine {
 		margin-top: 2rem;

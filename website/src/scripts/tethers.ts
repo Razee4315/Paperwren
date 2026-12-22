@@ -30,7 +30,25 @@ export function isOverstretched(x: number, y: number, length: number, threshold:
  return Math.hypot(x, length + y) - length > threshold;
 }
 
-const ANCHOR_Y = 66;
+/** The washing line the files hang from: its height at the page's edges,
+ * and how far it sags in the middle by itself. */
+export const LINE_Y = 74;
+const SAG = 26;
+/** Height of the line at `u` (0 to 1 across the page) with nothing on it. */
+export function lineAt(u: number) {
+ const t = clamp(u, 0, 1) * 2 - 1;
+ return LINE_Y + SAG * (1 - t * t);
+}
+/** A plucked string: how far point `s` (0 at the peg, 1 at the file) is off
+ * its rest, `t` seconds after being plucked `size` pixels wide. */
+export function pluckAt(size: number, t: number, s: number) {
+ if (!size || t < 0 || t > 1.6) return 0;
+ return size * Math.exp(-3.4 * t) * Math.sin(Math.PI * clamp(s, 0, 1)) * Math.cos(46 * t);
+}
+/** Pulled far enough, and downwards: the file is opened. */
+export function isOpened(x: number, y: number, threshold: number) {
+ return y > threshold && y > Math.abs(x) * .8;
+}
 
 /** What the flying wren (scripts/wren.ts) needs to perch on a hanging file. */
 export type Hanger = {
@@ -47,24 +65,31 @@ export type Hanger = {
 export const hangers: Hanger[] = [];
 export function initTethers(root: HTMLElement) {
  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
- const cords = root.querySelectorAll<SVGGElement>('.strings g');
+ const cords = root.querySelectorAll<SVGGElement>('.strings .hang');
+ const line = root.querySelectorAll<SVGPathElement>('.strings .line');
+ const pegs = root.querySelectorAll<SVGGElement>('.strings .peg');
  const nodes = [...root.querySelectorAll<HTMLButtonElement>('[data-file]')].map((el, i) => ({
   el, paths: [...cords[i]!.querySelectorAll('path')], r: 0, rv: 0, th: 0, w: 0, length: 1, delay: 0, falling: false, fallV: 0,
   left: 0, top: 0, w0: 0, h: 0, x: 0, y: 0, dragVX: 0, dragVY: 0,
+  dip: 0, dipV: 0, rest: LINE_Y, pluck: 0, plucked: -9,
   angle: 0, pointer: -1, lastX: 0, lastY: 0, startX: 0, startY: 0, lastTime: 0, rope: [] as { x: number; y: number; px: number; py: number }[],
  }));
  let visible = false, frame = 0, previous = 0, elapsed = 0;
  let width = root.clientWidth;
- const syncXY = (n: typeof nodes[number]) => { n.x = n.r * Math.sin(n.th); n.y = n.r * Math.cos(n.th) - n.length; };
+ type Node = typeof nodes[number];
+ /** Where its peg holds the line now: lower while something pulls on it. */
+ const peg = (n: Node) => n.rest + n.dip;
+ const syncXY = (n: Node) => { n.x = n.r * Math.sin(n.th); n.y = n.r * Math.cos(n.th) - n.length + n.dip; };
  const measure = () => {
   width = root.clientWidth;
   nodes.forEach(n => {
    n.left = n.el.offsetLeft; n.top = n.el.offsetTop;
    n.w0 = n.el.offsetWidth; n.h = n.el.offsetHeight;
-   n.length = Math.max(1, n.top + 5 - ANCHOR_Y);
+   n.rest = lineAt((n.left + n.w0 / 2) / Math.max(1, width)); n.dip = 0; n.dipV = 0;
+   n.length = Math.max(1, n.top + 5 - n.rest);
    n.r = n.length; n.rv = 0; n.th = 0; n.w = 0; n.delay = 0; n.falling = false;
    const ax = n.left + n.w0 / 2;
-   n.rope = Array.from({length: 12}, (_, j) => ({x: ax, y: ANCHOR_Y + n.length * j / 11, px: ax, py: ANCHOR_Y + n.length * j / 11}));
+   n.rope = Array.from({length: 12}, (_, j) => ({x: ax, y: n.rest + n.length * j / 11, px: ax, py: n.rest + n.length * j / 11}));
    syncXY(n);
   });
   draw();
@@ -72,14 +97,14 @@ export function initTethers(root: HTMLElement) {
  const limits = (n: typeof nodes[number]) => {
   const travel = width < 600 ? 65 : 220;
   return { minX: Math.max(-travel, 8 - n.left), maxX: Math.min(travel, width - n.left - n.w0 - 8),
-   minY: 72 - n.top, maxY: width < 600 ? 290 - n.top - n.h : Math.min(210, root.clientHeight - n.top - n.h - 20) };
+   minY: n.rest + 14 - n.top, maxY: width < 600 ? 290 - n.top - n.h : Math.min(210, root.clientHeight - n.top - n.h - 20) };
  };
  const draw = () => {
   nodes.forEach(n => {
    if (!n.w0) { n.paths.forEach(p => { p.style.opacity = '0'; }); return; }
    const held = n.pointer !== -1;
    const angle = reduced.matches ? 0 : held
-    ? -Math.atan2(n.x, n.length + n.y) * 50 + clamp(n.dragVX * .02, -12, 12)
+    ? -Math.atan2(n.x, n.length + n.y - n.dip) * 50 + clamp(n.dragVX * .02, -12, 12)
     : -n.th * 180 / Math.PI * .85 + clamp(n.w * 4, -10, 10);
    n.angle = angle;
    n.el.style.transform = `translate3d(${n.x}px, ${n.y}px, 0) rotate(${angle}deg)`;
@@ -87,7 +112,7 @@ export function initTethers(root: HTMLElement) {
    const rad = -angle * Math.PI / 180, lift = held ? 1.6 : 1;
    n.el.style.setProperty('--sx', `${(4 * Math.cos(rad) - 11 * Math.sin(rad)) * lift}`);
    n.el.style.setProperty('--sy', `${(4 * Math.sin(rad) + 11 * Math.cos(rad)) * lift}`);
-   const ax = n.left + n.w0 / 2, ay = ANCHOR_Y;
+   const ax = n.left + n.w0 / 2, ay = peg(n);
    const ex = ax + n.x, ey = n.top + n.y + 5;
    const rope = n.rope, segment = n.length / 11;
    for (let j = 1; j < 11; j++) {
@@ -106,13 +131,35 @@ export function initTethers(root: HTMLElement) {
     }
    }
    rope[11]!.x = ex; rope[11]!.y = ey;
-   let d = `M ${rope[0]!.x} ${rope[0]!.y}`;
+   const since = elapsed - n.plucked;
+   const shown = rope.map((p, j) => ({ x: p.x + pluckAt(n.pluck, since, j / 11), y: p.y }));
+   let d = `M ${shown[0]!.x} ${shown[0]!.y}`;
    for (let j = 1; j < 11; j++) {
-    const a = rope[j]!, b = rope[j + 1]!;
+    const a = shown[j]!, b = shown[j + 1]!;
     d += ` Q ${a.x} ${a.y} ${(a.x + b.x) / 2} ${(a.y + b.y) / 2}`;
    }
    d += ` L ${ex} ${ey}`;
    n.paths.forEach(p => { p.setAttribute('d', d); p.style.opacity = n.falling || ey < ay ? '0' : '1'; });
+  });
+  drawLine();
+ };
+ /** The line through its pegs, as one smooth curve from edge to edge. */
+ const drawLine = () => {
+  if (!line.length) return;
+  const held = nodes.map((n, i) => ({ n, i })).filter(({ n }) => n.w0).map(({ n, i }) => ({ x: n.left + n.w0 / 2, y: peg(n), i })).sort((a, b) => a.x - b.x);
+  const pts = [{ x: -40, y: LINE_Y - 6 }, ...held, { x: width + 40, y: LINE_Y - 6 }];
+  let d = `M ${pts[0]!.x} ${pts[0]!.y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+   const p0 = pts[Math.max(0, i - 1)]!, p1 = pts[i]!, p2 = pts[i + 1]!, p3 = pts[Math.min(pts.length - 1, i + 2)]!;
+   // Between two far pegs the line hangs a little by its own weight.
+   const slack = Math.max(0, p2.x - p1.x - 140) * .045;
+   d += ` C ${p1.x + (p2.x - p0.x) / 7} ${p1.y + (p2.y - p0.y) / 7 + slack}, ${p2.x - (p3.x - p1.x) / 7} ${p2.y - (p3.y - p1.y) / 7 + slack}, ${p2.x} ${p2.y}`;
+  }
+  line.forEach(path => path.setAttribute('d', d));
+  nodes.forEach((n, i) => {
+   const g = pegs[i]; if (!g) return;
+   g.style.opacity = n.w0 ? '1' : '0';
+   g.setAttribute('transform', `translate(${n.left + n.w0 / 2} ${peg(n)}) rotate(${clamp(-n.th * 26, -16, 16)})`);
   });
  };
  const tick = (now: number) => {
@@ -120,18 +167,26 @@ export function initTethers(root: HTMLElement) {
   if (!visible || document.hidden || reduced.matches) return;
   const dt = previous ? Math.min((now - previous) / 1000, .033) : 1 / 60;
   previous = now; elapsed += dt;
+  // The line gives where a file pulls on its peg, and springs back.
+  for (const n of nodes) {
+   if (!n.w0) continue;
+   const stretch = n.pointer !== -1 ? Math.hypot(n.x, n.length + n.y - n.dip) - n.length : n.falling || n.delay > 0 ? 0 : n.r - n.length;
+   const goal = clamp(stretch * .22, -7, 30);
+   const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps;
+   for (let k = 0; k < steps; k++) { n.dipV += ((goal - n.dip) * 260 - n.dipV * 11) * h; n.dip += n.dipV * h; }
+  }
   nodes.forEach((n, i) => {
    if (n.pointer !== -1 || !n.w0) return;
    if (n.delay > 0) { n.delay -= dt; return; }
    if (n.falling) {
     n.fallV += GRAVITY * dt; n.y += n.fallV * dt;
     // Once the icon drops past the ceiling its cord pays out behind it, slack until it catches.
-    if (n.top + n.y + 5 > ANCHOR_Y + 12) {
+    if (n.top + n.y + 5 > peg(n) + 12) {
      n.falling = false;
-     n.r = n.length + n.y; n.rv = n.fallV; n.w = 0;
+     n.r = n.length + n.y - n.dip; n.rv = n.fallV; n.w = 0;
      n.th = (n.left + n.w0 / 2 < width / 2 ? 1 : -1) * (.04 + (i % 3) * .025);
      const ax = n.left + n.w0 / 2, ey = n.top + n.y + 5;
-     n.rope.forEach((p, j) => { p.x = p.px = ax; p.y = p.py = ANCHOR_Y + (ey - ANCHOR_Y) * j / 11; });
+     n.rope.forEach((p, j) => { p.x = p.px = ax; p.y = p.py = peg(n) + (ey - peg(n)) * j / 11; });
      syncXY(n);
     }
     return;
@@ -197,8 +252,10 @@ export function initTethers(root: HTMLElement) {
    n.dragVX = clamp((n.x - oldX) / dt, -1400, 1400); n.dragVY = clamp((n.y - oldY) / dt, -1400, 1400);
    if (Math.hypot(event.clientX - n.startX, event.clientY - n.startY) > 5) n.el.dataset.dragged = 'true';
    n.lastX = event.clientX; n.lastY = event.clientY; n.lastTime = event.timeStamp;
-   if (isOverstretched(n.x, n.y, n.length, width < 600 ? 48 : 95)) {
+   if (isOverstretched(n.x, n.y - n.dip, n.length, width < 600 ? 48 : 95)) {
     n.el.dataset.dragged = 'true';
+    // Pulled down like a light cord, the file opens; any other way it springs back.
+    if (isOpened(n.x, n.y - n.dip, width < 600 ? 40 : 80)) n.el.dispatchEvent(new CustomEvent('file-open', { bubbles: true }));
     release(true);
    }
    draw();
@@ -208,8 +265,8 @@ export function initTethers(root: HTMLElement) {
    const pointer = n.pointer; n.pointer = -1;
    if (performance.now() - n.lastTime > 100) n.dragVX = n.dragVY = 0;
    // Hand the throw to the pendulum: split the release velocity into swing and stretch.
-   n.r = Math.max(n.length * .35, Math.hypot(n.x, n.length + n.y));
-   n.th = clamp(Math.atan2(n.x, n.length + n.y), -1.15, 1.15);
+   n.r = Math.max(n.length * .35, Math.hypot(n.x, n.length + n.y - n.dip));
+   n.th = clamp(Math.atan2(n.x, n.length + n.y - n.dip), -1.15, 1.15);
    const sin = Math.sin(n.th), cos = Math.cos(n.th);
    n.rv = n.dragVX * sin + n.dragVY * cos;
    n.w = (n.dragVX * cos - n.dragVY * sin) / n.r;
@@ -232,6 +289,34 @@ export function initTethers(root: HTMLElement) {
    }
   });
  }
+ // A mouse crossing a string plucks it, and moving fast makes a breeze.
+ let mouseX = 0, mouseY = 0, mouseT = 0;
+ root.addEventListener('pointermove', event => {
+  if (event.pointerType !== 'mouse' || reduced.matches || event.buttons) return;
+  const box = root.getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top;
+  const dt = (event.timeStamp - mouseT) / 1000, was = mouseX;
+  mouseT = event.timeStamp; mouseX = x; mouseY = y;
+  if (dt <= 0 || dt > .12) return;
+  const speed = clamp((x - was) / dt, -2600, 2600);
+  for (const n of nodes) {
+   if (!n.w0 || n.falling || n.delay > 0 || n.pointer !== -1) continue;
+   const from = peg(n), to = n.top + n.y;
+   if (y > from + 6 && y < to - 4) {
+    const at = n.rope[Math.round((y - from) / (to - from) * 11)]?.x ?? 0;
+    if ((was - at) * (x - at) < 0) { n.pluck = clamp(speed * .012, -13, 13); n.plucked = elapsed; n.w += speed * .00035; }
+   }
+   const near = Math.hypot(n.left + n.w0 / 2 + n.x - x, n.top + n.y + n.h / 2 - mouseY);
+   if (near < 210) n.w += speed * .00022 * (1 - near / 210);
+  }
+  start();
+ }, { passive: true });
+ // Scrolling carries the page away from under them: they lag behind, and swing.
+ let scrolled = window.scrollY;
+ addEventListener('scroll', () => {
+  const by = clamp(window.scrollY - scrolled, -60, 60); scrolled = window.scrollY;
+  if (!visible || reduced.matches) return;
+  nodes.forEach((n, i) => { if (n.pointer === -1 && !n.falling && n.delay <= 0) { n.rv -= by * 3.2; n.w += by * .006 * (i % 2 ? 1 : -1); } });
+ }, { passive: true });
  const observer = new IntersectionObserver(entries => {
   visible = entries[0]?.isIntersecting ?? false;
   if (visible) start(); else stop();

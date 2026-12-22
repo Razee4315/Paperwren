@@ -1,15 +1,20 @@
 ---
-const tools = [
-	{ name: "Fill & sign", note: "Type into a PDF form, then sign it: draw, type or use a photo of your signature." },
-	{ name: "Merge PDFs", note: "Pick several PDFs at once and put them together, in the order you choose." },
-	{ name: "Organize pages", note: "Turn, move or take out pages." },
-	{ name: "Split or extract", note: "Some pages as a new PDF, or every page as its own." },
-	{ name: "Pictures to PDF", note: "Photos and scans, picked all at once, as the pages of one PDF." },
-	{ name: "Compress PDF", note: "A smaller copy, or one aimed at a size such as 500 KB." },
-	{ name: "Crop pages", note: "Trim the margins or crop by hand, and save a cropped copy." },
-	{ name: "PDF to pictures", note: "Each page as a JPEG or PNG, at screen or print quality." },
-	{ name: "Page numbers & watermark", note: "Number the pages from any start, or mark them DRAFT, once or all over." },
-	{ name: "Passwords", note: "Lock a copy with a password, and choose if it can be printed or copied." },
+import { url } from "../data/site";
+
+/** `guide`: the page that shows how (data/guides.ts). */
+const tools: Array<{ name: string; note: string; guide?: string }> = [
+	{ name: "Fill & sign", note: "Type into a form, then sign it: draw, type or photograph your signature.", guide: "sign-a-pdf" },
+	{ name: "Scan a document", note: "Paper to a straight, clean PDF. The edges are found for you.", guide: "scan-to-pdf" },
+	{ name: "Mark up", note: "Highlight, draw, write and measure. Your notes stay with the document." },
+	{ name: "Read text", note: "Copy the words out of a scan or a photo, in ten languages.", guide: "read-text-from-a-scan" },
+	{ name: "Merge PDFs", note: "Several PDFs as one, in the order you choose.", guide: "merge-pdf" },
+	{ name: "Compress PDF", note: "A smaller copy, or one aimed at a size such as 500 KB.", guide: "compress-pdf" },
+	{ name: "Remove hidden details", note: "Save a copy without the names, places and dates a file carries.", guide: "remove-hidden-details" },
+	{ name: "Organize, split, extract", note: "Turn, move or take out pages, or save some as a new PDF." },
+	{ name: "Pictures and PDF", note: "Photos to one PDF, or every page as a picture." },
+	{ name: "Digital ID", note: "Sign with a .pfx or .p12 certificate, and check a signed PDF for changes." },
+	{ name: "Page numbers, watermark", note: "Number the pages, or mark them DRAFT." },
+	{ name: "Passwords", note: "Lock a copy with a password, or save one that opens without it." },
 ];
 ---
 
@@ -27,15 +32,15 @@ const tools = [
 			{
 				tools.map((tool) => (
 					<li data-reveal data-perch="bottom">
-						<span class="name">{tool.name}</span>
+						<span class="name">{tool.guide ? <a class="link" href={url(`/guides/${tool.guide}/`)}>{tool.name}</a> : tool.name}</span>
 						<span class="note">{tool.note}</span>
 					</li>
 				))
 			}
 		</ul>
 		<p class="small" data-reveal>
-			A signature you keep for next time stays on your device, like everything else.
-			Files can also be renamed from inside the app.
+			A signature you keep for next time stays on your device, like everything else.{" "}
+			<a class="link" href={url("/guides/")}>See how each job is done</a>
 		</p>
 	</div>
 </section>

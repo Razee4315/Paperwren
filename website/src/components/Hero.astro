@@ -2,7 +2,7 @@
 import Icon from "./Icon.astro";
 import HeroFilm from "./HeroFilm.astro";
 import Shot from "./Shot.astro";
-import { SITE } from "../data/site";
+import { SITE, url } from "../data/site";
 import pdf from "../assets/icons/pdf.svg?raw";
 import docx from "../assets/icons/docx.svg?raw";
 import xlsx from "../assets/icons/xlsx.svg?raw";
@@ -20,9 +20,18 @@ const files = [
 ---
 <section class="hero" aria-labelledby="hero-title">
  <div class="hero-sky" data-tethers>
-  <svg class="strings" aria-hidden="true">{files.map(() => <g><path class="cord" /></g>)}</svg>
-  <div class="hanging-files" role="group" aria-label="File previews. Drag an icon to swing it, or select to preview.">
-   {files.map((f, i) => <button class={`hanging-file file-${i}`} type="button" data-file={f.id} aria-label={i < 4 ? `Preview ${f.label}` : `Swing ${f.label} file`} aria-describedby="swing-help" aria-pressed={i === 0 ? 'true' : 'false'}>
+  {/* Further back, out of focus: the other files it opens. */}
+  <div class="far" aria-hidden="true">
+   {[["EPUB", 10, 236, 9.5, "#7a5c9c"], ["CSV", 19.5, 398, 8, "#3f8a5f"], ["HEIC", 31, 62, 11, "#b0704a"], ["RTF", 69, 70, 9, "#4f74ad"], ["JSON", 80.5, 424, 10.5, "#8a7a3c"], ["CBZ", 90, 250, 8.6, "#a8504a"]].map(([name, x, drop, time, ink]) =>
+    <span class="far-file" style={`--x:${x}%;--drop:${drop}px;--time:${time}s;--ink:${ink}`}><i></i><b>{name}</b></span>)}
+  </div>
+  <svg class="strings" aria-hidden="true">
+   <path class="line shade" /><path class="line" />
+   {files.map(() => <g class="hang"><path class="cord" /></g>)}
+   {files.map(() => <g class="peg"><rect x="-3.6" y="-9" width="3.4" height="21" rx="1.5" /><rect class="lit" x=".2" y="-9" width="3.4" height="21" rx="1.5" /><path d="M-4.6 1.2 H4.6" /></g>)}
+  </svg>
+  <div class="hanging-files" role="group" aria-label="Example files on strings. Select one to open it on the phone below, or drag it.">
+   {files.map((f, i) => <button class={`hanging-file file-${i}`} type="button" data-file={f.id} data-name={f.label} aria-label={`Open the ${f.label} example`} aria-describedby="swing-help" aria-pressed={i === 0 ? 'true' : 'false'}>
     <svg class="tie back" viewBox="0 0 20 30" aria-hidden="true"><path d="M10 1 C 13.6 4.5, 13.4 11.5, 11 17.5" /></svg>
     <span class="file-art" aria-hidden="true" set:html={f.svg.replace(/<\?xml[^>]*>/, '')}></span>
     <svg class="tie" viewBox="0 0 20 30" aria-hidden="true"><circle class="eyelet" cx="10" cy="18" r="4.2" /><circle class="hole" cx="10" cy="18" r="2.3" /><path d="M10 1 C 7 6.5, 7.3 13.5, 9.6 18" /><circle class="knot" cx="10" cy="1" r="1.5" /></svg>
@@ -30,24 +39,25 @@ const files = [
   </div>
   <div class="copy wrap">
    <p class="label" data-hero="kicker" data-perch="text">Free. Offline. Open source.</p>
-   <h1 id="hero-title" data-hero="title" data-perch="text">All your files.<br /><em>One quiet app.</em></h1>
-   <p class="lede" data-hero="copy">Open PDFs, documents, sheets and slides.<br />No accounts. No ads. Nothing in your way.</p>
+   <h1 id="hero-title" data-hero="title" data-perch="text">All your files.<br /><em class="written">One quiet app.<svg viewBox="0 0 600 46" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M6 24 C 70 8, 128 40, 190 24 S 300 6, 336 22 C 362 34, 340 46, 326 34 C 312 20, 352 8, 398 16 S 520 34, 594 12" /></svg></em></h1>
+   <p class="lede" data-hero="copy">The free PDF and Office viewer that works offline.<br />Open it, mark it, sign it. No account, no ads.</p>
    <div class="ctas">
-    <a class="btn" data-hero="cta" data-perch href={SITE.releases}><Icon name="android" /> Get it for Android <Icon name="down" /></a>
-    <a class="windows-link" data-hero="cta" data-perch="bottom" href={SITE.releases}><Icon name="windows" /> Also for Windows <span aria-hidden="true">↗</span></a>
+    {([["android", "Android"], ["windows", "Windows"], ["mac", "Mac"], ["linux", "Linux"]] as const).map(([os, label]) =>
+     <a class="btn" data-for={os} data-hero="cta" data-perch href={SITE.downloads[os].url}>{os === "android" || os === "windows" ? <Icon name={os} /> : null} Get it for {label} <Icon name="down" /></a>)}
+    <a class="windows-link" data-hero="cta" data-perch="bottom" href={url("/#download")}>All downloads <span aria-hidden="true">↓</span></a>
    </div>
-   <p class="swing-help" id="swing-help">Drag an icon. Pull further to let it spring back.</p>
+   <p class="swing-help" id="swing-help">Pull a file down to open it.</p>
   </div>
  </div>
  <div class="product wrap">
   <div class="device-stage">
    <HeroFilm />
    <div class="mobile-preview">
-    {files.slice(0, 4).map((f, i) => <div class="phone" data-perch data-preview={f.id} hidden={i !== 0}><Shot name={`light-view-${f.id}`} alt={`${f.label} open in Paperwren for Android`} eager={i === 0} sizes="(max-width: 600px) 145px, 230px" /></div>)}
+    {files.map((f, i) => <div class="phone" data-perch data-preview={f.id} hidden={i !== 0}><Shot name={`light-view-${f.id}`} alt={`${f.label} open in Paperwren for Android`} eager={i === 0} sizes="(max-width: 600px) 145px, 230px" /></div>)}
     <span class="mobile-label">Made for your phone.<br />At home on your PC.</span>
    </div>
   </div>
-  <p class="preview-status" aria-live="polite" data-preview-status>PDF on Android · Your library on Windows</p>
+  <p class="preview-status" aria-live="polite" data-preview-status>PDF, open on your phone</p>
  </div>
 </section>
 <style>
@@ -68,6 +78,29 @@ const files = [
  .swing-help { margin-top: 25px; font-size: .7rem; color: #596654; }
  .strings { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 0; }
  .strings path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+ .strings .line { stroke: #5e5445; stroke-width: 2.2; } .strings .line.shade { stroke: #35442e; stroke-opacity: .13; stroke-width: 3; transform: translateY(5px); }
+ .strings .peg rect { fill: #a98a62; stroke: #6d5638; stroke-width: .5; } .strings .peg .lit { fill: #c4a67c; } .strings .peg path { stroke: #57606a; stroke-width: 1.5; }
+ .far { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+ .far-file { position: absolute; left: var(--x); top: 84px; height: var(--drop); transform-origin: 50% 0; animation: sway var(--time) ease-in-out infinite alternate; filter: blur(.7px); opacity: .42; }
+ .far-file i { position: absolute; left: 0; top: 0; width: 1px; height: 100%; background: #6f6453; opacity: .55; }
+ .far-file b { position: absolute; top: 100%; left: 0; translate: -50% 0; width: 40px; height: 50px; display: grid; place-items: end center; padding-bottom: 8px; font: 700 .58rem/1 var(--sans); letter-spacing: .02em; color: var(--ink); background: #e6e2d5; border-radius: 5px 13px 5px 5px; box-shadow: 0 6px 10px #35442e24; }
+ .far-file b::before { content: ""; position: absolute; left: 9px; right: 9px; top: 13px; height: 9px; border-block: 2px solid var(--ink); opacity: .45; }
+ @keyframes sway { from { rotate: -2.1deg; } to { rotate: 2.4deg; } }
+ @media (max-width: 1080px) { .far { display: none; } }
+ .written { position: relative; display: inline-block; }
+ .written svg { position: absolute; left: 1%; top: 88%; width: 98%; height: .3em; overflow: visible; }
+ .written path { fill: none; stroke: #6f6453; stroke-width: 2.4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+ :global(.motion) .written path { stroke-dasharray: 1 1.02; stroke-dashoffset: 1.01; animation: write 1.7s cubic-bezier(.6, .05, .3, 1) 1s forwards; }
+ @keyframes write { to { stroke-dashoffset: 0; } }
+ /* Only the button for the visitor's own system: Android until it is known. */
+ .btn[data-for] { display: none; } .btn[data-for="android"] { display: inline-flex; }
+ :global(html[data-os]) .btn[data-for] { display: none; }
+ :global(html[data-os="android"]) .btn[data-for="android"], :global(html[data-os="windows"]) .btn[data-for="windows"], :global(html[data-os="mac"]) .btn[data-for="mac"], :global(html[data-os="linux"]) .btn[data-for="linux"] { display: inline-flex; }
+ /* The page that slips out of a file and into the phone. */
+ :global(.flying-page) { position: absolute; left: 0; top: 0; z-index: 30; pointer-events: none; transform-origin: 0 0; border-radius: 6px; overflow: hidden; background: #fff; box-shadow: 0 18px 34px #29352c40; will-change: transform; }
+ :global(.flying-page img) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+ .mobile-preview .phone[data-arrive] { animation: arrive .5s var(--ease); }
+ @keyframes arrive { 0% { transform: none; } 35% { transform: translateY(7px) scale(.988); } 100% { transform: none; } }
  .strings .cord { stroke: #6f6453; stroke-opacity: .75; stroke-width: 1.1; }
  .hanging-file { position: absolute; width: 100px; height: 112px; padding: 4px; border: 0; background: transparent; cursor: grab; z-index: 3; touch-action: none; user-select: none; -webkit-user-select: none; transform-origin: 50% 5px; will-change: transform; }
  /* Staggered columns and heights, so every cord drops clear of its neighbours. */
@@ -106,23 +139,63 @@ const files = [
   .hanging-file { width: 62px; height: 70px; } .file-0 { left: 5%; top: 175px; width: 62px; } .file-1 { left: 29%; top: 115px; width: 53px; height: 60px; } .file-2 { right: 29%; top: 135px; width: 53px; height: 60px; } .file-3 { right: 5%; top: 195px; width: 62px; }
   .file-4, .file-5 { display: none; }
   .hanging-file .tie { top: 4.35px; width: 13px; height: 19.5px; }
-  .copy .label { font-size: .6rem; } .ctas { flex-direction: column; gap: 10px; margin-top: 24px; } .swing-help { margin-top: 16px; }
-  .device-stage { flex-direction: column; align-items: stretch; gap: 22px; padding: 12px 0 0; } .device-stage::after { display: none; } .mobile-preview { width: 150px; margin: 0 auto; } .mobile-label { position: static; } .mobile-preview .phone { border-radius: 18px; padding: 4px; } .mobile-preview :global(img), .mobile-preview :global(picture) { border-radius: 14px; } .mobile-label { font-size: .56rem; } .preview-status { font-size: .6rem; margin-top: 10px; }
+  .copy .label { font-size: .69rem; letter-spacing: .1em; } .ctas { flex-direction: column; gap: 10px; margin-top: 24px; } .swing-help { margin-top: 16px; }
+  .device-stage { flex-direction: column; align-items: stretch; gap: 22px; padding: 12px 0 0; } .device-stage::after { display: none; } .mobile-preview { width: 150px; margin: 0 auto; } .mobile-label { position: static; } .mobile-preview .phone { border-radius: 18px; padding: 4px; } .mobile-preview :global(img), .mobile-preview :global(picture) { border-radius: 14px; } .mobile-label { font-size: .72rem; } .preview-status { font-size: .72rem; margin-top: 10px; }
  }
- @media(prefers-reduced-motion: reduce) { .swing-help { display: none; } .hanging-file { cursor: pointer; } }
+ @media(prefers-reduced-motion: reduce) { .far-file { animation: none; } .hanging-file { cursor: pointer; } }
 </style>
 <script>
  import { initTethers } from '../scripts/tethers';
  const sky = document.querySelector<HTMLElement>('[data-tethers]');
  if (sky) initTethers(sky);
- const hero = document.querySelector('.hero');
- hero?.querySelectorAll<HTMLButtonElement>('[data-file]').forEach(button => {
-  button.addEventListener('click', () => {
-   if (button.dataset.dragged === 'true' || !hero.querySelector(`[data-preview="${button.dataset.file}"]`)) return;
-   hero.querySelectorAll('[data-file]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
-   hero.querySelectorAll<HTMLElement>('[data-preview]').forEach(p => { p.hidden = p.dataset.preview !== button.dataset.file; });
-   const status = hero.querySelector('[data-preview-status]');
-   if (status) status.textContent = `${button.getAttribute('aria-label')?.replace('Preview ', '')} on Android · Your library on Windows`;
-  });
- });
+ const hero = document.querySelector<HTMLElement>('.hero');
+ const still = matchMedia('(prefers-reduced-motion: reduce)');
+ if (hero) {
+  const phones = [...hero.querySelectorAll<HTMLElement>('[data-preview]')];
+  const buttons = [...hero.querySelectorAll<HTMLButtonElement>('[data-file]')];
+  const status = hero.querySelector('[data-preview-status]');
+  let turn = 0;
+  const show = (id: string, name: string) => {
+   for (const p of phones) { p.hidden = p.dataset.preview !== id; p.removeAttribute('data-arrive'); if (!p.hidden && !still.matches) { void p.offsetWidth; p.setAttribute('data-arrive', ''); } }
+   if (status) status.textContent = `${name}, open on your phone`;
+  };
+  /** The page slips out of its file, flutters down an arc and lands in the phone. */
+  const open = async (button: HTMLButtonElement) => {
+   const id = button.dataset.file ?? '', name = button.dataset.name ?? '';
+   const next = phones.find(p => p.dataset.preview === id);
+   if (!next) return;
+   const mine = ++turn;
+   for (const b of buttons) b.setAttribute('aria-pressed', String(b === button));
+   const seen = phones.find(p => !p.hidden) ?? next;
+   if (still.matches || seen === next) { show(id, name); return; }
+   const image = next.querySelector('img');
+   // Hidden, it has not been asked for yet.
+   if (image) { image.loading = 'eager'; next.style.cssText = 'position:absolute;visibility:hidden'; next.hidden = false; await image.decode().catch(() => {}); next.hidden = true; next.style.cssText = ''; }
+   if (mine !== turn) return;
+   const home = hero.getBoundingClientRect(), from = button.getBoundingClientRect(), to = (seen.querySelector('img') ?? seen).getBoundingClientRect();
+   const page = document.createElement('div');
+   page.className = 'flying-page'; page.setAttribute('aria-hidden', 'true');
+   page.style.width = `${to.width}px`; page.style.height = `${to.height}px`;
+   if (image) { const copy = new Image(); copy.src = image.currentSrc || image.src; copy.alt = ''; page.append(copy); }
+   hero.append(page);
+   const x0 = from.left - home.left, y0 = from.top - home.top + from.height * .3, x1 = to.left - home.left, y1 = to.top - home.top;
+   const side = Math.sign(x1 - x0) || 1, s0 = from.width / to.width * .8;
+   const frames = Array.from({ length: 25 }, (_, i) => {
+    const t = i / 24, u = 1 - t;
+    // Out of the file and a little up, then down with a flutter that settles.
+    const x = u * u * x0 + 2 * u * t * (x0 + (x1 - x0) * .35) + t * t * x1 + Math.sin(t * Math.PI * 3) * 26 * u * side;
+    const y = u * u * y0 + 2 * u * t * (y0 - 40 + (y1 - y0) * .2) + t * t * y1;
+    const scale = s0 + (1 - s0) * t * t * (3 - 2 * t), tilt = Math.sin(t * Math.PI * 3.2 + .4) * 15 * u, turnY = Math.sin(t * Math.PI * 2.4) * 34 * u;
+    return { transform: `translate(${x}px, ${y}px) perspective(900px) scale(${scale}) rotate(${tilt}deg) rotateY(${turnY}deg)`, opacity: t < .04 ? 0 : 1, borderRadius: `${6 + 18 * t}px` };
+   });
+   const far = Math.hypot(x1 - x0, y1 - y0);
+   await page.animate(frames, { duration: Math.min(1250, 620 + far * .6), easing: 'cubic-bezier(.35,.05,.45,1)', fill: 'forwards' }).finished.catch(() => {});
+   if (mine === turn) show(id, name);
+   page.remove();
+  };
+  for (const button of buttons) {
+   button.addEventListener('click', () => { if (button.dataset.dragged !== 'true') void open(button); });
+   button.addEventListener('file-open', () => void open(button));
+  }
+ }
 </script>
