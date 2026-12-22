@@ -40,7 +40,6 @@ import { FileChangedBar, useFileChanged } from "./FileChanged";
 import { type ViewerFile, ViewerFileContext } from "./FileMenu";
 import styles from "./Pane.module.css";
 import { type Pane, PaneContext } from "./pane";
-import { READERS } from "./readers";
 import { runWorker } from "./runWorker";
 import type { ViewerProps } from "./types";
 
@@ -56,9 +55,39 @@ const ZIP_FORMATS: ReadonlySet<FileFormat> = new Set<FileFormat>([
 	"cbz",
 ]);
 
-const VIEWERS = Object.fromEntries(
-	Object.entries(READERS).map(([format, load]) => [format, lazy(load)]),
-) as Partial<Record<FileFormat, ComponentType<ViewerProps>>>;
+// Each engine is its own chunk: opening a spreadsheet never loads pdf.js.
+const VIEWERS: Partial<Record<FileFormat, ComponentType<ViewerProps>>> = {};
+const pdf = lazy(() => import("./PdfView"));
+const docx = lazy(() => import("./DocxView"));
+const sheet = lazy(() => import("./SheetView"));
+const slides = lazy(() => import("./SlidesView"));
+const reflow = lazy(() => import("./ReflowView"));
+const epub = lazy(() => import("./EpubView"));
+const contacts = lazy(() => import("./ContactsView"));
+const model = lazy(() => import("./ModelView"));
+const text = lazy(() => import("./TextView"));
+const image = lazy(() => import("./ImageView"));
+Object.assign(VIEWERS, {
+	pdf,
+	docx,
+	xlsx: sheet,
+	xls: sheet,
+	ods: sheet,
+	csv: sheet,
+	pptx: slides,
+	ppt: slides,
+	odp: slides,
+	doc: reflow,
+	odt: reflow,
+	rtf: reflow,
+	epub,
+	md: text,
+	txt: text,
+	vcf: contacts,
+	glb: model,
+	image,
+	cbz: image,
+});
 
 /** Content URIs often carry no extension; name the file after what
  * the bytes turned out to be. Provider-verified names stay as-is. */

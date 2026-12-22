@@ -1265,13 +1265,6 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Checked in the dev server** with five made files, and by unit tests in eleven encodings.
 - **Confirm on:** nothing more.
 
-### A document's reader loads with the document
-
-- **Before:** opening a file went one step after another: the viewer's screen, the file's bytes, the reader for its kind, that reader's engine, and for a sheet a worker that then loaded SheetJS.
-- **Now:** the name of the file says which reader and engine it needs, and they are asked for the moment the file is (`src/screens/viewer/readers.ts`). For a sheet, an old Word file or an old deck, a worker starts at the same time; the parse takes it, or it is ended after 15 s.
-- **Visible change:** documents open sooner, most of all the first one, or one the app was started with.
-- **Confirm on:** the Windows release and a phone: open a sheet, a Word file and a PDF by double-click or "Open with", with the app closed.
-
 ### Footnotes in OpenDocument text; lists and formulas in books
 
 - **Before:** an `.odt` file's footnotes and endnotes were dropped, both the mark and the note. In a book, the numbers and bullets of a list fell outside the chapter's box and were cut off, and a formula (MathML) was removed.

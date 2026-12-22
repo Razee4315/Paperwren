@@ -2,41 +2,9 @@ import type { WorkerRequest } from "@/lib/parseWorker";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-const makeWorker = () =>
-	new Worker(new URL("../../lib/parseWorker.ts", import.meta.url), {
-		type: "module",
-	});
-
-/** A worker started with the file still being read: its script and
- * SheetJS (half a megabyte) load meanwhile. The next parse takes it. */
-let ready: Worker | null = null;
-let readyTimer = 0;
-/** One nothing came for (a password, a file that is something else). */
-const READY_FOR_MS = 15_000;
-
-function takeReady(): Worker | null {
-	clearTimeout(readyTimer);
-	const worker = ready;
-	ready = null;
-	return worker;
-}
-
-export function readyWorker() {
-	if (ready || typeof Worker === "undefined") return;
-	const worker = makeWorker();
-	// It could not start: the parse makes its own, and says why.
-	worker.onerror = () => {
-		worker.terminate();
-		if (ready === worker) takeReady();
-	};
-	worker.postMessage({ type: "ready" } satisfies WorkerRequest);
-	ready = worker;
-	readyTimer = window.setTimeout(() => takeReady()?.terminate(), READY_FOR_MS);
-}
-
-/** Run one parse in a worker of its own; aborting or timing out terminates it. */
+/** Run one parse in a fresh worker; aborting or timing out terminates it. */
 export function runWorker<T>(
-	request: Exclude<WorkerRequest, { type: "ready" }>,
+	request: WorkerRequest,
 	signal: AbortSignal,
 	timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<T> {
@@ -44,7 +12,10 @@ export function runWorker<T>(
 		return Promise.reject(new DOMException("aborted", "AbortError"));
 	}
 	return new Promise((resolve, reject) => {
-		const worker = takeReady() ?? makeWorker();
+		const worker = new Worker(
+			new URL("../../lib/parseWorker.ts", import.meta.url),
+			{ type: "module" },
+		);
 		let settled = false;
 		const onAbort = () => {
 			if (settled) return;
