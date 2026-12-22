@@ -129,6 +129,13 @@ function warmReader() {
 		void loadNotes().catch(() => {});
 	});
 }
+/** The reader a file needs, asked for as soon as the file is, so the two
+ * arrive together (viewer/readers.ts). */
+function fetchReader(request: OpenRequest) {
+	void import("@/screens/viewer/readers")
+		.then((m) => m.fetchReader(request.name))
+		.catch(() => {});
+}
 const idle = (run: () => void) =>
 	window.requestIdleCallback
 		? window.requestIdleCallback(run, { timeout: 4000 })
@@ -569,6 +576,7 @@ function Root() {
 
 	const open = useCallback(
 		(request: OpenRequest) => {
+			fetchReader(request);
 			if (!isDesktop) {
 				const at = screensRef.current.length - 1;
 				const currentTop = screensRef.current[at];
@@ -912,7 +920,10 @@ function Root() {
 			for (const request of requests) {
 				last = addDesktopTab(request, inBackground);
 			}
-			if (last && !inBackground) show(last);
+			if (last && !inBackground) {
+				fetchReader(last.request);
+				show(last);
+			}
 		},
 		[open, addDesktopTab, show, finishWelcome],
 	);

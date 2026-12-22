@@ -11,6 +11,8 @@ import type { RawDeck } from "./office/ppt";
 import type { GridSheet, ParseResult } from "./workbookModel";
 
 export type WorkerRequest =
+	/** A file is on its way: load what most jobs need. No answer. */
+	| { type: "ready" }
 	| { type: "workbook"; buffer: ArrayBuffer | string }
 	| { type: "doc" | "ppt" | "rtf"; buffer: ArrayBuffer }
 	| { type: "decrypt"; buffer: ArrayBuffer; password: string };
@@ -191,6 +193,13 @@ function validateCfb(bytes: Uint8Array): void {
  * it. The legacy readers and unlocking use its CFB reader; workbooks
  * use the whole of it. */
 const loadXlsx = () => import("xlsx");
+const loadSheetParts = () =>
+	Promise.all([
+		import("./sheetStyles"),
+		import("./workbookModel"),
+		import("./cellPack"),
+		loadXlsx(),
+	]);
 
 async function cfbLookup(buffer: ArrayBuffer) {
 	const bytes = new Uint8Array(buffer);
@@ -250,6 +259,10 @@ const isZip = (bytes: Uint8Array) =>
 
 self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 	const msg = event.data;
+	if (msg.type === "ready") {
+		loadSheetParts().catch(() => {});
+		return;
+	}
 	if (msg.type === "decrypt") {
 		unlock(msg.buffer, msg.password);
 		return;
@@ -267,12 +280,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 				validateCfb(bytes);
 			}
 			const [{ readXlsxStyles }, { parseWorkbook }, { packCells }, XLSX] =
-				await Promise.all([
-					import("./sheetStyles"),
-					import("./workbookModel"),
-					import("./cellPack"),
-					loadXlsx(),
-				]);
+				await loadSheetParts();
 			const styles = bytes ? readXlsxStyles(bytes) : null;
 			const result = parseWorkbook(XLSX, msg.buffer, styles);
 			if (!result.ok) {
