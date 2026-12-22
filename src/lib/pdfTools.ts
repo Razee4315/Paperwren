@@ -528,6 +528,9 @@ export async function cropCopy(
 	return doc.save({ updateFieldAppearances: false });
 }
 
+/** Whether the bytes are of a PDF that is locked, or limited. */
+export const isProtected = (bytes: Uint8Array) => holds(bytes, ENCRYPT_MARK);
+
 /** How many pages a PDF has, and whether the file is protected: it
  * asks for a password to open, or opens freely but limits what a reader
  * may do (copying, say). */
@@ -538,7 +541,7 @@ export async function pdfInfo(
 	const doc = await open(bytes, password);
 	// pdf-lib forgets the encryption once it has read the file, so this is
 	// read from the bytes: the dictionary every protected file carries.
-	return { pages: doc.getPageCount(), protected: holds(bytes, ENCRYPT_MARK) };
+	return { pages: doc.getPageCount(), protected: isProtected(bytes) };
 }
 
 /** How many pages a PDF has. */

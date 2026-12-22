@@ -12,6 +12,12 @@ export interface PhotoFacts {
 	exposure?: string;
 	/** Degrees north and east (south and west are negative). */
 	place?: [number, number];
+	/** The photographer's name, where the camera was told it. */
+	artist?: string;
+	/** The app or firmware that wrote the file. */
+	software?: string;
+	/** Which way up the picture is (EXIF's 1 to 8). */
+	turn?: number;
 }
 
 type Value = number | string | number[];
@@ -111,7 +117,18 @@ function degrees(v: Value | undefined, ref: Value | undefined) {
 /** What the camera says about a photo; empty for anything else. */
 export function readExif(bytes: Uint8Array): PhotoFacts {
 	const view = exifBlock(bytes);
-	if (!view || view.byteLength < 8) return {};
+	return view ? readFacts(view) : {};
+}
+
+/** The same, from a bare EXIF block (a PNG's, a WebP's or a HEIC's). */
+export function readTiffFacts(block: Uint8Array): PhotoFacts {
+	return readFacts(
+		new DataView(block.buffer, block.byteOffset, block.byteLength),
+	);
+}
+
+function readFacts(view: DataView): PhotoFacts {
+	if (view.byteLength < 8) return {};
 	const little = view.getUint16(0) === 0x4949;
 	const first = view.getUint32(4, little);
 	const main = readIfd(view, 0, first, little);
@@ -150,13 +167,20 @@ export function readExif(bytes: Uint8Array): PhotoFacts {
 
 	const lat = degrees(gps.get(2), gps.get(1));
 	const lon = degrees(gps.get(4), gps.get(3));
-	return {
+	const facts: PhotoFacts = {
 		camera,
 		lens: text(shot.get(42036)),
 		taken: text(shot.get(36867)) ?? text(main.get(306)),
 		exposure,
 		place: lat !== undefined && lon !== undefined ? [lat, lon] : undefined,
+		artist: text(main.get(315)),
+		software: text(main.get(305)),
+		turn: num(main.get(274)),
 	};
+	// Only what the block says, so "nothing but the turn" can be told.
+	for (const key of Object.keys(facts) as Array<keyof PhotoFacts>)
+		if (facts[key] === undefined) delete facts[key];
+	return facts;
 }
 
 /** "2024:05:01 14:03:22" as a date, or null. */

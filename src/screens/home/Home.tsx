@@ -15,7 +15,12 @@ import { relativeTime } from "@/lib/time";
 import { traceMark } from "@/lib/trace";
 import type { OpenRequest, RecentEntry } from "@/lib/types";
 import { useMediaQuery } from "@/lib/useMediaQuery";
-import { FileDetails, HandOffItems } from "@/screens/files/FileActions";
+import {
+	FileDetails,
+	HandOffItems,
+	HiddenDetailsHost,
+	HiddenDetailsItem,
+} from "@/screens/files/FileActions";
 import type { Findable, ToolId } from "@/screens/tools/toolList";
 import { MAX_FOLDERS, useFolders } from "@/state/folders";
 import { useRecents } from "@/state/recents";
@@ -262,8 +267,8 @@ const RecentRow = memo(function RecentRow({
 						)}
 						{e.unavailable
 							? isDesktop
-								? t("Unavailable · click to locate")
-								: t("Unavailable · tap to locate")
+								? t("Not found · click to choose it again")
+								: t("Not found · tap to choose it again")
 							: meta(e, twin, now)}
 					</span>
 				</span>
@@ -332,6 +337,7 @@ export function Home({
 	const [sortOpen, setSortOpen] = useState(false);
 	const [menuFor, setMenuFor] = useState<RecentEntry | null>(null);
 	const [detailsFor, setDetailsFor] = useState<RecentEntry | null>(null);
+	const [cleanFor, setCleanFor] = useState<RecentEntry | null>(null);
 	const [renameFor, setRenameFor] = useState<RecentEntry | null>(null);
 	// The rename dialog's code is fetched as the menu that offers it
 	// opens, so it is there by the time Rename is pressed.
@@ -375,7 +381,8 @@ export function Home({
 				if (alive.current && folder) setPlace(folder.id);
 			})
 			.catch(() => {
-				if (alive.current) toast(t("Couldn't open the folder picker"));
+				if (alive.current)
+					toast(t("Couldn't show your folders. Please try again."));
 			})
 			.finally(() => {
 				browsingRef.current = false;
@@ -394,7 +401,8 @@ export function Home({
 					onOpenRequest(requestForBytes("Welcome to Paperwren.pdf", bytes));
 			})
 			.catch(() => {
-				if (alive.current) toast(t("Couldn't open that file"));
+				if (alive.current)
+					toast(t("Couldn't open that file. Try choosing it again."));
 			})
 			.finally(() => {
 				sampleRef.current = false;
@@ -901,6 +909,16 @@ export function Home({
 								testPrefix="menu"
 							/>
 						)}
+						{!menuFor.unavailable && (
+							<HiddenDetailsItem
+								file={refOf(menuFor)}
+								onClick={() => {
+									setCleanFor(menuFor);
+									setMenuFor(null);
+								}}
+								testId="menu-hidden-details"
+							/>
+						)}
 						{!menuFor.unavailable &&
 							backend.abilities(refOf(menuFor)).rename && (
 								<SheetItem
@@ -957,6 +975,12 @@ export function Home({
 						}
 					/>
 				</Suspense>
+			)}
+			{cleanFor && (
+				<HiddenDetailsHost
+					file={refOf(cleanFor)}
+					onClose={() => setCleanFor(null)}
+				/>
 			)}
 			{detailsFor && (
 				<FileDetails
