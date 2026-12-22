@@ -1273,3 +1273,9 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Measured** (dev server, page's share of the screen while a mark is picked): 375x812 from 85% (with a hint lying on the page) to 87%; 812x375 from 33% to 87%. Taps from an open PDF to a saved copy, drawing not counted: 7 to 3 on a page that asks for a signature, and 2 with one kept. On other pages 4, or 3 with one kept; one more to put it elsewhere than the middle.
 - **Checked in the dev server** (headless Chrome): the whole way in English, Russian, French, Hindi and Arabic at 320x568, 375x812, 568x320, 812x375, 800x1200, 720x700 and 1280x800, light and dark, with a script that compares the boxes of the controls; drag, resize, arrow keys, +, Delete, initials, text, date, tick, the stamp maker, the digital ID's file picker, saving.
 - **Confirm on:** a phone (the feel of the line and of a drag, scrolling with a finger past a mark, the keyboard over the Type tab), a stylus with pressure, and the Windows release (the narrow window's bar, the save picker with no dialog before it).
+
+## Reduced motion and zoom (`fix/review-round-1`)
+
+- **Before:** with "reduce motion" on, each zoom step with the buttons, a key or a double tap moved the reader towards the first page (page 7 became page 4 after four steps). The rule for reduced motion gave every element a 1 ms transition of every property, so sizes read right after a change were the old ones.
+- **Now:** no transition at all with reduced motion. The point in the middle of the screen stays put while zooming, as with motion on.
+- **Confirm on:** a phone with animations off, and Windows with "Show animations" off: go to a page in the middle, zoom in four times, and the page number stays.

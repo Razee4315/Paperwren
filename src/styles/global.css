@@ -542,7 +542,12 @@ html.touch ::-webkit-scrollbar {
 	*::after {
 		animation-duration: 1ms !important;
 		animation-iteration-count: 1 !important;
-		transition-duration: 1ms !important;
+		/* None at all: an element's transition covers every property unless it
+		 * says otherwise, so with 1 ms each change of size took a frame to
+		 * arrive. What measured the page in that frame got the old layout, and
+		 * a zoom went to another page. Nothing waits for transitionend. */
+		transition-duration: 0s !important;
+		transition-delay: 0s !important;
 	}
 }
 
