@@ -40,21 +40,16 @@ export const fr: Table = {
 	Diagram: "Diagramme",
 	"Embedded object": "Objet incorporé",
 	Image: "Image",
-	"Couldn't open the file picker":
-		"Impossible d'ouvrir le sélecteur de fichiers",
 	"File not found": "Fichier introuvable",
-	"Access expired": "Accès expiré",
 	"Couldn't read the file": "Impossible de lire le fichier",
 	"Empty file": "Fichier vide",
 	"File is damaged": "Le fichier est endommagé",
-	"Unsupported file": "Fichier non pris en charge",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"Paperwren ouvre les fichiers PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown et texte, ainsi que les BD, les images et le code source.",
 	"Can't unlock this file": "Impossible de déverrouiller ce fichier",
 	"Couldn't show this file": "Impossible d'afficher ce fichier",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"“{name}” contient un élément que Paperwren ne sait pas dessiner. Le fichier lui-même n'a pas été modifié.",
-	"Locate file": "Localiser le fichier",
 	"This is a large file": "Ce fichier est volumineux",
 	"Open anyway": "Ouvrir quand même",
 	"“{name}” is {size}. It may take a while to open, and a file this size can be more than this device has room for.":
@@ -66,11 +61,8 @@ export const fr: Table = {
 	"Good evening": "Bonsoir",
 	"Page {n}": "Page {n}",
 	"Slide {n}": "Diapositive {n}",
-	"Couldn't open the folder picker":
-		"Impossible d'ouvrir le sélecteur de dossiers",
 	Pinned: "Épinglés",
 	"{n}% read": "{n} % lu",
-	"Unavailable · tap to locate": "Indisponible · touchez pour le localiser",
 	"More actions for {name}": "Plus d'actions pour {name}",
 	"Where to look": "Où chercher",
 	Recent: "Récents",
@@ -91,7 +83,6 @@ export const fr: Table = {
 	"Pinned to the top": "Épinglé en haut",
 	Unpin: "Désépingler",
 	"Pin to top": "Épingler en haut",
-	"Couldn't share this file": "Impossible de partager ce fichier",
 	"Save a copy": "Enregistrer une copie",
 	"No other app can open this file":
 		"Aucune autre application ne peut ouvrir ce fichier",
@@ -166,8 +157,6 @@ export const fr: Table = {
 	"Copy email address": "Copier l'adresse e-mail",
 	"Open-source licenses": "Licences open source",
 	"Delete stored copies?": "Supprimer les copies enregistrées ?",
-	"Files you open are kept as private copies so they can be reopened after the app is closed. Deleting them frees space; those recents will ask you to locate the file again.":
-		"Les fichiers que vous ouvrez sont conservés en copies privées afin de pouvoir être rouverts après la fermeture de l'application. Les supprimer libère de l'espace ; ces fichiers récents vous demanderont de localiser à nouveau le fichier.",
 	"Stored copies deleted": "Copies enregistrées supprimées",
 	"Page {page} of {pages}. Go to page":
 		"Page {page} sur {pages}. Aller à la page",
@@ -197,13 +186,10 @@ export const fr: Table = {
 	Size: "Taille",
 	Unknown: "Inconnue",
 	Location: "Emplacement",
-	"Couldn't prepare this file for printing":
-		"Impossible de préparer ce fichier pour l'impression",
 	"Text size": "Taille du texte",
 	"Reset text size": "Réinitialiser la taille du texte",
 	Rotate: "Pivoter",
 	Pages: "Pages",
-	"This PDF has no outline": "Ce PDF n'a pas de sommaire",
 	Contents: "Sommaire",
 	"Preparing {n} pages for printing…":
 		"Préparation de {n} pages pour l'impression…",
@@ -245,7 +231,6 @@ export const fr: Table = {
 		"Le fichier est endommagé ou n'est pas un classeur valide.",
 	"This workbook has no sheets.": "Ce classeur ne contient aucune feuille.",
 	Copied: "Copié",
-	"Couldn't copy": "Impossible de copier",
 	"Copied {rows} × {cols} cells": "{rows} × {cols} cellules copiées",
 	"Select row {n}": "Sélectionner la ligne {n}",
 	"Select column {letter}": "Sélectionner la colonne {letter}",
@@ -368,8 +353,6 @@ export const fr: Table = {
 	Cut: "Couper",
 	Paste: "Coller",
 	Minimize: "Réduire",
-	"Couldn't start printing": "Impossible de lancer l'impression",
-	"Couldn't open that file": "Impossible d'ouvrir ce fichier",
 	"Go to slide": "Aller à la diapositive",
 	"Slide number, 1 to {pages}": "Numéro de diapositive, de 1 à {pages}",
 	"Slide {page} of {pages}. Go to slide":
@@ -404,8 +387,6 @@ export const fr: Table = {
 	"As written": "Comme écrit",
 	Serif: "Avec empattement",
 	"Sans serif": "Sans empattement",
-	"Signatures forgotten": "Signatures oubliées",
-	"Forget kept signatures": "Oublier les signatures gardées",
 	"{n} signatures and initials, kept only on this device": {
 		one: "{n} signature ou initiales, seulement sur cet appareil",
 		other: "{n} signatures et initiales, seulement sur cet appareil",
@@ -484,8 +465,6 @@ export const fr: Table = {
 		"Ce PDF n'a pas de mot de passe à retirer.",
 	"Turn left": "Pivoter à gauche",
 	"Turn right": "Pivoter à droite",
-	"Use Latin letters: a PDF's standard fonts have no others.":
-		"Utilisez des lettres latines : les polices standard d'un PDF n'en ont pas d'autres.",
 	Where: "Où",
 	"Working…": "Traitement…",
 	locked: "verrouillé",
@@ -514,7 +493,6 @@ export const fr: Table = {
 	"Black ink": "Encre noire",
 	"Blue ink": "Encre bleue",
 	Clear: "Effacer",
-	"Couldn't save a copy": "Impossible d'enregistrer une copie",
 	Cross: "Croix",
 	Date: "Date",
 	Discard: "Abandonner",
@@ -541,8 +519,6 @@ export const fr: Table = {
 		"Aucune signature trouvée dans cette image",
 	"Your stamp": "Votre tampon",
 	"New stamp": "Nouveau tampon",
-	"Forget kept stamps": "Oublier les tampons gardés",
-	"Stamps forgotten": "Tampons oubliés",
 	"Kept only on this device": "Gardé uniquement sur cet appareil",
 	Make: "Créer",
 	"Stamp text": "Texte du tampon",
@@ -567,7 +543,6 @@ export const fr: Table = {
 	"Saving…": "Enregistrement…",
 	"Sign here": "Signez ici",
 	Signature: "Signature",
-	"That picture couldn't be read": "Impossible de lire cette image",
 	"This PDF's password is needed to save a copy":
 		"Le mot de passe de ce PDF est nécessaire pour enregistrer une copie",
 	Tick: "Coche",
@@ -596,7 +571,6 @@ export const fr: Table = {
 		"Un autre fichier de ce dossier porte déjà ce nom",
 	"The file is no longer where it was":
 		"Le fichier n'est plus à son emplacement",
-	"Couldn't rename this file": "Impossible de renommer ce fichier",
 	"This file was changed by another app": "Une autre app a modifié ce fichier",
 	Reload: "Recharger",
 	"Keep showing this version": "Garder cette version",
@@ -696,7 +670,6 @@ export const fr: Table = {
 	"Reading speed {n}×": "Vitesse de lecture {n}×",
 	"Reading speed": "Vitesse de lecture",
 	"Stop reading": "Arrêter la lecture",
-	"Couldn't read this aloud": "Impossible de lire ceci à voix haute",
 	"Scroll by itself": "Défilement automatique",
 	Slower: "Plus lent",
 	Faster: "Plus vite",
@@ -741,7 +714,6 @@ export const fr: Table = {
 	"Save page as picture": "Enregistrer la page en image",
 	"Save this picture": "Enregistrer cette image",
 	"Page {n}, as a picture of its own": "La page {n}, en image à part",
-	"Couldn't save the picture": "Impossible d’enregistrer l’image",
 	"Open documents": "Documents ouverts",
 	"Close {name}": "Fermer {name}",
 	"Open another file": "Ouvrir un autre fichier",
@@ -760,7 +732,6 @@ export const fr: Table = {
 		"Téléchargement de la mise à jour : {percent} %",
 	"A new version of Paperwren is ready to install.":
 		"Une nouvelle version de Paperwren est prête à être installée.",
-	"Couldn't install the update": "Impossible d'installer la mise à jour",
 	"Check for updates automatically":
 		"Rechercher les mises à jour automatiquement",
 	"When it starts, Paperwren asks GitHub for a new version.":
@@ -768,7 +739,6 @@ export const fr: Table = {
 	"Check for updates": "Rechercher des mises à jour",
 	"Checking for updates": "Recherche de mises à jour",
 	"You have the latest version": "Vous avez la dernière version",
-	"Couldn't check for updates": "Impossible de rechercher des mises à jour",
 	"Paperwren goes online only to check for updates, and only if you allow it. It has no ads, no accounts and no analytics, and it asks for no permissions.":
 		"Paperwren ne se connecte que pour rechercher des mises à jour, et seulement si vous l'autorisez. Pas de publicité, pas de compte, pas d'analyse, et aucune autorisation demandée.",
 	"Paperwren had to restart": "Paperwren a dû redémarrer",
@@ -906,9 +876,6 @@ export const fr: Table = {
 		"Les coins se croisent. Replacez-les selon la forme de la page.",
 	"Pick the look you like. Turn the page if it is on its side.":
 		"Choisissez le rendu qui vous plaît. Tournez la page si elle est de côté.",
-	"This photo couldn't be opened.": "Impossible d'ouvrir cette photo.",
-	"Something went wrong with this photo.":
-		"Un problème est survenu avec cette photo.",
 	"Mark up": "Annoter",
 	"Write on a PDF, highlight words, add notes":
 		"Écrivez sur un PDF, surlignez des mots, ajoutez des notes",
@@ -944,10 +911,8 @@ export const fr: Table = {
 	"Tap or drag over a mark to remove it.":
 		"Touchez ou faites glisser sur une marque pour la retirer.",
 	Notes: "Notes",
-	"Couldn't open this note": "Impossible d'ouvrir cette note",
 	"This isn't a Paperwren notes backup":
 		"Ce n'est pas une sauvegarde de notes Paperwren",
-	"Couldn't read this file": "Impossible de lire ce fichier",
 	"Search your notes": "Rechercher dans vos notes",
 	"Nothing here yet": "Rien ici pour le moment",
 	"Type or write by hand. Notes stay on this device and save themselves.":
@@ -1033,7 +998,6 @@ export const fr: Table = {
 	"Everything measured on this page will use this scale.":
 		"Tout ce qui sera mesuré sur cette page utilisera cette échelle.",
 	Show: "Afficher",
-	"Couldn't mark that selection": "Impossible de marquer cette sélection",
 	"Kept on this device. Find it under Highlights.":
 		"Conservé sur cet appareil. Retrouvez-le dans « Surlignages ».",
 	"Mark removed": "Marque retirée",
@@ -1215,7 +1179,6 @@ export const fr: Table = {
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"Le moteur web de ce téléphone n'est pas à jour. Mettez à jour Android System WebView (Huawei WebView sur les téléphones Huawei), puis réessayez.",
 	"File in use": "Fichier en cours d'utilisation",
-	"Unavailable · click to locate": "Indisponible · cliquez pour le retrouver",
 	"Nothing to crop on these pages": "Rien à rogner sur ces pages",
 	"Crop by hand": "Rogner à la main",
 	"Crop pages": "Rogner les pages",
@@ -1264,7 +1227,6 @@ export const fr: Table = {
 	"Even as pictures, the smallest this PDF can be is {size}, so no copy was made.":
 		"Même en images, ce PDF ne descend pas sous {size}, donc aucune copie n'a été faite.",
 	"Or keep every picture as it is": "Ou gardez chaque image telle quelle",
-	"Keep quality (lossless)": "Garder la qualité (sans perte)",
 	"No picture is changed: only what nothing uses is taken out, and the rest is packed tighter.":
 		"Aucune image n'est modifiée : seul ce qui ne sert à rien est retiré, et le reste est mieux compacté.",
 	"No picture was changed.": "Aucune image n'a été modifiée.",
@@ -1400,8 +1362,6 @@ export const fr: Table = {
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
 		"Ce PDF limite ce qu'un lecteur peut faire, comme copier. La copie n'aura aucune limite.",
 	"Couldn't delete this note": "Impossible de supprimer cette note",
-	"Couldn't change saved data":
-		"Impossible de modifier les données enregistrées",
 	"A print job is already in progress": "Une impression est déjà en cours",
 	"No results. Try different words or turn off search options.":
 		"Aucun résultat. Essayez d’autres mots ou désactivez les options de recherche.",
@@ -1410,10 +1370,6 @@ export const fr: Table = {
 	"Hide highlights": "Masquer les surlignages",
 	"Show highlights": "Afficher les surlignages",
 	"Page {n}, read": "Page {n}, lue",
-	"“{name}” has been moved or deleted. Choose it again to update this recent.":
-		"« {name} » a été déplacé ou supprimé. Choisissez-le à nouveau pour mettre à jour ce fichier récent.",
-	"This file has been moved or deleted. Choose it again to update this recent.":
-		"Ce fichier a été déplacé ou supprimé. Choisissez-le à nouveau pour mettre à jour ce fichier récent.",
 	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
 		"Paperwren n'a plus accès à « {name} ». Choisissez-le à nouveau pour rétablir l'accès.",
 	"Paperwren no longer has access to this file. Choose it again to restore access.":
@@ -1422,22 +1378,10 @@ export const fr: Table = {
 		"« {name} » est ouvert dans une autre application qui ne le partage pas. Fermez-le là-bas, puis réessayez.",
 	"This file is open in another app that won't share it. Close it there, then try again.":
 		"Ce fichier est ouvert dans une autre application qui ne le partage pas. Fermez-le là-bas, puis réessayez.",
-	"“{name}” could not be read.": "Impossible de lire « {name} ».",
-	"This file could not be read.": "Impossible de lire ce fichier.",
-	"“{name}” could not be read. The app that provided it may be unavailable.":
-		"Impossible de lire « {name} ». L'application qui l'a fourni est peut-être indisponible.",
-	"This file could not be read. The app that provided it may be unavailable.":
-		"Impossible de lire ce fichier. L'application qui l'a fourni est peut-être indisponible.",
-	"“{name}” contains no data.": "« {name} » ne contient aucune donnée.",
-	"This file contains no data.": "Ce fichier ne contient aucune donnée.",
 	"“{name}” looks damaged or incomplete. Try downloading it again.":
 		"« {name} » semble endommagé ou incomplet. Essayez de le télécharger à nouveau.",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"Ce fichier semble endommagé ou incomplet. Essayez de le télécharger à nouveau.",
-	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"« {name} » est protégé d'une manière que Paperwren ne peut pas ouvrir (certificat ou gestion des droits, et non mot de passe).",
-	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"Ce fichier est protégé d'une manière que Paperwren ne peut pas ouvrir (certificat ou gestion des droits, et non mot de passe).",
 	"No bookmarks yet. Add one from the menu, or with {key}.":
 		"Aucun signet pour l'instant. Ajoutez-en un depuis le menu ou avec {key}.",
 	"Show bars": "Afficher les barres",
@@ -1506,16 +1450,6 @@ export const fr: Table = {
 	"Signature {n}": "Signature {n}",
 	"Initials {n}": "Initiales {n}",
 	"Stamp {n}": "Tampon {n}",
-	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
-		"{n} signatures sont gardées, le maximum possible. Oubliez-en une dans la liste pour en garder une autre.",
-	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
-		"{n} initiales sont gardées, le maximum possible. Oubliez-en une dans la liste pour en garder une autre.",
-	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
-		"{n} tampons sont gardés, le maximum possible. Oubliez-en un dans la liste pour en garder un autre.",
-	"Signature forgotten": "Signature oubliée",
-	"Initials forgotten": "Initiales oubliées",
-	"Stamp forgotten": "Tampon oublié",
-	"Forget {name}": "Oublier {name}",
 	"Search your signatures": "Rechercher dans vos signatures",
 	"Search your initials": "Rechercher dans vos initiales",
 	"Search your stamps": "Rechercher dans vos tampons",
@@ -1657,4 +1591,121 @@ export const fr: Table = {
 		"Glissez pour déplacer, tirez le coin pour la taille.",
 	"A drawing here can't be shown.":
 		"Un dessin placé ici ne peut pas être affiché.",
+	"Couldn't save a copy. Try another folder, or free some space.":
+		"Impossible d'enregistrer une copie. Essayez un autre dossier ou libérez de l'espace.",
+	"Couldn't save the picture. Try another folder, or free some space.":
+		"Impossible d'enregistrer l'image. Essayez un autre dossier ou libérez de l'espace.",
+	"Couldn't share this file. Save a copy and send that instead.":
+		"Impossible de partager ce fichier. Enregistrez une copie et envoyez-la.",
+	"Couldn't get this file ready to print. Close it, open it again, then try once more.":
+		"Impossible de préparer ce fichier pour l'impression. Fermez-le, rouvrez-le, puis réessayez.",
+	"Couldn't start printing. Check that a printer is set up, then try again.":
+		"Impossible de lancer l'impression. Vérifiez qu'une imprimante est configurée, puis réessayez.",
+	"Couldn't rename this file. Close it in other apps, then try again.":
+		"Impossible de renommer ce fichier. Fermez-le dans les autres applications, puis réessayez.",
+	"Couldn't open that file. Try choosing it again.":
+		"Impossible d'ouvrir ce fichier. Essayez de le choisir à nouveau.",
+	"Couldn't show your files. Please try again.":
+		"Impossible d'afficher vos fichiers. Veuillez réessayer.",
+	"Couldn't show your folders. Please try again.":
+		"Impossible d'afficher vos dossiers. Veuillez réessayer.",
+	"That picture couldn't be read. Try a JPEG or PNG picture.":
+		"Impossible de lire cette image. Essayez une image JPEG ou PNG.",
+	"Couldn't copy. Please try again.":
+		"Impossible de copier. Veuillez réessayer.",
+	"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"Impossible de lire « {name} ». S'il est sur une clé USB ou dans un dossier réseau, vérifiez la connexion, puis réessayez.",
+	"This file could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"Impossible de lire ce fichier. S'il est sur une clé USB ou dans un dossier réseau, vérifiez la connexion, puis réessayez.",
+	"“{name}” could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"Impossible de lire « {name} ». S'il est dans un e-mail ou un espace en ligne, téléchargez-le d'abord sur cet appareil, puis ouvrez-le.",
+	"This file could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"Impossible de lire ce fichier. S'il est dans un e-mail ou un espace en ligne, téléchargez-le d'abord sur cet appareil, puis ouvrez-le.",
+	"“{name}” has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"« {name} » est vide. Téléchargez-le à nouveau ou demandez à l'expéditeur de le renvoyer.",
+	"This file has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"Ce fichier est vide. Téléchargez-le à nouveau ou demandez à l'expéditeur de le renvoyer.",
+	"Paperwren can't open this kind of file":
+		"Paperwren ne peut pas ouvrir ce type de fichier",
+	"“{name}” is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"« {name} » est réservé à certaines personnes ou à un compte professionnel, et non protégé par un mot de passe : Paperwren ne peut pas l'ouvrir. Demandez à l'expéditeur une copie sans ce verrou.",
+	"This file is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"Ce fichier est réservé à certaines personnes ou à un compte professionnel, et non protégé par un mot de passe : Paperwren ne peut pas l'ouvrir. Demandez à l'expéditeur une copie sans ce verrou.",
+	"Paperwren can't reach this file any more":
+		"Paperwren n'a plus accès à ce fichier",
+	"“{name}” has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"« {name} » a été déplacé, renommé ou supprimé. Si vous savez où il se trouve, choisissez-le à cet endroit.",
+	"This file has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"Ce fichier a été déplacé, renommé ou supprimé. Si vous savez où il se trouve, choisissez-le à cet endroit.",
+	"Choose the file again": "Choisir à nouveau le fichier",
+	"Not found · tap to choose it again":
+		"Introuvable · touchez pour le choisir à nouveau",
+	"Not found · click to choose it again":
+		"Introuvable · cliquez pour le choisir à nouveau",
+	"This PDF has no contents list": "Ce PDF n'a pas de table des matières",
+	"Delete saved signatures": "Supprimer les signatures enregistrées",
+	"Delete saved stamps": "Supprimer les tampons enregistrés",
+	"Signatures deleted": "Signatures supprimées",
+	"Stamps deleted": "Tampons supprimés",
+	"Signature deleted": "Signature supprimée",
+	"Initials deleted": "Initiales supprimées",
+	"Stamp deleted": "Tampon supprimé",
+	"Delete {name}": "Supprimer {name}",
+	"{n} signatures are saved, the most there can be. Delete one in the list to save another.":
+		"{n} signatures sont enregistrées, le maximum possible. Supprimez-en une dans la liste pour en enregistrer une autre.",
+	"{n} initials are saved, the most there can be. Delete one in the list to save another.":
+		"{n} initiales sont enregistrées, le maximum possible. Supprimez-en dans la liste pour en enregistrer d'autres.",
+	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
+		"{n} tampons sont enregistrés, le maximum possible. Supprimez-en un dans la liste pour en enregistrer un autre.",
+	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
+		"Paperwren garde sa propre copie des fichiers que vous ouvrez, pour pouvoir les rouvrir plus tard. Supprimer ces copies libère de l'espace sans toucher à vos fichiers. Vous devrez peut-être en choisir certains à nouveau.",
+	"Keep full quality": "Garder toute la qualité",
+	"Couldn't check for updates. See that you're online, then try again.":
+		"Impossible de rechercher des mises à jour. Vérifiez votre connexion internet, puis réessayez.",
+	"Couldn't install the update. Try again later from Settings.":
+		"Impossible d'installer la mise à jour. Réessayez plus tard depuis les réglages.",
+	"Couldn't save that change on this device":
+		"Impossible d'enregistrer cette modification sur l'appareil",
+	"Couldn't open this note. Tap it again to try once more.":
+		"Impossible d'ouvrir cette note. Touchez-la à nouveau pour réessayer.",
+	"Couldn't read this aloud. This device may have no voice for its language: you can add one in the device's settings.":
+		"Impossible de lire à voix haute. Cet appareil n'a peut-être pas de voix pour cette langue : vous pouvez en ajouter une dans ses réglages.",
+	"Something went wrong with this photo. Take it again, or choose another.":
+		"Un problème est survenu avec cette photo. Reprenez-la ou choisissez-en une autre.",
+	"This photo couldn't be opened. Take it again, or choose another.":
+		"Impossible d'ouvrir cette photo. Reprenez-la ou choisissez-en une autre.",
+	"Couldn't mark those words. Select them again, then pick a colour.":
+		"Impossible de marquer ces mots. Sélectionnez-les à nouveau, puis choisissez une couleur.",
+	"Only the letters A to Z, numbers and common signs work here.":
+		"Seuls les lettres de A à Z, les chiffres et les signes courants fonctionnent ici.",
+	"For books, text and Reading view. PDFs keep their own.":
+		"Pour les livres, le texte et le mode lecture. Les PDF gardent la leur.",
+	"Remove hidden details": "Retirer les informations cachées",
+	"Save a copy without names, places and dates":
+		"Enregistrer une copie sans noms, lieux ni dates",
+	"Whoever gets this file can also read this in it:":
+		"Toute personne qui reçoit ce fichier peut aussi y lire ceci :",
+	"The copy won't have any of it. Your own file stays as it is.":
+		"La copie n'en contiendra rien. Votre fichier reste tel quel.",
+	"No hidden details were found in this file.":
+		"Aucune information cachée n'a été trouvée dans ce fichier.",
+	"Not in the copy: {list}": "Absent de la copie : {list}",
+	"Still in the copy: {list}": "Toujours dans la copie : {list}",
+	"Still in it: {list}": "Il contient toujours : {list}",
+	"no details": "sans infos",
+	"Details inside its pictures": "Informations dans ses images",
+	"Other details": "Autres informations",
+	"Comments and marked changes, with the names on them":
+		"les commentaires et modifications suivies, avec les noms",
+	"Files kept inside it": "les fichiers qu'il contient",
+	"Details in a picture that couldn't be read":
+		"les informations d'une image illisible",
+	"Links to other files, with their folders":
+		"les liens vers d'autres fichiers, avec leurs dossiers",
+	"This file has a digital signature, and any change would break it. So no copy was made.":
+		"Ce fichier porte une signature numérique, et toute modification l'invaliderait. Aucune copie n'a donc été faite.",
+	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":
+		"Ce fichier est verrouillé par un mot de passe. Enregistrez d'abord une copie sans mot de passe, puis réessayez avec elle.",
+	"Paperwren can't read the hidden details of this file, so no copy was made.":
+		"Paperwren ne peut pas lire les informations cachées de ce fichier ; aucune copie n'a donc été faite.",
 };

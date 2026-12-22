@@ -5,16 +5,16 @@ import { type KeptEntry, type KeptKind, MAX_KEPT } from "@/lib/signatures";
 export function fullWords(kind: KeptKind): string {
 	return kind === "stamp"
 		? t(
-				"{n} stamps are kept, the most there can be. Forget one in the list to keep another.",
+				"{n} stamps are saved, the most there can be. Delete one in the list to save another.",
 				{ n: MAX_KEPT },
 			)
 		: kind === "initials"
 			? t(
-					"{n} initials are kept, the most there can be. Forget one in the list to keep another.",
+					"{n} initials are saved, the most there can be. Delete one in the list to save another.",
 					{ n: MAX_KEPT },
 				)
 			: t(
-					"{n} signatures are kept, the most there can be. Forget one in the list to keep another.",
+					"{n} signatures are saved, the most there can be. Delete one in the list to save another.",
 					{ n: MAX_KEPT },
 				);
 }

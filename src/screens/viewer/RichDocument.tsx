@@ -15,7 +15,7 @@ function Runs({ runs, urls }: { runs: RichRun[]; urls: string[] }) {
 							key={i}
 							className={d.richImage}
 							src={src}
-							alt=""
+							alt={r.image.alt ?? ""}
 							width={r.image.width || undefined}
 							height={r.image.height || undefined}
 							draggable={false}

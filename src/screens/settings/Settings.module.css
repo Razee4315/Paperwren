@@ -65,7 +65,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	height: 32px;
+	min-height: 32px;
 	padding: 0 12px;
 	border-radius: 999px;
 	border: 1px solid var(--line-control);
@@ -219,44 +219,43 @@
 	color: var(--accent);
 }
 
-/* Segmented control with a sliding thumb (--i of --n). */
+.choices[hidden] {
+	display: none;
+}
+.field > .choice {
+	width: 100%;
+	border: 1px solid var(--line-control);
+}
+.field > .choice + .choices {
+	margin-top: 6px;
+}
+
+/* Segmented control. The choices share a row, equally wide, while every
+ * word fits; one that would be cut (large system text, a long language)
+ * takes the next row instead. */
 .segmented {
-	position: relative;
-	display: grid;
-	grid-auto-flow: column;
-	grid-auto-columns: 1fr;
+	display: flex;
+	flex-wrap: wrap;
 	padding: 4px;
 	border-radius: 14px;
 	background: var(--surface-2);
 }
-.thumb {
-	position: absolute;
-	top: 4px;
-	bottom: 4px;
-	inset-inline-start: 4px;
-	width: calc((100% - 8px) / var(--n));
-	border-radius: 10px;
-	background: var(--surface);
-	box-shadow: 0 0 0 1px var(--line-control);
-	transform: translateX(calc(100% * var(--i)));
-	transition: transform var(--t-med) var(--ease);
-}
-:global([dir="rtl"]) .thumb {
-	transform: translateX(calc(-100% * var(--i)));
-}
 .segment {
-	position: relative;
-	z-index: 1;
+	flex: 1 1 0;
+	min-width: min-content;
 	min-height: 44px;
 	padding: 0 6px;
 	border-radius: 10px;
 	font-size: 14px;
 	font-weight: 700;
 	color: var(--text-3);
-	transition: color var(--t-med) var(--ease);
+	transition: color var(--t-fast) var(--ease), background-color var(--t-fast)
+		var(--ease);
 }
 .segment[aria-checked="true"] {
 	color: var(--text);
+	background: var(--surface);
+	box-shadow: 0 0 0 1px var(--line-control);
 }
 
 .action {
@@ -491,13 +490,6 @@
 	padding: 3px;
 	border-radius: var(--r-m);
 }
-:global(html.desktop) .thumb {
-	top: 3px;
-	bottom: 3px;
-	inset-inline-start: 3px;
-	width: calc((100% - 6px) / var(--n));
-	border-radius: var(--r-s);
-}
 :global(html.desktop) .segment {
 	min-height: 30px;
 	font-size: 13px;
@@ -515,12 +507,9 @@
 }
 
 @media (forced-colors: active) {
-	.thumb {
+	.segment[aria-checked="true"] {
 		forced-color-adjust: none;
 		background: Highlight;
-		border: 1px solid HighlightText;
-	}
-	.segment[aria-checked="true"] {
 		color: HighlightText;
 	}
 	.combo[data-recording] {

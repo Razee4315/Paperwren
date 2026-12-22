@@ -34,7 +34,12 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { FileDetails, HandOffItems } from "../files/FileActions";
+import {
+	FileDetails,
+	HandOffItems,
+	HiddenDetailsHost,
+	HiddenDetailsItem,
+} from "../files/FileActions";
 import { RenameDialog } from "../files/RenameDialog";
 import { SideBySideContext } from "./pane";
 
@@ -88,6 +93,7 @@ export function FileMenu({
 	const [open, setOpen] = useState(false);
 	const [details, setDetails] = useState(false);
 	const [renaming, setRenaming] = useState(false);
+	const [cleaning, setCleaning] = useState(false);
 	const pair = useContext(SideBySideContext);
 	const [besideOpen, setBesideOpen] = useState(false);
 	const close = useCallback(() => setOpen(false), []);
@@ -96,7 +102,12 @@ export function FileMenu({
 		if (!context || !onPrint) return;
 		setOpen(false);
 		withFeedback("print", () => printDocument(context.file, onPrint)).catch(
-			() => toast(t("Couldn't prepare this file for printing")),
+			() =>
+				toast(
+					t(
+						"Couldn't get this file ready to print. Close it, open it again, then try once more.",
+					),
+				),
 		);
 	}, [context, onPrint]);
 
@@ -206,6 +217,15 @@ export function FileMenu({
 								{t("Side by side")}
 							</SheetItem>
 						)}
+						{/* Last: wanted now and then, and Details offers it too. */}
+						<HiddenDetailsItem
+							file={file}
+							onClick={() => {
+								setOpen(false);
+								setCleaning(true);
+							}}
+							testId="file-hidden-details"
+						/>
 					</>
 				)}
 			</Sheet>
@@ -216,6 +236,9 @@ export function FileMenu({
 					extra={typeof more === "function" ? more() : more}
 					onClose={() => setDetails(false)}
 				/>
+			)}
+			{cleaning && (
+				<HiddenDetailsHost file={file} onClose={() => setCleaning(false)} />
 			)}
 			{pair && (
 				<Sheet

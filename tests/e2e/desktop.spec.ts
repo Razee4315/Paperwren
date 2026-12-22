@@ -128,7 +128,7 @@ test.describe("the desktop layout", () => {
 			"page",
 		);
 		await page.getByTestId("side-tab-contents").click();
-		await expect(panel).toContainText("This PDF has no outline");
+		await expect(panel).toContainText("This PDF has no contents list");
 
 		// The choice is remembered for the next document.
 		await page.getByTestId("viewer-back").click();
@@ -882,6 +882,13 @@ test.describe("the desktop layout on Linux", () => {
 		const tabs = page.getByTestId("tab");
 		await expect(tabs).toHaveText(["sample.pdf", "sample.txt"]);
 		await expect(page).toHaveTitle("sample.txt - Paperwren");
+		// Each document on show is tied to its tab, for a screen reader.
+		const panel = page.getByRole("tabpanel", { name: "sample.txt" });
+		await expect(panel).toHaveCount(1);
+		await expect(tabs.last().getByRole("tab")).toHaveAttribute(
+			"aria-controls",
+			(await panel.getAttribute("id")) ?? "",
+		);
 		// The tabs name the documents; the bar under them does not again.
 		expect((await barText(page)).join("")).not.toContain("sample");
 
@@ -890,6 +897,7 @@ test.describe("the desktop layout on Linux", () => {
 		await tabs.first().getByTestId("tab-close").click();
 		await expect(page.getByTestId("tab-strip")).toHaveCount(0);
 		await expect(page).toHaveTitle("sample.txt - Paperwren");
+		await expect(page.getByRole("tabpanel")).toHaveCount(0);
 	});
 
 	test("without &linux the bar names the document, as before", async ({
@@ -972,7 +980,7 @@ test.describe("a PDF on the desktop", () => {
 		await page.keyboard.press("Escape");
 		await expect(ask).toHaveCount(0);
 		await expect(paper.locator("img")).toHaveCount(0);
-		await expect(page.getByText("Couldn't prepare")).toHaveCount(0);
+		await expect(page.getByText("Couldn't get this file ready")).toHaveCount(0);
 
 		// Pages 2 to 4: three sheets, not twelve.
 		await page.keyboard.press("Control+p");

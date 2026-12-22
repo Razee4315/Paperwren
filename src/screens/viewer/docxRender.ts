@@ -14,6 +14,8 @@
  *   starts at the margin and runs off the page's right edge.
  * - A picture kept as EMF shows as a broken image. Most are a wrapper
  *   around one bitmap, which is shown instead (lib/office/emf.ts).
+ * - The words a file gives for a picture (its alternative text) are
+ *   dropped, so a screen reader says nothing there. They are put back.
  * - A file with no page settings (some scripts and web exports write
  *   none) shows as a small box around its text. Word gives it its
  *   default page, and so does this.
@@ -35,6 +37,8 @@ import { listNumber } from "@/lib/pptx/numbering";
 import { validateZip } from "@/lib/safeZip";
 import type { Options } from "docx-preview";
 
+const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const ALT_CLASS = "pw-alt-";
 const SAFE_HREF = /^(?:https?:|mailto:|tel:|#)/i;
 const WRAPPER_PREFIX = /^\.docx-wrapper(?=$|[\s>.:[])/;
 const FORBIDDEN_DOCX_ELEMENTS =
@@ -130,6 +134,56 @@ export function indentTables(doc: ParsedDocument): number {
 		moved++;
 	});
 	return moved;
+}
+
+/** The words the file gives for each picture (Word's "alt text"), left
+ * out by docx-preview: each parsed picture that has some is tagged with a
+ * class, and `applyAlt` puts them on what was drawn. Pictures are matched
+ * in document order by the part they show. */
+export function pictureWords(doc: ParsedDocument): string[] {
+	const xml = doc.documentPart?._xmlDocument;
+	const body = doc.documentPart?.body;
+	const words: string[] = [];
+	if (!xml || !body) return words;
+	const sources = Array.from(xml.getElementsByTagNameNS("*", "docPr")).map(
+		(el) => ({
+			embed: el.parentElement
+				?.getElementsByTagNameNS("*", "blip")[0]
+				?.getAttributeNS(R, "embed"),
+			alt: (el.getAttribute("descr") || el.getAttribute("title") || "").trim(),
+		}),
+	);
+	let next = 0;
+	const walk = (node: Parsed) => {
+		if (node.type === "image") {
+			const at = sources.findIndex((s, i) => i >= next && s.embed === node.src);
+			if (at >= 0) {
+				next = at + 1;
+				if (sources[at].alt) {
+					node.className =
+						`${node.className ?? ""} ${ALT_CLASS}${words.length}`.trim();
+					words.push(sources[at].alt);
+				}
+			}
+		}
+		for (const c of node.children ?? []) walk(c);
+	};
+	walk(body);
+	return words;
+}
+
+/** Give the drawn pictures the words `pictureWords` found for them. */
+export function applyAlt(root: ParentNode, words: string[]) {
+	words.forEach((alt, i) => {
+		for (const img of root.querySelectorAll(`img.${ALT_CLASS}${i}`)) {
+			img.setAttribute("alt", alt);
+			img.classList.remove(`${ALT_CLASS}${i}`);
+		}
+	});
+	// One without words is left out of what a screen reader says, rather
+	// than announced as an unnamed picture.
+	for (const img of root.querySelectorAll("img:not([alt])"))
+		img.setAttribute("alt", "");
 }
 
 /** Where people print on Letter paper; everywhere else uses A4. */
@@ -898,6 +952,7 @@ export async function renderDocx(
 		});
 	}
 	showEmf(doc);
+	const words = pictureWords(doc);
 	const drawn = await docx.renderDocument(doc, settings);
 	const fragment = document.createDocumentFragment();
 	for (const node of drawn) fragment.appendChild(node);
@@ -911,6 +966,7 @@ export async function renderDocx(
 					(format) => CSS_FORMAT[format],
 				);
 	sanitizeDocx(fragment);
+	applyAlt(fragment, words);
 	numberNotes(fragment);
 	numberPages(fragment, pageProps);
 	for (const page of fragment.querySelectorAll<HTMLElement>("section.docx")) {

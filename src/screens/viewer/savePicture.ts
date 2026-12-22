@@ -26,7 +26,9 @@ export async function savePicture(
 		if (saved) announceSaved(saved, open, bytes.length);
 		return true;
 	} catch {
-		toast(t("Couldn't save the picture"));
+		toast(
+			t("Couldn't save the picture. Try another folder, or free some space."),
+		);
 		return false;
 	}
 }

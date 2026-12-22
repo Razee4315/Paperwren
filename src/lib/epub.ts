@@ -119,6 +119,18 @@ function chapterDocument(source: string): Document {
 	return failed(strict) ? parseXml(source, "text/html") : strict;
 }
 
+/** The words a book gives for a picture drawn as SVG: its label, or the
+ * title or description inside it. */
+function svgWords(svg: Element): string {
+	const inside = (name: string) => byName(svg, name)[0]?.textContent;
+	return (
+		svg.getAttribute("aria-label") ||
+		inside("title") ||
+		inside("desc") ||
+		""
+	).trim();
+}
+
 /** Links as short as a footnote's mark ("1", "[12]", "*"), told to the
  * style sheet so a finger can hit them. Two with next to nothing between
  * them ("1, 2") are "close": each keeps to its own width. */
@@ -269,7 +281,7 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
 			if (!href || !svg) continue;
 			const img = doc.createElementNS("http://www.w3.org/1999/xhtml", "img");
 			img.setAttribute("src", href);
-			img.setAttribute("alt", "");
+			img.setAttribute("alt", svgWords(svg));
 			svg.replaceWith(img);
 		}
 		// A formula is written out again from what is known of it, and kept

@@ -254,6 +254,11 @@
 	justify-content: center;
 	gap: 8px;
 }
+/* With large text a long button takes two lines, not the edge. */
+.dialogActions > button {
+	max-width: 100%;
+	white-space: normal;
+}
 
 /* A desktop dialog reads like one: title and text from the start, the
  * buttons at the end, a lone icon button (Delete) at the far start. */

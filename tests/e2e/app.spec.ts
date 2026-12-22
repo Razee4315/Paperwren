@@ -550,7 +550,7 @@ test("Locate file replaces a missing recent with the chosen file", async ({
 		const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 		window.__paperwrenTestFile = new File([bytes], "Moved report.pdf");
 	}, b64);
-	await dialog.getByRole("button", { name: "Locate file" }).click();
+	await dialog.getByRole("button", { name: "Choose the file again" }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.getByTestId("viewer")).toContainText(
 		"Paperwren test page",
@@ -559,7 +559,7 @@ test("Locate file replaces a missing recent with the chosen file", async ({
 	await page.getByTestId("viewer-back").click();
 	await expect(page.getByTestId("recent")).toHaveCount(1);
 	await expect(page.getByTestId("recent").first()).not.toContainText(
-		"Unavailable",
+		"Not found",
 	);
 });
 
