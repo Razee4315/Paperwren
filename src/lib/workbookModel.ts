@@ -134,6 +134,8 @@ export interface GridObject {
 	endDx?: number;
 	/** Index into the result's `media`. */
 	image?: number;
+	/** The words the file gives for the picture. */
+	alt?: string;
 	/** Chart part XML; drawn where there is a DOM. */
 	chartXml?: string;
 }
@@ -860,6 +862,7 @@ export function parseWorkbook(
 				endCol: to?.col,
 				endDx: to ? Math.round(to.dx) : undefined,
 				image: anchor.image,
+				alt: anchor.alt,
 				chartXml: anchor.chartXml,
 			});
 		}

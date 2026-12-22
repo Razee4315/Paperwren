@@ -443,7 +443,7 @@ function Element({ el }: { el: SlideElement }) {
 							<img
 								className={s.img}
 								src={el.src}
-								alt=""
+								alt={el.alt ?? ""}
 								draggable={false}
 								style={{
 									...(el.crop ? cropStyle(el.crop) : {}),

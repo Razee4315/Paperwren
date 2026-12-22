@@ -337,6 +337,15 @@ function markerFor(
 
 // ---------- Text documents ----------
 
+/** The words a file gives for a picture: its description, or its title. */
+function altOf(frame: Element): string | undefined {
+	for (const name of ["desc", "title"]) {
+		const text = kids(frame, name)[0]?.textContent?.trim();
+		if (text) return text;
+	}
+	return undefined;
+}
+
 export function parseOdt(bytes: Uint8Array): RichDoc {
 	const pkg = open(bytes);
 	const styles = scopes(pkg).content;
@@ -359,6 +368,7 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 			media: index,
 			width: Math.round(length(frame.getAttribute("svg:width")) ?? 0),
 			height: Math.round(length(frame.getAttribute("svg:height")) ?? 0),
+			alt: altOf(frame),
 		};
 	};
 
@@ -1115,6 +1125,7 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 						kind: "image",
 						...box,
 						src: picture(img.getAttribute("xlink:href")),
+						alt: altOf(el),
 					});
 				} else if (kids(el, "object")[0] || kids(el, "object-ole")[0]) {
 					out.push({ kind: "placeholder", ...box, label: "Embedded object" });

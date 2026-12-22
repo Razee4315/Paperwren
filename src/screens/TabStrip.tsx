@@ -15,6 +15,7 @@ import {
 	useState,
 } from "react";
 import s from "./TabStrip.module.css";
+import { docPanelId, docTabId } from "./viewer/pane";
 
 export interface Tab {
 	key: number;
@@ -308,7 +309,12 @@ export function TabStrip({
 							<button
 								type="button"
 								role="tab"
+								id={docTabId(tab.key)}
 								aria-selected={on}
+								// Only the documents on show have a panel in the page.
+								aria-controls={
+									on || tab.key === beside ? docPanelId(tab.key) : undefined
+								}
 								aria-keyshortcuts="Delete"
 								tabIndex={on || (current === null && i === 0) ? 0 : -1}
 								onFocus={() => {

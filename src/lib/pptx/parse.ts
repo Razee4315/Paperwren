@@ -124,6 +124,8 @@ export type SlideElement =
 	| (Box & {
 			kind: "image";
 			src: string | null;
+			/** The words the file gives for the picture. */
+			alt?: string;
 			opacity?: number;
 			imageFilter?: string;
 			/** Cropped-away fractions of the source: left, top, right, bottom. */
@@ -1248,6 +1250,7 @@ function readPicture(pic: Element, ctx: Context, out: SlideElement[]) {
 		kind: "image",
 		...mapped,
 		src,
+		alt: attrOf(path(pic, "nvPicPr", "cNvPr"), "descr") || undefined,
 		crop,
 		...pictureEffects(kid(pic, "blipFill")),
 		shadow: ctx.pal.shadow(kid(pic, "spPr")),
