@@ -46,6 +46,13 @@ adb wait-for-device
 adb root >/dev/null
 adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
+# A slow emulator's own apps stop answering, and the system's message about
+# it lies over the app under test: no words are read, no picture is clear.
+adb shell settings put global hide_error_dialogs 1
+# Google Play services updates itself after a first start. Android then
+# closes every app that uses it, this one too: it is given time to settle.
+adb shell am wait-for-broadcast-idle >/dev/null 2>&1 || true
+sleep 20
 adb logcat -c
 adb install -r "$APK" || {
 	fail "the APK did not install"
