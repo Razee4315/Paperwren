@@ -425,7 +425,6 @@ export const ar: Table = {
 	"Picture size": "حجم الصورة",
 	Earlier: "قبل",
 	"Every page as its own PDF": "كل صفحة في ملف PDF مستقل",
-	Extract: "استخراج",
 	"For example 1-3, 5": "مثلًا 1-3, 5",
 	How: "كيف",
 	"Keep it somewhere safe: without it the copy cannot be opened. Paperwren does not keep it.":
@@ -512,9 +511,6 @@ export const ar: Table = {
 	"New initials": "أحرف أولى جديدة",
 	"New signature": "توقيع جديد",
 	"Pick a picture": "اختر صورة",
-	Upload: "رفع",
-	"Pick a PNG of your signature, or a photo of it signed on white paper. Paper is made clear.":
-		"اختر صورة PNG لتوقيعك، أو صورة له موقّعًا على ورق أبيض. تُجعل الورقة شفافة.",
 	"No signature was found in that picture": "لم يُعثر على توقيع في هذه الصورة",
 	"Your stamp": "ختمك",
 	"New stamp": "ختم جديد",
@@ -523,8 +519,6 @@ export const ar: Table = {
 	"Stamp text": "نص الختم",
 	"Type the stamp's words, or pick one below.":
 		"اكتب كلمات الختم، أو اختر واحدًا أدناه.",
-	"Pick a PNG of your stamp, or a photo of it on white paper.":
-		"اختر صورة PNG لختمك، أو صورة له على ورق أبيض.",
 	APPROVED: "معتمد",
 	PAID: "مدفوع",
 	RECEIVED: "تم الاستلام",
@@ -783,7 +777,6 @@ export const ar: Table = {
 	"Start with your pictures": "ابدأ بصورك",
 	"Choose a file from your device to get started.": "اختر ملفًا من جهازك للبدء.",
 	"Changes ready to save": "التغييرات جاهزة للحفظ",
-	"Add your details to get started": "أضف بياناتك للبدء",
 	"All tools": "كل الأدوات",
 	"Exit full screen": "الخروج من ملء الشاشة",
 	"Pen thickness": "سُمك القلم",
@@ -847,7 +840,6 @@ export const ar: Table = {
 	"Black & white": "أبيض وأسود",
 	"Whole photo": "الصورة كاملة",
 	"Find edges": "اعثر على الحواف",
-	"Add page": "أضف الصفحة",
 	"Top left corner": "الزاوية العلوية اليسرى",
 	"Top right corner": "الزاوية العلوية اليمنى",
 	"Bottom right corner": "الزاوية السفلية اليمنى",
@@ -1027,7 +1019,6 @@ export const ar: Table = {
 	},
 	"Copy its words, even from a scan": "انسخ كلماته، حتى من مسح ضوئي",
 	"This page is a scan.": "هذه الصفحة مسح ضوئي.",
-	"Read its text": "اقرأ نصّها",
 	"Couldn't read this page": "تعذّرت قراءة هذه الصفحة",
 	"Added to Notes": "أُضيف إلى الملاحظات",
 	"Getting ready…": "جارٍ التحضير…",
@@ -1201,7 +1192,6 @@ export const ar: Table = {
 	"Sort by name": "رتّب حسب الاسم",
 	"Only the first {n} were added": "أُضيفت أول {n} فقط",
 	"Or aim for a size": "أو استهدف حجمًا",
-	"Or type a size": "أو اكتب حجمًا",
 	KB: "ك.ب",
 	MB: "م.ب",
 	"Trying settings, {n} of up to {total}…":
@@ -1401,7 +1391,6 @@ export const ar: Table = {
 	Unlock: "فتح القفل",
 	"Remove the lock": "إزالة القفل",
 	"Lock removed": "أُزيل القفل",
-	"Note locked": "قُفلت الملاحظة",
 	"Couldn't lock this note": "تعذّر قفل هذه الملاحظة",
 	"Couldn't remove the lock": "تعذّرت إزالة القفل",
 	"Couldn't set the password": "تعذّر تعيين كلمة المرور",
@@ -1583,7 +1572,6 @@ export const ar: Table = {
 	"Fill in": "تعبئة",
 	"Too small to read?": "هل النص أصغر من أن يُقرأ؟",
 	"Save a PDF with the highlights": "حفظ ملف PDF مع التمييزات",
-	"Save as a text file (.md)": "حفظ كملف نصي (.md)",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"ملف PDF هذا تالف أو غير مكتمل. نزّله من جديد، أو اطلب نسخة جديدة.",
 	"A drawing here can't be shown.": "يوجد هنا رسم لا يمكن عرضه.",
@@ -1686,7 +1674,6 @@ export const ar: Table = {
 	"Still in it: {list}": "لا يزال فيه: {list}",
 	"no details": "بلا تفاصيل",
 	"Details inside its pictures": "تفاصيل داخل صوره",
-	"Other details": "تفاصيل أخرى",
 	"Comments and marked changes, with the names on them":
 		"التعليقات والتغييرات المعلَّمة مع الأسماء المكتوبة عليها",
 	"Files kept inside it": "الملفات المحفوظة داخله",
@@ -1745,4 +1732,19 @@ export const ar: Table = {
 		"الطباعة الواضحة تُقرأ بأفضل شكل. قد تظهر أخطاء في خط اليد والمسوحات الباهتة.",
 	"author name hidden details metadata location private":
 		"المؤلف الاسم مخفي تفاصيل بيانات الموقع خصوصية",
+	"There is no page {n}.": "لا توجد صفحة {n}.",
+	"Dotted words were hard to read. Check them.":
+		"كانت الكلمات المنقّطة صعبة القراءة. تحقّق منها.",
+	"Locked. It closes when you leave Notes.":
+		"قُفلت. ستُغلق عند مغادرة الملاحظات.",
+	"Save these pages": "حفظ هذه الصفحات",
+	"Each of these pages as its own PDF": "كل صفحة من هذه في ملف PDF مستقل",
+	"For example {n}": "مثلًا {n}",
+	"Other hidden data": "بيانات مخفية أخرى",
+	"Save as a text file": "حفظ كملف نصي",
+	"Pick a picture of your signature on white paper. The paper is removed.":
+		"اختر صورة لتوقيعك على ورق أبيض. تُزال الورقة.",
+	"Pick a picture of your stamp on white paper. The paper is removed.":
+		"اختر صورة لختمك على ورق أبيض. تُزال الورقة.",
+	"Use this page": "استخدم هذه الصفحة",
 };

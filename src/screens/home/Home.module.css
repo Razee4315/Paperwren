@@ -1125,3 +1125,35 @@
 		forced-color-adjust: none;
 	}
 }
+/* The desktop layout used by touch: a finger's sizes. */
+@media (pointer: coarse) {
+	:global(html.desktop) .open {
+		height: 40px;
+	}
+	:global(html.desktop) .allTools {
+		min-height: 44px;
+	}
+	:global(html.desktop) .search,
+	:global(html.desktop) .place,
+	:global(html.desktop) .chip {
+		height: 44px;
+	}
+	:global(html.desktop) .sectionActions button {
+		min-width: 44px;
+		height: 44px;
+	}
+}
+/* A short phone: the picture gives way, so the button to open a file is
+ * whole without scrolling. */
+@media (max-width: 400px) and (max-height: 700px) {
+	.empty {
+		gap: 8px;
+		padding-top: 8px;
+	}
+	.empty > svg {
+		height: 104px;
+	}
+	.emptyTitle {
+		font-size: 22px;
+	}
+}

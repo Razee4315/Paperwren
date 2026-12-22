@@ -190,7 +190,7 @@ test.describe("read text", () => {
 			window.__paperwrenTestFile = new File([data], "scan.pdf");
 		}, Buffer.from(bytes).toString("base64"));
 		await page.getByTestId("open-file").click();
-		await expect(page.getByTestId("scan-offer")).toBeVisible({
+		await expect(page.getByTestId("scan-offer-go")).toBeVisible({
 			timeout: 30_000,
 		});
 		await page.getByTestId("scan-offer-go").click();
@@ -204,6 +204,6 @@ test.describe("read text", () => {
 			timeout: 20_000,
 		});
 		await page.waitForTimeout(1000);
-		await expect(page.getByTestId("scan-offer")).toHaveCount(0);
+		await expect(page.getByTestId("scan-offer-go")).toHaveCount(0);
 	});
 });

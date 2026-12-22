@@ -52,6 +52,14 @@
 	background: var(--surface);
 	color: var(--text-2);
 }
+/* The ring goes round the whole field, not the words in it. */
+.search:focus-within {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
+}
+.search input:focus-visible {
+	outline: none;
+}
 .search input {
 	flex: 1;
 	min-width: 0;
@@ -144,6 +152,7 @@
 	font: inherit;
 	font-size: 20px;
 	font-weight: 800;
+	border-radius: var(--r-m);
 }
 .tools {
 	display: flex;
@@ -263,6 +272,7 @@
 	font: inherit;
 	font-size: 16px;
 	line-height: 1.6;
+	border-radius: var(--r-m);
 }
 /* Ink is the colour it was written in, so its paper stays white. */
 .sketch {
@@ -384,6 +394,7 @@
 	color: var(--text);
 }
 .lockList {
+	text-align: start;
 	margin: 8px 0 0;
 	padding-inline-start: 20px;
 	font-size: 14px;
@@ -391,6 +402,7 @@
 	color: var(--text-2);
 }
 .check {
+	text-align: start;
 	display: flex;
 	align-items: flex-start;
 	gap: 10px;

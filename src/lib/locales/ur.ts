@@ -418,7 +418,6 @@ export const ur: Table = {
 	"Picture size": "تصویر کا سائز",
 	Earlier: "پہلے",
 	"Every page as its own PDF": "ہر صفحہ الگ PDF",
-	Extract: "نکالیں",
 	"For example 1-3, 5": "مثال کے طور پر 1-3, 5",
 	How: "کیسے",
 	"Keep it somewhere safe: without it the copy cannot be opened. Paperwren does not keep it.":
@@ -498,9 +497,6 @@ export const ur: Table = {
 	"New initials": "نئے مخففات",
 	"New signature": "نیا دستخط",
 	"Pick a picture": "کوئی تصویر چنیں",
-	Upload: "اپ لوڈ",
-	"Pick a PNG of your signature, or a photo of it signed on white paper. Paper is made clear.":
-		"اپنے دستخط کی PNG چنیں، یا سفید کاغذ پر کیے گئے دستخط کی تصویر۔ کاغذ شفاف کر دیا جاتا ہے۔",
 	"No signature was found in that picture": "اس تصویر میں کوئی دستخط نہیں ملا",
 	"Your stamp": "آپ کی مہر",
 	"New stamp": "نئی مہر",
@@ -509,8 +505,6 @@ export const ur: Table = {
 	"Stamp text": "مہر کی تحریر",
 	"Type the stamp's words, or pick one below.":
 		"مہر کے الفاظ لکھیں، یا نیچے سے کوئی چنیں۔",
-	"Pick a PNG of your stamp, or a photo of it on white paper.":
-		"اپنی مہر کی PNG چنیں، یا سفید کاغذ پر اس کی تصویر۔",
 	APPROVED: "منظور شدہ",
 	PAID: "ادا شدہ",
 	RECEIVED: "موصول ہوا",
@@ -761,7 +755,6 @@ export const ur: Table = {
 	"Choose a file from your device to get started.":
 		"شروع کرنے کے لیے اپنے آلے سے ایک فائل منتخب کریں۔",
 	"Changes ready to save": "تبدیلیاں محفوظ کرنے کے لیے تیار ہیں",
-	"Add your details to get started": "شروع کرنے کے لیے اپنی تفصیلات شامل کریں",
 	"All tools": "تمام ٹولز",
 	"Exit full screen": "پوری اسکرین سے نکلیں",
 	"Pen thickness": "قلم کی موٹائی",
@@ -824,7 +817,6 @@ export const ur: Table = {
 	"Black & white": "سیاہ و سفید",
 	"Whole photo": "پوری تصویر",
 	"Find edges": "کنارے ڈھونڈیں",
-	"Add page": "صفحہ شامل کریں",
 	"Top left corner": "اوپر بایاں کونا",
 	"Top right corner": "اوپر دایاں کونا",
 	"Bottom right corner": "نیچے دایاں کونا",
@@ -993,7 +985,6 @@ export const ur: Table = {
 	"Copy its words, even from a scan":
 		"اس کے الفاظ کاپی کریں، چاہے اسکین ہی کیوں نہ ہو",
 	"This page is a scan.": "یہ صفحہ ایک اسکین ہے۔",
-	"Read its text": "اس کا متن پڑھیں",
 	"Couldn't read this page": "یہ صفحہ پڑھا نہیں جا سکا",
 	"Added to Notes": "نوٹس میں شامل کر دیا گیا",
 	"Getting ready…": "تیاری ہو رہی ہے…",
@@ -1160,7 +1151,6 @@ export const ur: Table = {
 	"Sort by name": "نام کے لحاظ سے ترتیب دیں",
 	"Only the first {n} were added": "صرف پہلی {n} شامل کی گئیں",
 	"Or aim for a size": "یا کسی سائز کا ہدف رکھیں",
-	"Or type a size": "یا سائز لکھیں",
 	KB: "KB",
 	MB: "MB",
 	"Trying settings, {n} of up to {total}…":
@@ -1359,7 +1349,6 @@ export const ur: Table = {
 	Unlock: "ان لاک کریں",
 	"Remove the lock": "لاک ہٹائیں",
 	"Lock removed": "لاک ہٹا دیا گیا",
-	"Note locked": "نوٹ لاک ہو گیا",
 	"Couldn't lock this note": "یہ نوٹ لاک نہیں ہو سکا",
 	"Couldn't remove the lock": "لاک نہیں ہٹایا جا سکا",
 	"Couldn't set the password": "پاس ورڈ سیٹ نہیں ہو سکا",
@@ -1538,7 +1527,6 @@ export const ur: Table = {
 	"Fill in": "پُر کریں",
 	"Too small to read?": "پڑھنے کے لیے بہت چھوٹا ہے؟",
 	"Save a PDF with the highlights": "نمایاں الفاظ کے ساتھ PDF محفوظ کریں",
-	"Save as a text file (.md)": "ٹیکسٹ فائل (.md) کے طور پر محفوظ کریں",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"یہ PDF خراب یا نامکمل ہے۔ اسے دوبارہ ڈاؤن لوڈ کریں، یا نئی نقل مانگیں۔",
 	"A drawing here can't be shown.":
@@ -1644,7 +1632,6 @@ export const ur: Table = {
 	"Still in it: {list}": "اس میں اب بھی ہے: {list}",
 	"no details": "بغیر تفصیلات",
 	"Details inside its pictures": "اس کی تصویروں کے اندر کی تفصیلات",
-	"Other details": "دیگر تفصیلات",
 	"Comments and marked changes, with the names on them":
 		"تبصرے اور نشان زدہ تبدیلیاں، ان پر لکھے ناموں سمیت",
 	"Files kept inside it": "اس کے اندر رکھی فائلیں",
@@ -1709,4 +1696,19 @@ export const ur: Table = {
 		"صاف چھپائی سب سے بہتر پڑھی جاتی ہے۔ ہاتھ کی لکھائی، دھندلے اسکین اور نستعلیق اردو میں غلطیاں ہو سکتی ہیں۔",
 	"author name hidden details metadata location private":
 		"مصنف نام پوشیدہ تفصیلات مقام نجی",
+	"There is no page {n}.": "صفحہ {n} موجود نہیں۔",
+	"Dotted words were hard to read. Check them.":
+		"نقطوں والے الفاظ پڑھنا مشکل تھا۔ انہیں جانچ لیں۔",
+	"Locked. It closes when you leave Notes.":
+		"لاک ہو گیا۔ نوٹس سے نکلتے ہی یہ بند ہو جائے گا۔",
+	"Save these pages": "یہ صفحات محفوظ کریں",
+	"Each of these pages as its own PDF": "ان میں سے ہر صفحہ الگ PDF",
+	"For example {n}": "مثلاً {n}",
+	"Other hidden data": "دیگر چھپی معلومات",
+	"Save as a text file": "ٹیکسٹ فائل کے طور پر محفوظ کریں",
+	"Pick a picture of your signature on white paper. The paper is removed.":
+		"سفید کاغذ پر اپنے دستخط کی تصویر چنیں۔ کاغذ ہٹا دیا جاتا ہے۔",
+	"Pick a picture of your stamp on white paper. The paper is removed.":
+		"سفید کاغذ پر اپنی مہر کی تصویر چنیں۔ کاغذ ہٹا دیا جاتا ہے۔",
+	"Use this page": "یہ صفحہ استعمال کریں",
 };

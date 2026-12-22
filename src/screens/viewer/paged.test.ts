@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { goToRatio, isPaged, jumpTo, readRatio, reveal } from "./paged";
+import {
+	goToPlace,
+	goToRatio,
+	isPaged,
+	jumpTo,
+	readPlace,
+	readRatio,
+	restAt,
+	reveal,
+	setParts,
+} from "./paged";
 
 /** A scroller of a given size, with its content's size, at the left of
  * the screen. */
@@ -39,6 +49,49 @@ const rect = (left: number, top = 100, width = 40, height = 20) =>
 		width,
 		height,
 	}) as DOMRect;
+
+describe("a place in a book of chapters", () => {
+	/** Chapters of these heights, in a scroller that has a real scroll. */
+	const book = (heights: number[]) => {
+		const el = scroller({ scrollHeight: heights.reduce((a, b) => a + b, 0) });
+		const parts = heights.map((height, i) => {
+			const part = document.createElement("section");
+			const above = () => heights.slice(0, i).reduce((a, b) => a + b, 0);
+			part.getBoundingClientRect = () =>
+				rect(0, above() - el.scrollTop, 400, heights[i]);
+			return Object.assign(part, { height });
+		});
+		setParts(el, () => parts);
+		return el;
+	};
+
+	it("is a chapter and how far through it", () => {
+		const el = book([1000, 4000, 2000]);
+		el.scrollTop = 2000;
+		expect(readPlace(el)).toMatchObject({ part: 1, within: 0.25 });
+	});
+
+	it("is the same words when other chapters have other heights", () => {
+		// Opened again, the chapters before it are guessed at 800px.
+		const el = book([800, 4000, 800]);
+		goToPlace(el, { ratio: 0.33, part: 1, within: 0.25 });
+		expect(el.scrollTop).toBe(1800);
+	});
+
+	it("keeps the place asked for until the reader moves", () => {
+		const el = book([1000, 4000, 2000]);
+		goToPlace(el, { ratio: 0.33, part: 1, within: 0.2501 });
+		expect(restAt(el)).toMatchObject({ part: 1, within: 0.2501 });
+		el.scrollTop += 400;
+		expect(restAt(el).within).toBeCloseTo(0.35);
+	});
+
+	it("falls back on the share of the whole, for a place kept before", () => {
+		const el = book([1000, 4000, 2000]);
+		goToPlace(el, { ratio: 0.5 });
+		expect(el.scrollTop).toBe(3100);
+	});
+});
 
 describe("a document turned page by page", () => {
 	it("is told apart from one that scrolls", () => {

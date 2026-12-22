@@ -320,7 +320,7 @@ export function MarksPanel({
 						aria-busy={textBusy}
 						data-testid="marks-save"
 					>
-						<Download size={16} /> {t("Save as a text file (.md)")}
+						<Download size={16} /> {t("Save as a text file")}
 					</Button>
 					<Button
 						variant="ghost"

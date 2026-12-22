@@ -25,6 +25,7 @@ import {
 	standardText,
 } from "@/lib/pdfTools";
 import type { SignBlocker } from "@/lib/sign";
+import { signatureLines } from "@/lib/signatureSpots";
 import {
 	type KeptEntry,
 	KeptFullError,
@@ -819,6 +820,7 @@ export function FillSign({
 	const opening = useRef(false);
 	const pickKept = async (kind: Kept, into: Field | null = null) => {
 		const stamp = kind === "stamp";
+		if (kind === "sign" && !into) await readSignLines(spotInView()?.page);
 		const used = lastUsed.current[kind];
 		const kept = stamp
 			? stamps
@@ -940,6 +942,66 @@ export function FillSign({
 	/** Put it on the page at once: in the field asked for, in the form's
 	 * own place to sign, or in the middle of what is seen, for the reader
 	 * to move. */
+	/** Lines to sign on, read from a page's words when first asked for. */
+	const signLines = useRef(new Map<number, Box[]>());
+	const readSignLines = async (page: number | undefined) => {
+		if (page === undefined || signLines.current.has(page)) return;
+		try {
+			const proxy = await doc.getPage(page + 1);
+			const { items: words } = await proxy.getTextContent();
+			const view = whole(proxy, () => proxy.getViewport({ scale: 1 }));
+			// A turned page has its lines the other way: the middle does.
+			const lines = view.rotation
+				? []
+				: signatureLines(
+						words as Parameters<typeof signatureLines>[0],
+						view.width,
+					);
+			signLines.current.set(
+				page,
+				lines.map((line) => {
+					const [x, y] = view.convertToViewportPoint(line.x, line.y);
+					const w = Math.min(0.3, (line.width ?? view.width) / view.width);
+					return { page, x: x / view.width, y: y / view.height, w, h: 0 };
+				}),
+			);
+		} catch {
+			signLines.current.set(page, []);
+		}
+	};
+	/** The first line of a page still to be signed, with a signature
+	 * standing on it. */
+	const onLine = (picture: Signature, page: number): Box | null => {
+		const [pw, ph] = sizes[page] ?? [600, 800];
+		for (const line of signLines.current.get(page) ?? []) {
+			// A short line is signed past its end, not in small print.
+			let w = Math.max(0.18, line.w);
+			let h = (w * pw) / (picture.w / picture.h) / ph;
+			const most = 0.09;
+			if (h > most) {
+				w *= most / h;
+				h = most;
+			}
+			const box = {
+				page,
+				w,
+				h,
+				x: Math.min(1 - w, Math.max(0, line.x)),
+				// Its foot a little under the line, as a hand writes.
+				y: Math.max(0, line.y - h * 0.85),
+			};
+			const taken = items.some(
+				(item) =>
+					item.page === page &&
+					item.x < box.x + box.w &&
+					item.x + item.w > box.x &&
+					item.y < line.y &&
+					item.y + item.h > line.y - 0.01,
+			);
+			if (!taken) return box;
+		}
+		return null;
+	};
 	const putOn = (picture: Signature, kind: Kept, into: Field | null) => {
 		lastUsed.current[kind] = picture;
 		const swap = changing.current;
@@ -965,7 +1027,9 @@ export function FillSign({
 			into ?? (kind === "sign" && spot ? emptyField(spot.page) : null);
 		const box = field
 			? fitted(picture, field)
-			: spot && sized(picture, kind, spot.page, 0.5, spot.v);
+			: spot &&
+				((kind === "sign" && onLine(picture, spot.page)) ||
+					sized(picture, kind, spot.page, 0.5, spot.v));
 		if (!box) return;
 		const item: Item = { id: newId(), kind, src: picture.src, ...box };
 		setItems((list) => [...list, item]);
@@ -973,6 +1037,12 @@ export function FillSign({
 		setTool(null);
 		// Tapped "Sign here": it is where it was asked for.
 		setFloating(into ? null : item.id);
+		// The line can be further down than what is seen of the page.
+		requestAnimationFrame(() =>
+			scroller.current
+				?.querySelector(`[data-item="${item.id}"]`)
+				?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }),
+		);
 	};
 	const stampWith = (stamp: Signature) => {
 		setChosenStamp(stamp);
@@ -1925,9 +1995,7 @@ export function FillSign({
 					)}
 					{!compact && (
 						<p className={s.saveStatus} aria-live="polite">
-							{dirty
-								? t("Changes ready to save")
-								: t("Add your details to get started")}
+							{dirty && t("Changes ready to save")}
 						</p>
 					)}
 				</div>
@@ -2878,6 +2946,7 @@ function PlacedItem({
 			onPointerUp={end}
 			onPointerCancel={end}
 			data-testid="fill-item"
+			data-item={item.id}
 		>
 			{item.kind === "digital" ? (
 				<>

@@ -620,6 +620,8 @@
 	width: 56px;
 	height: 72px;
 	object-fit: contain;
+	/* The page's edge: white paper on a white panel has none. */
+	filter: drop-shadow(0 0 0.5px var(--text-3));
 }
 .turns {
 	display: flex;
@@ -685,5 +687,77 @@
 		color: HighlightText;
 		outline: 2px solid ButtonText;
 		outline-offset: -2px;
+	}
+}
+/* A phone on its side: the photo has the height, and everything else
+ * stands beside it. */
+@media (max-height: 480px) and (min-width: 560px) {
+	.editor {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) calc(232px + var(--safe-right));
+		grid-template-rows: auto auto minmax(0, 1fr) auto;
+		grid-template-areas: "bar bar" "stage hint" "stage tools" "stage foot";
+	}
+	:global([dir="rtl"]) .editor {
+		grid-template-columns: minmax(0, 1fr) calc(232px + var(--safe-left));
+	}
+	.bar {
+		grid-area: bar;
+		min-height: 48px;
+		padding-block: calc(2px + var(--safe-top)) 2px;
+	}
+	.stage {
+		grid-area: stage;
+	}
+	.hint {
+		grid-area: hint;
+		padding: 6px 12px;
+		font-size: 12px;
+		text-align: start;
+	}
+	.hint > svg {
+		display: none;
+	}
+	.tools,
+	.looks {
+		grid-area: tools;
+		align-content: center;
+		padding: 6px 8px;
+		border-top: 0;
+	}
+	.looks {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 4px;
+		overflow: hidden auto;
+	}
+	.look {
+		gap: 2px;
+		min-width: 0;
+		padding: 3px;
+		font-size: 11px;
+	}
+	.look:first-child,
+	.look:last-child {
+		margin-inline: 0;
+	}
+	.look canvas {
+		height: 46px;
+	}
+	.footer {
+		grid-area: foot;
+		gap: 4px;
+		padding: 6px calc(8px + var(--safe-right)) calc(6px + var(--safe-bottom))
+			8px;
+	}
+	/* The button that goes on is as wide as its words. */
+	.footer > button {
+		flex: 1 1 auto;
+		min-width: 0;
+		padding-inline: 10px;
+		font-size: 14px;
+	}
+	.footer > button > svg {
+		display: none;
 	}
 }

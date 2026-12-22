@@ -5,7 +5,11 @@ import { snippet } from "../find";
 import { areaOf, lengthOf, measureLabel, scaleFrom } from "../measure";
 import { linesOfTable, textOfLines } from "../ocr";
 import { digitallySigned } from "../pdfTools";
-import { asksForSignature, pageAsksForSignature } from "../signatureSpots";
+import {
+	asksForSignature,
+	pageAsksForSignature,
+	signatureLines,
+} from "../signatureSpots";
 import { layoutText, textHeight } from "../textBox";
 
 const map = (matrix: PageMap["matrix"]): PageMap => ({
@@ -231,6 +235,69 @@ describe("a place to sign", () => {
 			true,
 		);
 		expect(pageAsksForSignature([{ str: "Date" }])).toBe(false);
+	});
+});
+
+describe("the line a signature stands on", () => {
+	const at = (str: string, x: number, y: number, width: number) => ({
+		str,
+		width,
+		transform: [10, 0, 0, 10, x, y],
+	});
+
+	it("is the rule in the label's own text", () => {
+		const [line] = signatureLines(
+			[at("Signature: __________", 50, 300, 210)],
+			600,
+		);
+		expect(line.y).toBe(300);
+		expect(line.x).toBeCloseTo(160);
+		expect(line.width).toBeCloseTo(100);
+	});
+
+	it("is the rule beside the label, or just over it", () => {
+		expect(
+			signatureLines(
+				[at("Signature", 50, 300, 60), at("________", 130, 301, 200)],
+				600,
+			),
+		).toEqual([{ x: 130, y: 301, width: 200 }]);
+		expect(
+			signatureLines(
+				[at("________", 50, 315, 200), at("Signature", 90, 300, 60)],
+				600,
+			),
+		).toEqual([{ x: 50, y: 315, width: 200 }]);
+	});
+
+	it("follows a label with room after it, and no other", () => {
+		expect(signatureLines([at("Signature", 50, 300, 60)], 600)).toEqual([
+			{ x: 116, y: 300, width: null },
+		]);
+		expect(
+			signatureLines(
+				[at("Signature", 50, 300, 60), at("Date", 150, 300, 30)],
+				600,
+			),
+		).toEqual([]);
+	});
+
+	it("reads from the top, and never a page on its side", () => {
+		expect(
+			signatureLines(
+				[
+					at("Signature ______", 50, 100, 160),
+					at("Firma ______", 50, 400, 120),
+				],
+				600,
+			).map((line) => line.y),
+		).toEqual([400, 100]);
+		expect(
+			signatureLines(
+				[{ str: "Signature", width: 60, transform: [0, 10, -10, 0, 50, 300] }],
+				600,
+			),
+		).toEqual([]);
 	});
 });
 

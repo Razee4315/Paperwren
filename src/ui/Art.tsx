@@ -241,7 +241,7 @@ export function PageLoader({ label = t("Opening") }: { label?: string }) {
 			<span className={s.bar} aria-hidden="true">
 				<i />
 			</span>
-			<span>{label}…</span>
+			<span>{label.replace(/…$/, "")}…</span>
 			{slow && (
 				<span className={s.slow}>{t("Big files take a little longer")}</span>
 			)}

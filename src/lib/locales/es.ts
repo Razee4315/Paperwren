@@ -424,7 +424,6 @@ export const es: Table = {
 	"Picture size": "Tamaño de la imagen",
 	Earlier: "Antes",
 	"Every page as its own PDF": "Cada página como su propio PDF",
-	Extract: "Extraer",
 	"For example 1-3, 5": "Por ejemplo 1-3, 5",
 	How: "Cómo",
 	"Keep it somewhere safe: without it the copy cannot be opened. Paperwren does not keep it.":
@@ -505,9 +504,6 @@ export const es: Table = {
 	"New initials": "Iniciales nuevas",
 	"New signature": "Firma nueva",
 	"Pick a picture": "Elegir una imagen",
-	Upload: "Subir",
-	"Pick a PNG of your signature, or a photo of it signed on white paper. Paper is made clear.":
-		"Elige un PNG de tu firma o una foto de ella hecha en papel blanco. El papel se vuelve transparente.",
 	"No signature was found in that picture":
 		"No se encontró ninguna firma en esa imagen",
 	"Your stamp": "Tu sello",
@@ -517,8 +513,6 @@ export const es: Table = {
 	"Stamp text": "Texto del sello",
 	"Type the stamp's words, or pick one below.":
 		"Escribe las palabras del sello o elige una abajo.",
-	"Pick a PNG of your stamp, or a photo of it on white paper.":
-		"Elige un PNG de tu sello o una foto de él en papel blanco.",
 	APPROVED: "APROBADO",
 	PAID: "PAGADO",
 	RECEIVED: "RECIBIDO",
@@ -774,7 +768,6 @@ export const es: Table = {
 	"Choose a file from your device to get started.":
 		"Elige un archivo de tu dispositivo para empezar.",
 	"Changes ready to save": "Cambios listos para guardar",
-	"Add your details to get started": "Añade tus datos para empezar",
 	"All tools": "Todas las herramientas",
 	"Exit full screen": "Salir de pantalla completa",
 	"Pen thickness": "Grosor del lápiz",
@@ -836,7 +829,6 @@ export const es: Table = {
 	"Black & white": "Blanco y negro",
 	"Whole photo": "Foto entera",
 	"Find edges": "Buscar bordes",
-	"Add page": "Añadir página",
 	"Top left corner": "Esquina superior izquierda",
 	"Top right corner": "Esquina superior derecha",
 	"Bottom right corner": "Esquina inferior derecha",
@@ -1007,7 +999,6 @@ export const es: Table = {
 	"Copy its words, even from a scan":
 		"Copia sus palabras, incluso de un escaneo",
 	"This page is a scan.": "Esta página es un escaneo.",
-	"Read its text": "Leer su texto",
 	"Couldn't read this page": "No se pudo leer esta página",
 	"Added to Notes": "Añadido a Notas",
 	"Getting ready…": "Preparando…",
@@ -1176,7 +1167,6 @@ export const es: Table = {
 	"Sort by name": "Ordenar por nombre",
 	"Only the first {n} were added": "Solo se añadieron los primeros {n}",
 	"Or aim for a size": "O apunta a un tamaño",
-	"Or type a size": "O escribe un tamaño",
 	KB: "KB",
 	MB: "MB",
 	"Trying settings, {n} of up to {total}…":
@@ -1374,7 +1364,6 @@ export const es: Table = {
 	Unlock: "Desbloquear",
 	"Remove the lock": "Quitar el bloqueo",
 	"Lock removed": "Bloqueo quitado",
-	"Note locked": "Nota bloqueada",
 	"Couldn't lock this note": "No se pudo bloquear esta nota",
 	"Couldn't remove the lock": "No se pudo quitar el bloqueo",
 	"Couldn't set the password": "No se pudo establecer la contraseña",
@@ -1555,7 +1544,6 @@ export const es: Table = {
 	"Fill in": "Rellenar",
 	"Too small to read?": "¿Demasiado pequeño para leer?",
 	"Save a PDF with the highlights": "Guardar un PDF con los resaltados",
-	"Save as a text file (.md)": "Guardar como archivo de texto (.md)",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"Este PDF está dañado o incompleto. Descárgalo de nuevo o pide otra copia.",
 	"A drawing here can't be shown.":
@@ -1661,7 +1649,6 @@ export const es: Table = {
 	"Still in it: {list}": "Sigue en él: {list}",
 	"no details": "sin datos",
 	"Details inside its pictures": "Datos dentro de sus imágenes",
-	"Other details": "Otros datos",
 	"Comments and marked changes, with the names on them":
 		"comentarios y cambios marcados, con sus nombres",
 	"Files kept inside it": "archivos que lleva dentro",
@@ -1726,4 +1713,20 @@ export const es: Table = {
 		"La letra impresa clara se lee mejor. La escritura a mano y los escaneos tenues pueden salir con errores.",
 	"author name hidden details metadata location private":
 		"autor nombre oculto detalles metadatos ubicación privado",
+	"There is no page {n}.": "No hay página {n}.",
+	"Dotted words were hard to read. Check them.":
+		"Las palabras con puntos debajo se leían mal. Revísalas.",
+	"Locked. It closes when you leave Notes.":
+		"Bloqueada. Se cierra al salir de Notas.",
+	"Save these pages": "Guardar estas páginas",
+	"Each of these pages as its own PDF":
+		"Cada una de estas páginas en su propio PDF",
+	"For example {n}": "Por ejemplo {n}",
+	"Other hidden data": "Otros datos ocultos",
+	"Save as a text file": "Guardar como archivo de texto",
+	"Pick a picture of your signature on white paper. The paper is removed.":
+		"Elige una imagen de tu firma en papel blanco. El papel se quita.",
+	"Pick a picture of your stamp on white paper. The paper is removed.":
+		"Elige una imagen de tu sello en papel blanco. El papel se quita.",
+	"Use this page": "Usar esta página",
 };

@@ -1401,3 +1401,22 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Visible change:** yes.
 - **Checked in the dev server** (headless Chrome with touch, 320 and 375 px; the notes and the signature box also as a computer window).
 - **Confirm on:** a phone: the Back button with a note half written, and moving between form fields with the keyboard's Next.
+
+## After the third round of two readers (`fix/review-round-3`)
+
+- **The place in a long book, before:** a share of the whole height. Chapters not yet drawn were guessed at 800 px, so the same share was another chapter each time: left in chapter 25, opened in chapter 9. **Now:** the chapter and the share of it, for the remembered place and for bookmarks, in a book and in a Word file. A place kept by an older version is read as before. Turning on sideways pages and back keeps the same words.
+- **A chapter not yet drawn** is guessed from how much it says, so the progress line is right from the start.
+- **Zoom's + and - buttons, before:** about the middle of the screen, so two presses on a phone took the words off it. **Now:** from the top corner the reading starts at. A picture still grows from its middle, and two fingers from between them.
+- **Sign:** the signature is put on the line drawn for it, where the page's words say "Signature", and the page scrolls to it. Without such a line, in the middle as before.
+- **A scan, before:** a notice lay over the page. **Now:** a "Read text" button in the bar, where "Sign" is on a page to sign. On a phone it takes Find's place, as a scan has no words to find.
+- **A phone on its side:** the scan editor and Read text have the page on one side and the choices on the other.
+- **A computer used by touch:** 44 px targets, and Remove 24 px or more from Change.
+- **Find in a sheet** puts the row well above the strip with its value.
+- **Slides:** notes under a slide are 14 px or more at any size. In Presenter view on an upright phone they scroll in their own box.
+- **A note:** Enter in the title goes to the text. Locking says when the note closes.
+- **Mark up on a wide screen:** no "Done" beside "Save a copy". Back does what it did.
+- **Split:** the box says "Each of these pages" once pages are typed. A page the file does not have is named.
+- **Unlocking "x (locked).pdf"** saves "x (unlocked).pdf".
+- **Visible change:** yes.
+- **Checked in the dev server** (headless Chrome with touch at 320, 375, 640x320 and 812x375, and as a computer window), with a book of 40 chapters.
+- **Confirm on:** a phone: a long book left and opened again, and the keyboard's Next key in a note's title.

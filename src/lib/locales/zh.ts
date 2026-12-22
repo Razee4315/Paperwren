@@ -390,7 +390,6 @@ export const zh: Table = {
 	"Picture size": "图片尺寸",
 	Earlier: "前移",
 	"Every page as its own PDF": "每页单独成一个 PDF",
-	Extract: "提取",
 	"For example 1-3, 5": "例如 1-3, 5",
 	How: "样式",
 	"Keep it somewhere safe: without it the copy cannot be opened. Paperwren does not keep it.":
@@ -463,9 +462,6 @@ export const zh: Table = {
 	"New initials": "新的缩写",
 	"New signature": "新签名",
 	"Pick a picture": "选择图片",
-	Upload: "上传",
-	"Pick a PNG of your signature, or a photo of it signed on white paper. Paper is made clear.":
-		"选择签名的 PNG 图片，或在白纸上签名后拍的照片。纸张部分会变为透明。",
 	"No signature was found in that picture": "在这张图片中没有找到签名",
 	"Your stamp": "你的图章",
 	"New stamp": "新图章",
@@ -474,8 +470,6 @@ export const zh: Table = {
 	"Stamp text": "图章文字",
 	"Type the stamp's words, or pick one below.":
 		"输入图章文字，或从下面选择一个。",
-	"Pick a PNG of your stamp, or a photo of it on white paper.":
-		"选择图章的 PNG 图片，或盖在白纸上的照片。",
 	APPROVED: "已批准",
 	PAID: "已付款",
 	RECEIVED: "已收到",
@@ -712,7 +706,6 @@ export const zh: Table = {
 	"Choose a file from your device to get started.":
 		"从设备中选择一个文件即可开始。",
 	"Changes ready to save": "更改已就绪，可以保存",
-	"Add your details to get started": "添加您的信息以开始",
 	"All tools": "全部工具",
 	"Exit full screen": "退出全屏",
 	"Pen thickness": "笔画粗细",
@@ -766,7 +759,6 @@ export const zh: Table = {
 	"Black & white": "黑白",
 	"Whole photo": "整张照片",
 	"Find edges": "查找边缘",
-	"Add page": "添加页面",
 	"Top left corner": "左上角",
 	"Top right corner": "右上角",
 	"Bottom right corner": "右下角",
@@ -914,7 +906,6 @@ export const zh: Table = {
 		"位于 {n} 个文档中，仅保存在此设备上",
 	"Copy its words, even from a scan": "复制其中的文字，扫描件也行",
 	"This page is a scan.": "此页是扫描件。",
-	"Read its text": "读取其文字",
 	"Couldn't read this page": "无法读取此页",
 	"Added to Notes": "已添加到笔记",
 	"Getting ready…": "正在准备…",
@@ -1072,7 +1063,6 @@ export const zh: Table = {
 	"Sort by name": "按名称排序",
 	"Only the first {n} were added": "只添加了前 {n} 个",
 	"Or aim for a size": "或指定目标大小",
-	"Or type a size": "或输入大小",
 	KB: "KB",
 	MB: "MB",
 	"Trying settings, {n} of up to {total}…":
@@ -1265,7 +1255,6 @@ export const zh: Table = {
 	Unlock: "解锁",
 	"Remove the lock": "取消锁定",
 	"Lock removed": "已取消锁定",
-	"Note locked": "笔记已锁定",
 	"Couldn't lock this note": "无法锁定此笔记",
 	"Couldn't remove the lock": "无法取消锁定",
 	"Couldn't set the password": "无法设置密码",
@@ -1428,7 +1417,6 @@ export const zh: Table = {
 	"Fill in": "填写",
 	"Too small to read?": "字太小，看不清？",
 	"Save a PDF with the highlights": "保存带高亮的 PDF",
-	"Save as a text file (.md)": "保存为文本文件 (.md)",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"此 PDF 已损坏或不完整。请重新下载，或向对方要一份新的。",
 	"A drawing here can't be shown.": "此处有一个图形无法显示。",
@@ -1526,7 +1514,6 @@ export const zh: Table = {
 	"Still in it: {list}": "其中仍有：{list}",
 	"no details": "无隐藏信息",
 	"Details inside its pictures": "其中图片里的信息",
-	"Other details": "其他信息",
 	"Comments and marked changes, with the names on them":
 		"批注和修订，以及上面的姓名",
 	"Files kept inside it": "其中附带的文件",
@@ -1577,4 +1564,18 @@ export const zh: Table = {
 		"清晰的印刷文字识别效果最好。手写和模糊的扫描件可能会出错。",
 	"author name hidden details metadata location private":
 		"作者 姓名 隐藏 信息 元数据 位置 隐私",
+	"There is no page {n}.": "没有第 {n} 页。",
+	"Dotted words were hard to read. Check them.":
+		"带点线的字词难以辨认，请核对。",
+	"Locked. It closes when you leave Notes.": "已锁定。离开笔记后即关闭。",
+	"Save these pages": "保存这些页",
+	"Each of these pages as its own PDF": "这些页各存为一个 PDF",
+	"For example {n}": "例如 {n}",
+	"Other hidden data": "其他隐藏数据",
+	"Save as a text file": "另存为文本文件",
+	"Pick a picture of your signature on white paper. The paper is removed.":
+		"选择一张签在白纸上的签名图片，纸张会被去除。",
+	"Pick a picture of your stamp on white paper. The paper is removed.":
+		"选择一张盖在白纸上的印章图片，纸张会被去除。",
+	"Use this page": "使用此页",
 };
