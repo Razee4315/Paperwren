@@ -1,0 +1,6 @@
+Sign a PDF in three taps, and fill in forms without squinting.
+PDFs open where you left them, and print one page per sheet.
+New: remove names and places hidden in a file, a pen whose ink fades, and a side lock for columns.
+Slides, Word files and scans look better and open sooner.
+Tools are easier to find, and nothing covers your document.
+A page that stops is rebuilt instead of closing the app.
