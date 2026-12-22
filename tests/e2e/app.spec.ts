@@ -806,10 +806,14 @@ test.describe("where the reader stopped (#139)", () => {
 		expect(page.getByTestId("pdf-page")).toHaveText(`${n} / ${of}`, {
 			timeout: 20_000,
 		});
-	const goTo = (page: Page, n: number) =>
-		page
+	const goTo = async (page: Page, n: number) => {
+		// The bars that come in with a document resize it. Until that has
+		// settled, a scroll no finger, wheel or key made is undone.
+		await page.waitForTimeout(700);
+		await page
 			.locator(`.pdfViewer .page[data-page-number="${n}"]`)
 			.evaluate((el) => el.scrollIntoView());
+	};
 	const leave = async (page: Page) => {
 		await page.evaluate(() => window.__paperwrenHandleBack?.());
 		await expect(page.locator(".pdfViewer")).toHaveCount(0);
@@ -873,9 +877,6 @@ test.describe("where the reader stopped (#139)", () => {
 		await boot(page);
 		await deliver(page, "content://files/4", longPdf(40), true);
 		await on(page, 1);
-		// The bars that come in with a document resize it first; a scroll
-		// inside that moment is not taken for the reader's.
-		await page.waitForTimeout(600);
 		await goTo(page, 25);
 		await on(page, 25);
 		await leave(page);

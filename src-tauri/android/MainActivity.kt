@@ -447,11 +447,19 @@ class MainActivity : TauriActivity() {
    * a page that dies on every start cannot go round and round, and the
    * next start offers to send what happened (showLastCrash). */
   fun onRendererGone(view: WebView, crashed: Boolean): Boolean {
-    lastAppUrl = null
     val how = if (crashed) "crashed" else "was stopped by the system"
-    android.util.Log.w("Paperwren", "WebView renderer gone ($how)")
     (view.parent as? android.view.ViewGroup)?.removeView(view)
     view.destroy()
+    // One renderer serves every WebView of the app, and each of them
+    // reports its death. One left from a screen Android has already
+    // made anew (for a change of text size, say) reports it too: taken
+    // for a second death, it closed the app the page could come back in.
+    if (destroyed) {
+      android.util.Log.i("Paperwren", "WebView of an earlier screen gone too ($how)")
+      return true
+    }
+    lastAppUrl = null
+    android.util.Log.w("Paperwren", "WebView renderer gone ($how)")
     val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
     val now = System.currentTimeMillis()
     val again = now - prefs.getLong(RESTARTED_AT, 0L) < RESTART_WINDOW_MS

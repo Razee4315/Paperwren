@@ -1064,6 +1064,47 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 - **Visible change:** a big CSV opens about twice as fast. The grid shows the same rows and the same note about the rows left out as before.
 - **Confirm on:** desktop and Android with a CSV of 100,000 rows: it opens, shows the same cut note, and Find works in the rows shown. CI runs `csvCut.test.ts`.
 
+## Slides placed as PowerPoint places them (#137, `fix/slides-and-scanned-pdfs`)
+
+### Text and shapes of a .pptx or .ppt
+
+- **Before:** checked against PowerPoint's own pictures of the same slides, both formats were off. A second column took the place, size and colour of the master's footer, because the two shared a number. Gaps given as a percentage of a line were dropped. Loose text ignored the deck's default size. Shapes in a resized group were stretched with their text. About thirty named shapes (arrows, stars, callouts, bent connectors) were plain boxes. Level and upright lines were not drawn at all. Tables had no style. In a .ppt, lower list levels lost their bullets and margins, and turned or grouped shapes stood in the wrong place.
+- **Now:** a placeholder finds its master by kind, never by number. Percentage gaps, line tightening of shrunk text, the deck's default text style, table styles, named shapes, arrowheads, hanging bullets, and turns and flips inside groups are read as PowerPoint reads them. A .ppt goes through the same rules, and its hand-drawn shapes are drawn as drawn, not as boxes.
+- **Text size of the phone:** Android enlarges all text by the system's Font size setting. A slide's boxes do not grow with it, so its text ran out of them. `src/lib/textZoom.ts` measures that factor and slide text is divided by it. Menus still follow the setting.
+- **Visible change:** yes, most decks look closer to PowerPoint.
+- **Not covered:** numbered lists in a .ppt show bullets, and gradients and shadows in a .ppt are flat. Less common shapes (cloud, action buttons, outlines with arcs in a .ppt) are still boxes or ovals.
+- **Confirm on:** phone, with the system Font size at its largest: open a .pptx and a .ppt with columns, a table and a group. Checked on Android emulators (API 31 and 34) with the text size at 1.3: a slide's words keep their size.
+
+### Bold in Office files
+
+- **Before:** where Calibri, Cambria or their relatives are installed, every weight of the substitute pointed at the regular face, so bold and italic text was plain.
+- **Now:** each weight and style names its own face.
+- **Visible change:** yes, on PCs with Microsoft's fonts, in slides and Word files.
+- **Confirm on:** Windows release: bold Calibri text in a .docx.
+
+## The tick on the chosen theme (#137)
+
+- **Before:** scrolling Settings on a phone, the tick on the chosen theme was drawn over the bar of sections at the top.
+- **Now:** the tick stays inside its picture and goes under the bar.
+- **Visible change:** yes.
+- **Confirm on:** phone, any theme. Checked in Chrome at 320, 360 and 412 px, six themes, four languages.
+
+## Scanned PDFs on a phone (#130, #131)
+
+### Large pictures are read by the browser
+
+- **Before:** pdf.js read every JPEG itself, in JavaScript, at full size. A page photographed at 12 MP kept its worker busy for seconds, and pages the reader had scrolled past waited in line before the one on show. The browser's decoder had been turned off because it obeyed a photo's EXIF turn (#80).
+- **Now:** in the viewer on a phone, the browser's decoder is used through `src/lib/scanDecoder.ts`. It leaves the EXIF part out, asks for the picture at a smaller size, and reads one at a time. What it cannot read goes to pdf.js's decoder as before. Two lines of pdf.js's worker are changed while it is built (`vite.config.ts`); the build stops if a new pdf.js no longer has them. Desktop and the PDF tools are not affected.
+- **Visible change:** yes. Scans open and scroll much faster. Numbers are in PERFORMANCE.md section 6.
+- **Confirm on:** phone: a CamScanner file of 100 MB, a grey scan, and a page that is a phone photo taken sideways (it must stand as in other readers; checked on emulators, API 31 and 34). A WebView older than version 94 has no such decoder and is as slow as before.
+
+### A small copy shows until the page is sharp
+
+- **Before:** a phone keeps only the pages around the one being read. Any other page came back white, with a spinner, until it was drawn again.
+- **Now:** each drawn page leaves a small picture behind (at most 60, about 6 MB). It shows, without a spinner, until the page is drawn. In a file whose pages are slow, the next few pages get theirs when nothing else is going on. Turning the pages, cropping, layers and paper colour throw the copies away.
+- **Visible change:** yes: a slightly soft page for a moment, in place of a white one.
+- **Confirm on:** phone: scroll far and back in a long scan, on white and dark paper. Memory after ten minutes of it.
+
 ## Where the reader stopped (#139, `fix/reading-position-and-print`)
 
 ### A saved page is no longer lost as the file opens
@@ -1084,6 +1125,7 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 
 - **Before:** a PDF or comic page was printed as wide as the sheet, whatever its height came to. An A4 page came out a hair taller than A4 paper and a good deal taller than Letter, so its last strip, with the footer, took a sheet of its own: a 4-page PDF printed on 8 sheets, half of them all but blank. Word pages did the same on Letter, and every kind did on paper turned on its side.
 - **Now:** a page is never taller than the sheet, whichever paper is chosen in the print dialog and whichever way round. A PDF or comic page is held by `max-height: 100%` of the print container. A Word page goes in a box of its own (`fitPages` in `src/lib/print.ts`), scaled by the stylesheet from the sheet's own size. A Word page up to 15% over-full goes on one sheet; one much longer (a document with no page breaks in it) runs over several as before.
+- **Slides:** a deck taller than it is wide prints one slide a sheet on every paper (a 3-slide A4 deck took 7 sheets of Letter). Wide decks print as before, two to a sheet where there is room.
 - **Not Chromium (macOS, Linux):** viewport units are not the sheet there, so a Word page is scaled to fit A4 and Letter upright. On paper turned on its side it can still run over.
 - **Checked in the dev server** (headless Chrome, `page.pdf()`): PDF, comic, Word, slides, sheet, text and picture fixtures on A4 and Letter, both ways round.
 - **Visible change:** yes, in every print of a PDF, comic or Word file.
@@ -1115,6 +1157,7 @@ Reported 2026-12-08 on an interactive classroom panel (Android 14, 3840 x 2160, 
 - **Before:** when the WebView's renderer died, `onRendererGone` started a new MainActivity and then killed its own process straight away. The system can give a new activity of the same app to the process that is already running, and then the new start is lost with that process: the app vanishes to the home screen and the "had to restart" message never shows. That matches the video; it is not yet confirmed from a log.
 - **Now:** the activity is re-created in the same process (`recreate()`), as for a configuration change. tao and wry keep the Rust window and the Tauri state when `isChangingConfigurations()` is true, and wry gives the new activity a new WebView with the page. The page starts at Home, says "Paperwren had to restart", and does not reopen the last document (unchanged). A second death within a minute still closes the app with "Paperwren stopped. Please open it again.", and now also writes a note (below).
 - **Visible change:** a renderer crash now shows Home again with a message, not the home screen.
+- **One death, several reports:** every WebView of the app reports a dead renderer, also one left from a screen Android has already made anew (a new system text size does that). Only the screen on show counts it, so one death no longer looks like a second one and closes the app. The emulator walk checks this.
 - **Confirm on:** an Android emulator with a CI build: after `adb root`, find the WebView's renderer (`adb shell ps -A | grep sandboxed_process`) and kill it while Home is open. Expect Home again with the restart message, with no trip to the launcher. Kill it again within a minute: expect the "stopped" toast, the app closing, and the dialog below at the next start. Then the panel itself.
 
 ### What ended the last run is written down and offered at the next start

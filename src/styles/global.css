@@ -663,6 +663,29 @@ html.touch ::-webkit-scrollbar {
 	}
 }
 
+/* The small copy a phone shows until a page is drawn (see
+ * pageCopies.ts), in the paper's colour like the page itself. While the
+ * copy shows, the half-drawn page and the spinner stay out of the way. */
+.pdfViewer .page[data-copy]::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: var(--page-copy) center / 100% 100% no-repeat;
+	pointer-events: none;
+}
+[data-page-color="sepia"] .pdfViewer .page[data-copy=""]::before {
+	filter: url("#pw-sepia");
+}
+[data-page-color="dark"] .pdfViewer .page[data-copy=""]::before {
+	filter: invert(0.9) hue-rotate(180deg);
+}
+.pdfViewer .page[data-draft] .canvasWrapper {
+	visibility: hidden;
+}
+.pdfViewer .page[data-copy].loadingIcon::after {
+	display: none;
+}
+
 /* The reader's marks on a PDF's pages (see pdfMarks.ts). The filter is
  * on the page's canvas, not on these: on a dark page a highlight glows
  * instead of multiplying away. */
