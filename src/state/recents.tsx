@@ -57,6 +57,9 @@ interface RecentsActions {
 	/** Where the reader was in `id`: the latest position, put in the
 	 * list yet or not. */
 	positionOf: (id: string) => Position | undefined;
+	/** Resolves once the list is read, so positionOf can answer; within a
+	 * second in any case, as a document does not wait on a slow store. */
+	whenRead: () => Promise<void>;
 	/** Put the positions kept apart in the list (and storage) now. */
 	flushPositions: () => void;
 	/** The last change's write: true once it is kept (a new window reads
@@ -152,6 +155,9 @@ function forgetUnsaved(moves: Map<string, Position>) {
 function readUnsaved(): Array<[string, Position]> {
 	return Object.entries(loadUnsavedCache());
 }
+
+/** The longest a document waits for the list before it shows. */
+const READ_WAIT = 1000;
 
 /** How long after a change housekeeping runs (copies over the cap,
  * picked documents' access no entry took up). */
@@ -655,8 +661,24 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 	const positionOf = useCallback<RecentsApi["positionOf"]>(
 		(id) =>
 			pending.current.get(id) ??
+			// Kept by a run that ended before the list had it: newer.
+			loadUnsavedCache()[id] ??
 			current.current.find((e) => e.id === id)?.position,
 		[],
+	);
+	const whenRead = useCallback(
+		() =>
+			new Promise<void>((resolve) => {
+				if (stores.ready.get()) return resolve();
+				const done = () => {
+					stop();
+					window.clearTimeout(limit);
+					resolve();
+				};
+				const stop = stores.ready.subscribe(done);
+				const limit = window.setTimeout(done, READ_WAIT);
+			}),
+		[stores],
 	);
 	const list = useCallback(() => current.current, []);
 	const whenWritten = useCallback(() => saved.current, []);
@@ -773,6 +795,7 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			record,
 			setPosition,
 			positionOf,
+			whenRead,
 			flushPositions,
 			whenWritten,
 			list,
@@ -788,6 +811,7 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			record,
 			setPosition,
 			positionOf,
+			whenRead,
 			flushPositions,
 			whenWritten,
 			list,

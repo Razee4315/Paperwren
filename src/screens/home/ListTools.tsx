@@ -68,7 +68,13 @@ export function SearchField({
 	);
 }
 
-/** One chip per file family that has files, with its count. */
+/** Whether the files are of more than one family: with one only, there is
+ * nothing to choose between. */
+export const hasChoice = (counts: Record<string, number>): boolean =>
+	Object.keys(counts).length > 2;
+
+/** One chip per file family that has files, with its count; nothing when
+ * all the files are of one family. */
 export function TypeChips({
 	counts,
 	value,
@@ -78,6 +84,7 @@ export function TypeChips({
 	value: KindFilter;
 	onChange: (filter: KindFilter) => void;
 }) {
+	if (!hasChoice(counts)) return null;
 	return (
 		<div className={s.chips} role="toolbar" aria-label={t("Filter by type")}>
 			{FILTERS.filter((f) => f === "all" || counts[f]).map((f) => (

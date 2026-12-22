@@ -9,6 +9,7 @@ import {
 	PLAIN_FAMILY,
 	faceFamily,
 	familyFor,
+	handHas,
 	handWrites,
 	loadHand,
 } from "@/lib/handwriting";
@@ -58,6 +59,7 @@ import { useModalFocus } from "@/ui/Overlay";
 import {
 	ArrowLeft,
 	CalendarDays,
+	CaseUpper,
 	Check,
 	Ellipsis,
 	FileKey,
@@ -65,6 +67,7 @@ import {
 	Minus,
 	PenLine,
 	Plus,
+	RefreshCw,
 	Signature as SignatureIcon,
 	Stamp,
 	Trash2,
@@ -169,8 +172,9 @@ const ZOOMS = [1, 1.5, 2, 3];
  * also zooms in on a field any smaller). */
 const READABLE = 16;
 
-/** A screen wide enough for every tool in one row. */
-const ROOMY = "(min-width: 700px)";
+/** A screen wide enough for every tool in one row, and tall enough to
+ * spare the rows: a phone on its side is not. */
+const ROOMY = "(min-width: 700px) and (min-height: 501px)";
 function onRoomyChange(then: () => void) {
 	const query = window.matchMedia?.(ROOMY);
 	query?.addEventListener("change", then);
@@ -352,6 +356,7 @@ export function FillSign({
 	signed = false,
 	protection = null,
 	startPage = 0,
+	signNow = false,
 	onClose,
 	onSaved,
 }: {
@@ -366,6 +371,9 @@ export function FillSign({
 	protection?: Protection | null;
 	/** The page to open at, from 0. */
 	startPage?: number;
+	/** Opened to sign: the signature is asked for at once, or the one kept
+	 * is put on the page. */
+	signNow?: boolean;
 	onClose: () => void;
 	onSaved?: (saved: SavedFile, size?: number) => void;
 }) {
@@ -374,15 +382,19 @@ export function FillSign({
 	const [values, setValues] = useState<Record<string, string | boolean>>({});
 	const [items, setItems] = useState<Item[]>([]);
 	const [tool, setTool] = useState<Tool | null>(null);
-	// A signature, initials or a stamp was just placed: the same one can
-	// be placed again from the hint.
-	const [again, setAgain] = useState<Kept | null>(null);
+	// The mark just put on the page for the reader to place: a tap on the
+	// page moves it there, once.
+	const [floating, setFloating] = useState<string | null>(null);
+	// The placed mark another picture is being chosen for.
+	const changing = useRef<string | null>(null);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [editing, setEditing] = useState<string | null>(null);
 	// What is kept on this device: the lists only; each picture is read
 	// when it is shown or picked.
 	const [signatures, setSignatures] = useState<KeptEntry[]>([]);
 	const [stamps, setStamps] = useState<KeptEntry[]>([]);
+	/** The kept signatures have been read (or could not be). */
+	const [listed, setListed] = useState(false);
 	const [chooser, setChooser] = useState<Kept | "digital" | null>(null);
 	const [padFor, setPadFor] = useState<Signing | null>(null);
 	// The digital ID chosen to sign with: held here only, for this
@@ -410,7 +422,7 @@ export function FillSign({
 	const [moreOpen, setMoreOpen] = useState(false);
 	// A phone's narrow screen: Save on top, four tools at the foot.
 	const roomy = useSyncExternalStore(onRoomyChange, roomyScreen);
-	const compact = !isDesktop && !roomy;
+	const compact = !roomy;
 	const [zoom, setZoom] = useState(0);
 	const [width, setWidth] = useState(0);
 	const [sizes, setSizes] = useState<Array<[number, number]>>([]);
@@ -505,7 +517,8 @@ export function FillSign({
 		});
 		loadSignatures()
 			.then((list) => live && setSignatures(list))
-			.catch(() => {});
+			.catch(() => {})
+			.finally(() => live && setListed(true));
 		loadStamps()
 			.then((list) => live && setStamps(list))
 			.catch(() => {});
@@ -523,10 +536,17 @@ export function FillSign({
 		const ready =
 			face === "plain"
 				? Promise.resolve()
-				: (document.fonts?.load(`20px ${faceFamily(face)}`, "Aa").then(
-						() => {},
-						() => {},
-					) ?? Promise.resolve());
+				: (document.fonts
+						?.load(
+							`20px ${faceFamily(face)}`,
+							// The file each letter is in is read only once one is asked
+							// for.
+							`Aa${itemsNow.current.map((item) => item.text ?? "").join("")}`,
+						)
+						.then(
+							() => {},
+							() => {},
+						) ?? Promise.resolve());
 		void ready.then(() => {
 			if (!live) return;
 			measuredFace.current = face;
@@ -661,6 +681,7 @@ export function FillSign({
 			setTool(null);
 			setSelected(null);
 			setEditing(null);
+			setFloating(null);
 		} else close();
 	});
 
@@ -750,40 +771,171 @@ export function FillSign({
 		if (spot) place(spot.page, tool === "text" ? 0.3 : 0.5, spot.v);
 	}, [tool]);
 
+	/** What was used last here, or the only one kept: put on the page
+	 * straight away, with "Change" for another one. */
+	const opening = useRef(false);
+	const pickKept = async (kind: Kept, into: Field | null = null) => {
+		const stamp = kind === "stamp";
+		const used = lastUsed.current[kind];
+		const kept = stamp
+			? stamps
+			: signatures.filter((sig) => !!sig.initials === (kind === "initials"));
+		// One forgotten since is not used again.
+		if (used && !forgotten.current.has(used.id)) {
+			putOn(used, kind, into);
+			return;
+		}
+		if (kept.length === 1) {
+			if (opening.current) return;
+			opening.current = true;
+			const [only] = kept;
+			const src = await (stamp ? loadStampPicture : loadSignaturePicture)(
+				only.id,
+			).catch(() => null);
+			opening.current = false;
+			if (!alive.current) return;
+			if (src) {
+				const picture = { ...only, src };
+				if (stamp) setChosenStamp(picture);
+				else setChosen(picture);
+				putOn(picture, kind, into);
+				return;
+			}
+		}
+		target.current = into;
+		if (kept.length) setChooser(kind);
+		else if (stamp) setStampPad(true);
+		else setPadFor(kind);
+	};
+	const lastUsed = useRef<Partial<Record<Kept, Signature>>>({});
+	const forgotten = useRef(new Set<string>());
+
 	const pick = (next: Tool, keyboard = false) => {
 		target.current = null;
+		changing.current = null;
 		byKeys.current = keyboard;
-		setAgain(null);
+		// The one just put on the page still waits for its place.
+		if (items.some((item) => item.id === floating && item.kind === next)) {
+			setSelected(floating);
+			return;
+		}
+		setFloating(null);
 		setSelected(null);
 		setEditing(null);
-		if (tool === next) {
+		if (next === "sign" || next === "initials" || next === "stamp") {
+			byKeys.current = false;
 			setTool(null);
+			void pickKept(next);
 			return;
 		}
-		// A signature or a stamp is made or chosen first; the tool in hand
-		// is put down meanwhile.
-		if (next === "sign" || next === "initials" || next === "stamp")
-			setTool(null);
-		if (next === "sign" || next === "initials") {
-			const kept = signatures.filter(
-				(sig) => !!sig.initials === (next === "initials"),
+		setTool(tool === next ? null : next);
+	};
+	/** The form's own place to sign on this page, empty and in view. */
+	const emptyField = (page: number): Field | null => {
+		const view = scroller.current?.getBoundingClientRect();
+		const box = scroller.current
+			?.querySelector(`[data-page="${page}"]`)
+			?.getBoundingClientRect();
+		if (!view || !box) return null;
+		return (
+			fieldsByPage
+				.get(page)
+				?.find(
+					(f) =>
+						f.kind === "signature" &&
+						!signedIn(f, itemsByPage.get(page) ?? []) &&
+						box.top + f.y * box.height >= view.top &&
+						box.top + (f.y + f.h) * box.height <= view.bottom,
+				) ?? null
+		);
+	};
+	/** As large as fits a box, keeping its shape, in its middle. */
+	const fitted = (picture: Signature, into: Box): Box => {
+		const [pw, ph] = sizes[into.page] ?? [600, 800];
+		const ratio = picture.w / picture.h;
+		let w = into.w;
+		let h = (w * pw) / ratio / ph;
+		if (h > into.h) {
+			h = into.h;
+			w = (h * ph * ratio) / pw;
+		}
+		return {
+			page: into.page,
+			w,
+			h,
+			x: into.x + (into.w - w) / 2,
+			y: into.y + (into.h - h) / 2,
+		};
+	};
+	/** A signature, initials or stamp at the size it is first put at,
+	 * centred on a spot of the page. */
+	const sized = (
+		picture: Signature,
+		kind: Kept,
+		page: number,
+		u: number,
+		v: number,
+	): Box => {
+		const [pw, ph] = sizes[page] ?? [600, 800];
+		const ratio = picture.w / picture.h;
+		// A stamp is about 5 cm across on A4; a tall one no taller than that.
+		const w =
+			kind === "stamp"
+				? Math.min(0.26, (0.2 * ph * ratio) / pw)
+				: kind === "sign"
+					? 0.3
+					: 0.12;
+		const h = (w * pw) / ratio / ph;
+		return {
+			page,
+			w,
+			h,
+			x: Math.min(1 - w, Math.max(0, u - w / 2)),
+			y: Math.min(1 - h, Math.max(0, v - h / 2)),
+		};
+	};
+	/** Put it on the page at once: in the field asked for, in the form's
+	 * own place to sign, or in the middle of what is seen, for the reader
+	 * to move. */
+	const putOn = (picture: Signature, kind: Kept, into: Field | null) => {
+		lastUsed.current[kind] = picture;
+		const swap = changing.current;
+		changing.current = null;
+		const old = swap && items.find((item) => item.id === swap);
+		if (old) {
+			// Another picture in the same place, as large as fits there.
+			const box = fitted(picture, old);
+			setItems((list) =>
+				list.map((item) =>
+					item.id === old.id ? { ...item, ...box, src: picture.src } : item,
+				),
 			);
-			if (kept.length) setChooser(next);
-			else setPadFor(next);
+			setSelected(old.id);
 			return;
 		}
-		if (next === "stamp") {
-			if (stamps.length) setChooser("stamp");
-			else setStampPad(true);
+		const spot = into ? null : spotInView();
+		if (!into && !spot) {
+			setTool(kind);
 			return;
 		}
-		setTool(next);
+		const field =
+			into ?? (kind === "sign" && spot ? emptyField(spot.page) : null);
+		const box = field
+			? fitted(picture, field)
+			: spot && sized(picture, kind, spot.page, 0.5, spot.v);
+		if (!box) return;
+		const item: Item = { id: newId(), kind, src: picture.src, ...box };
+		setItems((list) => [...list, item]);
+		setSelected(item.id);
+		setTool(null);
+		// Tapped "Sign here": it is where it was asked for.
+		setFloating(into ? null : item.id);
 	};
 	const stampWith = (stamp: Signature) => {
 		setChosenStamp(stamp);
 		setChooser(null);
 		setStampPad(false);
-		setTool("stamp");
+		putOn(stamp, "stamp", null);
 	};
 	const signWith = (signature: Signature, kind: Signing) => {
 		setChosen(signature);
@@ -791,7 +943,11 @@ export function FillSign({
 		setPadFor(null);
 		const into = target.current;
 		target.current = null;
-		if (into && kind === "digital") {
+		if (kind !== "digital") {
+			putOn(signature, kind, into);
+			return;
+		}
+		if (into) {
 			// The field itself is its place: the picture and its caption
 			// share the box.
 			const item: Item = {
@@ -813,46 +969,54 @@ export function FillSign({
 			setTool(null);
 			return;
 		}
-		if (into) {
-			// As large as fits the field, keeping its shape, in its middle.
-			const [pw, ph] = sizes[into.page] ?? [600, 800];
-			const ratio = signature.w / signature.h;
-			let w = into.w;
-			let h = (w * pw) / ratio / ph;
-			if (h > into.h) {
-				h = into.h;
-				w = (h * ph * ratio) / pw;
-			}
-			const item: Item = {
-				id: newId(),
-				page: into.page,
-				kind,
-				src: signature.src,
-				w,
-				h,
-				x: into.x + (into.w - w) / 2,
-				y: into.y + (into.h - h) / 2,
-			};
-			setItems((list) => [...list, item]);
-			setSelected(item.id);
-			setTool(null);
-			return;
-		}
 		setTool(kind);
 	};
 	const signInto = (field: Field) => {
 		target.current = field;
+		changing.current = null;
 		setSelected(null);
+		setFloating(null);
 		// The digital signature in hand goes into the field tapped.
 		if (tool === "digital" && chosen) {
 			signWith(chosen, "digital");
 			return;
 		}
 		setTool(null);
-		const kept = signatures.filter((sig) => !sig.initials);
-		if (kept.length) setChooser("sign");
-		else setPadFor("sign");
+		void pickKept("sign", field);
 	};
+	/** Another picture for a mark on the page: one kept, or a new one. */
+	const change = (item: Item) => {
+		if (
+			item.kind !== "sign" &&
+			item.kind !== "initials" &&
+			item.kind !== "stamp"
+		)
+			return;
+		target.current = null;
+		changing.current = item.id;
+		const kept =
+			item.kind === "stamp"
+				? stamps
+				: signatures.filter(
+						(sig) => !!sig.initials === (item.kind === "initials"),
+					);
+		if (kept.length) setChooser(item.kind);
+		else if (item.kind === "stamp") setStampPad(true);
+		else setPadFor(item.kind);
+	};
+
+	// Opened to sign: once the page, its fields and what is kept are read.
+	const signedNow = useRef(!signNow || !canMark);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once, when all of it is ready
+	useEffect(() => {
+		if (signedNow.current || !form || !listed || !width) return;
+		signedNow.current = true;
+		const field = form.fields.find(
+			(f) => f.kind === "signature" && f.page === startPage,
+		);
+		if (field) signInto(field);
+		else pick("sign");
+	}, [form, listed, width]);
 
 	/** Sign with a digital ID: chosen, or its summary again. */
 	const startDigital = () => {
@@ -861,7 +1025,7 @@ export function FillSign({
 			return;
 		}
 		setTool(null);
-		setAgain(null);
+		setFloating(null);
 		setSelected(null);
 		setEditing(null);
 		setIdFlow(digital ? "held" : "new");
@@ -888,11 +1052,11 @@ export function FillSign({
 		let h = 0.04 * ratio;
 		let text: string | undefined;
 		let src: string | undefined;
-		if (tool === "sign" || tool === "initials") {
-			if (!chosen) return;
-			src = chosen.src;
-			w = tool === "sign" ? 0.3 : 0.12;
-			h = (w * pw) / (chosen.w / chosen.h) / ph;
+		if (tool === "sign" || tool === "initials" || tool === "stamp") {
+			const picture = tool === "stamp" ? chosenStamp : chosen;
+			if (!picture) return;
+			src = picture.src;
+			({ w, h } = sized(picture, tool, page, u, v));
 		} else if (tool === "digital") {
 			if (!chosen) return;
 			src = chosen.src;
@@ -900,13 +1064,6 @@ export function FillSign({
 			// it.
 			w = 0.3;
 			h = Math.min(0.5, (w * pw) / (chosen.w / chosen.h) / ph / PICTURE_SHARE);
-		} else if (tool === "stamp") {
-			if (!chosenStamp) return;
-			src = chosenStamp.src;
-			// About 5 cm across on A4; a tall stamp no taller than that.
-			const ratio = chosenStamp.w / chosenStamp.h;
-			w = Math.min(0.26, (0.2 * ph * ratio) / pw);
-			h = (w * pw) / ratio / ph;
 		} else if (tool === "text" || tool === "date") {
 			text =
 				tool === "date" ? formatDate(new Date(), { dateStyle: "medium" }) : "";
@@ -933,26 +1090,36 @@ export function FillSign({
 		setSelected(item.id);
 		if (tool === "text") setEditing(item.id);
 		// One at a time, so a later touch on the page can't add another by
-		// mistake; signing more pages is one tap on "Place another".
+		// mistake; signing more pages is one tap on the tool again.
 		setTool(null);
-		setAgain(
-			tool === "sign" || tool === "initials" || tool === "stamp" ? tool : null,
-		);
+	};
+	/** A tap on the page with no tool in hand: the mark waiting for its
+	 * place goes there; otherwise what is picked is let go of. */
+	const tapped = (page: number, u: number, v: number) => {
+		const item = items.find((other) => other.id === floating);
+		setFloating(null);
+		if (item?.src) {
+			const picture = lastUsed.current[item.kind as Kept];
+			if (picture) {
+				update(item.id, sized(picture, item.kind as Kept, page, u, v));
+				return;
+			}
+		}
+		setSelected(null);
+		setEditing(null);
 	};
 
 	/** What was put on the pages, as the PDF tools take it. */
 	const marksOf = async (list: Item[]): Promise<Mark[]> => {
 		const marks: Mark[] = [];
 		// The face is read only when a line is written in it.
+		const written = list
+			.filter((item) => item.kind === "text" || item.kind === "date")
+			.map((item) => item.text ?? "")
+			.filter((text) => text && handWrites(face, text));
 		const hand: HandFont | null =
-			face !== "plain" &&
-			list.some(
-				(item) =>
-					(item.kind === "text" || item.kind === "date") &&
-					!!item.text &&
-					handWrites(face, item.text),
-			)
-				? await loadHand(face)
+			face !== "plain" && written.length
+				? await loadHand(face, written.join(""))
 				: null;
 		for (const item of list) {
 			const [pw, ph] = sizes[item.page] ?? [600, 800];
@@ -969,7 +1136,7 @@ export function FillSign({
 				(item.kind === "text" || item.kind === "date") &&
 				hand &&
 				handWrites(face, item.text ?? "") &&
-				hand.writes(item.text ?? "")
+				handHas(hand, item.text ?? "")
 			)
 				marks.push({
 					...box,
@@ -1076,6 +1243,7 @@ export function FillSign({
 				}
 			}
 			if (!gone) return;
+			forgotten.current.add(id);
 			const release = () =>
 				void (stamp ? releaseStamps([gone]) : releaseSignatures([gone]));
 			toast(
@@ -1092,6 +1260,7 @@ export function FillSign({
 						)
 							.then((back) => {
 								if (!alive.current) return;
+								forgotten.current.delete(id);
 								if (stamp) setStamps(back);
 								else setSignatures(back);
 							})
@@ -1134,6 +1303,9 @@ export function FillSign({
 		}
 	};
 
+	/** Something to say or ask before the copy is made. Otherwise Save
+	 * saves: the file's name is asked for by the system, or said after. */
+	const asks = signing || signed || !!protection || changedFields.length > 0;
 	const save = async () => {
 		if (savingRef.current) return;
 		savingRef.current = true;
@@ -1160,7 +1332,7 @@ export function FillSign({
 			);
 			if (!alive.current) return;
 			if (!saved) {
-				setSaving("ask");
+				setSaving(asks ? "ask" : null);
 				return;
 			}
 			// Signed: the ID is let go at once.
@@ -1179,7 +1351,7 @@ export function FillSign({
 					return;
 				}
 			}
-			setSaving("ask");
+			setSaving(asks ? "ask" : null);
 			toast(
 				err instanceof ToolError && err.reason === "password"
 					? t("This PDF's password is needed to save a copy")
@@ -1200,8 +1372,8 @@ export function FillSign({
 			? stamps
 			: signatures.filter((sig) => !!sig.initials === (chooser === "initials"));
 	const tools: Array<[Tool, string, JSX.Element]> = [
-		["sign", t("Signature"), <PenLine key="s" size={20} />],
-		["initials", t("Initials"), <SignatureIcon key="i" size={20} />],
+		["sign", t("Signature"), <SignatureIcon key="s" size={20} />],
+		["initials", t("Initials"), <CaseUpper key="i" size={20} />],
 		["stamp", t("Stamp"), <Stamp key="st" size={20} />],
 		["text", t("Text"), <Type key="t" size={20} />],
 		["date", t("Date"), <CalendarDays key="d" size={20} />],
@@ -1215,14 +1387,99 @@ export function FillSign({
 		: tools;
 	const pageWidth = Math.max(200, width) * ZOOMS[zoom];
 	const keysHint = useId();
+	const picked = items.find((item) => item.id === selected);
+	const changeable =
+		!!picked &&
+		!onlyDigital &&
+		(picked.kind === "sign" ||
+			picked.kind === "initials" ||
+			picked.kind === "stamp");
+	const placingHint = t("Drag it into place, or tap where it should go.");
+	const changeButton = changeable && !compact && (
+		<button
+			type="button"
+			className={s.cancelTool}
+			onClick={() => change(picked)}
+			data-testid="fill-change"
+		>
+			{t("Change")}
+		</button>
+	);
+	/** Put down the tool in hand. */
+	const cancelTool = () => {
+		// A digital signature that shows is not wanted without its place.
+		if (tool === "digital" && !digitalItem) holdDigital(null);
+		setTool(null);
+	};
 	const toolName = (kind: Tool) =>
 		kind === "digital"
 			? t("Digital ID")
 			: (tools.find(([other]) => other === kind)?.[1] ?? "");
+	// On a phone, what the tool in hand or the mark picked needs takes the
+	// tools' own place: nothing lies over the page, and it stays as large.
+	const markBar = compact && canMark && (tool || picked) && (
+		<div
+			className={`${s.toolbar} ${s.markBar}`}
+			role="toolbar"
+			aria-label={picked ? toolName(picked.kind) : t("Add to the page")}
+			data-testid="fill-guidance"
+		>
+			{picked && !tool && (
+				<button
+					type="button"
+					className={s.tool}
+					onClick={() => remove(picked.id)}
+					data-testid="fill-item-remove"
+				>
+					<Trash2 size={20} />
+					<span>{t("Remove")}</span>
+				</button>
+			)}
+			<p aria-live="polite" data-testid="fill-hint">
+				{tool
+					? t("{tool}: select a spot on the page to place it.", {
+							tool: toolName(tool),
+						})
+					: picked?.id === floating
+						? placingHint
+						: picked && !picked.field && editing !== picked.id
+							? t("Drag to move, pull the corner to resize.")
+							: null}
+			</p>
+			{!tool && changeable && (
+				<button
+					type="button"
+					className={s.tool}
+					onClick={() => change(picked)}
+					data-testid="fill-change"
+				>
+					<RefreshCw size={20} />
+					<span>{t("Change")}</span>
+				</button>
+			)}
+			<button
+				type="button"
+				className={s.tool}
+				onClick={() => {
+					if (tool) {
+						cancelTool();
+						return;
+					}
+					setSelected(null);
+					setEditing(null);
+					setFloating(null);
+				}}
+				data-testid={tool ? undefined : "fill-item-done"}
+			>
+				{tool ? <X size={20} /> : <Check size={20} />}
+				<span>{tool ? t("Cancel") : t("Done")}</span>
+			</button>
+		</div>
+	);
 	const saveWord = signing ? t("Save a signed copy") : t("Save a copy");
 	const saveButton = (
 		<Button
-			onClick={() => setSaving("ask")}
+			onClick={() => (asks ? setSaving("ask") : void save())}
 			disabled={!dirty || saving === "busy"}
 			aria-busy={saving === "busy" || undefined}
 			data-testid="fill-save"
@@ -1230,7 +1487,11 @@ export function FillSign({
 			{/* A phone's bar beside the title has no room for the longer
 			 * words in most languages; the hint, the mark and the save
 			 * dialog's title say that it signs. */}
-			{compact && signing ? t("Save") : saveWord}
+			{saving === "busy" && !asks
+				? t("Saving…")
+				: compact && signing
+					? t("Save")
+					: saveWord}
 		</Button>
 	);
 	// Signing with a digital ID: a rare tool, in More on a phone.
@@ -1263,6 +1524,7 @@ export function FillSign({
 			data-testid="fill-sign"
 			data-can-mark={canMark || undefined}
 			data-compact={compact || undefined}
+			data-toast-foot=""
 		>
 			<header className={s.fillBar} data-tauri-drag-region="deep">
 				<IconButton
@@ -1279,7 +1541,8 @@ export function FillSign({
 				</div>
 				{compact && saveButton}
 			</header>
-			{canMark && (
+			{markBar}
+			{canMark && !markBar && (
 				<div
 					className={s.toolbar}
 					role="toolbar"
@@ -1352,10 +1615,7 @@ export function FillSign({
 				)}
 			</p>
 			{(!compact ||
-				tool ||
-				again ||
-				othersPending ||
-				(digital && !digital.visible)) && (
+				(!markBar && (othersPending || (digital && !digital.visible)))) && (
 				<div
 					className={s.fillHint}
 					data-testid="fill-guidance"
@@ -1367,25 +1627,27 @@ export function FillSign({
 							? t(
 									"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.",
 								)
-							: selected && !editing && isDesktop
-								? t(
-										"Move it with the arrow keys, change its size with + and −, or remove it with Delete.",
-									)
-								: tool
-									? t("{tool}: select a spot on the page to place it.", {
-											tool: toolName(tool),
-										})
-									: digital && !digital.visible
-										? t("Your digital signature will be added when you save.")
-										: fields?.length
-											? t(
-													"Type into the form's fields, or add to the page from the tools",
-												)
-											: canMark
+							: floating && floating === selected
+								? placingHint
+								: selected && !editing && isDesktop
+									? t(
+											"Move it with the arrow keys, change its size with + and −, or remove it with Delete.",
+										)
+									: tool
+										? t("{tool}: select a spot on the page to place it.", {
+												tool: toolName(tool),
+											})
+										: digital && !digital.visible
+											? t("Your digital signature will be added when you save.")
+											: fields?.length
 												? t(
-														"Choose Text or Signature above, then select a spot on the page.",
+														"Type into the form's fields, or add to the page from the tools",
 													)
-												: t("Type into the form's fields")}
+												: canMark
+													? t(
+															"Choose Text or Signature above, then select a spot on the page.",
+														)
+													: t("Type into the form's fields")}
 					</p>
 					{/* Here rather than in the tool bar: the ink for everything
 					 * added, the signature too. A phone has it in More. */}
@@ -1438,17 +1700,9 @@ export function FillSign({
 							))}
 						</div>
 					)}
+					{changeButton}
 					{tool && (
-						<button
-							type="button"
-							className={s.cancelTool}
-							onClick={() => {
-								// A digital signature that shows is not wanted without
-								// its place.
-								if (tool === "digital" && !digitalItem) holdDigital(null);
-								setTool(null);
-							}}
-						>
+						<button type="button" className={s.cancelTool} onClick={cancelTool}>
 							{t("Cancel")}
 						</button>
 					)}
@@ -1474,21 +1728,6 @@ export function FillSign({
 							data-testid="fill-digital-remove"
 						>
 							{t("Remove")}
-						</button>
-					)}
-					{!tool && again && (
-						<button
-							type="button"
-							className={s.cancelTool}
-							onClick={() => {
-								setSelected(null);
-								setEditing(null);
-								setTool(again);
-								setAgain(null);
-							}}
-							data-testid="fill-again"
-						>
-							{t("Place another")}
 						</button>
 					)}
 					{!compact && (
@@ -1550,13 +1789,7 @@ export function FillSign({
 							placing={!!tool}
 							forms={form?.scanned.has(page) ? !form.locked.has(page) : null}
 							label={t("Page {n}: place it here", { n: page + 1 })}
-							onTap={(u, v) => {
-								if (tool) place(page, u, v);
-								else {
-									setSelected(null);
-									setEditing(null);
-								}
-							}}
+							onTap={(u, v) => (tool ? place : tapped)(page, u, v)}
 						>
 							{orderedSlots.map((slot) =>
 								slot.kind === "field" ? (
@@ -1627,7 +1860,11 @@ export function FillSign({
 									}}
 									onEdit={() => setEditing(item.id)}
 									onEdited={() => setEditing(null)}
-									onChange={(change) => update(item.id, change)}
+									bare={compact}
+									onChange={(change) => {
+										setFloating(null);
+										update(item.id, change);
+									}}
 									onText={(text) =>
 										update(item.id, {
 											text,
@@ -1790,6 +2027,7 @@ export function FillSign({
 					}
 					onClose={() => {
 						target.current = null;
+						changing.current = null;
 						// No picture for the digital signature: it is not wanted.
 						if (chooser === "digital" && !digitalItem) holdDigital(null);
 						setChooser(null);
@@ -1846,6 +2084,7 @@ export function FillSign({
 					onInk={(hex) => setInk(hex === INKS.black ? "black" : "blue")}
 					onClose={() => {
 						target.current = null;
+						changing.current = null;
 						if (padFor === "digital" && !digitalItem) holdDigital(null);
 						setPadFor(null);
 					}}
@@ -1859,7 +2098,10 @@ export function FillSign({
 			{stampPad && (
 				<StampPad
 					full={hasRoom(stamps, "stamp") ? undefined : fullWords("stamp")}
-					onClose={() => setStampPad(false)}
+					onClose={() => {
+						changing.current = null;
+						setStampPad(false);
+					}}
 					onDone={(stamp, keepIt) => {
 						if (keepIt) void keepNew("stamp", stamp);
 						stampWith(stamp);
@@ -1888,7 +2130,7 @@ export function FillSign({
 					}}
 				/>
 			)}
-			{saving && (
+			{saving && asks && (
 				<Dialog
 					open
 					title={saveWord}
@@ -2150,6 +2392,7 @@ function PlacedItem({
 	selected,
 	editing,
 	readable = false,
+	bare = false,
 	onSelect,
 	onEdit,
 	onEdited,
@@ -2175,6 +2418,8 @@ function PlacedItem({
 	/** Typed at a size that reads (a phone): the mark itself may be
 	 * smaller than that on the screen. */
 	readable?: boolean;
+	/** Its remove button is in the bar, not on the page (a phone). */
+	bare?: boolean;
 	onSelect: () => void;
 	onEdit: () => void;
 	/** Typing is over (Enter or Esc in the text). */
@@ -2188,7 +2433,8 @@ function PlacedItem({
 		x: number;
 		y: number;
 		from: Item;
-		moved: boolean;
+		/** Where it is now; null until it has moved. */
+		to: Partial<Item> | null;
 	} | null>(null);
 	const tap = useRef<Press | null>(null);
 	const input = useRef<HTMLInputElement>(null);
@@ -2247,7 +2493,7 @@ function PlacedItem({
 		e.stopPropagation();
 		// One finger at a time moves it; a second one is the page's.
 		if (drag.current || tap.current) {
-			drag.current = null;
+			drop();
 			tap.current = null;
 			return;
 		}
@@ -2269,30 +2515,54 @@ function PlacedItem({
 			x: e.clientX,
 			y: e.clientY,
 			from: item,
-			moved: false,
+			to: null,
 		};
 		onSelect();
 	};
+	/** While it is dragged only this element moves, by its transform: the
+	 * pages and their fields are not drawn again until it is let go. */
+	const show = (transform: string, scale: number) => {
+		const el = self.current;
+		if (!el) return;
+		// Its entrance, if still running, would hold it in place.
+		if (transform) el.style.animation = "none";
+		el.style.transform = transform;
+		el.style.setProperty("--scale", String(scale));
+	};
+	/** Let go: where it is becomes its place. */
+	const drop = () => {
+		const to = drag.current?.to;
+		drag.current = null;
+		if (to) onChange(to);
+	};
+	// The place kept and the transform change in one paint.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: when its place has changed
+	useLayoutEffect(() => {
+		if (!drag.current) show("", 1);
+	}, [item.x, item.y, item.w, item.h]);
 	const move = (e: React.PointerEvent) => {
 		const d = drag.current;
 		if (!d) return;
 		const du = (e.clientX - d.x) / pageWidth;
 		const dv = (e.clientY - d.y) / pageHeight;
-		if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) return;
-		d.moved = true;
+		if (!d.to && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) return;
 		const f = d.from;
-		if (d.mode === "move")
-			onChange({
-				x: Math.min(1 - f.w, Math.max(0, f.x + du)),
-				y: Math.min(1 - f.h, Math.max(0, f.y + dv)),
-			});
-		else {
+		if (d.mode === "move") {
+			const x = Math.min(1 - f.w, Math.max(0, f.x + du));
+			const y = Math.min(1 - f.h, Math.max(0, f.y + dv));
+			d.to = { x, y };
+			show(
+				`translate(${(x - f.x) * pageWidth}px, ${(y - f.y) * pageHeight}px)`,
+				1,
+			);
+		} else {
 			// Larger or smaller, keeping its shape.
 			const grow = Math.max(
 				0.2,
 				Math.min((f.w + du) / f.w, (1 - f.x) / f.w, (1 - f.y) / f.h),
 			);
-			onChange({ w: f.w * grow, h: f.h * grow });
+			d.to = { w: f.w * grow, h: f.h * grow };
+			show(`scale(${grow})`, grow);
 		}
 	};
 	const end = (e: React.PointerEvent) => {
@@ -2303,11 +2573,11 @@ function PlacedItem({
 			return;
 		}
 		const d = drag.current;
-		drag.current = null;
+		drop();
 		// A tap on placed text edits it.
 		if (
 			d &&
-			!d.moved &&
+			!d.to &&
 			d.mode === "move" &&
 			(item.kind === "text" || item.kind === "date")
 		)
@@ -2431,16 +2701,18 @@ function PlacedItem({
 			)}
 			{selected && (
 				<>
-					<button
-						type="button"
-						className={s.itemRemove}
-						aria-label={t("Remove")}
-						onPointerDown={(e) => e.stopPropagation()}
-						onClick={onRemove}
-						data-testid="fill-item-remove"
-					>
-						<Trash2 size={14} />
-					</button>
+					{!bare && (
+						<button
+							type="button"
+							className={s.itemRemove}
+							aria-label={t("Remove")}
+							onPointerDown={(e) => e.stopPropagation()}
+							onClick={onRemove}
+							data-testid="fill-item-remove"
+						>
+							<Trash2 size={14} />
+						</button>
+					)}
 					{!fixed && (
 						<span
 							className={s.itemSize}

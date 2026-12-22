@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
-import { boot, openFixture } from "./helpers";
+import { boot, longPdf, openFixture } from "./helpers";
 
 test("empty Home explains what the app opens", async ({ page }) => {
 	await boot(page);
@@ -40,11 +40,60 @@ test("a phone's Open file covers nothing on Home", async ({ page }) => {
 		await expect(page.getByTestId("empty-state")).toBeVisible();
 		expect(await covered()).toEqual([]);
 	}
-	// With files to scroll past, it floats at the foot again.
+	// With files to scroll past, it has a bar of its own under the list.
 	await openFixture(page, "sample.pdf");
 	await page.getByTestId("viewer-back").click();
 	await expect(page.getByTestId("recent").first()).toBeVisible();
-	await expect(page.getByTestId("open-file")).toHaveCSS("position", "fixed");
+	await expect(page.getByTestId("open-file")).toBeInViewport({ ratio: 1 });
+	expect(
+		await page.evaluate(() => {
+			const button = document.querySelector("[data-testid=open-file]");
+			const list = document.querySelector("[data-testid=home] main");
+			if (!button || !list) return false;
+			return (
+				!list.contains(button) &&
+				list.getBoundingClientRect().bottom <=
+					button.getBoundingClientRect().top
+			);
+		}),
+	).toBe(true);
+});
+
+test("Home shows the last file at once, on a small phone and on its side", async ({
+	page,
+}) => {
+	await boot(page);
+	await openFixture(page, "sample.pdf");
+	await page.getByTestId("viewer-back").click();
+	for (const size of [
+		{ width: 320, height: 640 },
+		{ width: 812, height: 375 },
+	]) {
+		await page.setViewportSize(size);
+		// Not 1: the browser rounds the list's clip by part of a pixel.
+		await expect(page.getByTestId("recent").first()).toBeInViewport({
+			ratio: 0.98,
+		});
+		await expect(page.getByTestId("home-tool-sign")).toBeInViewport();
+	}
+});
+
+test("Home finds a tool by the word a person has for it", async ({ page }) => {
+	await boot(page);
+	await openFixture(page, "sample.pdf");
+	await page.getByTestId("viewer-back").click();
+	const field = page.getByTestId("home").getByRole("searchbox");
+	await field.fill("shrink");
+	await expect(page.getByTestId("found-compress")).toBeVisible();
+	await field.fill("zzzz");
+	await expect(page.getByText("Nothing matches “zzzz”.")).toBeInViewport({
+		ratio: 1,
+	});
+	await field.fill("combine");
+	await page.getByTestId("found-merge").click();
+	await expect(page.getByTestId("tools").locator("h1")).toHaveText(
+		"Merge PDFs",
+	);
 });
 
 test("recents survive a reload and reopen", async ({ page }) => {
@@ -172,7 +221,8 @@ test("closing find gives the focus back to the Find button", async ({
 	]) {
 		await openFixture(page, fixture);
 		const button = page.getByTestId(id);
-		await expect(button).toBeVisible({ timeout: 20_000 });
+		// It shows, disabled, while the document is still being read.
+		await expect(button).toBeEnabled({ timeout: 20_000 });
 		// Esc closes the bar; the focus is not dropped on the page body.
 		await button.focus();
 		await page.keyboard.press("Enter");
@@ -288,7 +338,18 @@ test("first run: a playful welcome that can restyle the app", async ({
 	await page.goto("/");
 	const welcome = page.getByTestId("onboarding");
 	await expect(welcome).toBeVisible();
-	for (let i = 0; i < 3; i++) await page.getByTestId("onboarding-next").click();
+	// Three slides, and the privacy promise on each of them.
+	await expect(welcome.getByRole("tab")).toHaveCount(3);
+	for (let i = 0; i < 2; i++) {
+		await expect(welcome.getByRole("tab").nth(i)).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await expect(
+			welcome.getByText("Your files never leave your device"),
+		).toBeVisible();
+		await page.getByTestId("onboarding-next").click();
+	}
 	await page.getByTestId("theme-sepia").click();
 	await expect(page.locator("html")).toHaveAttribute("data-theme", "sepia");
 	await page.getByTestId("onboarding-next").click();
@@ -298,6 +359,97 @@ test("first run: a playful welcome that can restyle the app", async ({
 	await expect(page.getByTestId("home")).toBeVisible();
 	await expect(page.getByTestId("onboarding")).toHaveCount(0);
 	await expect(page.locator("html")).toHaveAttribute("data-theme", "sepia");
+});
+
+test("the welcome ends in a first file, and its words never wait on an animation", async ({
+	page,
+}) => {
+	await page.goto("/?desktop");
+	const welcome = page.getByTestId("onboarding");
+	await expect(welcome).toBeVisible();
+	// Android WebView can hold an animation at its first frame: what is
+	// said must be there in that frame too.
+	const shown = await page.evaluate(() => {
+		for (const one of document.getAnimations()) {
+			one.pause();
+			one.currentTime = 0;
+		}
+		const root = document.querySelector("[data-testid=onboarding]");
+		return [...(root?.querySelectorAll("*") ?? [])].every(
+			(el) => getComputedStyle(el).opacity === "1" || !el.textContent,
+		);
+	});
+	expect(shown).toBe(true);
+	// The arrows step through it; Back steps back.
+	await page.keyboard.press("ArrowRight");
+	await page.keyboard.press("ArrowRight");
+	await expect(welcome.getByRole("tab").nth(2)).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await page.goBack();
+	await expect(welcome.getByRole("tab").nth(1)).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await page.getByTestId("onboarding-next").click();
+	const asked = page.waitForEvent("filechooser");
+	await page.getByTestId("onboarding-open").click();
+	await asked;
+	await expect(welcome).toHaveCount(0);
+	await page.reload();
+	await expect(page.getByTestId("home")).toBeVisible();
+	await expect(welcome).toHaveCount(0);
+});
+
+test("the welcome fits small, sideways, tall and wide screens", async ({
+	page,
+}) => {
+	await page.goto("/");
+	const welcome = page.getByTestId("onboarding");
+	await expect(welcome).toBeVisible();
+	const sizes = [
+		[320, 480],
+		[360, 640],
+		[568, 320],
+		[740, 360],
+		[890, 410],
+		[800, 1200],
+		[1920, 1080],
+	];
+	for (let slide = 0; slide < 3; slide++) {
+		for (const [width, height] of sizes) {
+			await page.setViewportSize({ width, height });
+			const next = page.getByTestId("onboarding-next");
+			await expect(next).toBeInViewport({ ratio: 1 });
+			await expect(
+				welcome.getByText("Your files never leave your device"),
+			).toBeInViewport({ ratio: 1 });
+			// The step marker: evenly spaced, and in the middle.
+			const marks = await welcome
+				.getByRole("tab")
+				.evaluateAll((all) =>
+					all.map((el) => el.getBoundingClientRect().x + el.clientWidth / 2),
+				);
+			expect(marks[1] - marks[0]).toBeCloseTo(marks[2] - marks[1], 1);
+			expect(Math.abs(marks[1] - width / 2)).toBeLessThan(2);
+			// The picture and the words do not run into each other.
+			const apart = await welcome.evaluate((root) => {
+				const title = [...root.querySelectorAll("h1")].find(
+					(el) => getComputedStyle(el).visibility === "visible",
+				);
+				const art =
+					root.querySelector("[role=radiogroup]") ??
+					root.querySelector("svg[viewBox='0 0 360 300']");
+				if (!title || !art) return false;
+				const a = art.getBoundingClientRect();
+				const b = title.getBoundingClientRect();
+				return a.bottom <= b.top + 1 || a.right <= b.left + 1;
+			});
+			expect(apart, `slide ${slide + 1} at ${width}x${height}`).toBe(true);
+		}
+		if (slide < 2) await page.getByTestId("onboarding-next").click();
+	}
 });
 
 test("skip leaves the welcome immediately", async ({ page }) => {
@@ -625,5 +777,109 @@ test.describe("a file another app opened with Paperwren (#83)", () => {
 				)) ?? "[]",
 			),
 		).toEqual([]);
+	});
+});
+
+test.describe("where the reader stopped (#139)", () => {
+	/** Another app hands over a document; `lasting` when Android lets
+	 * Paperwren open it again later. */
+	const deliver = (page: Page, uri: string, text: string, lasting: boolean) =>
+		page.evaluate(
+			({ uri, text, lasting }) => {
+				const w = window as unknown as {
+					__paperwrenTestCopies: Record<string, Blob>;
+					__paperwrenOpenFile: (
+						path: string,
+						name: string,
+						size: number,
+						caller: string | null,
+						persisted?: boolean,
+					) => boolean;
+				};
+				w.__paperwrenTestCopies ??= {};
+				w.__paperwrenTestCopies[uri] = new Blob([text]);
+				w.__paperwrenOpenFile(uri, "long.pdf", 100, null, lasting);
+			},
+			{ uri, text, lasting },
+		);
+	const on = (page: Page, n: number, of = 40) =>
+		expect(page.getByTestId("pdf-page")).toHaveText(`${n} / ${of}`, {
+			timeout: 20_000,
+		});
+	const goTo = (page: Page, n: number) =>
+		page
+			.locator(`.pdfViewer .page[data-page-number="${n}"]`)
+			.evaluate((el) => el.scrollIntoView());
+	const leave = async (page: Page) => {
+		await page.evaluate(() => window.__paperwrenHandleBack?.());
+		await expect(page.locator(".pdfViewer")).toHaveCount(0);
+	};
+	const kept = (page: Page) =>
+		page.evaluate(() => localStorage.getItem("paperwren.places_v1"));
+
+	test("a file another app lent for one visit opens where it was left", async ({
+		page,
+	}) => {
+		await boot(page);
+		await deliver(page, "content://chat/1", longPdf(40), false);
+		await on(page, 1);
+		await goTo(page, 25);
+		await on(page, 25);
+		await page.waitForTimeout(600);
+		await leave(page);
+		await expect.poll(() => kept(page)).toContain('"page":25');
+		// Which file it was is not said, and it is not listed.
+		expect(await kept(page)).not.toMatch(/long|chat|content/);
+		await expect(page.getByTestId("recent")).toHaveCount(0);
+
+		// After a restart, and under another address.
+		await page.reload();
+		await expect(page.getByTestId("home")).toBeVisible();
+		await deliver(page, "content://files/2", longPdf(40), false);
+		await on(page, 25);
+		await leave(page);
+		// Another document at the address it had opens at its start.
+		await deliver(page, "content://files/2", longPdf(41), false);
+		await on(page, 1, 41);
+		await leave(page);
+
+		// It goes with the recent files, though none is listed.
+		await page.getByTestId("open-settings").click();
+		await page.getByTestId("clear-recents").click();
+		await expect.poll(() => kept(page)).toBe("{}");
+	});
+
+	test("a screen that changes size while a file opens does not lose the place", async ({
+		page,
+	}) => {
+		await boot(page);
+		await deliver(page, "content://files/3", longPdf(40), true);
+		await on(page, 1);
+		await goTo(page, 25);
+		await on(page, 25);
+		await page.waitForTimeout(600);
+		await leave(page);
+		const size = page.viewportSize() ?? { width: 412, height: 800 };
+		await deliver(page, "content://files/3", longPdf(40), true);
+		await page.locator(".pdfViewer").waitFor({ state: "attached" });
+		await page.setViewportSize({ ...size, height: size.height - 60 });
+		await on(page, 25);
+		// The resize settles a moment later: it must not turn back then.
+		await page.waitForTimeout(800);
+		await on(page, 25);
+	});
+
+	test("a file left at once after a scroll opens there", async ({ page }) => {
+		await boot(page);
+		await deliver(page, "content://files/4", longPdf(40), true);
+		await on(page, 1);
+		// The bars that come in with a document resize it first; a scroll
+		// inside that moment is not taken for the reader's.
+		await page.waitForTimeout(600);
+		await goTo(page, 25);
+		await on(page, 25);
+		await leave(page);
+		await deliver(page, "content://files/4", longPdf(40), true);
+		await on(page, 25);
 	});
 });

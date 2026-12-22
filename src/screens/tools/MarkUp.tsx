@@ -6,6 +6,7 @@ import {
 	PEN_COLORS,
 	newMarkId,
 } from "@/lib/docMarks";
+import { isDesktop } from "@/lib/env";
 import { copyName } from "@/lib/fileName";
 import { fitWhenSettled } from "@/lib/fullscreen";
 import { t } from "@/lib/i18n";
@@ -25,6 +26,7 @@ import {
 	textHeight,
 	textPicture,
 } from "@/lib/textBox";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import { whole } from "@/screens/viewer/pdfCrop";
 import type { MarkStore } from "@/screens/viewer/useDocMarks";
 import { useLeaveGuard } from "@/state/leave";
@@ -97,6 +99,9 @@ type Writing = {
 	text: string;
 };
 
+/** A phone, upright or on its side: one bar at the top holds the way
+ * out, Undo, Redo and Save, so the page gets the foot of the screen. */
+const SMALL = "(max-width: 520px), (max-height: 480px)";
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
 /** Shorter than this on screen, a measuring line is a slip. */
@@ -142,6 +147,8 @@ export function MarkUp({
 	onClose: () => void;
 	onSaved?: (saved: SavedFile, size?: number) => void;
 }) {
+	const small = useMediaQuery(SMALL);
+	const compact = small && !isDesktop;
 	const items = store.list;
 	const marks = useRef(items);
 	marks.current = items;
@@ -751,12 +758,64 @@ export function MarkUp({
 			? (textBetween(lines.current, live.from, live.to)?.boxes ?? [])
 			: [];
 
+	const steps = (
+		<>
+			<IconButton
+				label={t("Undo")}
+				disabled={!store.canUndo}
+				onClick={store.undo}
+				data-testid="mark-undo"
+			>
+				<Undo2 size={18} className="pw-flip" />
+			</IconButton>
+			<IconButton
+				label={t("Redo")}
+				disabled={!store.canRedo}
+				onClick={store.redo}
+				data-testid="mark-redo"
+			>
+				<Redo2 size={18} className="pw-flip" />
+			</IconButton>
+		</>
+	);
+	const zoomer = (
+		<>
+			<IconButton
+				label={t("Zoom out")}
+				disabled={zoom <= MIN_ZOOM}
+				onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.25))}
+			>
+				<Minus size={18} />
+			</IconButton>
+			<span>{Math.round(zoom * 100)}%</span>
+			<IconButton
+				label={t("Zoom in")}
+				disabled={zoom >= MAX_ZOOM}
+				onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.25))}
+			>
+				<Plus size={18} />
+			</IconButton>
+		</>
+	);
+	const saveButton = (
+		<Button
+			variant="secondary"
+			onClick={() => setSaving("ask")}
+			disabled={!items.length || saving === "busy"}
+			aria-busy={saving === "busy" || undefined}
+			data-testid="mark-save"
+		>
+			{t("Save a copy")}
+		</Button>
+	);
+
 	return createPortal(
 		<div
 			ref={editor}
 			tabIndex={-1}
 			className={`${s.fill} ${s.markFill}`}
 			data-can-mark=""
+			data-compact={compact || undefined}
 			// biome-ignore lint/a11y/useSemanticElements: a full-screen surface, not a native dialog
 			role="dialog"
 			aria-modal="true"
@@ -772,10 +831,18 @@ export function MarkUp({
 				>
 					<ArrowLeft size={22} className="pw-flip" />
 				</IconButton>
-				<div className={s.fillTitle} title={name}>
-					<strong>{t("Mark up")}</strong>
-					<span dir="auto">{name}</span>
-				</div>
+				{compact ? (
+					// The arrow leaves, as Done does: marks need no saving to stay.
+					<div className={s.markBar} data-testid="mark-actions">
+						{steps}
+						{saveButton}
+					</div>
+				) : (
+					<div className={s.fillTitle} title={name}>
+						<strong>{t("Mark up")}</strong>
+						<span dir="auto">{name}</span>
+					</div>
+				)}
 			</header>
 			<div
 				className={`${s.toolbar} ${s.markTools}`}
@@ -797,61 +864,26 @@ export function MarkUp({
 					</button>
 				))}
 			</div>
-			<div className={s.fillActions} data-testid="mark-actions">
-				<div
-					className={`${s.zoom} ${s.markZoom}`}
-					role="toolbar"
-					aria-label={t("Tools")}
-				>
-					<IconButton
-						label={t("Undo")}
-						disabled={!store.canUndo}
-						onClick={store.undo}
-						data-testid="mark-undo"
+			{!compact && (
+				<div className={s.fillActions} data-testid="mark-actions">
+					<div
+						className={`${s.zoom} ${s.markZoom}`}
+						role="toolbar"
+						aria-label={t("Tools")}
 					>
-						<Undo2 size={18} className="pw-flip" />
-					</IconButton>
-					<IconButton
-						label={t("Redo")}
-						disabled={!store.canRedo}
-						onClick={store.redo}
-						data-testid="mark-redo"
+						{steps}
+						{zoomer}
+					</div>
+					{saveButton}
+					<Button
+						onClick={close}
+						disabled={saving === "busy"}
+						data-testid="mark-done"
 					>
-						<Redo2 size={18} className="pw-flip" />
-					</IconButton>
-					<IconButton
-						label={t("Zoom out")}
-						disabled={zoom <= MIN_ZOOM}
-						onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.25))}
-					>
-						<Minus size={18} />
-					</IconButton>
-					<span>{Math.round(zoom * 100)}%</span>
-					<IconButton
-						label={t("Zoom in")}
-						disabled={zoom >= MAX_ZOOM}
-						onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.25))}
-					>
-						<Plus size={18} />
-					</IconButton>
+						{t("Done")}
+					</Button>
 				</div>
-				<Button
-					variant="secondary"
-					onClick={() => setSaving("ask")}
-					disabled={!items.length || saving === "busy"}
-					aria-busy={saving === "busy" || undefined}
-					data-testid="mark-save"
-				>
-					{t("Save a copy")}
-				</Button>
-				<Button
-					onClick={close}
-					disabled={saving === "busy"}
-					data-testid="mark-done"
-				>
-					{t("Done")}
-				</Button>
-			</div>
+			)}
 
 			{/* Classes, not :has(), say what the bar holds: a WebView older
 			 * than Chrome 105 has no :has(). */}
@@ -868,6 +900,7 @@ export function MarkUp({
 				<p aria-live="polite" data-testid="mark-hint">
 					{hint}
 				</p>
+				{compact && tool === "move" && <div className={s.zoom}>{zoomer}</div>}
 				{colors && (
 					<div
 						className={s.swatches}

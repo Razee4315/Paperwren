@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
-import { boot, longPdf, openFixture } from "./helpers";
+import { boot, longPdf, openFixture, openPageView } from "./helpers";
 
 /** The colour at the middle of the first copied picture of a PDF page. */
 const pictureMiddle = (page: Page) =>
@@ -91,7 +91,7 @@ test.describe("on a desktop", () => {
 		await expect(page.getByTestId("pdf-page-field")).toHaveValue("1", {
 			timeout: 20_000,
 		});
-		await page.getByTestId("file-more").click();
+		await openPageView(page);
 		await page.getByTestId("pdf-spread").click();
 		const paired = () =>
 			page
@@ -435,20 +435,20 @@ test.describe("PDF pages on a desktop", () => {
 		await expect(field).toHaveValue("2");
 
 		// Two pages at a time, then the first on its own as a cover.
-		await page.getByTestId("file-more").click();
+		await openPageView(page);
 		await page.getByTestId("pdf-spread").click();
 		await page.keyboard.press("Home");
 		await expect(field).toHaveValue("1");
 		await page.keyboard.press("ArrowRight");
 		await expect(field).toHaveValue("3");
-		await page.getByTestId("file-more").click();
+		await openPageView(page);
 		await page.getByTestId("pdf-cover").click();
 		await page.keyboard.press("Home");
 		await page.keyboard.press("ArrowRight");
 		await expect(field).toHaveValue("2");
 
 		// Alt+Left after a link, Alt+Right to return; Ctrl+W still closes.
-		await page.getByTestId("file-more").click();
+		await openPageView(page);
 		await page.getByTestId("pdf-spread").click();
 		await page.getByTestId("file-more").click();
 		await page.getByTestId("pdf-page-view").click();
@@ -553,6 +553,8 @@ test.describe("find, as a reader means it", () => {
 		});
 		await page.getByTestId("find-case").click();
 		await expect(page.getByTestId("find-count")).toHaveText("No results");
+		// Find stands where Back was: closing it brings the bar again.
+		await page.getByRole("button", { name: "Close find" }).click();
 		await page.getByTestId("viewer-back").click();
 
 		await openFixture(page, "sample.txt");
@@ -563,6 +565,7 @@ test.describe("find, as a reader means it", () => {
 		await expect(page.getByTestId("find-count")).toHaveText("No results");
 		await page.getByTestId("find-input").fill("fixture");
 		await expect(page.getByTestId("find-count")).toHaveText("1 of 1");
+		await page.getByRole("button", { name: "Close find" }).click();
 		await page.getByTestId("viewer-back").click();
 
 		await openFixture(page, "sample.xlsx");
@@ -591,7 +594,7 @@ test("crop margins fills the screen with text, cuts nothing and is remembered", 
 			.evaluate((el) => el.getBoundingClientRect().height);
 	await expect.poll(lineHeight).toBeGreaterThan(0);
 	const before = await lineHeight();
-	await page.getByTestId("file-more").click();
+	await openPageView(page);
 	await page.getByTestId("pdf-crop").click();
 	// The text grows to fill the width the margins took.
 	await expect.poll(lineHeight).toBeGreaterThan(before * 1.5);
@@ -618,7 +621,7 @@ test("crop margins fills the screen with text, cuts nothing and is remembered", 
 	await page.getByTestId("recent").first().getByRole("button").first().click();
 	await expect(counter).toHaveText("1 / 4", { timeout: 20_000 });
 	await expect.poll(lineHeight).toBeGreaterThan(before * 1.5);
-	await page.getByTestId("file-more").click();
+	await openPageView(page);
 	await expect(page.getByTestId("pdf-crop")).toHaveAttribute(
 		"aria-pressed",
 		"true",
@@ -634,7 +637,7 @@ test("crop by hand: a box for odd pages, another for even pages, remembered", as
 		timeout: 20_000,
 	});
 	const openCrop = async () => {
-		await page.getByTestId("file-more").click();
+		await openPageView(page);
 		await page.getByTestId("pdf-crop-hand").click();
 		await expect(page.getByTestId("crop-handle-7")).toBeVisible({
 			timeout: 20_000,
@@ -705,7 +708,7 @@ test("crop by hand: a box for odd pages, another for even pages, remembered", as
 	await expect(page.getByTestId("pdf-page")).toHaveText(/\/ 4/, {
 		timeout: 20_000,
 	});
-	await page.getByTestId("file-more").click();
+	await openPageView(page);
 	await expect(page.getByTestId("pdf-crop")).toHaveAttribute(
 		"aria-pressed",
 		"true",
@@ -2508,7 +2511,7 @@ test("save a cropped copy matches the screen and leaves the opened file unchange
 	await expect(page.getByTestId("pdf-page")).toHaveText("1 / 4", {
 		timeout: 20_000,
 	});
-	await page.getByTestId("file-more").click();
+	await openPageView(page);
 	await page.getByTestId("pdf-crop-hand").click();
 	await expect(page.getByTestId("crop-handle-7")).toBeVisible({
 		timeout: 20_000,

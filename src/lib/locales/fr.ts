@@ -82,8 +82,6 @@ export const fr: Table = {
 		"Rapide, privé et hors ligne. Tout ce que vous ouvrez apparaît ici.",
 	"No ads · no accounts · no tracking": "Sans pub · sans compte · sans pistage",
 	"Browse a folder": "Parcourir un dossier",
-	"Search your files": "Rechercher dans vos fichiers",
-	"Search recent files": "Rechercher dans les fichiers récents",
 	"Clear search": "Effacer la recherche",
 	"Filter by type": "Filtrer par type",
 	"Nothing matches “{query}”.": "Rien ne correspond à “{query}”.",
@@ -114,14 +112,10 @@ export const fr: Table = {
 	"No documents in this folder.": "Aucun document dans ce dossier.",
 	"No files of this type here.": "Aucun fichier de ce type ici.",
 	"Showing the first {n} documents.": "Affichage des {n} premiers documents.",
-	Offline: "Hors ligne",
-	"No accounts": "Sans compte",
-	"No ads": "Sans publicité",
 	"Meet Paperwren": "Voici Paperwren",
 	"Opens everything": "Ouvre tout",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, livres EPUB, BD, images et texte. Même les anciens fichiers .doc et .ppt.",
-	"Private by design": "Privé par nature",
 	"Pick a look": "Choisissez un style",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"Papier, Sable ou Encre, tous doux pour les yeux. Changez-le à tout moment dans les Réglages.",
@@ -294,8 +288,6 @@ export const fr: Table = {
 		"Documents, livres, images et fichiers texte",
 	"Open a document": "Ouvrir un document",
 	"Choose a folder to browse": "Choisissez un dossier à parcourir",
-	"The small, quiet way to open every document on your device.":
-		"La façon simple et discrète d'ouvrir tous les documents sur votre appareil.",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"Pas d'internet, pas de compte, pas de publicité. Vos fichiers ne quittent jamais votre appareil.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -784,10 +776,7 @@ export const fr: Table = {
 	"Your original files stay unchanged.":
 		"Vos fichiers d’origine restent inchangés.",
 	"Reset pages": "Réinitialiser les pages",
-	"A little help with your paperwork": "Un coup de main pour vos documents",
 	"What would you like to do?": "Que souhaitez-vous faire ?",
-	"Choose a tool below. We'll guide you through it.":
-		"Choisissez un outil. Nous vous guiderons pas à pas.",
 	"Private. On your device.": "En privé. Sur votre appareil.",
 	"Forms made simple": "Les formulaires en toute simplicité",
 	"Arrange your pages": "Organisez vos pages",
@@ -1225,7 +1214,6 @@ export const fr: Table = {
 		"Le moteur web de ce téléphone (Android System WebView) n'est pas à jour, ce fichier n'a donc pas pu être affiché. Mettez-le à jour depuis votre boutique d'applications (sur les téléphones Huawei, mettez à jour Huawei WebView dans AppGallery), puis réessayez.",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"Le moteur web de ce téléphone n'est pas à jour. Mettez à jour Android System WebView (Huawei WebView sur les téléphones Huawei), puis réessayez.",
-	"Place another": "En placer un autre",
 	"File in use": "Fichier en cours d'utilisation",
 	"Unavailable · click to locate": "Indisponible · cliquez pour le retrouver",
 	"Nothing to crop on these pages": "Rien à rogner sur ces pages",
@@ -1629,4 +1617,42 @@ export const fr: Table = {
 	"Reading pen": "Stylo de lecture",
 	"Ink fades and is never saved":
 		"L'encre s'efface et n'est jamais enregistrée",
+	"Search files and tools": "Rechercher fichiers et outils",
+	"Print a file": "Imprimer un fichier",
+	"Open the file, then choose Print in its menu":
+		"Ouvrez le fichier, puis choisissez Imprimer dans son menu",
+	"sign signature signing fill form initials date":
+		"signature signer remplir formulaire initiales paraphe date",
+	"scan scanner camera photo paper receipt":
+		"scanner scan numériser appareil photo papier reçu",
+	"highlight draw write annotate comment underline marker":
+		"surligner souligner dessiner écrire annoter commentaire",
+	"shrink smaller reduce compress size email":
+		"réduire petit plus léger compresser taille poids e-mail",
+	"copy text extract words recognize handwriting ocr":
+		"copier texte extraire mots reconnaître reconnaissance",
+	"join combine merge put together one file add":
+		"joindre réunir assembler combiner fusionner un seul fichier ajouter",
+	"rotate turn reorder move delete remove pages":
+		"pivoter tourner réordonner déplacer supprimer enlever pages",
+	"split separate cut divide extract save pages":
+		"diviser séparer couper découper extraire pages",
+	"photo picture image jpg jpeg png convert": "photo image convertir",
+	"number numbering count pages": "numéro numéroter numérotation",
+	"stamp draft confidential logo": "tampon brouillon confidentiel logo",
+	"lock protect encrypt secure password":
+		"verrouiller protéger chiffrer mot de passe sécuriser",
+	"unlock decrypt password": "déverrouiller déchiffrer mot de passe",
+	"print printer printing": "imprimer imprimante impression",
+	"note write memo list": "note écrire mémo liste",
+	"In this document": "Dans ce document",
+	"Sign, scan and mark up": "Signez, numérisez, annotez",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"Remplissez un formulaire et signez-le. Transformez le papier en PDF net avec l'appareil photo. Surlignez des mots et ajoutez des notes.",
+	Sign: "Signer",
+	Change: "Changer",
+	"Drag it into place, or tap where it should go.":
+		"Faites-le glisser à sa place ou touchez l'endroit voulu.",
+	"Drag to move, pull the corner to resize.":
+		"Glissez pour déplacer, tirez le coin pour la taille.",
 };

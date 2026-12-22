@@ -1,7 +1,7 @@
 import { t } from "@/lib/i18n";
 import { IconButton, ownsKeys } from "@/ui";
 import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import s from "./ReadingPen.module.css";
 
 /**
@@ -30,7 +30,19 @@ const INK_WIDTH = [3, 16];
 const INK_ALPHA = [0.9, 1];
 
 /** The ink chosen last, while the app is open. Not stored. */
-let lastInk: Ink = 0;
+let ink: Ink = 0;
+const inkWatchers = new Set<() => void>();
+function setInk(next: Ink) {
+	ink = next;
+	for (const then of inkWatchers) then();
+}
+function onInkChange(then: () => void) {
+	inkWatchers.add(then);
+	return () => {
+		inkWatchers.delete(then);
+	};
+}
+const readInk = () => ink;
 
 export function ReadingPen({
 	container,
@@ -45,9 +57,6 @@ export function ReadingPen({
 	onClose: () => void;
 }) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
-	const [ink, setInk] = useState<Ink>(lastInk);
-	const inkRef = useRef(ink);
-	inkRef.current = ink;
 	const clearRef = useRef(() => {});
 	const closeRef = useRef(onClose);
 	closeRef.current = onClose;
@@ -193,7 +202,7 @@ export function ReadingPen({
 			const box = container.getBoundingClientRect();
 			left = box.left;
 			top = box.top;
-			const k = inkRef.current;
+			const k = ink;
 			colours[k] = getComputedStyle(canvas)
 				.getPropertyValue(INK_TOKEN[k])
 				.trim();
@@ -308,48 +317,50 @@ export function ReadingPen({
 		return () => window.removeEventListener("keydown", onKey, true);
 	}, []);
 
+	return <canvas ref={canvasRef} className={s.ink} />;
+}
+
+/** The pen's own controls, for the viewer's bar (Shell, `tool`): over
+ * the page they covered lines a finger that draws could not scroll out. */
+export function PenTools({ onClose }: { onClose: () => void }) {
+	const now = useSyncExternalStore(onInkChange, readInk);
 	const inks: Array<[Ink, string]> = [
 		[0, t("Pen")],
 		[1, t("Marker")],
 	];
 	return (
-		<>
-			<canvas ref={canvasRef} className={s.ink} />
-			<div
-				className={s.bar}
-				role="toolbar"
-				aria-label={t("Reading pen")}
-				data-testid="reading-pen-bar"
-			>
-				<div className={s.inks} role="radiogroup" aria-label={t("Ink")}>
-					{inks.map(([value, label]) => (
-						<button
-							key={value}
-							type="button"
-							// biome-ignore lint/a11y/useSemanticElements: a pair of buttons with radio semantics, as the inks in Mark up
-							role="radio"
-							aria-checked={ink === value}
-							className={s.inkChoice}
-							onClick={() => {
-								lastInk = value;
-								setInk(value);
-							}}
-							data-testid={`reading-pen-ink-${value}`}
-						>
-							<span className={s.sample} data-ink={value} aria-hidden="true" />
-							{label}
-						</button>
-					))}
-				</div>
-				<span className={s.hint}>{t("Ink fades and is never saved")}</span>
-				<IconButton
-					label={t("Close")}
-					onClick={onClose}
-					data-testid="reading-pen-close"
-				>
-					<X size={16} />
-				</IconButton>
+		<div
+			className={s.bar}
+			role="toolbar"
+			aria-label={t("Reading pen")}
+			data-testid="reading-pen-bar"
+		>
+			<div className={s.inks} role="radiogroup" aria-label={t("Ink")}>
+				{inks.map(([value, label]) => (
+					<button
+						key={value}
+						type="button"
+						// biome-ignore lint/a11y/useSemanticElements: a pair of buttons with radio semantics, as the inks in Mark up
+						role="radio"
+						aria-checked={now === value}
+						aria-label={label}
+						title={label}
+						className={s.inkChoice}
+						onClick={() => setInk(value)}
+						data-testid={`reading-pen-ink-${value}`}
+					>
+						<span className={s.sample} data-ink={value} aria-hidden="true" />
+						<span className={s.inkName}>{label}</span>
+					</button>
+				))}
 			</div>
-		</>
+			<IconButton
+				label={t("Close")}
+				onClick={onClose}
+				data-testid="reading-pen-close"
+			>
+				<X size={18} />
+			</IconButton>
+		</div>
 	);
 }

@@ -1,118 +1,88 @@
-import type { FileFormat } from "@/lib/formats";
 import { isRtl, msg, t } from "@/lib/i18n";
 import { useBackClose } from "@/state/navigation";
 import { useSettings } from "@/state/settings";
-import { FileIcon, ThemePicker, Wren } from "@/ui";
+import { ThemePicker, Wren } from "@/ui";
 import { useModalFocus } from "@/ui/Overlay";
-import { ArrowRight, Check, CloudOff, Lock, UserX } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight, FolderOpen, Lock } from "lucide-react";
+import {
+	type CSSProperties,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import s from "./Onboarding.module.css";
+import { FilesScene, WorkScene } from "./Scenes";
 
-const GRID: FileFormat[] = [
-	"pdf",
-	"docx",
-	"xlsx",
-	"pptx",
-	"odt",
-	"csv",
-	"md",
-	"txt",
-];
-
-function HelloScene() {
-	return (
-		<div className={s.disc}>
-			<Wren size={168} />
-		</div>
-	);
-}
-
-function FormatsScene() {
-	return (
-		<div className={s.grid}>
-			{GRID.map((f) => (
-				<span key={f} className={s.cell}>
-					<FileIcon format={f} size={44} />
-				</span>
-			))}
-		</div>
-	);
-}
-
-function PrivacyScene() {
-	return (
-		<div className={s.privacy}>
-			<div className={s.disc}>
-				<span className={s.lock}>
-					<Lock size={64} strokeWidth={1.75} />
-				</span>
-			</div>
-			<ul className={s.tags}>
-				<li>
-					<CloudOff size={16} /> {t("Offline")}
-				</li>
-				<li>
-					<UserX size={16} /> {t("No accounts")}
-				</li>
-				<li>
-					<Check size={16} /> {t("No ads")}
-				</li>
-			</ul>
-		</div>
-	);
-}
-
-function CustomizeScene() {
+/** The looks themselves, with the wren on the frame. */
+function LookScene() {
 	const { settings, update } = useSettings();
 	return (
-		<div className={s.panel}>
-			<ThemePicker
-				value={settings.theme}
-				onChange={(v) => update("theme", v)}
-			/>
+		<div className={s.look}>
+			<span className={s.perch} aria-hidden="true">
+				<Wren size={64} />
+			</span>
+			<div className={s.panel}>
+				<ThemePicker
+					value={settings.theme}
+					onChange={(v) => update("theme", v)}
+				/>
+			</div>
 		</div>
 	);
 }
 
 const STEPS = [
 	{
-		title: msg("Meet Paperwren"),
-		body: msg("The small, quiet way to open every document on your device."),
-		Scene: HelloScene,
-	},
-	{
 		title: msg("Opens everything"),
 		body: msg(
 			"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.",
 		),
-		Scene: FormatsScene,
+		Scene: FilesScene,
 	},
 	{
-		title: msg("Private by design"),
+		title: msg("Sign, scan and mark up"),
 		body: msg(
-			"No internet, no accounts, no ads. Your files never leave your device.",
+			"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.",
 		),
-		Scene: PrivacyScene,
+		Scene: WorkScene,
 	},
 	{
 		title: msg("Pick a look"),
 		body: msg(
 			"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.",
 		),
-		Scene: CustomizeScene,
+		Scene: LookScene,
 	},
 ];
 
-/** First-run welcome. Swipe, tap Next, or skip; Back steps back. */
-export default function Onboarding({ onDone }: { onDone: () => void }) {
+/** First-run welcome, three slides. Swipe, tap Next, or skip; Back steps
+ * back. The last one ends in the first file, or just in the app. */
+export default function Onboarding({
+	onDone,
+	onOpenFile,
+}: {
+	onDone: () => void;
+	/** The welcome is over, and a first file is wanted. */
+	onOpenFile: () => void;
+}) {
 	const [step, setStep] = useState(0);
+	// The side the next slide comes in from: 1 the far end of the line, -1
+	// its start, 0 none (the first one is simply there).
+	const [from, setFrom] = useState(0);
 	const drag = useRef<{ x: number; y: number } | null>(null);
 	const last = step === STEPS.length - 1;
 
-	const go = useCallback((to: number) => {
-		setStep(Math.max(0, Math.min(STEPS.length - 1, to)));
-	}, []);
+	const go = useCallback(
+		(to: number) => {
+			const next = Math.max(0, Math.min(STEPS.length - 1, to));
+			if (next === step) return;
+			setFrom(next > step ? 1 : -1);
+			setStep(next);
+		},
+		[step],
+	);
 
 	const done = useRef(false);
 	const finish = useCallback(() => {
@@ -120,6 +90,11 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
 		done.current = true;
 		onDone();
 	}, [onDone]);
+	const openFirst = () => {
+		if (done.current) return;
+		finish();
+		onOpenFile();
+	};
 
 	useBackClose("onboarding-step", step > 0, () => go(step - 1));
 
@@ -153,6 +128,8 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
 			aria-modal="true"
 			aria-label={t("Meet Paperwren")}
 			data-testid="onboarding"
+			data-step={step + 1}
+			style={{ "--from": from * forward, "--dir": forward } as CSSProperties}
 			onPointerDown={(e) => {
 				drag.current = { x: e.clientX, y: e.clientY };
 			}}
@@ -164,56 +141,92 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
 				if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - start.y))
 					go(step + (dx < 0 ? forward : -forward));
 			}}
+			onPointerCancel={() => {
+				drag.current = null;
+			}}
 		>
 			<div className={s.top} data-tauri-drag-region="deep">
-				{!last && (
-					<button
-						type="button"
-						className={s.skip}
-						onClick={finish}
-						data-testid="onboarding-skip"
-					>
-						{t("Skip")}
-					</button>
-				)}
+				<span className={s.brand}>
+					Paper<span className="brand-accent">wren</span>
+				</span>
 			</div>
-			<div className={s.stage}>
-				<div key={step} className={s.scene}>
-					<Scene />
+			<div className={s.main}>
+				<div className={s.group}>
+					<div key={step} className={s.scene}>
+						<Scene />
+					</div>
+					{/* Every slide's words are laid out in one place, so the buttons
+					 * under them stay put from slide to slide; only this slide's are
+					 * seen and read out. */}
+					<div className={s.words} aria-live="polite">
+						{STEPS.map(({ title, body }, i) => (
+							<div
+								key={title}
+								className={s.copy}
+								data-on={i === step || undefined}
+							>
+								<h1 className={s.title}>{t(title)}</h1>
+								<p className={s.body}>{t(body)}</p>
+							</div>
+						))}
+					</div>
+					<div className={s.actions}>
+						<button
+							type="button"
+							className={s.next}
+							onClick={() => (last ? openFirst() : go(step + 1))}
+							data-testid={last ? "onboarding-open" : "onboarding-next"}
+						>
+							{last ? (
+								<>
+									<FolderOpen size={20} /> {t("Open file")}
+								</>
+							) : (
+								<>
+									{t("Next")} <ArrowRight size={20} className="pw-flip" />
+								</>
+							)}
+						</button>
+						{/* The way out, in one place: skip, then just start. */}
+						<button
+							type="button"
+							className={s.skip}
+							onClick={finish}
+							data-testid={last ? "onboarding-next" : "onboarding-skip"}
+						>
+							{last ? t("Get started") : t("Skip")}
+						</button>
+					</div>
+					<p className={s.promise}>
+						<Lock size={16} aria-hidden="true" />
+						<span>
+							{t(
+								"No internet, no accounts, no ads. Your files never leave your device.",
+							)}
+						</span>
+					</p>
 				</div>
-			</div>
-			<div className={s.copy} key={`copy-${step}`}>
-				<h1 className={s.title}>{t(STEPS[step].title)}</h1>
-				<p className={s.body}>{t(STEPS[step].body)}</p>
 			</div>
 			<div className={s.foot}>
 				<div
-					className={s.dots}
+					className={s.steps}
 					role="tablist"
 					data-roving-tabs
 					aria-label={t("Steps")}
+					style={{ "--i": step } as CSSProperties}
 				>
-					{STEPS.map((_, i) => (
+					{STEPS.map(({ title }, i) => (
 						<button
 							type="button"
-							key={i}
+							key={title}
 							role="tab"
 							aria-selected={i === step}
 							aria-label={t("Step {n}", { n: i + 1 })}
-							className={`${s.dot} ${i === step ? s.dotOn : ""}`}
+							className={s.step}
 							onClick={() => go(i)}
 						/>
 					))}
 				</div>
-				<button
-					type="button"
-					className={s.next}
-					onClick={() => (last ? finish() : go(step + 1))}
-					data-testid="onboarding-next"
-				>
-					{last ? t("Start reading") : t("Next")}{" "}
-					<ArrowRight size={20} className="pw-flip" />
-				</button>
 			</div>
 		</div>,
 		document.body,

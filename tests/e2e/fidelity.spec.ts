@@ -105,11 +105,9 @@ test("printing Word from Reading view restores the authored paper width", async 
 	const paper = page.locator("#pw-print section.docx").first();
 	await expect(paper).toHaveAttribute("style", /width:\s*595\.3pt/);
 	await expect(page.locator("#pw-print section.docx")).toHaveCount(3);
-	const fit = await page
-		.locator("#pw-print > div")
-		.evaluate((el) => Number(getComputedStyle(el).zoom));
-	expect(fit).toBeGreaterThan(0.9);
-	expect(fit).toBeLessThanOrEqual(1);
+	// Each page is in a box of its own, sized for the sheet (how many
+	// sheets that makes is in files.spec.ts).
+	await expect(page.locator("#pw-print .pw-fit > section.docx")).toHaveCount(3);
 	await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
 });
 

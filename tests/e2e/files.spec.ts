@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Page, expect, test } from "@playwright/test";
-import { boot, openFixture } from "./helpers";
+import { boot, longPdf, openFixture } from "./helpers";
 
 // ---------- the file menu ----------
 
@@ -125,6 +125,51 @@ for (const [file, unit, count, text] of PRINTS) {
 	});
 }
 
+/** An A4 page is taller than Letter, and either is taller than a sheet
+ * on its side: the strip with the footer took a sheet of its own (#136). */
+for (const [file, sheets] of [
+	["a4.pdf", 3],
+	["viewer-regressions/multipage.docx", 3],
+	["report.docx", 1],
+	["features/comic.cbz", 3],
+] as const) {
+	test(`${file} prints one sheet a page on any paper`, async ({ page }) => {
+		await holdPrint(page);
+		// Each PDF made here ends a print job, as the dialog would.
+		await page.addInitScript(() =>
+			window.addEventListener(
+				"afterprint",
+				(e) => {
+					if (e.isTrusted) e.stopImmediatePropagation();
+				},
+				true,
+			),
+		);
+		await boot(page);
+		if (file === "a4.pdf")
+			await page.evaluate((text) => {
+				window.__paperwrenTestFile = new File([text], "a4.pdf");
+			}, longPdf(3));
+		if (file === "a4.pdf") await page.getByTestId("open-file").click();
+		else await openFixture(page, file);
+		await expect(page.getByTestId("file-more")).toBeVisible({
+			timeout: 20_000,
+		});
+		await page.waitForTimeout(1500);
+		await startPrint(page);
+		for (const format of ["A4", "Letter"])
+			for (const landscape of [false, true]) {
+				const pdf = await page.pdf({ format, landscape });
+				const made = pdf.toString("latin1").match(/\/Type\s*\/Page\b(?!s)/g);
+				expect(
+					made?.length,
+					`${format}${landscape ? ", on its side" : ""}`,
+				).toBe(sheets);
+			}
+		await endPrint(page);
+	});
+}
+
 // ---------- pictures ----------
 
 test("a picture opens, zooms and is filed under Pictures", async ({ page }) => {
@@ -145,6 +190,10 @@ test("a picture opens, zooms and is filed under Pictures", async ({ page }) => {
 	await expect(scale).toHaveText("Fit");
 	await page.getByTestId("viewer-back").click();
 	await expect(page.getByTestId("recent").first()).toContainText("sample.png");
+	// One family of files: nothing to choose between until there is a second.
+	await expect(page.getByTestId("filter-image")).toHaveCount(0);
+	await openFixture(page, "sample.pdf");
+	await page.getByTestId("viewer-back").click();
 	await expect(page.getByTestId("filter-image")).toContainText("Pictures");
 });
 

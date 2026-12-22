@@ -59,6 +59,27 @@ describe("parseEpub", () => {
 	);
 	const read = parseEpub(bytes);
 
+	it("marks footnote links for the style sheet, and those side by side", () => {
+		const notes = parseEpub(
+			book(
+				{
+					"OEBPS/nav.xhtml": NAV,
+					"OEBPS/text/one.xhtml": chapter(
+						`<p>A wren<sup><a href="two.xhtml#a">1</a></sup> and an owl <a href="two.xhtml#b">[2]</a>, <a href="two.xhtml#c">[3]</a> met. See <a href="two.xhtml">chapter two</a>.</p>`,
+					),
+					"OEBPS/text/two.xhtml": chapter("<p>Notes</p>"),
+				},
+				OPF3,
+			),
+		).chapters[0].html;
+		const marks = [
+			...new DOMParser()
+				.parseFromString(notes, "text/html")
+				.querySelectorAll("a"),
+		].map((a) => a.getAttribute("data-pw-note"));
+		expect(marks).toEqual(["", "close", "close", null]);
+	});
+
 	it("reads what the book says about itself", () => {
 		expect(read.title).toBe("The Wren's Book");
 		expect(read.author).toBe("A. Writer");

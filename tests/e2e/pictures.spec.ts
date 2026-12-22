@@ -69,11 +69,14 @@ async function inkShare(page: Page, testId: string) {
 	});
 }
 
-/** Save the editor's copy and return its bytes. */
+/** Save the editor's copy and return its bytes. A question comes first
+ * only when there is something to say. */
 async function saveCopy(page: Page) {
-	await page.getByTestId("fill-save").click();
 	const download = page.waitForEvent("download");
-	await page.getByTestId("fill-save-go").click();
+	await page.getByTestId("fill-save").click();
+	const go = page.getByTestId("fill-save-go");
+	await Promise.race([download, go.waitFor()]);
+	if (await go.isVisible()) await go.click();
 	const file = await download;
 	return {
 		name: file.suggestedFilename(),
@@ -145,11 +148,12 @@ test("an uploaded signature is placed, kept, and saved into the PDF", async ({
 	await nextPicture(page, "clear");
 	await page.getByTestId("signature-pick").click();
 	await page.getByTestId("signature-done").click();
-	await expect(page.getByTestId("fill-hint")).toContainText("Signature");
+	// On the page at once; a tap says where it goes.
+	await expect(page.getByTestId("fill-hint")).toContainText("Drag it");
 	await tapPage(page, 0.5, 0.75);
 	await expect(editor.getByTestId("fill-item")).toHaveCount(1);
-	// Kept for next time (the tool was put down after placing).
-	await editor.getByTestId("fill-tool-sign").click();
+	// Kept for next time.
+	await editor.getByTestId("fill-change").click();
 	await expect(page.getByTestId("signature-kept")).toHaveCount(1);
 	await page.keyboard.press("Escape");
 	const saved = await saveCopy(page);
@@ -216,19 +220,21 @@ test.describe("stamps", () => {
 		await expect(page.getByTestId("stamp-preview")).toBeVisible();
 		await page.getByTestId("stamp-done").click();
 		await expect(pad).toHaveCount(0);
-		await expect(page.getByTestId("fill-hint")).toContainText("Stamp");
+		await expect(page.getByTestId("fill-hint")).toContainText("Drag it");
 		await tapPage(page, 0.3, 0.8);
-		// One at a time: the same stamp again is one tap on "Place another".
-		await editor.getByTestId("fill-again").click();
+		// One at a time: the same stamp again is one tap on its tool.
+		await pickTool(page, "stamp");
 		await tapPage(page, 0.7, 0.85);
 		await expect(editor.getByTestId("fill-item")).toHaveCount(2);
 		await expect(
 			editor.locator('[data-testid="fill-item"][data-kind="stamp"]'),
 		).toHaveCount(2);
-		// Kept: the next stamp is a tap away.
-		await pickTool(page, "stamp");
+		// Kept, and another picture is one tap on "Change".
+		await editor.getByTestId("fill-change").click();
 		await expect(page.getByTestId("stamp-kept")).toHaveCount(1);
 		await page.getByTestId("stamp-kept").click();
+		await expect(editor.getByTestId("fill-item")).toHaveCount(2);
+		await pickTool(page, "stamp");
 		await tapPage(page, 0.5, 0.5);
 		await expect(editor.getByTestId("fill-item")).toHaveCount(3);
 		const saved = await saveCopy(page);

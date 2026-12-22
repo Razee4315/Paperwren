@@ -3,6 +3,7 @@ export {
 	Dialog,
 	Sheet,
 	SheetDivider,
+	SheetHeading,
 	SheetItem,
 	SheetTile,
 	SheetTiles,

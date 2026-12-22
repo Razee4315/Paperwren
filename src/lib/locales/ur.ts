@@ -80,8 +80,6 @@ export const ur: Table = {
 		"تیز، نجی اور آف لائن۔ آپ جو کچھ کھولیں گے یہاں نظر آئے گا۔",
 	"No ads · no accounts · no tracking": "نہ اشتہار · نہ اکاؤنٹ · نہ ٹریکنگ",
 	"Browse a folder": "فولڈر دیکھیں",
-	"Search your files": "اپنی فائلیں تلاش کریں",
-	"Search recent files": "حالیہ فائلیں تلاش کریں",
 	"Clear search": "تلاش صاف کریں",
 	"Filter by type": "قسم کے لحاظ سے چھانٹیں",
 	"Nothing matches “{query}”.": "“{query}” سے کچھ نہیں ملا۔",
@@ -111,14 +109,10 @@ export const ur: Table = {
 	"No documents in this folder.": "اس فولڈر میں کوئی دستاویز نہیں۔",
 	"No files of this type here.": "یہاں اس قسم کی کوئی فائل نہیں۔",
 	"Showing the first {n} documents.": "پہلی {n} دستاویزات دکھائی جا رہی ہیں۔",
-	Offline: "آف لائن",
-	"No accounts": "کوئی اکاؤنٹ نہیں",
-	"No ads": "کوئی اشتہار نہیں",
 	"Meet Paperwren": "Paperwren سے ملیے",
 	"Opens everything": "سب کچھ کھولتا ہے",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF، Word، Excel، PowerPoint، OpenDocument، EPUB کتابیں، کامکس، تصاویر اور متن۔ پرانی .doc اور .ppt فائلیں بھی۔",
-	"Private by design": "بنیاد ہی سے نجی",
 	"Pick a look": "اپنا انداز چنیں",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"کاغذ، ریت یا سیاہی، سب آنکھوں کے لیے آرام دہ۔ ترتیبات میں کبھی بھی بدلیں۔",
@@ -284,8 +278,6 @@ export const ur: Table = {
 		"دستاویزات، کتابیں، تصاویر اور متنی فائلیں",
 	"Open a document": "دستاویز کھولیں",
 	"Choose a folder to browse": "دیکھنے کے لیے فولڈر منتخب کریں",
-	"The small, quiet way to open every document on your device.":
-		"اپنے ڈیوائس پر ہر دستاویز کھولنے کا چھوٹا اور پرسکون طریقہ۔",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"نہ انٹرنیٹ، نہ اکاؤنٹ، نہ اشتہار۔ آپ کی فائلیں کبھی آپ کے ڈیوائس سے باہر نہیں جاتیں۔",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -762,10 +754,7 @@ export const ur: Table = {
 	"Get started": "شروع کریں",
 	"Your original files stay unchanged.": "آپ کی اصل فائلیں تبدیل نہیں ہوتیں۔",
 	"Reset pages": "صفحات بحال کریں",
-	"A little help with your paperwork": "آپ کے کاغذی کام میں تھوڑی مدد",
 	"What would you like to do?": "آپ کیا کرنا چاہتے ہیں؟",
-	"Choose a tool below. We'll guide you through it.":
-		"نیچے سے ایک ٹول منتخب کریں۔ ہم آپ کی رہنمائی کریں گے۔",
 	"Private. On your device.": "نجی۔ آپ کے آلے پر۔",
 	"Forms made simple": "فارم بھرنا ہوا آسان",
 	"Arrange your pages": "اپنے صفحات ترتیب دیں",
@@ -1196,7 +1185,6 @@ export const ur: Table = {
 		"اس فون کا ویب انجن (Android System WebView) پرانا ہے، اس لیے یہ فائل نہیں دکھائی جا سکی۔ اسے اپنے ایپ اسٹور سے اپ ڈیٹ کریں (Huawei فونز پر AppGallery سے Huawei WebView اپ ڈیٹ کریں)، پھر دوبارہ کوشش کریں۔",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"اس فون کا ویب انجن پرانا ہے۔ Android System WebView اپ ڈیٹ کریں (Huawei فونز پر Huawei WebView)، پھر دوبارہ کوشش کریں۔",
-	"Place another": "ایک اور لگائیں",
 	"File in use": "فائل استعمال میں ہے",
 	"Unavailable · click to locate": "دستیاب نہیں · تلاش کرنے کے لیے کلک کریں",
 	"Nothing to crop on these pages": "ان صفحات پر کاٹنے کو کچھ نہیں",
@@ -1594,4 +1582,40 @@ export const ur: Table = {
 	"Keeps the column you zoomed to": "زوم کیا ہوا کالم اپنی جگہ رکھتا ہے",
 	"Reading pen": "پڑھنے کا قلم",
 	"Ink fades and is never saved": "سیاہی مٹ جاتی ہے اور کبھی محفوظ نہیں ہوتی",
+	"Search files and tools": "فائلیں اور اوزار تلاش کریں",
+	"Print a file": "فائل پرنٹ کریں",
+	"Open the file, then choose Print in its menu":
+		"فائل کھولیں، پھر اس کے مینو میں پرنٹ منتخب کریں",
+	"sign signature signing fill form initials date":
+		"دستخط سائن فارم پُر پر بھریں تاریخ",
+	"scan scanner camera photo paper receipt": "اسکین سکین کیمرہ تصویر کاغذ رسید",
+	"highlight draw write annotate comment underline marker":
+		"ہائی لائٹ نمایاں لکھیں ڈرا تبصرہ خط کشیدہ نشان",
+	"shrink smaller reduce compress size email":
+		"چھوٹا چھوٹی کم سائز کمپریس سکیڑیں ای میل",
+	"copy text extract words recognize handwriting ocr":
+		"متن نقل کاپی الفاظ پہچان",
+	"join combine merge put together one file add":
+		"جوڑیں ملائیں یکجا اکٹھا ایک فائل شامل",
+	"rotate turn reorder move delete remove pages":
+		"گھمائیں ترتیب منتقل حذف ہٹائیں صفحات",
+	"split separate cut divide extract save pages":
+		"تقسیم الگ کاٹیں نکالیں صفحات",
+	"photo picture image jpg jpeg png convert": "تصویر تصاویر فوٹو تبدیل",
+	"number numbering count pages": "نمبر شمار گنتی صفحات",
+	"stamp draft confidential logo": "مہر مسودہ خفیہ لوگو",
+	"lock protect encrypt secure password": "لاک تالا محفوظ خفیہ پاس ورڈ",
+	"unlock decrypt password": "ان لاک کھولیں پاس ورڈ",
+	"print printer printing": "پرنٹ پرنٹر چھاپیں",
+	"note write memo list": "نوٹ لکھیں یادداشت فہرست",
+	"In this document": "اس دستاویز میں",
+	"Sign, scan and mark up": "دستخط، اسکین اور نشان",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"فارم بھریں اور دستخط کریں۔ کیمرے سے کاغذ کو صاف PDF بنائیں۔ الفاظ نمایاں کریں اور نوٹ شامل کریں۔",
+	Sign: "دستخط کریں",
+	Change: "بدلیں",
+	"Drag it into place, or tap where it should go.":
+		"اسے کھینچ کر جگہ پر رکھیں، یا جہاں چاہیے وہاں ٹیپ کریں۔",
+	"Drag to move, pull the corner to resize.":
+		"جگہ بدلنے کو کھینچیں، سائز کو کونا۔",
 };

@@ -100,7 +100,8 @@ test.describe("mark up", () => {
 		await page.mouse.down();
 		await page.mouse.move(box.x + 250, box.y + 200, { steps: 4 });
 		await page.mouse.up();
-		await page.getByTestId("mark-done").click();
+		// On a phone the arrow is the one way out, and it keeps the marks.
+		await page.getByTestId("mark-close").click();
 		await expect(page.getByTestId("mark-up")).toHaveCount(0);
 		await expect(page.locator(".pw-marks-over path")).toHaveCount(1);
 	});

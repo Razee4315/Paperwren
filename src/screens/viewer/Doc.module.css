@@ -78,7 +78,7 @@
 .reading :global(section.docx table) {
 	max-width: 100%;
 }
-.docx :global(.docx-wrapper > section.docx) {
+.docx :global(:is(.docx-wrapper, .pw-fit) > section.docx) {
 	font-family: Calibri, Carlito, "Liberation Sans", Arial, sans-serif;
 	background: #fff;
 	color: #111;
@@ -106,11 +106,13 @@
 
 @media print {
 	/* One document page per sheet of paper, edge to edge. */
-	.docx :global(.docx-wrapper > section.docx) {
+	.docx :global(:is(.docx-wrapper, .pw-fit) > section.docx) {
 		margin: 0 !important;
 		box-shadow: none !important;
-		break-after: page;
 		content-visibility: visible;
+	}
+	.docx :global(.docx-wrapper > section.docx) {
+		break-after: page;
 	}
 	.paper {
 		max-width: none;
@@ -344,6 +346,24 @@
 .book sup {
 	font-size: 0.7em;
 	line-height: 0;
+}
+/* A footnote's mark (lib/epub.ts) is a digit or two: a tap near it
+ * counts, 44px across. Marks side by side share the width between them,
+ * so a tap on one never opens the other's note. */
+.book a[data-pw-note] {
+	position: relative;
+}
+.book a[data-pw-note]::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 44px;
+	height: 44px;
+	transform: translate(-50%, -50%);
+}
+.book a[data-pw-note="close"]::after {
+	width: 100%;
 }
 /* Each chapter begins on a fresh stretch of the page, and on paper. */
 .chapter + .chapter {
