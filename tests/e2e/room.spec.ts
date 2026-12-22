@@ -108,7 +108,7 @@ test("find brings a word into view on a page zoomed in on a phone", async ({
 	await expect(page.getByTestId("pdf-page")).toHaveText("1 / 3", {
 		timeout: 20_000,
 	});
-	for (let i = 0; i < 6; i++) await page.getByTestId("pdf-zoom-in").click();
+	for (let i = 0; i < 8; i++) await page.getByTestId("pdf-zoom-in").click();
 	await expect(page.getByTestId("pdf-scale")).toHaveText(/^[2-9]\d\d%$/);
 	await page.getByTestId("pdf-find").click();
 	await page.getByTestId("find-input").fill("page 2");

@@ -970,6 +970,9 @@ export default function PdfView({
 					const waiting = wants._scrollMatches;
 					toMatch(match);
 					if (!box || !waiting || wants._scrollMatches) return;
+					// The find bar and the keyboard change the height; the wait for
+					// that to end must not put the page back where it was.
+					cancelResize.current();
 					const words = match.element.querySelector(".highlight.selected");
 					if (!words) return;
 					const word = words.getBoundingClientRect();

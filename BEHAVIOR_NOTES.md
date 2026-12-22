@@ -1283,7 +1283,7 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 
 ## The viewer after two readers used it (`fix/review-round-1`)
 
-- **Find.** Before: on a page zoomed in on a phone, "1 of 1" could name a word off the side of the screen (pdf.js puts it 400 px in). Now the page also moves sideways, as far as the word needs and no further.
+- **Find.** Before: on a page zoomed in on a phone, "1 of 1" could name a word off the side of the screen (pdf.js puts it 400 px in). Now the page also moves sideways, as far as the word needs and no further. A word found right after the find bar or the keyboard came up also stays in view; the page used to jump back to where it was.
 - **Print.** Before: the "Loading" card lay over the question which pages to print, and "Pages 1 to 12" broke over two lines on a phone. Now there is no card while the app waits for an answer (also while the system's print screen is up). "All 12 pages" is first, then "This page", then a range on one line, which starts as the whole document instead of the page on screen. On a phone the keyboard does not come up by itself.
 - **Words selected after a tool closed.** Before: after Mark up, Fill & sign, Print or "Highlights and notes", selecting words brought no bar until a zoom. Now it does.
 - **Forms.** Before: a tap on a field hid the bars, and the button said "Sign" and opened the signature pad. Now a tap or click on a field opens Fill & sign at that field (a signature field: the pad). On a page with fields to fill in the button says "Fill in" and opens the form. "Sign" stays for a page that only asks for a signature. A form that is already signed, or may not be filled in, is left as it was.
