@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { type PageTextItem, textBetween, textLines } from "../pageText";
+import {
+	type PageTextItem,
+	labelOnRight,
+	textBetween,
+	textLines,
+} from "../pageText";
 
 /** A 100 by 100 page, with its top at y = 0. */
 const view = { width: 100, height: 100, transform: [1, 0, 0, -1, 0, 100] };
@@ -46,6 +51,27 @@ describe("textLines", () => {
 
 	it("does not start a line on blank space", () => {
 		expect(textLines([item("  ", 10, 20, 8)], view)).toHaveLength(0);
+	});
+});
+
+describe("labelOnRight", () => {
+	const field = { x: 0.3, y: 0.15, w: 0.4, h: 0.06 };
+	const says = (...items: PageTextItem[]) =>
+		labelOnRight(textLines(items, view), field);
+	it("is on the left of an English form's box", () => {
+		expect(says(item("Name", 10, 20, 12))).toBe(false);
+		expect(says(item("Name", 10, 20, 12), item("Date", 75, 20, 10))).toBe(
+			false,
+		);
+	});
+	it("is on the right of an Arabic form's box", () => {
+		expect(says(item("الاسم", 75, 20, 12))).toBe(true);
+		expect(says(item("الاسم", 75, 20, 12), item("التاريخ", 10, 20, 12))).toBe(
+			true,
+		);
+	});
+	it("is not a unit after the box", () => {
+		expect(says(item("kg", 75, 20, 6))).toBe(false);
 	});
 });
 

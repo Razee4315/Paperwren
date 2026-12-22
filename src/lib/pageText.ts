@@ -5,6 +5,7 @@
  * close enough to end a highlight between two of them.
  */
 
+import { hasRtl } from "./bidi";
 import type { TextBox } from "./pdfMarkup";
 
 /** A run of text on one line, as fractions of the page as shown. */
@@ -77,6 +78,32 @@ export function textLines(items: PageTextItem[], view: PageView): TextLine[] {
 		}
 	}
 	return lines;
+}
+
+/** Whether what a form's box asks for is written on its right: on a page
+ * of a right-to-left script, unless its only words are on the left. */
+export function labelOnRight(
+	lines: TextLine[],
+	box: { x: number; y: number; w: number; h: number },
+): boolean {
+	const middle = box.y + box.h / 2;
+	const runs = lines.flatMap((line) => line.runs);
+	const beside = runs.filter(
+		(run) =>
+			run.text.trim() &&
+			middle > run.y - box.h / 2 &&
+			middle < run.y + run.h + box.h / 2,
+	);
+	const before = beside.some((run) => run.x + run.w <= box.x + box.w * 0.1);
+	const after = beside.filter((run) => run.x >= box.x + box.w * 0.9);
+	if (before && !after.length) return false;
+	if (after.length && !before) return after.some((run) => hasRtl(run.text));
+	let score = 0;
+	for (const run of runs)
+		for (const letter of run.text)
+			if (hasRtl(letter)) score++;
+			else if (/\p{L}/u.test(letter)) score--;
+	return score > 0;
 }
 
 const left = (line: TextLine) => Math.min(...line.runs.map((r) => r.x));

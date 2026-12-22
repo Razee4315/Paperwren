@@ -1,4 +1,5 @@
 import { type SavedFile, backend } from "@/lib/backend";
+import { startsRtl } from "@/lib/bidi";
 import { isDesktop, isTouch } from "@/lib/env";
 import { copyName } from "@/lib/fileName";
 import { fitWhenSettled } from "@/lib/fullscreen";
@@ -17,6 +18,7 @@ import { formatDate, formatNumber, msg, t } from "@/lib/i18n";
 import { INKS, type Ink } from "@/lib/inks";
 import { placeText } from "@/lib/lineWrap";
 import { scrollBehavior } from "@/lib/motion";
+import { labelOnRight, textLines } from "@/lib/pageText";
 import {
 	type FieldValue,
 	type Mark,
@@ -152,6 +154,8 @@ interface Field extends Box {
 	/** The size the file asks its text to be written at, as a share of
 	 * the page's height; none: fitted to the box. */
 	size?: number;
+	/** What it asks for is written on its right. */
+	labelRight?: boolean;
 	initial: string | boolean;
 }
 
@@ -191,7 +195,7 @@ const LABEL_ROOM = 0.52;
 /** How far before a form field its label may begin: at the field before
  * it on the same line, or at the page's margin. */
 function labelBefore(el: HTMLElement): { rtl: boolean; lead: number } {
-	const rtl = getComputedStyle(el).direction === "rtl";
+	const rtl = el.dataset.label === "right";
 	const sheet = el.closest("[data-page]");
 	const field = el.getBoundingClientRect();
 	if (!sheet) return { rtl, lead: 0 };
@@ -331,6 +335,16 @@ async function readPageForm(
 		else locked = true;
 		if (out.length >= budget) break;
 	}
+	if (out.some((field) => field.kind === "text")) {
+		// Which side a label is on, to keep it in sight while its box is
+		// typed in. A page whose words cannot be read has them on the left.
+		const words = await page.getTextContent().catch(() => null);
+		const lines = words
+			? textLines(words.items as Parameters<typeof textLines>[0], view)
+			: [];
+		for (const field of out)
+			if (field.kind === "text") field.labelRight = labelOnRight(lines, field);
+	}
 	return { size, fields: out, locked };
 }
 
@@ -373,7 +387,8 @@ async function picture(
 			// As the screen shows a line no face writes: in Plain.
 			ctx.font = `${h / 1.2}px ${PLAIN_FAMILY}`;
 			ctx.textBaseline = "middle";
-			ctx.direction = "inherit";
+			ctx.direction = startsRtl(item.text ?? "") ? "rtl" : "ltr";
+			ctx.textAlign = "left";
 			ctx.fillText(item.text ?? "", 0, h / 2, w);
 		}
 		return pngBytes(canvas.toDataURL("image/png"));
@@ -1065,7 +1080,13 @@ export function FillSign({
 		const old = swap && items.find((item) => item.id === swap);
 		if (old) {
 			// Another picture in the same place, as large as fits there.
-			const box = fitted(picture, old);
+			// ...unless a wide one would be a speck where a tall one was.
+			const same = fitted(picture, old);
+			const [pw, ph] = sizes[old.page] ?? [600, 800];
+			const box =
+				Math.max(same.w * pw, same.h * ph) < 60
+					? sized(picture, kind, old.page, old.x + old.w / 2, old.y + old.h / 2)
+					: same;
 			setItems((list) =>
 				list.map((item) =>
 					item.id === old.id ? { ...item, ...box, src: picture.src } : item,
@@ -1375,12 +1396,25 @@ export function FillSign({
 			const { lines } = item;
 			if (!lines || lines.length < 2) return [item];
 			const h = item.h / lines.length;
-			return lines.map((text, i) => ({
-				...item,
-				text,
-				h,
-				y: item.y + i * h,
-			}));
+			const [pw, ph] = sizes[item.page] ?? [600, 800];
+			// Right to left, the lines meet at the right.
+			const rtl = startsRtl(item.text ?? "");
+			return lines.map((text, i) => {
+				const w = rtl
+					? Math.min(
+							item.w,
+							textWidth(text, h, pw, ph, familyFor(face, item.text ?? "")),
+						)
+					: item.w;
+				return {
+					...item,
+					text,
+					w,
+					h,
+					x: item.x + item.w - w,
+					y: item.y + i * h,
+				};
+			});
 		});
 		// The face is read only when a line is written in it.
 		const written = list
@@ -2838,6 +2872,7 @@ function FieldInput({
 				maxLength={field.maxLength}
 				aria-label={label}
 				readOnly={locked}
+				data-label={field.labelRight ? "right" : undefined}
 				enterKeyHint={field.multiline ? undefined : "next"}
 				onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
 					if (e.key !== "Enter" || field.multiline) return;

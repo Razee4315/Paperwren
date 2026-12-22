@@ -1431,6 +1431,9 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Home on a phone:** a name takes up to three lines, so "(signed)" can be read. Add folder and Sort are beside "Recent", and the kinds of file have the whole width.
 - **Highlighting** takes whole words, except in scripts written without spaces.
 - **Where a highlight ends, before:** every letter was taken to be as wide as the next, so it ended up to a letter off, or took a neighbour word. **Now:** letters have the widths of a common face, and one counts when more than half of it is in the drag.
+- **An Arabic, Urdu or Hebrew form on a phone, before:** tapping a box showed its left end, with the label off the right of the screen. **Now:** the side the label is on is read from the page's words.
+- **Right-to-left text of several lines** is saved with its lines meeting at the right, as shown.
+- **A heading "Signatures"** is not taken for the place to sign where the page has lines to sign on.
 - **Typed text opened again** has the cursor after its last letter. In a right-to-left language the box being typed in stays on the screen.
 - **Tapping where a signature should go** keeps its size, and puts it on the line there if there is one.
 - **A contents page** ("4. Signatures ..... 5") is not taken for a place to sign.

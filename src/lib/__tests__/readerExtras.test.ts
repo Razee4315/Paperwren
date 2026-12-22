@@ -244,6 +244,22 @@ describe("a place to sign", () => {
 });
 
 describe("the line a signature stands on", () => {
+	it("is a line under a heading, not the heading", () => {
+		const piece = (str: string, x: number, y: number, width: number) => ({
+			str,
+			width,
+			transform: [11, 0, 0, 11, x, y],
+		});
+		const found = signatureLines(
+			[
+				piece("4. Signatures", 72, 700, 70),
+				piece("Signature: ____________________", 72, 400, 200),
+			],
+			595,
+		);
+		expect(found).toHaveLength(1);
+		expect(found[0].y).toBe(400);
+	});
 	it("is not on a contents page", () => {
 		const piece = (str: string, x: number, width: number) => ({
 			str,

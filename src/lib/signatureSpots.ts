@@ -205,6 +205,8 @@ export function signatureLines(
 		};
 	};
 	const out: SignLine[] = [];
+	/** Labels with no line, only room after them. */
+	const bare: SignLine[] = [];
 	for (const label of level) {
 		if (!asksForSignature(label.str)) continue;
 		const end = label.x + label.width;
@@ -259,11 +261,11 @@ export function signatureLines(
 					(ruleBeside.width ?? 0) -
 					Math.max(end + 4, ruleBeside.x),
 			}) ??
-			(ruleOver || null) ??
-			((beside?.x ?? pageWidth * 0.95) - end > pageWidth * 0.2
-				? { x: end + 6, y: label.y, width: null }
-				: null);
+			(ruleOver || null);
 		if (found) out.push(found);
+		else if ((beside?.x ?? pageWidth * 0.95) - end > pageWidth * 0.2)
+			bare.push({ x: end + 6, y: label.y, width: null });
 	}
-	return out.sort((one, two) => two.y - one.y);
+	// "Signatures" with nothing after it is a heading where there are lines.
+	return (out.length ? out : bare).sort((one, two) => two.y - one.y);
 }
