@@ -680,6 +680,8 @@ function CompressTool({ file, onOpen }: ToolProps) {
 		setOutcome("");
 		setProgress("");
 		setTooBig(null);
+		// A size chosen for another file may be above what this one has.
+		setWay((now) => (now in LIMITS ? "balanced" : now));
 	}, [picked?.key]);
 	const choose = (next: Squeeze) => {
 		setWay(next);
@@ -696,6 +698,16 @@ function CompressTool({ file, onOpen }: ToolProps) {
 	const limitText = limit
 		? limitLabel(limit.aim / (limitUnit === "kb" ? 1e3 : 1e6), limitUnit)
 		: "";
+	// Only sizes below the one it has: the others would make no copy.
+	const sizes = Object.entries(LIMITS)
+		.filter(([, [n, u]]) => {
+			const aim = sizeLimit(n, u)?.aim ?? 0;
+			return !picked || aim < picked.bytes.length;
+		})
+		.map(([id, [n, u]]): [Squeeze, string] => [
+			id as Squeeze,
+			limitLabel(n, u),
+		]);
 	const level = (way in SQUEEZE ? way : null) as keyof typeof SQUEEZE | null;
 
 	const compress = async () => {
@@ -861,11 +873,7 @@ function CompressTool({ file, onOpen }: ToolProps) {
 						}
 						value={way}
 						onChange={choose}
-						options={
-							Object.entries(LIMITS).map(
-								([id, [n, u]]) => [id as Squeeze, limitLabel(n, u)] as const,
-							) as Array<[Squeeze, string]>
-						}
+						options={sizes}
 						testId="compress-size"
 					/>
 					<div

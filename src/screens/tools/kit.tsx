@@ -833,6 +833,7 @@ export function Choice<T extends string>({
 			<div
 				ref={box}
 				className={s.ways}
+				hidden={!options.length}
 				data-stacked={stacked || undefined}
 				role="radiogroup"
 				aria-label={label}

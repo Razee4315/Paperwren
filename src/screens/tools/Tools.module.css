@@ -654,6 +654,9 @@
 	border-radius: var(--r-m);
 	background: var(--surface-2);
 }
+.ways[hidden] {
+	display: none;
+}
 .ways::before {
 	content: "";
 	position: absolute;
@@ -1004,6 +1007,8 @@
 	width: 24px;
 	height: 24px;
 	border-radius: 50%;
+	/* A black ink on a dark look still has an edge. */
+	outline: 1px solid var(--line-control);
 	color: var(--on-accent);
 }
 .inkDot[aria-pressed="true"] {

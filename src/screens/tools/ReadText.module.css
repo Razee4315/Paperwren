@@ -449,6 +449,9 @@
 .actions > button {
 	flex: 0 1 auto;
 }
+.actions > button > svg {
+	flex: none;
+}
 /* On a phone, the choices side by side, so the words keep the screen.
  * A class rather than :has(), which older WebViews lack. */
 @media (max-width: 560px) {

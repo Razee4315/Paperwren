@@ -701,6 +701,16 @@ function NoteEditor({
 	 * foot of a long note, or the one "Write by hand" is for. */
 	const toShow = useRef<"new" | "nearest" | null>(null);
 	const page = useRef<HTMLElement>(null);
+	// A new note is there to be written in: the cursor is waiting.
+	const blank = useRef(
+		!first.title && first.blocks.every((b) => b.kind === "text" && !b.text),
+	);
+	useEffect(() => {
+		if (blank.current)
+			page.current
+				?.querySelector<HTMLElement>('[data-testid="note-text"]')
+				?.focus();
+	}, []);
 	useLayoutEffect(() => {
 		const which = toShow.current;
 		if (!which) return;

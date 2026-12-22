@@ -556,6 +556,11 @@ function Viewer({
 				art={<ErrorArt />}
 				actions={
 					<>
+						{copy.action === "locate" && (
+							<Button variant="ghost" onClick={onClose}>
+								{t("Cancel")}
+							</Button>
+						)}
 						{isRecent && copy.action === "locate" && (
 							<Button
 								variant="danger"
