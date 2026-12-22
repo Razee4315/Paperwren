@@ -146,8 +146,12 @@ export function useZoom(options: ZoomOptions): ZoomApi {
 			if (!settling || !layer) return;
 			window.clearTimeout(settling);
 			settling = 0;
-			layer.style.transition = "";
+			// Only "none", seen by a layout, ends a transition under way:
+			// taking the style off lets it run to its end.
+			layer.style.transition = "none";
 			layer.style.transform = "";
+			layer.getBoundingClientRect();
+			layer.style.transition = "";
 		};
 		/** Set the zoom so the content at (fx, fy) lands on (tx, ty). With
 		 * `glide`, what the scroll cannot reach (above the top of the
@@ -323,7 +327,12 @@ export function useZoom(options: ZoomOptions): ZoomApi {
 				finish();
 				zoomTo(get() * factor, origin ?? corner(factor));
 			},
-			settle: finish,
+			settle: () => {
+				finish();
+				// And the glide that ends it: pdf.js cannot scroll to a page
+				// while the pages are being moved.
+				unsettle();
+			},
 		};
 
 		// --- touch: pinch, tap, double tap ---

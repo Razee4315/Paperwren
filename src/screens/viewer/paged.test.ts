@@ -6,6 +6,7 @@ import {
 	jumpTo,
 	readPlace,
 	readRatio,
+	restAt,
 	reveal,
 	setParts,
 } from "./paged";
@@ -75,6 +76,14 @@ describe("a place in a book of chapters", () => {
 		const el = book([800, 4000, 800]);
 		goToPlace(el, { ratio: 0.33, part: 1, within: 0.25 });
 		expect(el.scrollTop).toBe(1800);
+	});
+
+	it("keeps the place asked for until the reader moves", () => {
+		const el = book([1000, 4000, 2000]);
+		goToPlace(el, { ratio: 0.33, part: 1, within: 0.2501 });
+		expect(restAt(el)).toMatchObject({ part: 1, within: 0.2501 });
+		el.scrollTop += 400;
+		expect(restAt(el).within).toBeCloseTo(0.35);
 	});
 
 	it("falls back on the share of the whole, for a place kept before", () => {

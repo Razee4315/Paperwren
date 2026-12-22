@@ -105,6 +105,27 @@ export function readPlace(el: HTMLElement): Place {
 	return { ratio, part: lo, within: share(within) };
 }
 
+/** The place a scroller was last put at, and its offsets then. Laid out
+ * again (a font arrived, the window changed) before the reader moved,
+ * that is still the place meant: where it landed is only near it, a
+ * page's start, and each reading would drift. */
+const meant = new WeakMap<
+	HTMLElement,
+	{ place: Place; top: number; left: number }
+>();
+const mean = (el: HTMLElement, place: Place) => {
+	meant.set(el, { place, top: el.scrollTop, left: el.scrollLeft });
+};
+/** The place meant, if the reader has not moved since, or null. */
+function stillMeant(el: HTMLElement): Place | null {
+	const at = meant.get(el);
+	return at &&
+		Math.abs(at.top - el.scrollTop) <= 1 &&
+		Math.abs(at.left - el.scrollLeft) <= 1
+		? at.place
+		: null;
+}
+
 /** What still holds a scroller at a place it was put at. */
 const holding = new WeakMap<HTMLElement, () => void>();
 /** How many frames a place is held while what is around it is drawn. */
@@ -119,6 +140,7 @@ export function goToPlace(el: HTMLElement, place: Place) {
 		place.part === undefined ? undefined : partsOf.get(el)?.()[place.part];
 	if (!part || (place.part === 0 && !place.within)) {
 		goToRatio(el, place.part === 0 ? 0 : place.ratio);
+		mean(el, place);
 		return;
 	}
 	const within = share(place.within ?? 0);
@@ -127,6 +149,7 @@ export function goToPlace(el: HTMLElement, place: Place) {
 		el.scrollLeft =
 			pageAt(el, box.left + Math.min(box.width - 4, within * box.width + 2)) *
 			el.clientWidth;
+		mean(el, place);
 		return;
 	}
 	const was = part.style.contentVisibility;
@@ -135,6 +158,7 @@ export function goToPlace(el: HTMLElement, place: Place) {
 		const box = part.getBoundingClientRect();
 		const off = box.top + within * box.height - el.getBoundingClientRect().top;
 		if (Math.abs(off) > 1) el.scrollTop += off;
+		mean(el, place);
 	};
 	pin();
 	let left = HOLD_FRAMES;
@@ -167,13 +191,17 @@ export const unrest = (el: HTMLElement) => {
 	rested.delete(el);
 };
 export function restAt(el: HTMLElement): Place {
-	const place = readPlace(el);
+	const asked = stillMeant(el);
+	const place =
+		asked?.part === undefined
+			? readPlace(el)
+			: { ...asked, ratio: readRatio(el) };
 	rested.set(el, place);
 	return place;
 }
 /** Where the reader was before a change of layout. */
 function placeBefore(el: HTMLElement): Place {
-	return rested.get(el) ?? readPlace(el);
+	return stillMeant(el) ?? rested.get(el) ?? readPlace(el);
 }
 
 /** The page (0-based) a spot on screen is on. */
@@ -302,11 +330,6 @@ export function usePaged({
 		let place =
 			left && el.scrollTop === left.top ? left.place : placeBefore(el);
 		handover.delete(el);
-		// Laid out again (a font arrived, the window changed) before the
-		// reader turned a page, the place asked for stays the one meant: a
-		// page's start is only near it, and each reading would drift.
-		let putAt = -1;
-		const moved = () => Math.abs(el.scrollLeft - putAt) > 1;
 		const marks = document.createElement("div");
 		marks.setAttribute("aria-hidden", "true");
 		marks.className = "pw-page-marks";
@@ -319,7 +342,7 @@ export function usePaged({
 			const tall = el.clientHeight;
 			if (!screen || !tall) return;
 			if (isPaged(el) && screen === width && tall === height) {
-				if (moved()) place = readPlace(el);
+				place = stillMeant(el) ?? readPlace(el);
 			}
 			width = screen;
 			height = tall;
@@ -376,7 +399,6 @@ export function usePaged({
 				});
 			}
 			goToPlace(el, place);
-			putAt = el.scrollLeft;
 			setState({ page: Math.round(el.scrollLeft / screen), pages });
 		};
 		layout();
@@ -387,7 +409,7 @@ export function usePaged({
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(() => {
 				if (!alive) return;
-				if (moved()) place = readPlace(el);
+				place = stillMeant(el) ?? readPlace(el);
 				width = 0;
 				layout();
 			});
@@ -453,7 +475,7 @@ export function usePaged({
 			sheet.removeEventListener("load", later, true);
 			el.removeEventListener("scroll", onScroll);
 			el.removeEventListener("wheel", onWheel);
-			const at = moved() ? placeBefore(el) : place;
+			const at = placeBefore(el);
 			for (const prop of PROPS) sheet.style.removeProperty(prop);
 			sheet.classList.remove("pw-paged-paper");
 			el.classList.remove("pw-paged");
