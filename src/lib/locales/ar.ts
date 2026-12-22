@@ -774,10 +774,8 @@ export const ar: Table = {
 		"اختر ملف PDF وعيّن كلمة مرور للنسخة الجديدة.",
 	"Choose a locked PDF and enter its current password to save an unlocked copy.":
 		"اختر ملف PDF محميًا وأدخل كلمة مروره الحالية لحفظ نسخة دون كلمة مرور.",
-	"Your PDF is ready": "ملف PDF جاهز",
 	"How it works": "كيف تعمل",
 	"Add text, dates or your signature": "أضف نصًا أو تاريخًا أو توقيعك",
-	"Open editor": "افتح المحرر",
 	"Add at least two PDFs to continue.": "أضف ملفي PDF على الأقل للمتابعة.",
 	"Selected files": "الملفات المحددة",
 	"Remove {name}": "إزالة {name}",
@@ -1039,8 +1037,6 @@ export const ar: Table = {
 	"You'll see each page being read, and its text will appear here to copy. Nothing leaves this device.":
 		"ستشاهد قراءة كل صفحة، وسيظهر نصها هنا لتنسخه. لا شيء يغادر هذا الجهاز.",
 	"Only page {n}": "الصفحة {n} فقط",
-	"Clear print reads best. Handwriting, faint scans and Nastaliq Urdu can come out with mistakes.":
-		"الطباعة الواضحة تُقرأ بأفضل شكل. قد تظهر أخطاء في خط اليد والمسوحات الباهتة والأردية بخط النستعليق.",
 	"The words will appear here.": "ستظهر الكلمات هنا.",
 	"Its own text": "نصها الأصلي",
 	"No words on this page.": "لا توجد كلمات في هذه الصفحة.",
@@ -1745,4 +1741,8 @@ export const ar: Table = {
 	"Keep pictures as they are": "أبقِ الصور كما هي",
 	"This PDF is {size} now": "حجم ملف PDF هذا الآن {size}",
 	"{n} of {total} pages": "{n} من {total} صفحة",
+	"Clear print reads best. Handwriting and faint scans can come out with mistakes.":
+		"الطباعة الواضحة تُقرأ بأفضل شكل. قد تظهر أخطاء في خط اليد والمسوحات الباهتة.",
+	"author name hidden details metadata location private":
+		"المؤلف الاسم مخفي تفاصيل بيانات الموقع خصوصية",
 };

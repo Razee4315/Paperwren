@@ -27,7 +27,14 @@ import {
 	ScanText,
 	Square,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { CopyWarnings } from "./CopyWarnings";
 import s from "./ReadText.module.css";
@@ -95,6 +102,24 @@ export function ReadText({
 	onSaved?: (saved: SavedFile, size?: number) => void;
 }) {
 	const [phase, setPhase] = useState<Phase>("ready");
+	// A message comes up over the buttons at the foot: not on them, and not
+	// on Back.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: each phase has its own foot
+	useLayoutEffect(() => {
+		const foot = screen.current?.querySelector<HTMLElement>("footer");
+		if (!foot) return;
+		const root = document.documentElement;
+		const before = root.style.getPropertyValue("--toast-bottom");
+		const lift = () =>
+			root.style.setProperty("--toast-bottom", `${foot.offsetHeight + 12}px`);
+		lift();
+		const watch = new ResizeObserver(lift);
+		watch.observe(foot);
+		return () => {
+			watch.disconnect();
+			root.style.setProperty("--toast-bottom", before);
+		};
+	}, [phase]);
 	const [lang, setLang] = useState<Language>(language);
 	/** The language of the pages read so far. */
 	const readIn = useRef<Language>(lang);
@@ -500,6 +525,7 @@ export function ReadText({
 			aria-modal="true"
 			aria-label={t("Read text")}
 			data-testid="read-text"
+			data-toast-foot=""
 			data-phase={phase}
 		>
 			<header className={s.bar} data-tauri-drag-region="deep">
@@ -643,7 +669,7 @@ export function ReadText({
 							</Button>
 							<p className={s.fine}>
 								{t(
-									"Clear print reads best. Handwriting, faint scans and Nastaliq Urdu can come out with mistakes.",
+									"Clear print reads best. Handwriting and faint scans can come out with mistakes.",
 								)}
 							</p>
 						</div>

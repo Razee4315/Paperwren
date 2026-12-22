@@ -2,6 +2,7 @@ import { msg, t } from "@/lib/i18n";
 import {
 	Combine,
 	Droplet,
+	EyeOff,
 	FileDown,
 	FileImage,
 	Hash,
@@ -147,9 +148,16 @@ export const TOOLS: Findable<ToolId>[] = [
 	},
 ];
 
-/** Two things that are not tools of their own, found from the same
+/** Three things that are not tools of their own, found from the same
  * field: people look for them there. */
-export const ALSO: Findable<"print" | "notes">[] = [
+export const ALSO: Findable<"print" | "notes" | "hidden">[] = [
+	{
+		id: "hidden",
+		icon: <EyeOff size={22} />,
+		title: msg("Remove hidden details"),
+		hint: msg("Save a copy without names, places and dates"),
+		words: msg("author name hidden details metadata location private"),
+	},
 	{
 		id: "print",
 		icon: <Printer size={22} />,

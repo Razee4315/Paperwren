@@ -778,10 +778,8 @@ export const ru: Table = {
 		"Выберите PDF и задайте пароль для новой копии.",
 	"Choose a locked PDF and enter its current password to save an unlocked copy.":
 		"Выберите защищённый PDF и введите его текущий пароль, чтобы сохранить копию без пароля.",
-	"Your PDF is ready": "Ваш PDF готов",
 	"How it works": "Как это работает",
 	"Add text, dates or your signature": "Добавьте текст, даты или подпись",
-	"Open editor": "Открыть редактор",
 	"Add at least two PDFs to continue.":
 		"Добавьте не менее двух PDF, чтобы продолжить.",
 	"Selected files": "Выбранные файлы",
@@ -1044,8 +1042,6 @@ export const ru: Table = {
 	"You'll see each page being read, and its text will appear here to copy. Nothing leaves this device.":
 		"Вы увидите, как читается каждая страница, а её текст появится здесь, чтобы его можно было скопировать. Ничего не покидает это устройство.",
 	"Only page {n}": "Только страница {n}",
-	"Clear print reads best. Handwriting, faint scans and Nastaliq Urdu can come out with mistakes.":
-		"Лучше всего читается чёткая печать. В рукописном тексте, бледных сканах и урду шрифтом насталик возможны ошибки.",
 	"The words will appear here.": "Слова появятся здесь.",
 	"Its own text": "Собственный текст",
 	"No words on this page.": "На этой странице нет слов.",
@@ -1766,4 +1762,8 @@ export const ru: Table = {
 	"Keep pictures as they are": "Оставить картинки как есть",
 	"This PDF is {size} now": "Сейчас этот PDF занимает {size}",
 	"{n} of {total} pages": "Страниц: {n} из {total}",
+	"Clear print reads best. Handwriting and faint scans can come out with mistakes.":
+		"Лучше всего читается чёткая печать. В рукописном тексте и бледных сканах возможны ошибки.",
+	"author name hidden details metadata location private":
+		"автор имя скрытые сведения метаданные место приватность",
 };

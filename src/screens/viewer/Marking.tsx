@@ -721,7 +721,8 @@ export const Marking = forwardRef<
 									? t("Add a note")
 									: t("Note")
 					}
-					onClose={() => setNoteFor(null)}
+					// Only Cancel throws words away: Back and Escape keep them.
+					onClose={() => (draft.trim() ? keepNote() : setNoteFor(null))}
 					testId="reader-note"
 					actions={
 						<>

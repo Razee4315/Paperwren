@@ -27,6 +27,7 @@ export function NoteField({
 	label,
 	testId,
 	rows = 5,
+	hint = t("Write your note here"),
 }: {
 	value: string;
 	onChange: (value: string) => void;
@@ -34,6 +35,8 @@ export function NoteField({
 	label: string;
 	testId?: string;
 	rows?: number;
+	/** Said in the box while it is empty. */
+	hint?: string;
 }) {
 	return (
 		<div className={s.wrap}>
@@ -46,7 +49,7 @@ export function NoteField({
 				// biome-ignore lint/a11y/noAutofocus: the dialog exists to take these words
 				autoFocus
 				aria-label={label}
-				placeholder={t("Write your note here")}
+				placeholder={hint}
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
 				onKeyDown={(e) => {

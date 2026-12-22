@@ -955,3 +955,7 @@ ROWS = [row for row in ROWS if row[0] not in PLAIN_WORDS_RETIRED] + PLAIN_WORDS_
 # What two people found hard to read in the tools and on Home.
 from review_tools import RETIRED as REVIEW_TOOLS_RETIRED, ROWS as REVIEW_TOOLS_ROWS
 ROWS = [row for row in ROWS if row[0] not in REVIEW_TOOLS_RETIRED] + REVIEW_TOOLS_ROWS
+
+# What the second round of two readers found.
+from review_two import RETIRED as REVIEW_TWO_RETIRED, ROWS as REVIEW_TWO_ROWS
+ROWS = [row for row in ROWS if row[0] not in REVIEW_TWO_RETIRED] + REVIEW_TWO_ROWS

@@ -461,14 +461,16 @@
 		gap: 6px;
 	}
 	.actions.withLink > button {
-		min-height: 40px;
+		min-height: 44px;
 		padding-inline: 8px;
+		line-height: 1.2;
+		white-space: normal;
 		font-size: 13px;
 		gap: 6px;
 	}
 	.actions.withLink > .link {
 		grid-column: 1 / -1;
-		min-height: 0;
+		min-height: 44px;
 		padding: 2px 0;
 		font-size: 12px;
 	}

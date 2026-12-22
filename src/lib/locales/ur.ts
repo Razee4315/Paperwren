@@ -750,10 +750,8 @@ export const ur: Table = {
 		"ایک PDF منتخب کریں اور نئی نقل کے لیے پاس ورڈ مقرر کریں۔",
 	"Choose a locked PDF and enter its current password to save an unlocked copy.":
 		"پاس ورڈ والی PDF منتخب کریں اور اس کا موجودہ پاس ورڈ درج کریں تاکہ بغیر پاس ورڈ کی نقل محفوظ ہو۔",
-	"Your PDF is ready": "آپ کی PDF تیار ہے",
 	"How it works": "یہ کیسے کام کرتا ہے",
 	"Add text, dates or your signature": "متن، تاریخ یا اپنے دستخط شامل کریں",
-	"Open editor": "ایڈیٹر کھولیں",
 	"Add at least two PDFs to continue.":
 		"آگے بڑھنے کے لیے کم از کم دو PDF شامل کریں۔",
 	"Selected files": "منتخب فائلیں",
@@ -1005,8 +1003,6 @@ export const ur: Table = {
 	"You'll see each page being read, and its text will appear here to copy. Nothing leaves this device.":
 		"آپ ہر صفحے کو پڑھا جاتے ہوئے دیکھیں گے، اور اس کا متن کاپی کرنے کے لیے یہاں ظاہر ہوگا۔ کچھ بھی اس آلے سے باہر نہیں جاتا۔",
 	"Only page {n}": "صرف صفحہ {n}",
-	"Clear print reads best. Handwriting, faint scans and Nastaliq Urdu can come out with mistakes.":
-		"صاف چھپائی سب سے بہتر پڑھی جاتی ہے۔ ہاتھ کی لکھائی، دھندلے اسکین اور نستعلیق اردو میں غلطیاں ہو سکتی ہیں۔",
 	"The words will appear here.": "الفاظ یہاں ظاہر ہوں گے۔",
 	"Its own text": "اپنا متن",
 	"No words on this page.": "اس صفحے پر کوئی الفاظ نہیں۔",
@@ -1709,4 +1705,8 @@ export const ur: Table = {
 	"Keep pictures as they are": "تصویریں جوں کی توں رکھیں",
 	"This PDF is {size} now": "یہ PDF ابھی {size} ہے",
 	"{n} of {total} pages": "{total} میں سے {n} صفحات",
+	"Clear print reads best. Handwriting and faint scans can come out with mistakes.":
+		"صاف چھپائی سب سے بہتر پڑھی جاتی ہے۔ ہاتھ کی لکھائی، دھندلے اسکین اور نستعلیق اردو میں غلطیاں ہو سکتی ہیں۔",
+	"author name hidden details metadata location private":
+		"مصنف نام پوشیدہ تفصیلات مقام نجی",
 };

@@ -1397,7 +1397,7 @@
 	gap: 8px;
 }
 .preset {
-	min-height: 36px;
+	min-height: 44px;
 	padding: 0 14px;
 	border: 1px solid var(--line-control);
 	border-radius: 999px;
@@ -2766,7 +2766,8 @@
 }
 .fill[data-compact] .tool {
 	flex: 1 1 0;
-	min-width: 0;
+	/* As wide as its longest word, so large text never breaks one. */
+	min-width: min-content;
 	min-height: 46px;
 	flex-direction: column;
 	gap: 3px;
@@ -2778,7 +2779,7 @@
 	max-width: 100%;
 	line-height: 1.15;
 	text-align: center;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
 }
 /* Its buttons look like the tools they stand in for; the words between
  * them take the rest. */

@@ -751,10 +751,8 @@ export const tr: Table = {
 		"Bir PDF seçin ve yeni kopya için bir parola belirleyin.",
 	"Choose a locked PDF and enter its current password to save an unlocked copy.":
 		"Kilitli bir PDF seçin ve kilitsiz kopya kaydetmek için geçerli parolasını girin.",
-	"Your PDF is ready": "PDF'niz hazır",
 	"How it works": "Nasıl çalışır",
 	"Add text, dates or your signature": "Metin, tarih veya imzanızı ekleyin",
-	"Open editor": "Düzenleyiciyi aç",
 	"Add at least two PDFs to continue.":
 		"Devam etmek için en az iki PDF ekleyin.",
 	"Selected files": "Seçili dosyalar",
@@ -1004,8 +1002,6 @@ export const tr: Table = {
 	"You'll see each page being read, and its text will appear here to copy. Nothing leaves this device.":
 		"Her sayfanın okunuşunu göreceksiniz ve metni kopyalamanız için burada görünecek. Hiçbir şey cihazdan çıkmaz.",
 	"Only page {n}": "Yalnızca sayfa {n}",
-	"Clear print reads best. Handwriting, faint scans and Nastaliq Urdu can come out with mistakes.":
-		"Net baskılar en iyi şekilde okunur. El yazısı, silik taramalar ve Nesta'lik Urduca hatalı çıkabilir.",
 	"The words will appear here.": "Sözcükler burada görünecek.",
 	"Its own text": "Kendi metni",
 	"No words on this page.": "Bu sayfada sözcük yok.",
@@ -1701,4 +1697,8 @@ export const tr: Table = {
 	"Keep pictures as they are": "Resimleri olduğu gibi bırak",
 	"This PDF is {size} now": "Bu PDF şu anda {size}",
 	"{n} of {total} pages": "{total} sayfadan {n} tanesi",
+	"Clear print reads best. Handwriting and faint scans can come out with mistakes.":
+		"Net baskılar en iyi şekilde okunur. El yazısı ve silik taramalar hatalı çıkabilir.",
+	"author name hidden details metadata location private":
+		"yazar ad gizli ayrıntılar meta veri konum özel",
 };
