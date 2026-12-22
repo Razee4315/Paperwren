@@ -101,8 +101,10 @@
 	position: relative;
 	display: grid;
 	place-items: center;
-	aspect-ratio: 3 / 4;
-	padding: 10px;
+	aspect-ratio: 5 / 7;
+	/* Its foot holds the page's number and the pencil: over the picture
+	 * they hid the first letters. */
+	padding: 8px 8px 42px;
 	overflow: hidden;
 	border: 1px solid var(--line);
 	border-radius: var(--r-m);
@@ -134,7 +136,7 @@
 }
 .pageNumber {
 	position: absolute;
-	top: 8px;
+	bottom: 9px;
 	inset-inline-start: 8px;
 	display: grid;
 	place-items: center;
@@ -150,7 +152,7 @@
 }
 .pageEdit {
 	position: absolute;
-	bottom: 8px;
+	bottom: 7px;
 	inset-inline-end: 8px;
 	display: grid;
 	place-items: center;
@@ -164,8 +166,8 @@
 /* A page still being made: a bar runs along its foot. */
 .working {
 	position: absolute;
-	inset-inline: 12px;
-	bottom: 12px;
+	inset-inline: 44px 12px;
+	bottom: 19px;
 	height: 4px;
 	overflow: hidden;
 	border-radius: 2px;
@@ -207,7 +209,7 @@
 	align-items: center;
 	justify-content: center;
 	gap: 8px;
-	aspect-ratio: 3 / 4;
+	aspect-ratio: 5 / 7;
 	padding: 10px;
 	border: 1.5px dashed var(--line-strong);
 	border-radius: var(--r-m);
@@ -226,7 +228,7 @@
 	justify-content: center;
 	gap: 6px;
 	width: 100%;
-	min-height: 38px;
+	min-height: 44px;
 	padding: 6px 8px;
 	border-radius: var(--r-s);
 	background: var(--accent-soft);
