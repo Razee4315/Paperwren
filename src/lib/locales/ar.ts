@@ -207,7 +207,6 @@ export const ar: Table = {
 		"التبديل بين ملاءمة العرض والصفحة كاملة",
 	"Opening PDF": "جارٍ فتح PDF",
 	"Can't open this PDF": "تعذّر فتح هذا الـ PDF",
-	"The file is damaged or isn't a valid PDF.": "الملف تالف أو ليس PDF صالحًا.",
 	"{n} pages": {
 		one: "صفحة واحدة",
 		two: "صفحتان",
@@ -1042,8 +1041,6 @@ export const ar: Table = {
 	"Notes about this document": "ملاحظات حول هذا المستند",
 	"Select words on a page, then pick a colour. What you mark shows up here and stays with this PDF.":
 		"حدّد كلمات في صفحة، ثم اختر لونًا. ما تضع عليه علامة يظهر هنا ويبقى مع ملف PDF هذا.",
-	"Save as a file": "حفظ كملف",
-	"Save a copy with them": "حفظ نسخة تتضمنها",
 	"Kept on this device. The PDF itself is not changed.":
 		"محفوظ على هذا الجهاز. لا يتغيّر ملف PDF نفسه.",
 	"This PDF has a password, so nothing is kept. Save a copy to keep your marks.":
@@ -1662,4 +1659,10 @@ export const ar: Table = {
 	"Drag it into place, or tap where it should go.":
 		"اسحبه إلى مكانه، أو انقر حيث تريده.",
 	"Drag to move, pull the corner to resize.": "اسحب للنقل، والزاوية للحجم.",
+	"Fill in": "تعبئة",
+	"Too small to read?": "هل النص أصغر من أن يُقرأ؟",
+	"Save a PDF with the highlights": "حفظ ملف PDF مع التمييزات",
+	"Save as a text file (.md)": "حفظ كملف نصي (.md)",
+	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
+		"ملف PDF هذا تالف أو غير مكتمل. نزّله من جديد، أو اطلب نسخة جديدة.",
 };

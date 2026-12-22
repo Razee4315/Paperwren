@@ -305,7 +305,12 @@ test("a cut-short PowerPoint file is called damaged, not unsupported", async ({
 test("a damaged PDF shows an honest error", async ({ page }) => {
 	await boot(page);
 	await openFixture(page, "corrupt.pdf");
-	await expect(page.getByTestId("pdf-error")).toBeVisible({ timeout: 20_000 });
+	const error = page.getByTestId("pdf-error");
+	await expect(error).toBeVisible({ timeout: 20_000 });
+	// It says what to do, and offers no tool that could not work.
+	await expect(error).toContainText("Download it again");
+	await expect(page.getByTestId("pdf-sign")).toHaveCount(0);
+	await expect(page.getByTestId("pdf-mark-button")).toHaveCount(0);
 });
 
 test("text with an unknown extension still opens as text", async ({ page }) => {

@@ -15,6 +15,7 @@ import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import {
 	boot,
 	keptSignatures,
+	longPdf,
 	openFixture,
 	openPageView,
 	pickTool,
@@ -1270,7 +1271,13 @@ test.describe("fill & sign by touch", () => {
 		page,
 	}) => {
 		await boot(page);
-		await openFixture(page, "features/form.pdf");
+		await page.evaluate(
+			(text) => {
+				window.__paperwrenTestFile = new File([text], "lease.pdf");
+			},
+			longPdf(1, "Signature: ______________"),
+		);
+		await page.getByTestId("open-file").tap();
 		// The button says so in words while the page has a place to sign.
 		const button = page.getByTestId("pdf-sign");
 		await expect(button).toHaveText("Sign", { timeout: 20_000 });
@@ -1284,7 +1291,7 @@ test.describe("fill & sign by touch", () => {
 		const saves = async () => {
 			const download = page.waitForEvent("download");
 			await page.getByTestId("fill-save").tap();
-			expect((await download).suggestedFilename()).toBe("form (signed).pdf");
+			expect((await download).suggestedFilename()).toBe("lease (signed).pdf");
 			await expect(editor).toHaveCount(0);
 		};
 		await saves();
@@ -1293,6 +1300,39 @@ test.describe("fill & sign by touch", () => {
 		await expect(editor.getByTestId("fill-item")).toHaveCount(1);
 		await expect(page.getByTestId("signature-pad")).toHaveCount(0);
 		await saves();
+	});
+
+	test("a tap on a field of a form fills it in, and the button says so", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openFixture(page, "features/form.pdf");
+		const button = page.getByTestId("pdf-sign");
+		await expect(button).toHaveText("Fill in", { timeout: 20_000 });
+		const box = await button.boundingBox();
+		expect(box?.height).toBeGreaterThanOrEqual(44);
+		// The button opens the form, not the signature pad.
+		await button.tap();
+		const editor = page.getByTestId("fill-sign");
+		await expect(editor.getByTestId("fill-field")).toHaveCount(5);
+		await expect(page.getByTestId("signature-pad")).toHaveCount(0);
+		await editor.getByRole("button", { name: "Close" }).tap();
+		await expect(editor).toHaveCount(0);
+
+		// "Full name" is at 160-460, 722-744 of an A4 page.
+		const paper = await page
+			.locator('.page[data-page-number="1"]')
+			.boundingBox();
+		if (!paper) throw new Error("no page");
+		const at = (x: number, y: number) =>
+			page.touchscreen.tap(
+				paper.x + (x / 595.28) * paper.width,
+				paper.y + ((841.89 - y) / 841.89) * paper.height,
+			);
+		await at(310, 733);
+		await expect(editor.getByTestId("fill-field").first()).toBeFocused();
+		await page.keyboard.type("Ada");
+		await expect(editor.getByTestId("fill-field").first()).toHaveValue("Ada");
 	});
 
 	test("nothing covers anything in the editor, and the page keeps most of the screen", async ({
@@ -1306,6 +1346,7 @@ test.describe("fill & sign by touch", () => {
 			{ timeout: 20_000 },
 		);
 		await page.getByTestId("pdf-sign").tap();
+		await page.getByTestId("fill-sign-here").tap();
 		await sign(page);
 		await page.getByTestId("signature-done").tap();
 		await expect(page.getByTestId("fill-item")).toHaveCount(1);

@@ -357,6 +357,7 @@ export function FillSign({
 	protection = null,
 	startPage = 0,
 	signNow = false,
+	startAt,
 	onClose,
 	onSaved,
 }: {
@@ -374,6 +375,8 @@ export function FillSign({
 	/** Opened to sign: the signature is asked for at once, or the one kept
 	 * is put on the page. */
 	signNow?: boolean;
+	/** Opened at a form field: a point in it, as shares of the page. */
+	startAt?: [u: number, v: number];
 	onClose: () => void;
 	onSaved?: (saved: SavedFile, size?: number) => void;
 }) {
@@ -1017,6 +1020,27 @@ export function FillSign({
 		if (field) signInto(field);
 		else pick("sign");
 	}, [form, listed, width]);
+
+	// Opened at a field: it is in view and has the keyboard.
+	const atField = useRef(!startAt);
+	useEffect(() => {
+		if (atField.current || !startAt || !form || !width) return;
+		atField.current = true;
+		const sheet = scroller.current?.querySelector(`[data-page="${startPage}"]`);
+		const box = sheet?.getBoundingClientRect();
+		if (!sheet || !box) return;
+		const x = box.left + startAt[0] * box.width;
+		const y = box.top + startAt[1] * box.height;
+		for (const el of sheet.querySelectorAll<HTMLElement>(
+			"[data-testid=fill-field]",
+		)) {
+			const r = el.getBoundingClientRect();
+			if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+			el.scrollIntoView({ block: "center", inline: "nearest" });
+			el.focus({ preventScroll: true });
+			return;
+		}
+	}, [form, width, startAt, startPage]);
 
 	/** Sign with a digital ID: chosen, or its summary again. */
 	const startDigital = () => {

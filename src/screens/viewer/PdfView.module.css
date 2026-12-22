@@ -143,8 +143,8 @@
 		background: var(--surface-2);
 	}
 }
-/* Fill & sign in the top bar: an icon like its neighbours, and "Sign" in
- * words while the page on screen asks for a signature. */
+/* Fill & sign and Mark up in the top bar: icons like their neighbours,
+ * with their names where the bar has the room. */
 .signButton {
 	display: inline-flex;
 	flex-shrink: 0;
@@ -159,27 +159,85 @@
 	font-weight: 700;
 	white-space: nowrap;
 }
+.signButton[data-mark] {
+	color: var(--text-2);
+}
 .signButton:disabled {
 	color: var(--text-3);
 }
-.signButton[data-here] {
+.signButton > span {
+	display: none;
+}
+:global(html.desktop) .signButton {
+	min-width: 36px;
 	height: 36px;
-	margin-inline: 4px;
+}
+/* A computer's bar also has the page number, the zoom and the panel.
+ * The bar is asked, not the window: side by side, each half has one.
+ * Languages with longer names wait for more room (data-long). */
+@container (min-width: 900px) {
+	.signButton:not([data-long]) {
+		padding: 0 10px;
+	}
+	.signButton:not([data-long]) > span {
+		display: inline;
+	}
+}
+@container (min-width: 1120px) {
+	.signButton {
+		padding: 0 10px;
+	}
+	.signButton > span {
+		display: inline;
+	}
+}
+/* The page on screen has a form to fill in or a place to sign: the button
+ * says it. Drawn 36px high; the clear edge above and below is tapped too. */
+.signButton[data-here] {
+	margin-inline: 2px;
 	padding: 0 12px;
-	background: var(--accent);
+	border: solid transparent;
+	border-width: 4px 0;
+	border-radius: 14px;
+	background: var(--accent) padding-box;
 	color: var(--on-accent);
 }
-/* A narrow bar has room for the word or for Mark up's pen, not both: the
+.signButton[data-here] > span {
+	display: inline;
+}
+:global(html.desktop) .signButton[data-here] {
+	border-width: 0;
+	border-radius: var(--r-m);
+}
+/* A narrow bar has room for the words or for Mark up's pen, not both: the
  * pen is in the menu too. */
 @media (max-width: 599px) {
-	.signButton[data-here] + button {
+	.signButton[data-here] + .signButton {
+		display: none;
+	}
+}
+/* A phone or a tablet has the zoom at the foot: the long names fit. */
+@container (min-width: 900px) {
+	:global(html:not(.desktop)) .signButton[data-long] {
+		padding: 0 10px;
+	}
+	:global(html:not(.desktop)) .signButton[data-long] > span {
+		display: inline;
+	}
+}
+/* The narrowest phones: the name of the file needs the room more. */
+@media (max-width: 359px) {
+	.signButton[data-mark] {
+		display: none;
+	}
+	.signButton[data-here] > svg {
 		display: none;
 	}
 }
 /* The window's own buttons share a narrow bar: Mark up steps into the
  * menu first, then signing. */
 @media (max-width: 479px) {
-	:global(html.desktop) .signButton + button {
+	:global(html.desktop) .signButton[data-mark] {
 		display: none;
 	}
 }
@@ -188,13 +246,9 @@
 		display: none;
 	}
 }
-@media (max-width: 899px) {
+/* Here the zoom is in the bar as well. */
+@media (min-width: 721px) and (max-width: 899px) {
 	:global(html.desktop) .signButton > span {
-		display: none;
-	}
-}
-@media (max-width: 359px) {
-	.signButton > span {
 		display: none;
 	}
 }
@@ -203,7 +257,7 @@
 		background: var(--surface-2);
 	}
 	.signButton[data-here]:hover {
-		background: var(--accent-hover);
+		background: var(--accent-hover) padding-box;
 	}
 }
 @media (forced-colors: active) {
@@ -552,7 +606,7 @@ button.extra[aria-pressed="false"] {
 	align-items: center;
 	gap: 8px;
 	width: 100%;
-	min-height: 40px;
+	min-height: 44px;
 	padding: 6px 10px;
 	border-radius: var(--r-s);
 	border: 1px solid var(--line-control);
@@ -709,11 +763,14 @@ button.extra[aria-pressed="false"] {
 .marksActions > button {
 	justify-content: flex-start;
 	height: auto;
-	min-height: 36px;
+	min-height: 44px;
 	padding-block: 6px;
 	font-size: 14px;
 	white-space: normal;
 	text-align: start;
+}
+:global(html.desktop) .marksActions > button {
+	min-height: 36px;
 }
 .marksFoot {
 	margin: 0;

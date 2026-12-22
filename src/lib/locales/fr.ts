@@ -211,8 +211,6 @@ export const fr: Table = {
 		"Basculer entre pleine largeur et page entière",
 	"Opening PDF": "Ouverture du PDF",
 	"Can't open this PDF": "Impossible d'ouvrir ce PDF",
-	"The file is damaged or isn't a valid PDF.":
-		"Le fichier est endommagé ou n'est pas un PDF valide.",
 	"{n} pages": {
 		one: "{n} page",
 		other: "{n} pages",
@@ -1043,8 +1041,6 @@ export const fr: Table = {
 	"Notes about this document": "Notes sur ce document",
 	"Select words on a page, then pick a colour. What you mark shows up here and stays with this PDF.":
 		"Sélectionnez des mots sur une page, puis choisissez une couleur. Ce que vous marquez apparaît ici et reste avec ce PDF.",
-	"Save as a file": "Enregistrer en fichier",
-	"Save a copy with them": "Enregistrer une copie avec elles",
 	"Kept on this device. The PDF itself is not changed.":
 		"Conservé sur cet appareil. Le PDF lui-même n'est pas modifié.",
 	"This PDF has a password, so nothing is kept. Save a copy to keep your marks.":
@@ -1655,4 +1651,10 @@ export const fr: Table = {
 		"Faites-le glisser à sa place ou touchez l'endroit voulu.",
 	"Drag to move, pull the corner to resize.":
 		"Glissez pour déplacer, tirez le coin pour la taille.",
+	"Fill in": "Remplir",
+	"Too small to read?": "Trop petit pour être lu ?",
+	"Save a PDF with the highlights": "Enregistrer un PDF avec les surlignages",
+	"Save as a text file (.md)": "Enregistrer en fichier texte (.md)",
+	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
+		"Ce PDF est endommagé ou incomplet. Téléchargez-le à nouveau ou demandez une nouvelle copie.",
 };

@@ -938,3 +938,8 @@ ROWS += VIEWER_ROOM_ROWS
 # The three-slide welcome, and signing with fewer steps.
 from welcome_and_signing import RETIRED as WELCOME_RETIRED, ROWS as WELCOME_AND_SIGNING_ROWS
 ROWS = [row for row in ROWS if row[0] not in WELCOME_RETIRED] + WELCOME_AND_SIGNING_ROWS
+
+# The viewer after a review by two readers. Its rows carry Turkish as a
+# tenth column.
+from review_viewer import RETIRED as REVIEW_VIEWER_RETIRED, ROWS as REVIEW_VIEWER_ROWS
+ROWS = [row for row in ROWS if row[0] not in REVIEW_VIEWER_RETIRED] + REVIEW_VIEWER_ROWS

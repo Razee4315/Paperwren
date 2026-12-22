@@ -205,7 +205,6 @@ export const ur: Table = {
 		"چوڑائی کے مطابق اور پورے صفحے کے درمیان بدلیں",
 	"Opening PDF": "PDF کھل رہی ہے",
 	"Can't open this PDF": "یہ PDF نہیں کھل سکتی",
-	"The file is damaged or isn't a valid PDF.": "فائل خراب ہے یا درست PDF نہیں۔",
 	"{n} pages": {
 		one: "{n} صفحہ",
 		other: "{n} صفحات",
@@ -1016,8 +1015,6 @@ export const ur: Table = {
 	"Notes about this document": "اس دستاویز کے بارے میں نوٹس",
 	"Select words on a page, then pick a colour. What you mark shows up here and stays with this PDF.":
 		"صفحے پر الفاظ منتخب کریں، پھر رنگ چنیں۔ آپ جو نشان لگائیں گے وہ یہاں نظر آئے گا اور اس PDF کے ساتھ رہے گا۔",
-	"Save as a file": "فائل کے طور پر محفوظ کریں",
-	"Save a copy with them": "ان کے ساتھ ایک نقل محفوظ کریں",
 	"Kept on this device. The PDF itself is not changed.":
 		"اسی آلے پر رکھا گیا ہے۔ PDF خود نہیں بدلی جاتی۔",
 	"This PDF has a password, so nothing is kept. Save a copy to keep your marks.":
@@ -1618,4 +1615,10 @@ export const ur: Table = {
 		"اسے کھینچ کر جگہ پر رکھیں، یا جہاں چاہیے وہاں ٹیپ کریں۔",
 	"Drag to move, pull the corner to resize.":
 		"جگہ بدلنے کو کھینچیں، سائز کو کونا۔",
+	"Fill in": "پُر کریں",
+	"Too small to read?": "پڑھنے کے لیے بہت چھوٹا ہے؟",
+	"Save a PDF with the highlights": "نمایاں الفاظ کے ساتھ PDF محفوظ کریں",
+	"Save as a text file (.md)": "ٹیکسٹ فائل (.md) کے طور پر محفوظ کریں",
+	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
+		"یہ PDF خراب یا نامکمل ہے۔ اسے دوبارہ ڈاؤن لوڈ کریں، یا نئی نقل مانگیں۔",
 };

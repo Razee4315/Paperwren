@@ -207,8 +207,6 @@ export const tr: Table = {
 		"Genişliğe sığdır ve tüm sayfa arasında geç",
 	"Opening PDF": "PDF açılıyor",
 	"Can't open this PDF": "Bu PDF açılamıyor",
-	"The file is damaged or isn't a valid PDF.":
-		"Dosya bozuk veya geçerli bir PDF değil.",
 	"{n} pages": {
 		one: "{n} sayfa",
 		other: "{n} sayfa",
@@ -1017,8 +1015,6 @@ export const tr: Table = {
 	"Notes about this document": "Bu belge hakkındaki notlar",
 	"Select words on a page, then pick a colour. What you mark shows up here and stays with this PDF.":
 		"Bir sayfada sözcükleri seçin ve bir renk belirleyin. İşaretledikleriniz burada görünür ve bu PDF ile kalır.",
-	"Save as a file": "Dosya olarak kaydet",
-	"Save a copy with them": "Bunlarla bir kopya kaydet",
 	"Kept on this device. The PDF itself is not changed.":
 		"Bu cihazda saklanır. PDF'nin kendisi değiştirilmez.",
 	"This PDF has a password, so nothing is kept. Save a copy to keep your marks.":
@@ -1624,4 +1620,10 @@ export const tr: Table = {
 		"Yerine sürükleyin veya olması gereken yere dokunun.",
 	"Drag to move, pull the corner to resize.":
 		"Taşımak için sürükleyin, boyut için köşeyi çekin.",
+	"Fill in": "Doldur",
+	"Too small to read?": "Okumak için çok mu küçük?",
+	"Save a PDF with the highlights": "Vurgularla bir PDF kaydet",
+	"Save as a text file (.md)": "Metin dosyası (.md) olarak kaydet",
+	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
+		"Bu PDF bozuk veya eksik. Yeniden indirin ya da yeni bir kopya isteyin.",
 };
