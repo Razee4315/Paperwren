@@ -119,6 +119,28 @@ function chapterDocument(source: string): Document {
 	return failed(strict) ? parseXml(source, "text/html") : strict;
 }
 
+/** Links as short as a footnote's mark ("1", "[12]", "*"), told to the
+ * style sheet so a finger can hit them. Two with next to nothing between
+ * them ("1, 2") are "close": each keeps to its own width. */
+function markNotes(doc: Document, body: Element) {
+	let last: Element | null = null;
+	for (const a of body.querySelectorAll("a[href]")) {
+		const label = (a.textContent ?? "").trim();
+		if (!label || label.length > 4 || a.querySelector("img")) continue;
+		a.setAttribute("data-pw-note", "");
+		if (last) {
+			const between = doc.createRange();
+			between.setStartAfter(last);
+			between.setEndBefore(a);
+			if (between.toString().trim().length < 3) {
+				last.setAttribute("data-pw-note", "close");
+				a.setAttribute("data-pw-note", "close");
+			}
+		}
+		last = a;
+	}
+}
+
 /** Read an EPUB. Throws EpubError: "drm" for a locked book, "corrupt"
  * for one that is not a readable EPUB. */
 export function parseEpub(bytes: Uint8Array): EpubBook {
@@ -224,6 +246,7 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
 			if (to) a.setAttribute("href", `#${to}`);
 			else a.removeAttribute("href");
 		}
+		markNotes(doc, body);
 		for (const img of body.querySelectorAll("img[src]")) {
 			const path = resolvePath(item.path, img.getAttribute("src") ?? "");
 			img.removeAttribute("src");

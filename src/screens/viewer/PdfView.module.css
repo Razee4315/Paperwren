@@ -143,6 +143,75 @@
 		background: var(--surface-2);
 	}
 }
+/* Fill & sign in the top bar: an icon like its neighbours, and "Sign" in
+ * words while the page on screen asks for a signature. */
+.signButton {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 44px;
+	height: 44px;
+	border-radius: var(--r-m);
+	color: var(--text);
+	font-size: 14px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+.signButton:disabled {
+	color: var(--text-3);
+}
+.signButton[data-here] {
+	height: 36px;
+	margin-inline: 4px;
+	padding: 0 12px;
+	background: var(--accent);
+	color: var(--on-accent);
+}
+/* A narrow bar has room for the word or for Mark up's pen, not both: the
+ * pen is in the menu too. */
+@media (max-width: 599px) {
+	.signButton[data-here] + button {
+		display: none;
+	}
+}
+/* The window's own buttons share a narrow bar: Mark up steps into the
+ * menu first, then signing. */
+@media (max-width: 479px) {
+	:global(html.desktop) .signButton + button {
+		display: none;
+	}
+}
+@media (max-width: 359px) {
+	:global(html.desktop) .signButton {
+		display: none;
+	}
+}
+@media (max-width: 899px) {
+	:global(html.desktop) .signButton > span {
+		display: none;
+	}
+}
+@media (max-width: 359px) {
+	.signButton > span {
+		display: none;
+	}
+}
+@media (hover: hover) {
+	.signButton:hover:not(:disabled, [data-here]) {
+		background: var(--surface-2);
+	}
+	.signButton[data-here]:hover {
+		background: var(--accent-hover);
+	}
+}
+@media (forced-colors: active) {
+	.signButton[data-here] {
+		forced-color-adjust: none;
+		border: 1px solid ButtonText;
+	}
+}
 /* A scan offers to be read. */
 .scanOffer {
 	position: absolute;
@@ -319,25 +388,56 @@ button.extra[aria-pressed="false"] {
 	width: fit-content;
 	bottom: calc(var(--safe-bottom) + 68px);
 	animation: none;
-	overflow-x: auto;
-	scrollbar-width: none;
 }
-/* Five colours and five tools, on the narrowest phone. */
+/* What it is about is at the foot: the bar goes to the top instead. */
+.floatBar[data-docked="top"] {
+	top: calc(var(--safe-top) + var(--bar-h) + 8px);
+	bottom: auto;
+}
+/* A colour is a 26px dot in a finger's 44px. */
 .floatBar[data-docked] .barSwatches {
-	gap: 4px;
-	padding: 0 3px;
+	gap: 0;
+	padding: 0;
 }
 .floatBar[data-docked] .barSwatch {
-	width: 24px;
-	height: 24px;
+	width: 44px;
+	height: 44px;
+	border: 9px solid transparent;
+	background-clip: padding-box !important;
+}
+.floatBar[data-docked] .barSwatch[aria-pressed="true"] {
+	box-shadow: inset 0 0 0 2px var(--accent);
 }
 .floatBar[data-docked] .barLine {
 	margin: 0 2px;
 }
 .floatBar[data-docked] > button {
 	flex: none;
-	width: 36px;
-	min-width: 36px;
+}
+/* A phone held upright: colours in one row, tools in the next, so none
+ * is off the edge. */
+@media (max-width: 480px) {
+	.floatBar {
+		flex-wrap: wrap;
+		justify-content: space-between;
+		max-width: 256px;
+	}
+	.floatBar .barSwatches {
+		flex: 1 0 100%;
+		justify-content: space-between;
+	}
+	.floatBar .barSwatches + .barLine {
+		display: none;
+	}
+}
+/* Held sideways, the pages' controls are at the side. */
+@media (orientation: landscape) and (max-height: 500px) {
+	.floatBar[data-docked] {
+		bottom: calc(var(--safe-bottom) + 10px);
+	}
+	.floatBar[data-docked="top"] {
+		bottom: auto;
+	}
 }
 .barSwatches {
 	display: flex;
@@ -378,6 +478,13 @@ button.extra[aria-pressed="false"] {
 	border-radius: var(--r-l);
 	border-color: var(--line);
 	box-shadow: 0 6px 22px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+/* In two rows (above), they need air between them. */
+@media (max-width: 480px) {
+	:global(html.desktop) .floatBar {
+		row-gap: 4px;
+		padding-block: 6px;
+	}
 }
 :global(html.desktop) .barSwatches {
 	gap: 5px;

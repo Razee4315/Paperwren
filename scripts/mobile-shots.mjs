@@ -24,20 +24,18 @@ async function run(theme) {
 	await page.goto(base);
 	// First run: the welcome.
 	await page.waitForSelector("[data-testid=onboarding]");
-	for (let i = 0; i < 4; i++) {
+	for (let i = 0; i < 3; i++) {
 		await page.waitForTimeout(1300);
 		await shot(`00-onboarding-${i + 1}`);
-		if (i < 3) await page.getByTestId("onboarding-next").tap();
+		if (i < 2) await page.getByTestId("onboarding-next").tap();
 	}
 	await page
-		.getByTestId(theme === "dark" ? "theme-aurora" : "theme-glass")
+		.getByTestId(theme === "dark" ? "theme-plain-dark" : "theme-sepia")
 		.tap();
 	await page.waitForTimeout(700);
 	await shot("00-onboarding-5-picked");
 	await page.getByTestId(theme === "dark" ? "theme-dark" : "theme-light").tap();
 	await page.getByTestId("onboarding-next").tap();
-	await page.waitForTimeout(350);
-	await shot("00-onboarding-6-confetti");
 	await page.waitForSelector("[data-testid=onboarding]", { state: "detached" });
 	await page.waitForTimeout(900);
 	await shot("01-home-empty");

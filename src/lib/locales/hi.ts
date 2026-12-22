@@ -79,8 +79,6 @@ export const hi: Table = {
 		"तेज़, निजी और ऑफ़लाइन। आप जो भी खोलेंगे वह यहाँ दिखेगा।",
 	"No ads · no accounts · no tracking": "न विज्ञापन · न खाता · न ट्रैकिंग",
 	"Browse a folder": "फ़ोल्डर देखें",
-	"Search your files": "अपनी फ़ाइलें खोजें",
-	"Search recent files": "हाल की फ़ाइलें खोजें",
 	"Clear search": "खोज साफ़ करें",
 	"Filter by type": "प्रकार के अनुसार छाँटें",
 	"Nothing matches “{query}”.": "“{query}” से कुछ मेल नहीं खाता।",
@@ -110,14 +108,10 @@ export const hi: Table = {
 	"No documents in this folder.": "इस फ़ोल्डर में कोई दस्तावेज़ नहीं है।",
 	"No files of this type here.": "यहाँ इस प्रकार की कोई फ़ाइल नहीं है।",
 	"Showing the first {n} documents.": "पहले {n} दस्तावेज़ दिखाए जा रहे हैं।",
-	Offline: "ऑफ़लाइन",
-	"No accounts": "कोई खाता नहीं",
-	"No ads": "कोई विज्ञापन नहीं",
 	"Meet Paperwren": "Paperwren से मिलिए",
 	"Opens everything": "सब कुछ खोलता है",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB किताबें, कॉमिक्स, चित्र और टेक्स्ट। पुरानी .doc और .ppt फ़ाइलें भी।",
-	"Private by design": "शुरू से ही निजी",
 	"Pick a look": "अपना रूप चुनें",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"काग़ज़, रेत या स्याही, सभी आँखों के लिए आरामदेह। सेटिंग में कभी भी बदलें।",
@@ -282,8 +276,6 @@ export const hi: Table = {
 		"दस्तावेज़, किताबें, चित्र और टेक्स्ट फ़ाइलें",
 	"Open a document": "दस्तावेज़ खोलें",
 	"Choose a folder to browse": "देखने के लिए फ़ोल्डर चुनें",
-	"The small, quiet way to open every document on your device.":
-		"अपने डिवाइस पर हर दस्तावेज़ खोलने का छोटा और शांत तरीका।",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"न इंटरनेट, न खाता, न विज्ञापन। आपकी फ़ाइलें कभी आपके डिवाइस से बाहर नहीं जातीं।",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -753,10 +745,7 @@ export const hi: Table = {
 	"Get started": "शुरू करें",
 	"Your original files stay unchanged.": "आपकी मूल फ़ाइलें नहीं बदलेंगी।",
 	"Reset pages": "पृष्ठ रीसेट करें",
-	"A little help with your paperwork": "आपके कागज़ी काम में थोड़ी मदद",
 	"What would you like to do?": "आप क्या करना चाहेंगे?",
-	"Choose a tool below. We'll guide you through it.":
-		"नीचे एक टूल चुनें। हम हर चरण में मदद करेंगे।",
 	"Private. On your device.": "निजी। आपके डिवाइस पर।",
 	"Forms made simple": "फ़ॉर्म भरना हुआ आसान",
 	"Arrange your pages": "अपने पृष्ठ व्यवस्थित करें",
@@ -1175,7 +1164,6 @@ export const hi: Table = {
 		"इस फ़ोन का वेब इंजन (Android System WebView) पुराना है, इसलिए यह फ़ाइल नहीं दिखाई जा सकी। इसे अपने ऐप स्टोर से अपडेट करें (Huawei फ़ोन पर AppGallery से Huawei WebView अपडेट करें), फिर दोबारा कोशिश करें।",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"इस फ़ोन का वेब इंजन पुराना है। Android System WebView अपडेट करें (Huawei फ़ोन पर Huawei WebView), फिर दोबारा कोशिश करें।",
-	"Place another": "एक और लगाएँ",
 	"File in use": "फ़ाइल उपयोग में है",
 	"Unavailable · click to locate": "उपलब्ध नहीं · ढूँढने के लिए क्लिक करें",
 	"Nothing to crop on these pages": "इन पन्नों पर काटने को कुछ नहीं",
@@ -1571,4 +1559,37 @@ export const hi: Table = {
 	"Keeps the column you zoomed to": "ज़ूम किया हुआ कॉलम अपनी जगह रखता है",
 	"Reading pen": "पढ़ने का पेन",
 	"Ink fades and is never saved": "स्याही मिट जाती है और कभी सहेजी नहीं जाती",
+	"Search files and tools": "फ़ाइलें और औज़ार खोजें",
+	"Print a file": "फ़ाइल प्रिंट करें",
+	"Open the file, then choose Print in its menu":
+		"फ़ाइल खोलें, फिर उसके मेनू में प्रिंट चुनें",
+	"sign signature signing fill form initials date":
+		"हस्ताक्षर साइन दस्तखत फ़ॉर्म फॉर्म भरें तारीख",
+	"scan scanner camera photo paper receipt": "स्कैन कैमरा फ़ोटो काग़ज़ कागज रसीद",
+	"highlight draw write annotate comment underline marker":
+		"हाइलाइट लिखें ड्रॉ चित्र टिप्पणी रेखांकित",
+	"shrink smaller reduce compress size email":
+		"छोटा छोटी कम कंप्रेस आकार साइज़ ईमेल",
+	"copy text extract words recognize handwriting ocr":
+		"टेक्स्ट कॉपी शब्द पहचान निकालें",
+	"join combine merge put together one file add":
+		"जोड़ें मिलाएँ मिलाना एक साथ एक फ़ाइल",
+	"rotate turn reorder move delete remove pages": "घुमाएँ क्रम हटाएँ मिटाएँ पृष्ठ पेज",
+	"split separate cut divide extract save pages": "अलग बाँटें काटें निकालें पृष्ठ पेज",
+	"photo picture image jpg jpeg png convert": "फ़ोटो फोटो चित्र तस्वीर बदलें",
+	"number numbering count pages": "नंबर संख्या क्रमांक पेज",
+	"stamp draft confidential logo": "मुहर ड्राफ़्ट गोपनीय लोगो",
+	"lock protect encrypt secure password": "लॉक ताला सुरक्षित पासवर्ड",
+	"unlock decrypt password": "अनलॉक खोलें पासवर्ड",
+	"print printer printing": "प्रिंट प्रिंटर छापें",
+	"note write memo list": "नोट लिखें मेमो सूची",
+	"In this document": "इस दस्तावेज़ में",
+	"Sign, scan and mark up": "हस्ताक्षर, स्कैन और निशान",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"फ़ॉर्म भरें और हस्ताक्षर करें। कैमरे से काग़ज़ को साफ़ PDF बनाएँ। शब्द हाइलाइट करें और नोट जोड़ें।",
+	Sign: "हस्ताक्षर करें",
+	Change: "बदलें",
+	"Drag it into place, or tap where it should go.":
+		"इसे खींचकर जगह पर रखें, या जहाँ चाहिए वहाँ टैप करें।",
+	"Drag to move, pull the corner to resize.": "जगह बदलने को खींचें, आकार को कोना।",
 };

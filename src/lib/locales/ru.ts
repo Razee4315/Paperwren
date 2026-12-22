@@ -81,8 +81,6 @@ export const ru: Table = {
 	"No ads · no accounts · no tracking":
 		"Без рекламы · без аккаунтов · без слежки",
 	"Browse a folder": "Просмотреть папку",
-	"Search your files": "Поиск по файлам",
-	"Search recent files": "Поиск в недавних файлах",
 	"Clear search": "Очистить поиск",
 	"Filter by type": "Фильтр по типу",
 	"Nothing matches “{query}”.": "Ничего не найдено по запросу «{query}».",
@@ -113,14 +111,10 @@ export const ru: Table = {
 	"No documents in this folder.": "В этой папке нет документов.",
 	"No files of this type here.": "Здесь нет файлов этого типа.",
 	"Showing the first {n} documents.": "Показаны первые документы: {n}.",
-	Offline: "Офлайн",
-	"No accounts": "Без аккаунтов",
-	"No ads": "Без рекламы",
 	"Meet Paperwren": "Знакомьтесь: Paperwren",
 	"Opens everything": "Открывает всё",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, книги EPUB, комиксы, изображения и текст. Даже старые файлы .doc и .ppt.",
-	"Private by design": "Приватность заложена в основу",
 	"Pick a look": "Выберите оформление",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"Бумага, Песок или Чернила — все приятны для глаз. Это можно изменить в любой момент в настройках.",
@@ -293,8 +287,6 @@ export const ru: Table = {
 		"Документы, книги, изображения и текстовые файлы",
 	"Open a document": "Открыть документ",
 	"Choose a folder to browse": "Выберите папку для просмотра",
-	"The small, quiet way to open every document on your device.":
-		"Небольшой и тихий способ открыть любой документ на вашем устройстве.",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"Без интернета, без аккаунтов, без рекламы. Ваши файлы никогда не покидают устройство.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -791,10 +783,7 @@ export const ru: Table = {
 	"Your original files stay unchanged.":
 		"Ваши исходные файлы остаются без изменений.",
 	"Reset pages": "Сбросить страницы",
-	"A little help with your paperwork": "Небольшая помощь с вашими бумагами",
 	"What would you like to do?": "Что вы хотите сделать?",
-	"Choose a tool below. We'll guide you through it.":
-		"Выберите инструмент ниже. Мы проведём вас по всем шагам.",
 	"Private. On your device.": "Конфиденциально. На вашем устройстве.",
 	"Forms made simple": "Формы без хлопот",
 	"Arrange your pages": "Упорядочите страницы",
@@ -1241,7 +1230,6 @@ export const ru: Table = {
 		"Веб-движок этого телефона (Android System WebView) устарел, поэтому файл не удалось показать. Обновите его в магазине приложений (на телефонах Huawei обновите Huawei WebView в AppGallery) и попробуйте снова.",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"Веб-движок этого телефона устарел. Обновите Android System WebView (Huawei WebView на телефонах Huawei) и попробуйте снова.",
-	"Place another": "Поставить ещё",
 	"File in use": "Файл занят",
 	"Unavailable · click to locate": "Недоступен · нажмите, чтобы найти",
 	"Nothing to crop on these pages": "На этих страницах нечего обрезать",
@@ -1650,4 +1638,43 @@ export const ru: Table = {
 	"Keeps the column you zoomed to": "Удерживает увеличенную колонку на месте",
 	"Reading pen": "Ручка для чтения",
 	"Ink fades and is never saved": "Чернила исчезают и не сохраняются",
+	"Search files and tools": "Поиск файлов и инструментов",
+	"Print a file": "Напечатать файл",
+	"Open the file, then choose Print in its menu":
+		"Откройте файл и выберите «Печать» в его меню",
+	"sign signature signing fill form initials date":
+		"подпись подписать роспись заполнить форма бланк анкета инициалы дата",
+	"scan scanner camera photo paper receipt":
+		"скан сканер сканировать камера фото бумага чек",
+	"highlight draw write annotate comment underline marker":
+		"выделить подчеркнуть рисовать писать пометка комментарий маркер",
+	"shrink smaller reduce compress size email":
+		"уменьшить меньше сжать сжатие размер почта",
+	"copy text extract words recognize handwriting ocr":
+		"копировать текст извлечь слова распознать распознавание",
+	"join combine merge put together one file add":
+		"соединить склеить объединить слить вместе один файл добавить",
+	"rotate turn reorder move delete remove pages":
+		"повернуть переставить порядок переместить удалить страницы",
+	"split separate cut divide extract save pages":
+		"разделить разрезать отделить извлечь вырезать страницы",
+	"photo picture image jpg jpeg png convert":
+		"фото фотография картинка изображение конвертировать преобразовать",
+	"number numbering count pages": "номер нумерация пронумеровать",
+	"stamp draft confidential logo": "штамп черновик конфиденциально логотип",
+	"lock protect encrypt secure password":
+		"закрыть защитить зашифровать пароль замок",
+	"unlock decrypt password": "разблокировать снять расшифровать пароль",
+	"print printer printing": "печать печатать распечатать напечатать принтер",
+	"note write memo list": "заметка запись записать список",
+	"In this document": "В этом документе",
+	"Sign, scan and mark up": "Подписи, сканы и пометки",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"Заполните форму и подпишите её. Превратите бумагу в чистый PDF с помощью камеры. Выделяйте слова и добавляйте заметки.",
+	Sign: "Подписать",
+	Change: "Заменить",
+	"Drag it into place, or tap where it should go.":
+		"Перетащите на место или коснитесь нужного места.",
+	"Drag to move, pull the corner to resize.":
+		"Тяните, чтобы двигать; за угол, чтобы менять размер.",
 };

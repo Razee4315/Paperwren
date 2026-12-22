@@ -1,5 +1,4 @@
 import { hasRtl } from "@/lib/bidi";
-import { isDesktop } from "@/lib/env";
 import { explainFailure } from "@/lib/errors";
 import { ANY_MATCH, type FindOptions, matches } from "@/lib/find";
 import { fitWhenSettled } from "@/lib/fullscreen";
@@ -69,6 +68,7 @@ import {
 	ZoomControl,
 	percentPresets,
 	shellStyles,
+	useFootBar,
 } from "./Shell";
 import { SlideChart } from "./SlideChart";
 import { useOfficeDetails, useZoom } from "./hooks";
@@ -610,6 +610,7 @@ export default function SheetView({
 		.join(" ");
 
 	const zoomToGrid = useCallback((z: number) => gridRef.current?.zoomTo(z), []);
+	const foot = useFootBar();
 	const zoomControl = (
 		<ZoomControl
 			label={`${Math.round(zoom * 100)}%`}
@@ -769,8 +770,8 @@ export default function SheetView({
 							: ""}
 					</span>
 				)}
-				{/* On a desktop the zoom control is in the top bar. */}
-				{!isDesktop && zoomControl}
+				{/* A wide desktop has the zoom control in the top bar. */}
+				{foot && zoomControl}
 			</div>
 		</>
 	) : undefined;
@@ -782,7 +783,7 @@ export default function SheetView({
 			onClose={onClose}
 			active={active}
 			hud={hud}
-			pager={sheets && isDesktop ? zoomControl : undefined}
+			pager={sheets && !foot ? zoomControl : undefined}
 			details={details}
 			onFind={
 				sheets

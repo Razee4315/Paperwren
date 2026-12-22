@@ -1507,7 +1507,7 @@ function Root() {
 			{welcome && (
 				<ErrorBoundary fallback={null} resetKey={welcome}>
 					<Suspense fallback={null}>
-						<Onboarding onDone={finishWelcome} />
+						<Onboarding onDone={finishWelcome} onOpenFile={onOpenFile} />
 					</Suspense>
 				</ErrorBoundary>
 			)}

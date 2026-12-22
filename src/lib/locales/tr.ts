@@ -80,8 +80,6 @@ export const tr: Table = {
 		"Hızlı, gizli ve çevrimdışı. Açtığınız her şey burada görünür.",
 	"No ads · no accounts · no tracking": "Reklamsız · hesapsız · takipsiz",
 	"Browse a folder": "Klasöre göz at",
-	"Search your files": "Dosyalarınızda arayın",
-	"Search recent files": "Son dosyalarda ara",
 	"Clear search": "Aramayı temizle",
 	"Filter by type": "Türe göre filtrele",
 	"Nothing matches “{query}”.": "“{query}” ile eşleşen bir şey yok.",
@@ -112,14 +110,10 @@ export const tr: Table = {
 	"No documents in this folder.": "Bu klasörde belge yok.",
 	"No files of this type here.": "Burada bu türde dosya yok.",
 	"Showing the first {n} documents.": "İlk {n} belge gösteriliyor.",
-	Offline: "Çevrimdışı",
-	"No accounts": "Hesap yok",
-	"No ads": "Reklam yok",
 	"Meet Paperwren": "Paperwren ile tanışın",
 	"Opens everything": "Her şeyi açar",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB kitapları, çizgi romanlar, resimler ve metinler. Eski .doc ve .ppt dosyaları bile.",
-	"Private by design": "Gizlilik için tasarlandı",
 	"Pick a look": "Görünüm seçin",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"Kağıt, Kum veya Mürekkep; hepsi gözü yormaz. İstediğiniz zaman Ayarlar'dan değiştirin.",
@@ -288,8 +282,6 @@ export const tr: Table = {
 		"Belgeler, kitaplar, resimler ve metin dosyaları",
 	"Open a document": "Bir belge açın",
 	"Choose a folder to browse": "Göz atılacak bir klasör seçin",
-	"The small, quiet way to open every document on your device.":
-		"Cihazınızdaki her belgeyi açmanın küçük ve sade yolu.",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"İnternet yok, hesap yok, reklam yok. Dosyalarınız asla cihazınızdan çıkmaz.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -764,10 +756,7 @@ export const tr: Table = {
 	"Get started": "Başla",
 	"Your original files stay unchanged.": "Özgün dosyalarınız değişmeden kalır.",
 	"Reset pages": "Sayfaları sıfırla",
-	"A little help with your paperwork": "Belgeleriniz için küçük bir yardım",
 	"What would you like to do?": "Ne yapmak istersiniz?",
-	"Choose a tool below. We'll guide you through it.":
-		"Aşağıdan bir araç seçin. Sizi yönlendireceğiz.",
 	"Private. On your device.": "Gizli. Cihazınızda.",
 	"Forms made simple": "Formlar kolaylaştı",
 	"Arrange your pages": "Sayfalarınızı düzenleyin",
@@ -1197,7 +1186,6 @@ export const tr: Table = {
 		"Bu telefonun web motoru (Android System WebView) güncel değil, bu yüzden dosya gösterilemedi. Uygulama mağazanızdan güncelleyin (Huawei telefonlarda AppGallery'den Huawei WebView'ı güncelleyin) ve yeniden deneyin.",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"Bu telefonun web motoru güncel değil. Android System WebView'ı (Huawei telefonlarda Huawei WebView'ı) güncelleyin ve yeniden deneyin.",
-	"Place another": "Başka yerleştir",
 	"File in use": "Dosya kullanımda",
 	"Unavailable · click to locate": "Kullanılamıyor · bulmak için tıklayın",
 	"Nothing to crop on these pages": "Bu sayfalarda kırpılacak bir şey yok",
@@ -1598,4 +1586,42 @@ export const tr: Table = {
 	"Keeps the column you zoomed to": "Yakınlaştırdığınız sütunu yerinde tutar",
 	"Reading pen": "Okuma kalemi",
 	"Ink fades and is never saved": "Mürekkep kaybolur ve asla kaydedilmez",
+	"Search files and tools": "Dosya ve araç arayın",
+	"Print a file": "Dosya yazdır",
+	"Open the file, then choose Print in its menu":
+		"Dosyayı açın, sonra menüsünden Yazdır'ı seçin",
+	"sign signature signing fill form initials date":
+		"imza imzala doldur form paraf tarih",
+	"scan scanner camera photo paper receipt":
+		"tara tarama tarayıcı kamera fotoğraf kağıt fiş",
+	"highlight draw write annotate comment underline marker":
+		"vurgula altını çiz çizim yaz not yorum işaretle",
+	"shrink smaller reduce compress size email":
+		"küçült küçük azalt sıkıştır boyut e-posta",
+	"copy text extract words recognize handwriting ocr":
+		"metin kopyala çıkar kelime tanıma",
+	"join combine merge put together one file add":
+		"birleştir birleştirme ekle tek dosya bir araya getir",
+	"rotate turn reorder move delete remove pages":
+		"döndür sırala taşı sil çıkar sayfalar",
+	"split separate cut divide extract save pages":
+		"böl ayır kes ayıkla sayfalar",
+	"photo picture image jpg jpeg png convert":
+		"fotoğraf resim görsel dönüştür çevir",
+	"number numbering count pages": "numara numaralandır",
+	"stamp draft confidential logo": "damga taslak gizli logo",
+	"lock protect encrypt secure password": "kilitle koru şifrele şifre parola",
+	"unlock decrypt password": "kilidi aç kilit şifre çöz parola",
+	"print printer printing": "yazdır yazıcı baskı",
+	"note write memo list": "not yaz liste",
+	"In this document": "Bu belgede",
+	"Sign, scan and mark up": "İmzala, tara ve işaretle",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"Formu doldurun ve imzalayın. Kağıdı kameranızla temiz bir PDF'ye dönüştürün. Kelimeleri vurgulayın ve not ekleyin.",
+	Sign: "İmzala",
+	Change: "Değiştir",
+	"Drag it into place, or tap where it should go.":
+		"Yerine sürükleyin veya olması gereken yere dokunun.",
+	"Drag to move, pull the corner to resize.":
+		"Taşımak için sürükleyin, boyut için köşeyi çekin.",
 };

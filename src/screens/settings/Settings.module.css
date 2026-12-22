@@ -247,7 +247,7 @@
 .segment {
 	position: relative;
 	z-index: 1;
-	min-height: 38px;
+	min-height: 44px;
 	padding: 0 6px;
 	border-radius: 10px;
 	font-size: 14px;

@@ -420,7 +420,7 @@
 	:global(html:not(.desktop)) .size {
 		writing-mode: vertical-rl;
 		flex: none;
-		width: 40px;
+		width: 44px;
 		height: auto;
 		max-width: none;
 		max-height: 150px;
@@ -451,6 +451,10 @@
 	:global(html:not(.desktop)) .notes .detail {
 		padding-inline: 12px 4px;
 	}
+}
+:global(html:not(.desktop)) .tab {
+	min-width: 44px;
+	height: 44px;
 }
 :global(html.desktop) .tab {
 	height: 28px;

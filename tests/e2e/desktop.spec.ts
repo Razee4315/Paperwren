@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
-import { boot, longPdf, openFixture } from "./helpers";
+import { boot, longPdf, openFixture, openPageView } from "./helpers";
 
 /** The desktop layout, as the Windows app has it: `?desktop` asks for
  * it in a browser, `&frame` for the window buttons the app draws where
@@ -650,7 +650,7 @@ test.describe("the desktop layout", () => {
 			el.scrollTop = el.scrollHeight;
 		});
 		await expect(items).toHaveAttribute("data-more", "above");
-		const last = await page.getByTestId("file-details-open").boundingBox();
+		const last = await page.getByTestId("file-side-by-side").boundingBox();
 		expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(
 			(box?.y ?? 0) + (box?.height ?? 0),
 		);
@@ -922,7 +922,7 @@ test.describe("a PDF on the desktop", () => {
 				);
 		const [first, second] = await tops();
 		expect(second).toBeGreaterThan(first + 100);
-		await page.getByTestId("file-more").click();
+		await openPageView(page);
 		await page.getByTestId("pdf-spread").click();
 		// Pages pair up as in a book: 1 beside 2, then 3.
 		await expect
@@ -932,7 +932,7 @@ test.describe("a PDF on the desktop", () => {
 			})
 			.toBe(true);
 		await expect(page.getByTestId("pdf-scale")).toHaveText("Fit width");
-		await page.getByTestId("file-more").click();
+		await openPageView(page);
 		await expect(page.getByTestId("pdf-spread")).toHaveAttribute(
 			"aria-pressed",
 			"true",

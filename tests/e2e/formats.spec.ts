@@ -29,6 +29,7 @@ test("vCard contacts open, copy, find and sniff with Unicode names", async ({
 		.click();
 	await page.getByTestId("find-input").fill("Rafael");
 	await expect(page.getByTestId("find-count")).toContainText("1");
+	await page.getByRole("button", { name: "Close find" }).click();
 	await page.getByTestId("viewer-back").click();
 	await openFixture(page, "contacts-21.vcf");
 	await expect(page.getByTestId("contact-card")).toContainText("عائشہ خان");

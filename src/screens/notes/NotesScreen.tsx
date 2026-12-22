@@ -1,6 +1,7 @@
 import { backend } from "@/lib/backend";
 import { t, tn } from "@/lib/i18n";
 import { PEN_INKS } from "@/lib/inks";
+import { scrollBehavior } from "@/lib/motion";
 import {
 	IDLE_LOCK,
 	holdSecureScreen,
@@ -64,7 +65,13 @@ import {
 	Undo2,
 	Upload,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { PasswordDialog, SetPasswordDialog } from "./LockDialogs";
 import s from "./Notes.module.css";
 import { type Pen, Sketch } from "./Sketch";
@@ -686,6 +693,41 @@ function NoteEditor({
 			),
 		});
 
+	/** A sheet to bring on screen once it is drawn: one just added at the
+	 * foot of a long note, or the one "Write by hand" is for. */
+	const toShow = useRef<"new" | "nearest" | null>(null);
+	const page = useRef<HTMLElement>(null);
+	useLayoutEffect(() => {
+		const which = toShow.current;
+		if (!which) return;
+		toShow.current = null;
+		const main = page.current;
+		const sheets = [
+			...(main?.querySelectorAll('[data-testid="note-sketch"]') ?? []),
+		];
+		if (!main || !sheets.length) return;
+		const view = main.getBoundingClientRect();
+		const seen = (el: Element) => {
+			const box = el.getBoundingClientRect();
+			return (
+				Math.min(box.bottom, view.bottom) - Math.max(box.top, view.top) >
+				Math.min(box.height, view.height) / 2
+			);
+		};
+		if (which === "nearest" && sheets.some(seen)) return;
+		const middle = (el: Element) =>
+			Math.abs(el.getBoundingClientRect().top - view.top);
+		const sheet =
+			which === "new"
+				? sheets[sheets.length - 1]
+				: sheets.reduce((a, b) => (middle(b) < middle(a) ? b : a));
+		if (!seen(sheet))
+			main.scrollBy({
+				top: sheet.getBoundingClientRect().top - view.top - 12,
+				behavior: scrollBehavior(),
+			});
+	});
+
 	const addDrawing = () => {
 		const blocks = latest.current.blocks;
 		const sketch: NoteBlock = {
@@ -697,6 +739,7 @@ function NoteEditor({
 		update({
 			blocks: [...blocks, sketch, { kind: "text", id: blockId(), text: "" }],
 		});
+		toShow.current = "new";
 		setDrawing(true);
 		setPen((was) => ({ ...was, erase: false }));
 	};
@@ -859,7 +902,12 @@ function NoteEditor({
 					<MoreVertical size={20} />
 				</IconButton>
 			</header>
-			<div className={s.tools} role="toolbar" aria-label={t("Note")}>
+			<div
+				className={s.tools}
+				role="toolbar"
+				aria-label={t("Note")}
+				data-drawing={drawing || undefined}
+			>
 				{drawing ? (
 					<>
 						<button
@@ -884,32 +932,6 @@ function NoteEditor({
 						>
 							<Eraser size={18} />
 						</button>
-						{COLORS.map((color, i) => (
-							<button
-								key={color}
-								type="button"
-								className={s.swatch}
-								style={{ background: color }}
-								aria-pressed={!pen.erase && pen.color === color}
-								aria-label={t("Colour {n}", { n: i + 1 })}
-								onClick={() => setPen({ ...pen, color, erase: false })}
-							/>
-						))}
-						{WIDTHS.map((width, i) => (
-							<button
-								key={width}
-								type="button"
-								className={s.tool}
-								aria-pressed={!pen.erase && pen.width === width}
-								aria-label={`${t("Thickness")} ${i + 1}`}
-								onClick={() => setPen({ ...pen, width, erase: false })}
-							>
-								<i
-									className={s.dot}
-									style={{ width: width + 3, height: width + 3 }}
-								/>
-							</button>
-						))}
 						<IconButton
 							label={t("Undo")}
 							disabled={!undoable.length}
@@ -918,6 +940,34 @@ function NoteEditor({
 						>
 							<Undo2 size={18} className="pw-flip" />
 						</IconButton>
+						<div className={s.inks}>
+							{COLORS.map((color, i) => (
+								<button
+									key={color}
+									type="button"
+									className={s.swatch}
+									style={{ background: color }}
+									aria-pressed={!pen.erase && pen.color === color}
+									aria-label={t("Colour {n}", { n: i + 1 })}
+									onClick={() => setPen({ ...pen, color, erase: false })}
+								/>
+							))}
+							{WIDTHS.map((width, i) => (
+								<button
+									key={width}
+									type="button"
+									className={s.tool}
+									aria-pressed={!pen.erase && pen.width === width}
+									aria-label={`${t("Thickness")} ${i + 1}`}
+									onClick={() => setPen({ ...pen, width, erase: false })}
+								>
+									<i
+										className={s.dot}
+										style={{ width: width + 3, height: width + 3 }}
+									/>
+								</button>
+							))}
+						</div>
 						<Button
 							variant="secondary"
 							className={s.done}
@@ -939,7 +989,10 @@ function NoteEditor({
 						{note.blocks.some((b) => b.kind === "sketch") && (
 							<Button
 								variant="secondary"
-								onClick={() => setDrawing(true)}
+								onClick={() => {
+									toShow.current = "nearest";
+									setDrawing(true);
+								}}
 								data-testid="note-draw"
 							>
 								<NotebookPen size={16} /> {t("Write by hand")}
@@ -948,7 +1001,7 @@ function NoteEditor({
 					</>
 				)}
 			</div>
-			<main className={s.scroll} data-drawing={drawing || undefined}>
+			<main ref={page} className={s.scroll} data-drawing={drawing || undefined}>
 				<div className={s.page}>
 					{note.blocks.map((block, i) =>
 						block.kind === "text" ? (

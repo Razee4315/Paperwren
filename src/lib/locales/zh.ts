@@ -79,8 +79,6 @@ export const zh: Table = {
 		"快速、私密、离线。你打开的所有文件都会显示在这里。",
 	"No ads · no accounts · no tracking": "无广告 · 无账号 · 无跟踪",
 	"Browse a folder": "浏览文件夹",
-	"Search your files": "搜索你的文件",
-	"Search recent files": "搜索最近的文件",
 	"Clear search": "清除搜索",
 	"Filter by type": "按类型筛选",
 	"Nothing matches “{query}”.": "没有与“{query}”匹配的内容。",
@@ -110,14 +108,10 @@ export const zh: Table = {
 	"No documents in this folder.": "此文件夹中没有文档。",
 	"No files of this type here.": "这里没有这种类型的文件。",
 	"Showing the first {n} documents.": "显示前 {n} 个文档。",
-	Offline: "离线",
-	"No accounts": "无需账号",
-	"No ads": "无广告",
 	"Meet Paperwren": "认识 Paperwren",
 	"Opens everything": "什么都能打开",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF、Word、Excel、PowerPoint、OpenDocument、EPUB 电子书、漫画、图片和文本。连旧的 .doc 和 .ppt 文件也可以。",
-	"Private by design": "天生私密",
 	"Pick a look": "选择外观",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"纸、沙或墨，都很护眼。可随时在设置中更改。",
@@ -270,8 +264,6 @@ export const zh: Table = {
 	"Documents, books, pictures and text files": "文档、电子书、图片和文本文件",
 	"Open a document": "打开文档",
 	"Choose a folder to browse": "选择要浏览的文件夹",
-	"The small, quiet way to open every document on your device.":
-		"在设备上打开每一份文档的小巧、安静的方式。",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"不联网、无账号、无广告。你的文件永远不会离开设备。",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -713,10 +705,7 @@ export const zh: Table = {
 	"Get started": "开始使用",
 	"Your original files stay unchanged.": "您的原始文件保持不变。",
 	"Reset pages": "重置页面",
-	"A little help with your paperwork": "轻松处理文档",
 	"What would you like to do?": "您想做什么？",
-	"Choose a tool below. We'll guide you through it.":
-		"选择下方工具，我们会引导您完成操作。",
 	"Private. On your device.": "私密处理，仅在您的设备上。",
 	"Forms made simple": "轻松填写表单",
 	"Arrange your pages": "整理页面",
@@ -1106,7 +1095,6 @@ export const zh: Table = {
 		"此手机的网页引擎（Android System WebView）版本过旧，无法显示此文件。请在应用商店中更新它（华为手机请在应用市场更新华为 WebView），然后重试。",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"此手机的网页引擎版本过旧。请更新 Android System WebView（华为手机请更新华为 WebView），然后重试。",
-	"Place another": "再放一个",
 	"File in use": "文件正在使用",
 	"Unavailable · click to locate": "不可用 · 点击以查找",
 	"Nothing to crop on these pages": "这些页面没有可裁剪的边距",
@@ -1485,4 +1473,37 @@ export const zh: Table = {
 	"Keeps the column you zoomed to": "保持你放大的那一栏不动",
 	"Reading pen": "阅读笔",
 	"Ink fades and is never saved": "墨迹会淡去，不会被保存",
+	"Search files and tools": "搜索文件和工具",
+	"Print a file": "打印文件",
+	"Open the file, then choose Print in its menu":
+		"打开文件，然后在菜单中选择“打印”",
+	"sign signature signing fill form initials date":
+		"签名 签字 签署 填写 填表 表格 日期",
+	"scan scanner camera photo paper receipt": "扫描 扫描仪 相机 拍照 纸张 收据",
+	"highlight draw write annotate comment underline marker":
+		"高亮 画 写 批注 注释 评论 下划线 标记",
+	"shrink smaller reduce compress size email":
+		"缩小 更小 变小 减小 压缩 大小 邮件",
+	"copy text extract words recognize handwriting ocr":
+		"复制文字 提取文字 识别 文本",
+	"join combine merge put together one file add": "合并 组合 拼接 连接 合成",
+	"rotate turn reorder move delete remove pages": "旋转 排序 移动 删除 页面",
+	"split separate cut divide extract save pages":
+		"拆分 分割 分开 剪切 提取 页面",
+	"photo picture image jpg jpeg png convert": "照片 图片 图像 转换",
+	"number numbering count pages": "编号 页码 数字",
+	"stamp draft confidential logo": "印章 草稿 机密 标志",
+	"lock protect encrypt secure password": "锁定 加锁 保护 加密 密码",
+	"unlock decrypt password": "解锁 解密 密码",
+	"print printer printing": "打印 打印机",
+	"note write memo list": "笔记 便签 备忘 记事 清单",
+	"In this document": "本文档中",
+	"Sign, scan and mark up": "签名、扫描、标注",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"填写表单并签名。用相机把纸张变成干净的 PDF。高亮文字，添加注释。",
+	Sign: "签名",
+	Change: "更换",
+	"Drag it into place, or tap where it should go.":
+		"拖到合适的位置，或点按要放的地方。",
+	"Drag to move, pull the corner to resize.": "拖动可移动，拖角可缩放。",
 };

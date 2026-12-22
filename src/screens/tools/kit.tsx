@@ -23,8 +23,11 @@ import {
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
 	type CSSProperties,
+	createContext,
 	useCallback,
+	useContext,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -273,6 +276,9 @@ export function useToolFiles(
 	};
 }
 
+/** Told whether the tool on show has a file in it. */
+export const FilePicked = createContext<(picked: boolean) => void>(() => {});
+
 /** The files, in order, with a button to add one. */
 export function FileList({
 	kit,
@@ -293,13 +299,19 @@ export function FileList({
 	const { files, busy, add, move, remove, adding, sortByName } = kit;
 	const handleRemove = onRemove ?? remove;
 	const locked = busy || disabled;
+	const onPicked = useContext(FilePicked);
+	const any = files.length > 0 || busy;
+	useEffect(() => {
+		onPicked(any);
+		return () => onPicked(false);
+	}, [any, onPicked]);
 	return (
 		<div className={s.files} aria-busy={busy}>
-			{files.length > 0 && (
+			{several && files.length > 0 && (
 				<div className={s.fileHeading}>
 					<Check size={16} />
 					<span>{t("Selected files")}</span>
-					{several && files.length > 2 && (
+					{files.length > 2 && (
 						<button
 							type="button"
 							className={s.sortFiles}
@@ -314,7 +326,12 @@ export function FileList({
 				</div>
 			)}
 			{files.map((file, i) => (
-				<div key={file.key} className={s.fileRow} data-testid="tool-file">
+				<div
+					key={file.key}
+					className={s.fileRow}
+					data-one={!several || undefined}
+					data-testid="tool-file"
+				>
 					<span className={s.fileBadge} aria-hidden="true">
 						{several ? i + 1 : <FileText size={20} />}
 					</span>
@@ -713,7 +730,8 @@ export function SignedNote({ files }: { files: ToolFile[] }) {
 	);
 }
 
-/** The button that runs a tool, at the foot of its panel. */
+/** The button that runs a tool, at the foot of its panel. Once it can
+ * be pressed it stays on the screen, however long the choices above it. */
 export function Go({
 	label,
 	disabled,
@@ -726,7 +744,7 @@ export function Go({
 	onClick: () => void;
 }) {
 	return (
-		<div className={s.go}>
+		<div className={s.go} data-ready={!disabled || running || undefined}>
 			<Button
 				onClick={onClick}
 				disabled={disabled || running}
@@ -754,11 +772,34 @@ export function Choice<T extends string>({
 	testId: string;
 }) {
 	const at = options.findIndex(([v]) => v === value);
+	const box = useRef<HTMLDivElement>(null);
+	// Side by side while every choice fits on one line; else one under
+	// another, so long words in some languages never run into each other.
+	const [stacked, setStacked] = useState(false);
+	const words = options.map(([, text]) => text).join("\n");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the words change
+	useLayoutEffect(() => {
+		const el = box.current;
+		if (!el) return;
+		const measure = () => {
+			const texts = [...el.querySelectorAll<HTMLElement>("button > span")];
+			const widest = Math.max(...texts.map((text) => text.offsetWidth));
+			const each = (el.clientWidth - 8 - (texts.length - 1) * 4) / texts.length;
+			setStacked(texts.length > 1 && widest + 12 > each);
+		};
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const watch = new ResizeObserver(measure);
+		watch.observe(el);
+		return () => watch.disconnect();
+	}, [words]);
 	return (
 		<>
 			<span className={s.label}>{label}</span>
 			<div
+				ref={box}
 				className={s.ways}
+				data-stacked={stacked || undefined}
 				role="radiogroup"
 				aria-label={label}
 				// None of these is chosen: the choice is in another row.
@@ -782,7 +823,7 @@ export function Choice<T extends string>({
 						onClick={() => onChange(v)}
 						data-testid={`${testId}-${v}`}
 					>
-						{text}
+						<span>{text}</span>
 					</button>
 				))}
 			</div>

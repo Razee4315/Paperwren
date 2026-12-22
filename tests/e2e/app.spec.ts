@@ -40,11 +40,60 @@ test("a phone's Open file covers nothing on Home", async ({ page }) => {
 		await expect(page.getByTestId("empty-state")).toBeVisible();
 		expect(await covered()).toEqual([]);
 	}
-	// With files to scroll past, it floats at the foot again.
+	// With files to scroll past, it has a bar of its own under the list.
 	await openFixture(page, "sample.pdf");
 	await page.getByTestId("viewer-back").click();
 	await expect(page.getByTestId("recent").first()).toBeVisible();
-	await expect(page.getByTestId("open-file")).toHaveCSS("position", "fixed");
+	await expect(page.getByTestId("open-file")).toBeInViewport({ ratio: 1 });
+	expect(
+		await page.evaluate(() => {
+			const button = document.querySelector("[data-testid=open-file]");
+			const list = document.querySelector("[data-testid=home] main");
+			if (!button || !list) return false;
+			return (
+				!list.contains(button) &&
+				list.getBoundingClientRect().bottom <=
+					button.getBoundingClientRect().top
+			);
+		}),
+	).toBe(true);
+});
+
+test("Home shows the last file at once, on a small phone and on its side", async ({
+	page,
+}) => {
+	await boot(page);
+	await openFixture(page, "sample.pdf");
+	await page.getByTestId("viewer-back").click();
+	for (const size of [
+		{ width: 320, height: 640 },
+		{ width: 812, height: 375 },
+	]) {
+		await page.setViewportSize(size);
+		// Not 1: the browser rounds the list's clip by part of a pixel.
+		await expect(page.getByTestId("recent").first()).toBeInViewport({
+			ratio: 0.98,
+		});
+		await expect(page.getByTestId("home-tool-sign")).toBeInViewport();
+	}
+});
+
+test("Home finds a tool by the word a person has for it", async ({ page }) => {
+	await boot(page);
+	await openFixture(page, "sample.pdf");
+	await page.getByTestId("viewer-back").click();
+	const field = page.getByTestId("home").getByRole("searchbox");
+	await field.fill("shrink");
+	await expect(page.getByTestId("found-compress")).toBeVisible();
+	await field.fill("zzzz");
+	await expect(page.getByText("Nothing matches “zzzz”.")).toBeInViewport({
+		ratio: 1,
+	});
+	await field.fill("combine");
+	await page.getByTestId("found-merge").click();
+	await expect(page.getByTestId("tools").locator("h1")).toHaveText(
+		"Merge PDFs",
+	);
 });
 
 test("recents survive a reload and reopen", async ({ page }) => {
@@ -289,7 +338,18 @@ test("first run: a playful welcome that can restyle the app", async ({
 	await page.goto("/");
 	const welcome = page.getByTestId("onboarding");
 	await expect(welcome).toBeVisible();
-	for (let i = 0; i < 3; i++) await page.getByTestId("onboarding-next").click();
+	// Three slides, and the privacy promise on each of them.
+	await expect(welcome.getByRole("tab")).toHaveCount(3);
+	for (let i = 0; i < 2; i++) {
+		await expect(welcome.getByRole("tab").nth(i)).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await expect(
+			welcome.getByText("Your files never leave your device"),
+		).toBeVisible();
+		await page.getByTestId("onboarding-next").click();
+	}
 	await page.getByTestId("theme-sepia").click();
 	await expect(page.locator("html")).toHaveAttribute("data-theme", "sepia");
 	await page.getByTestId("onboarding-next").click();
@@ -299,6 +359,97 @@ test("first run: a playful welcome that can restyle the app", async ({
 	await expect(page.getByTestId("home")).toBeVisible();
 	await expect(page.getByTestId("onboarding")).toHaveCount(0);
 	await expect(page.locator("html")).toHaveAttribute("data-theme", "sepia");
+});
+
+test("the welcome ends in a first file, and its words never wait on an animation", async ({
+	page,
+}) => {
+	await page.goto("/?desktop");
+	const welcome = page.getByTestId("onboarding");
+	await expect(welcome).toBeVisible();
+	// Android WebView can hold an animation at its first frame: what is
+	// said must be there in that frame too.
+	const shown = await page.evaluate(() => {
+		for (const one of document.getAnimations()) {
+			one.pause();
+			one.currentTime = 0;
+		}
+		const root = document.querySelector("[data-testid=onboarding]");
+		return [...(root?.querySelectorAll("*") ?? [])].every(
+			(el) => getComputedStyle(el).opacity === "1" || !el.textContent,
+		);
+	});
+	expect(shown).toBe(true);
+	// The arrows step through it; Back steps back.
+	await page.keyboard.press("ArrowRight");
+	await page.keyboard.press("ArrowRight");
+	await expect(welcome.getByRole("tab").nth(2)).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await page.goBack();
+	await expect(welcome.getByRole("tab").nth(1)).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	await page.getByTestId("onboarding-next").click();
+	const asked = page.waitForEvent("filechooser");
+	await page.getByTestId("onboarding-open").click();
+	await asked;
+	await expect(welcome).toHaveCount(0);
+	await page.reload();
+	await expect(page.getByTestId("home")).toBeVisible();
+	await expect(welcome).toHaveCount(0);
+});
+
+test("the welcome fits small, sideways, tall and wide screens", async ({
+	page,
+}) => {
+	await page.goto("/");
+	const welcome = page.getByTestId("onboarding");
+	await expect(welcome).toBeVisible();
+	const sizes = [
+		[320, 480],
+		[360, 640],
+		[568, 320],
+		[740, 360],
+		[890, 410],
+		[800, 1200],
+		[1920, 1080],
+	];
+	for (let slide = 0; slide < 3; slide++) {
+		for (const [width, height] of sizes) {
+			await page.setViewportSize({ width, height });
+			const next = page.getByTestId("onboarding-next");
+			await expect(next).toBeInViewport({ ratio: 1 });
+			await expect(
+				welcome.getByText("Your files never leave your device"),
+			).toBeInViewport({ ratio: 1 });
+			// The step marker: evenly spaced, and in the middle.
+			const marks = await welcome
+				.getByRole("tab")
+				.evaluateAll((all) =>
+					all.map((el) => el.getBoundingClientRect().x + el.clientWidth / 2),
+				);
+			expect(marks[1] - marks[0]).toBeCloseTo(marks[2] - marks[1], 1);
+			expect(Math.abs(marks[1] - width / 2)).toBeLessThan(2);
+			// The picture and the words do not run into each other.
+			const apart = await welcome.evaluate((root) => {
+				const title = [...root.querySelectorAll("h1")].find(
+					(el) => getComputedStyle(el).visibility === "visible",
+				);
+				const art =
+					root.querySelector("[role=radiogroup]") ??
+					root.querySelector("svg[viewBox='0 0 360 300']");
+				if (!title || !art) return false;
+				const a = art.getBoundingClientRect();
+				const b = title.getBoundingClientRect();
+				return a.bottom <= b.top + 1 || a.right <= b.left + 1;
+			});
+			expect(apart, `slide ${slide + 1} at ${width}x${height}`).toBe(true);
+		}
+		if (slide < 2) await page.getByTestId("onboarding-next").click();
+	}
 });
 
 test("skip leaves the welcome immediately", async ({ page }) => {

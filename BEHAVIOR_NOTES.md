@@ -1166,3 +1166,110 @@ Reported 2026-12-08 on an interactive classroom panel (Android 14, 3840 x 2160, 
 - **Now:** three writers add to `last-crash.txt` in `Context.filesDir`: an uncaught Java exception (stack trace, then Android's own handler runs as before), a Rust panic (`note_panics` in `lib.rs`: message and source line, then the default hook), and a renderer that died twice in a minute. At each start `showLastCrash` reads and deletes that note, and on Android 11 and later adds the system's record of how the app's main process ended (`ApplicationExitInfo`): crashes, native crashes (the readable strings of the tombstone), ANRs (the start of the thread dump), and ends for memory, by a signal, for resource use or for a dependency while the app was on screen. Only records newer than the last one looked at, and from the last two days. If anything is found, a dialog says "Paperwren closed unexpectedly" and offers Send details (the share sheet, plain text), Copy, or Not now. The report starts with the app version, device, Android version, ABIs, screen size and density, WebView package and version, and heap size. The dialog and report are in English only, like the shell's other native messages.
 - **Visible change:** only after a crash. Installing this build over the version that closed on the panel should bring up the dialog at the first start, with the old crash in it (exit records survive an update, not an uninstall).
 - **Confirm on:** the panel first: install over the current version (do not uninstall), open, and send the details. A phone: force a Java crash and a Rust panic in a debug build and check each shows once and only once; press Back on Home, swipe the app from recent apps, and let the system end it in the background, and check no dialog appears after any of those. A WebView update while the app is on screen ends it, and that one is reported.
+
+## Home, Tools, Mark up and Notes on small screens (`ui/home-and-tools`)
+
+Every item was measured before and after with the same script in headless Chrome against the dev server, at 320 x 640, 375 x 812, 812 x 375, 768 x 1024 and 1280 x 800, and as the desktop build at 320, 412 and 800 wide, in English, Russian and Arabic. Nothing here was seen on a phone or in a release build.
+
+### Home shows recent files at once
+
+- **Before:** a phone on its side showed only tools; at 320 x 640 one recent file was in view. Open file floated over the list, over "Nothing matches" and, on its side, over the search field's clear button.
+- **Now:** search is at the top, then six tools, then the files. A phone on its side has tools and files side by side. A short phone drops the greeting and the Pinned and Recent headings (a pinned file keeps its pin). On a narrow, tall phone Open file has its own bar under the list; on a tablet, on its side and on a computer it is in the top bar. It covers nothing. Add folder and Sort are beside the file types.
+- The file types are shown only when there are files of more than one type, and not while a search has found nothing.
+- **Confirm on:** a phone with a gesture bar (the bar at the foot clears it), a phone with a cutout on its side, the keyboard open while searching.
+
+### Six tools on Home, and tools found by ordinary words
+
+- **Before:** Fill & sign, Mark up, Scan, Merge, Organize, Notes. Compress was only in the full list. Search on Home looked at files only; Tools had no search.
+- **Now:** Compress has Organize's place. Organize is in All tools and in search. The field on Home and the new one on Tools find a tool by its name, by what it does and by the words people use ("shrink", "smaller", "join", "combine", "sign", "scan", "print"), in the app's language and in English. The words are in `src/screens/tools/toolList.tsx`. Home loads the list at the first letter. Print has no screen of its own: it asks for the file, and Print is in that file's menu.
+- What a tool does is shown whole in the list; it was cut with an ellipsis on phones.
+- **Confirm on:** a phone keyboard in Arabic, Hindi and Chinese (words are matched while composing).
+
+### A tool's button stays in view
+
+- **Before:** the introduction and the file card filled the first screen, and the button was below it.
+- **Now:** the introduction goes when a file is in. The button sticks to the foot of the screen as soon as it can be pressed, or while it runs; until then it is in its usual place after the choices. Choices whose words do not fit side by side are one under another. In Organize the actions stay at the top while the pages scroll, and are pictures only on a phone.
+- Organize draws only the page that was tapped again; before, every page was drawn on every tap.
+- A watermark starts as "DRAFT" where the translated word has letters the PDF's standard fonts lack; it used to start with an error.
+- **Confirm on:** a phone with the keyboard open in Compress and Protect; a long PDF in Organize.
+
+### Mark up on a phone
+
+- **Before:** Undo, Redo, zoom, Save a copy and Done shared a bar at the foot; in Russian at 320 px Done was cut off. The ten tools were 31 px wide.
+- **Now:** on a phone the top bar holds Back, Undo, Redo and Save a copy. There is no Done: Back keeps the marks, as Done did. Two fingers zoom with a drawing tool, and Move has the zoom buttons beside its hint. The tools are 44 px or more, in two rows of five, or in one row on its side. A tablet or a middling window shows the tools with their names in two rows of five; the last ones were past the edge. The desktop build keeps the bar at the foot, and its words wrap when the window is narrow.
+- **Confirm on:** a phone: pinch while a tool is on, leave with the system's Back, open the file again and see the marks.
+
+### Drawing in a note
+
+- **Before:** Add a drawing on a long note put the sheet below the screen, and nothing seemed to happen. Undo was past the right edge behind Done at 320 and 375 px.
+- **Now:** the note scrolls to the new sheet (a jump with reduced motion). Write by hand goes to the nearest sheet when none is in view. On a phone, pen, eraser, Undo and Done are on one line and the inks and widths on the next, each 44 px.
+- **Confirm on:** a phone with the keyboard open when Add a drawing is pressed.
+
+## More room and nothing covered in the viewer (`ui/viewer-room`)
+
+Measured with one script in the dev server (headless Chrome) before and after, at 320 × 640, 375 × 812, 812 × 375, 768 × 1024 and 1280 × 800, and as a desktop window 320, 412, 600 and 800 px wide, in English, Russian and Arabic. `tests/e2e/room.spec.ts` keeps the main results.
+
+### The bars in a narrow window
+
+- **Before:** the desktop layout kept the page counter and the zoom in the top bar at every width. In a 320 px window Find and More were pushed off the edge and the file's name had no width. With the window's own buttons in the row (Windows) it also happened at 412 px.
+- **Now:** in a window (or half of one) of 720 px or less, the page counter and the zoom are in a bar at the foot, as on a phone, with the side panel's button at its start. The rule is the one that already moved Full screen to the menu. Messages come up above that bar. A window of 480 px or less has slightly narrower window buttons. On the narrowest phones the zoom's label takes the room it needs and no more, so "+" stays on the screen, and the file's extension is left out so the name can be read.
+- **Visible change:** yes, in a narrow desktop window. The document gives up one row there and gets every button back.
+- **Confirm on:** Windows release at the smallest window, with one and several tabs, and side by side. macOS and Linux at the smallest window.
+
+### The file menu's order
+
+- **Before:** a viewer's own items came first. In a PDF, Print, Share, Rename and Details were about two screens down.
+- **Now:** Print, Share (or Save a copy), Open with, Rename and Details are first, as tiles; a PDF has Fill & sign and Mark up in front of them. Then come groups with a heading: "In this document", "More" and "View". Side by side is last. Inside a PDF's Page view are now also Fit width and Whole page (phone), Two pages, Cover, Crop margins and Side lock, because they all set how the pages lie. The Page view row says which of them are on. Tiles take fewer columns when a word would break in two.
+- **Visible change:** yes. No item is gone; two pages, cover, crop and side lock are one tap deeper.
+- **Confirm on:** a phone: Fill & sign, Print and Share show without a scroll. TalkBack reads the headings.
+
+### Find
+
+- **Before:** on a phone Find was a second row, and at 320 px the field was about 30 px wide. On a desktop it floated over the first line, over Word's note about page breaks, and a sheet's column headers were painted over it.
+- **Now:** on a phone Find takes the place of the row with the name, and has two rows of its own at 480 px or less. Back closes it before it leaves the document. On a desktop it is a strip under the bar, and the document starts below it.
+- **Visible change:** yes. The document moves down by the strip's height when Find opens on a desktop. Back with Find open no longer closes the document.
+- **Confirm on:** a phone: the keyboard opens, Back hides the keyboard and then Find.
+
+### The reading pen, the bar over a selection, and small targets
+
+- **Before:** the pen's bar lay over the first lines, and with one finger drawing they could not be scrolled out from under it. The selection's bar was cut off at 320 px with nothing to say so. Several controls were under 44 px, and a book's note marks were 9 × 22 px.
+- **Now:** the pen's two inks and Close are in the viewer's own bar, in place of the zoom where there is no room for both (pinch still zooms). The bars stay while the pen is out. The hint that the ink fades is in the menu row only. The selection's bar has two rows at 480 px or less, and goes to the top when the selection is at the foot. Phone targets are 44 px. `markNotes` in `epub.ts` marks links of four letters or less, and the style sheet gives them a 44 px area; two marks side by side each keep to their own width.
+- **Visible change:** yes.
+- **Confirm on:** a phone: draw on the first line with a finger; tap a note's mark in a book, and a line of text near one (it must not follow the note by mistake).
+
+### The page counter in Arabic and Urdu
+
+- **Before:** "1 / 3" was laid out right to left and read "3 / 1".
+- **Now:** the counter keeps left-to-right order.
+- **Visible change:** yes, in Arabic and Urdu.
+- **Confirm on:** nothing more.
+
+## The welcome is three slides (`ui/welcome-and-signing`)
+
+- **Before:** four slides (Meet Paperwren, Opens everything, Private by design, Pick a look). The step dots sat in the bottom corner; the current one was a circle stretched with `scaleX`, so its ends were distorted and the gaps uneven. The picture and the words entered with an opacity keyframe. On a phone on its side the picture lay over the title. Skip was in the top corner. The last button was "Start reading".
+- **Now:** three slides: what it opens, what it does (sign, scan, mark up), and the look. The pictures are drawn in the theme's colours. "No internet, no accounts, no ads. Your files never leave your device." is under the buttons on every slide. Upright, the picture is above the words; wider than tall, it is beside them. On a short screen the type is smaller, the buttons share a row and the six looks stand in one line, so the words and the buttons are in view without scrolling, down to 320 px of height. The step marker is three equal bars in the middle of the foot, and one accent bar slides between them by `transform`. The last slide offers **Open file**, which ends the welcome and opens the picker, and **Get started**, which just ends it. Skip and Get started are the same button, under or beside the main one, so nothing moves from slide to slide. Swipe, Back, the arrow keys (turned round in Arabic and Urdu), Esc and focus work as before. The test ids `onboarding`, `onboarding-next` and `onboarding-skip` are kept: on the last slide `onboarding-next` is Get started, and `onboarding-open` is new.
+- **Entrance:** only `transform` is animated, so words cannot stay unseen if Android WebView holds an animation at its first frame.
+- **Visible change:** yes.
+- **Checked in the dev server** (headless Chrome): 320x480, 320x568, 360x640, 375x812, 568x320, 740x360, 812x375, 890x410 (with a phone's status and navigation bars), 1024x320, 800x1200, 900x560, 1280x800 and 1920x1080; light, dark, Sand; Arabic, Russian, French, Turkish and Hindi; a script that compares the boxes of the picture, the words and the buttons found none lying over another and nothing to scroll; forced colours; swipe with touch events; Back; arrows both ways; Open file asks for a file.
+- **Confirm on:** a phone (safe areas, the swipe, the system picker from Open file, coming back from it with nothing chosen lands on Home) and the Windows release (the bar drags the window; the window buttons are clear of the name).
+
+## Cyrillic names in the handwriting faces (`ui/welcome-and-signing`)
+
+- **Before:** Caveat and Great Vibes were declared with their Latin files only. A Russian or Ukrainian name typed as a signature was drawn in the system's own face, so the three choices looked alike. Typed text in Quick note with a Cyrillic letter was shown and saved in Plain, as a picture.
+- **Now:** both faces have their Cyrillic files (about 170 KB more in the app, each read only when such a letter is shown). Dancing Script and Patrick Hand have no Cyrillic, so the first choice still falls back to the system's face. Typed text in Quick note is written in Caveat and saved as real text; a line with letters from both files is cut where they change, each piece in its own file.
+- **Visible change:** yes, for Cyrillic only.
+- **Checked:** in the dev server, "Іван Щербаков" was 268, 264 and 267 px wide in the three choices before and 268, 200 and 191 px after. A unit test saves "Іван Kovalenko" and reads it back from the PDF.
+- **Confirm on:** a phone and the Windows release: a Russian name in each choice, and a saved copy with typed Russian text opened in another reader.
+
+## Signing takes fewer taps and leaves the page in view (`ui/welcome-and-signing`)
+
+- **Before:** Fill & sign was in a PDF's menu; the bar's pen icon was Mark up, with the same picture. On a page with a place to sign, a bar over the page offered it. In the editor a signature was chosen or drawn, then the page was tapped, then "Place another" offered the same one again. Save a copy always opened a dialog with nothing to choose. From Tools, "Open editor" had to be pressed after choosing the file. A signature moved by drawing every page again. On a phone on its side the page had a third of the screen.
+- **Now, finding it:** the PDF bar has a Fill & sign button. On a page with a place to sign it is a filled button that says **Sign** and goes straight to signing; the bar over the page is gone. Mark up has the highlighter icon it has on Home. In a window narrower than 900 px the button is an icon only. Below 480 px on a computer Mark up is only in the menu, and below 360 px Fill & sign too. The page number and the zoom move to the foot of a narrow computer window (see "The bars in a narrow window"). From Tools, Fill & sign and Mark up open by themselves once the PDF is chosen; "Open editor" is there for coming back.
+- **Now, placing:** a signature, initials or a stamp goes onto the page as soon as it is made or chosen: into the form's empty signature field if one is in view, else the middle of what is seen. It can be dragged, or a tap on the page puts it there (once). The tool puts the one used last, or the only one kept, on the page without asking; **Change** on a picked mark shows the others and swaps the picture in its place. "Place another" is gone: tap the tool again. The digital signature is still placed by a tap.
+- **Now, saving:** Save a copy saves at once. It asks first only for a form with changes, a digital ID, a PDF already signed, or one with a password or limits.
+- **Now, the phone layout:** also used in a computer window narrower than 700 px. What a picked mark or a tool needs (Remove, the hint, Change, Done or Cancel) takes the tools' row, so nothing lies over the page. Done, or a tap on the paper, brings the tools back. On its side, everything is in one row at the top. A message shows above the tools, not over Save.
+- **Now, drawing:** the line is drawn from every sample the screen sends, once a frame, with a little of the way ahead. A finger's line is thinner when it is fast, a pen's follows its pressure, a mouse's has one width. The empty pad says "Sign here".
+- **Visible change:** yes.
+- **Measured** (dev server, page's share of the screen while a mark is picked): 375x812 from 85% (with a hint lying on the page) to 87%; 812x375 from 33% to 87%. Taps from an open PDF to a saved copy, drawing not counted: 7 to 3 on a page that asks for a signature, and 2 with one kept. On other pages 4, or 3 with one kept; one more to put it elsewhere than the middle.
+- **Checked in the dev server** (headless Chrome): the whole way in English, Russian, French, Hindi and Arabic at 320x568, 375x812, 568x320, 812x375, 800x1200, 720x700 and 1280x800, light and dark, with a script that compares the boxes of the controls; drag, resize, arrow keys, +, Delete, initials, text, date, tick, the stamp maker, the digital ID's file picker, saving.
+- **Confirm on:** a phone (the feel of the line and of a drag, scrolling with a finger past a mark, the keyboard over the Type tab), a stylus with pressure, and the Windows release (the narrow window's bar, the save picker with no dialog before it).

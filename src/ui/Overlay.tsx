@@ -110,6 +110,8 @@ export function placeMenu(
 	h: number,
 	vw: number,
 	vh: number,
+	/** The highest it may start. */
+	least = EDGE,
 ): { left: number; top: number } {
 	if (!anchor) return { left: (vw - w) / 2, top: Math.max(EDGE, (vh - h) / 3) };
 	// Hang towards the middle of the window: a button at the right edge
@@ -119,7 +121,7 @@ export function placeMenu(
 	left = Math.max(EDGE, Math.min(left, vw - w - EDGE));
 	let top = anchor.bottom + GAP;
 	if (top + h > vh - EDGE) top = anchor.top - GAP - h;
-	if (top < EDGE) top = Math.max(EDGE, vh - h - EDGE);
+	if (top < least) top = Math.max(least, vh - h - EDGE);
 	return { left, top };
 }
 
@@ -398,6 +400,8 @@ function MenuPanel({ title, onClose, children, testId }: PanelProps) {
 				el.offsetHeight,
 				window.innerWidth,
 				window.innerHeight,
+				// Below the window's own buttons, which are over everything.
+				document.querySelector("[data-testid=window-controls]")?.clientHeight,
 			);
 			el.style.left = `${pos.left}px`;
 			el.style.top = `${pos.top}px`;
@@ -537,7 +541,34 @@ export function SheetItem({
  * short: a picture and a word or two each, the longer line kept for the
  * tooltip and screen readers. */
 export function SheetTiles({ children }: { children: ReactNode }) {
-	return <div className={s.tiles}>{children}</div>;
+	const ref = useRef<HTMLDivElement>(null);
+	// Rows that come out even: four to a row when there are four, seven or
+	// eight, else three. Fewer where a word is too long for its tile
+	// ("Переименовать"), as breaking it in two makes it hard to read.
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		const fit = () => {
+			const n = el.childElementCount;
+			const words = [...el.querySelectorAll(`.${s.tileText}`)];
+			for (const columns of n === 4
+				? [4, 2]
+				: n > 6 && n < 9
+					? [4, 3, 2]
+					: [3, 2]) {
+				el.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
+				if (!words.some((word) => word.scrollWidth > word.clientWidth)) break;
+			}
+		};
+		fit();
+		window.addEventListener("resize", fit);
+		return () => window.removeEventListener("resize", fit);
+	});
+	return (
+		<div ref={ref} className={s.tiles}>
+			{children}
+		</div>
+	);
 }
 
 export function SheetTile({
@@ -573,6 +604,11 @@ export function SheetTile({
 			{hint && <span className="visually-hidden">{`. ${hint}`}</span>}
 		</button>
 	);
+}
+
+/** What a group of a menu is about. */
+export function SheetHeading({ children }: { children: ReactNode }) {
+	return <h3 className={s.heading}>{children}</h3>;
 }
 
 /** A thin line between the groups of a menu. */

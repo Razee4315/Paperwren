@@ -925,3 +925,16 @@ ROWS += SIDE_LOCK_ROWS
 # Turkish as a tenth column.
 from reading_pen import ROWS as READING_PEN_ROWS
 ROWS += READING_PEN_ROWS
+
+# Home and Tools find a tool by the word a person has for it. Its rows
+# carry Turkish as a tenth column.
+from home_and_tools import RETIRED as HOME_AND_TOOLS_RETIRED, ROWS as HOME_AND_TOOLS_ROWS
+ROWS = [row for row in ROWS if row[0] not in HOME_AND_TOOLS_RETIRED] + HOME_AND_TOOLS_ROWS
+
+# The viewer's menu, in groups. Its row carries Turkish as a tenth column.
+from viewer_room import ROWS as VIEWER_ROOM_ROWS
+ROWS += VIEWER_ROOM_ROWS
+
+# The three-slide welcome, and signing with fewer steps.
+from welcome_and_signing import RETIRED as WELCOME_RETIRED, ROWS as WELCOME_AND_SIGNING_ROWS
+ROWS = [row for row in ROWS if row[0] not in WELCOME_RETIRED] + WELCOME_AND_SIGNING_ROWS
