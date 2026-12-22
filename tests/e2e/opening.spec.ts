@@ -27,7 +27,7 @@ for (const { fixture, shown } of KINDS)
 				const response = await route.fetch();
 				const text = await response.text();
 				const body = text.replace(
-					/[\w$]+\[[\w$]+\]\?\.\(\)\.catch\(\(\)=>\{\}\)/g,
+					/[\w$]+\.call\([\w$]+\)\.catch\(\(\)=>\{\}\)/g,
 					(m) => {
 						cut++;
 						return kind === "off" ? "0" : m;
