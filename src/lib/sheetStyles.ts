@@ -95,6 +95,8 @@ export interface SheetAnchor {
 	ext?: { cx: number; cy: number };
 	/** Index into the workbook's media. */
 	image?: number;
+	/** The words the file gives for the picture. */
+	alt?: string;
 	/** The chart part's XML, parsed later where there is a DOM. */
 	chartXml?: string;
 }
@@ -706,7 +708,9 @@ function readDrawing(
 			if (part) out.push({ ...placed, chartXml: decode(part) });
 		} else if (blip) {
 			const image = wantMedia(rels.get(blip[1]) ?? "");
-			if (image !== undefined) out.push({ ...placed, image });
+			const alt = /<(?:\w+:)?cNvPr\b[^>]*\bdescr="([^"]+)"/.exec(block)?.[1];
+			if (image !== undefined)
+				out.push({ ...placed, image, alt: alt && decodeXml(alt) });
 		}
 	}
 	return out;

@@ -244,7 +244,8 @@ export function useToolFiles(
 				await adopt(req);
 			}
 		} catch {
-			if (alive.current) toast(t("Couldn't open the file picker"));
+			if (alive.current)
+				toast(t("Couldn't show your files. Please try again."));
 		} finally {
 			picking.current = false;
 			if (alive.current) setAdding(null);
@@ -461,7 +462,9 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 							said?.reason === "unread" &&
 							typeof said.file === "string"
 						? t("{name} couldn't be read", { name: said.file })
-						: t("Couldn't save a copy");
+						: t(
+								"Couldn't save a copy. Try another folder, or free some space.",
+							);
 			setError(message);
 			toast(message);
 			return null;

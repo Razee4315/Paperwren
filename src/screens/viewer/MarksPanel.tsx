@@ -170,7 +170,7 @@ export function MarksPanel({
 			await navigator.clipboard.writeText(markdown());
 			toast(t("Copied"));
 		} catch {
-			toast(t("Couldn't copy"));
+			toast(t("Couldn't copy. Please try again."));
 		}
 	};
 	const savingText = useRef(false);
@@ -188,7 +188,9 @@ export function MarksPanel({
 					"text/markdown",
 				)
 				.catch(() => {
-					toast(t("Couldn't save a copy"));
+					toast(
+						t("Couldn't save a copy. Try another folder, or free some space."),
+					);
 					return null;
 				});
 			if (saved) toast(t("Saved as {name}", { name: saved.name }));
@@ -208,7 +210,11 @@ export function MarksPanel({
 		made.blocks = [{ kind: "text", id: blockId(), text: markdown() }];
 		await saveNote(made)
 			.then(() => toast(t("Added to Notes")))
-			.catch(() => toast(t("Couldn't save a copy")))
+			.catch(() =>
+				toast(
+					t("Couldn't save a copy. Try another folder, or free some space."),
+				),
+			)
 			.finally(() => {
 				addingNote.current = false;
 				setNoteBusy(false);

@@ -471,11 +471,15 @@ test.describe("fill & sign", () => {
 		const pages = page.getByTestId("fill-pages");
 		const actions = page.getByTestId("fill-actions");
 		await expect(page.getByTestId("fill-sign-here")).toBeVisible();
-		for (const width of [1536, 1280, 1100, 1000, 700]) {
+		for (const width of [1536, 1340, 1280, 1100, 1000, 700]) {
 			await page.setViewportSize({ width, height: 824 });
 			await expect
 				.poll(async () => (await pages.boundingBox())?.y)
-				.toBeLessThan(width >= 1100 ? 80 : 120);
+				.toBeLessThan(width >= 1340 ? 80 : 120);
+			// The last tool is whole, not cut off at the end of its row.
+			await expect(page.getByTestId("fill-tool-digital")).toBeInViewport({
+				ratio: 1,
+			});
 			const pageBox = await pages.boundingBox();
 			if (!pageBox) throw new Error("No document area");
 			expect(pageBox.y + pageBox.height).toBe(824);
@@ -2472,7 +2476,7 @@ test("kept signatures can be forgotten in Settings", async ({ page }) => {
 	await expect(forget).toContainText("1 signature or initials");
 	await forget.click();
 	await expect(forget).toBeDisabled();
-	await expect(page.getByText("Signatures forgotten")).toBeVisible();
+	await expect(page.getByText("Signatures deleted")).toBeVisible();
 	await page.getByRole("button", { name: "Undo" }).click();
 	await expect(forget).toBeEnabled();
 });
@@ -2527,11 +2531,11 @@ test("kept signatures move to their own keys, each with its own name, and a fail
 	// Seven: no search yet.
 	await expect(page.getByTestId("kept-search")).toHaveCount(0);
 
-	// Forget takes away one, and Undo puts it back where it was.
-	await page.getByRole("button", { name: "Forget Signature 7" }).click();
+	// Delete takes away one, and Undo puts it back where it was.
+	await page.getByRole("button", { name: "Delete Signature 7" }).click();
 	await expect(kept).toHaveCount(6);
 	await expect.poll(async () => (await keptSignatures(page)).length).toBe(6);
-	await expect(page.getByTestId("toast")).toContainText("Signature forgotten");
+	await expect(page.getByTestId("toast")).toContainText("Signature deleted");
 	await page
 		.getByTestId("toast")
 		.getByRole("button", { name: "Undo", exact: true })
@@ -2548,7 +2552,7 @@ test("kept signatures move to their own keys, each with its own name, and a fail
 	await expect(kept.first()).toBeFocused();
 	await page.keyboard.press("Delete");
 	await expect(kept).toHaveCount(6);
-	await expect(page.getByTestId("toast")).toContainText("Signature forgotten");
+	await expect(page.getByTestId("toast")).toContainText("Signature deleted");
 	await page.keyboard.press("Escape");
 
 	// A store that refuses the list: said at once, and nothing listed.
@@ -2604,7 +2608,7 @@ test("a full list of signatures says how to make room, and the chooser can be se
 	// Full: the pad says so and does not offer to keep it.
 	await page.getByTestId("signature-new").click();
 	await expect(page.getByTestId("signature-full")).toContainText(
-		"50 signatures are kept, the most there can be. Forget one in the list to keep another.",
+		"50 signatures are saved, the most there can be. Delete one in the list to save another.",
 	);
 	await expect(page.getByTestId("signature-keep")).toBeDisabled();
 	await expect(page.getByTestId("signature-keep")).not.toBeChecked();

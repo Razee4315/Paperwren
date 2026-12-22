@@ -200,7 +200,8 @@ function KeptTile({
 		try {
 			const got = src ?? (await read());
 			if (got) onPick(entry, got);
-			else toast(t("That picture couldn't be read"));
+			else
+				toast(t("That picture couldn't be read. Try a JPEG or PNG picture."));
 		} finally {
 			pickingRef.current = false;
 		}
@@ -242,7 +243,7 @@ function KeptTile({
 				</span>
 			</button>
 			<IconButton
-				label={t("Forget {name}", { name: label })}
+				label={t("Delete {name}", { name: label })}
 				className={s.keptForget}
 				// The bin is for a pointer or a screen reader; from the keys,
 				// Delete on the tile does the same, so arrows skip it.

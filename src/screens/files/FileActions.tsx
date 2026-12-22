@@ -1,13 +1,73 @@
 import { type FileRef, backend, formatBytes } from "@/lib/backend";
-import { formatLabel, kindLabel, kindOf, mimeOf } from "@/lib/formats";
+import { isTauri } from "@/lib/env";
+import {
+	extensionOf,
+	formatLabel,
+	kindLabel,
+	kindOf,
+	mimeOf,
+} from "@/lib/formats";
 import { t } from "@/lib/i18n";
 import { withFeedback } from "@/lib/taskFeedback";
 import type { OpenRequest } from "@/lib/types";
 import { announceSaved } from "@/screens/tools/saved";
 import { Button, Dialog, SheetItem, SheetTile, toast } from "@/ui";
-import { AppWindow, Download, FolderOpen, Share2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { AppWindow, Download, EyeOff, FolderOpen, Share2 } from "lucide-react";
+import { type ReactNode, Suspense, lazy, useState } from "react";
 import s from "./FileActions.module.css";
+
+const HiddenDetails = lazy(() =>
+	import("./HiddenDetails").then((m) => ({ default: m.HiddenDetails })),
+);
+
+const CLEANABLE = ["pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp"];
+const CLEANABLE_PICTURES = /^(jpe?g|png|webp|gif|heic|heif|avif)$/;
+
+/** Whether a copy can be saved without what the file says about its
+ * maker: PDFs, Office files and the pictures cameras make. */
+function cleanable(file: FileRef): boolean {
+	return (
+		(CLEANABLE.includes(file.format) ||
+			(file.format === "image" &&
+				CLEANABLE_PICTURES.test(extensionOf(file.name)))) &&
+		(!isTauri || backend.abilities(file).saveCopy)
+	);
+}
+
+/** "Remove hidden details" as a menu row, for the files it works on. */
+export function HiddenDetailsItem({
+	file,
+	onClick,
+	testId,
+}: {
+	file: FileRef;
+	onClick: () => void;
+	testId: string;
+}) {
+	if (!cleanable(file)) return null;
+	return (
+		<SheetItem
+			icon={<EyeOff size={20} />}
+			hint={t("Save a copy without names, places and dates")}
+			onClick={onClick}
+			testId={testId}
+		>
+			{t("Remove hidden details")}
+		</SheetItem>
+	);
+}
+
+/** The dialog behind it, loaded when it is first wanted. */
+export function HiddenDetailsHost(props: {
+	file: FileRef;
+	onClose: () => void;
+}) {
+	return (
+		<Suspense fallback={null}>
+			<HiddenDetails {...props} />
+		</Suspense>
+	);
+}
 
 /** Where the file lives, in words a person would use. */
 function whereabouts(file: FileRef): string {
@@ -46,6 +106,8 @@ export function FileDetails({
 	extra?: Array<[string, string]>;
 	onClose: () => void;
 }) {
+	const [cleaning, setCleaning] = useState(false);
+	if (cleaning) return <HiddenDetailsHost file={file} onClose={onClose} />;
 	const rows: Array<[string, string]> = [
 		[t("Name"), file.name],
 		[t("Type"), typeLabel(file)],
@@ -59,7 +121,20 @@ export function FileDetails({
 			title={t("Details")}
 			onClose={onClose}
 			testId="file-details"
-			actions={<Button onClick={onClose}>{t("Done")}</Button>}
+			actions={
+				<>
+					{cleanable(file) && (
+						<Button
+							variant="ghost"
+							onClick={() => setCleaning(true)}
+							data-testid="details-clean"
+						>
+							{t("Remove hidden details")}
+						</Button>
+					)}
+					<Button onClick={onClose}>{t("Done")}</Button>
+				</>
+			}
 		>
 			<dl className={s.details}>
 				{rows.map(([label, value]) => (
@@ -134,7 +209,10 @@ export function HandOffItems({
 						can.shareIsDownload ? <Download size={20} /> : <Share2 size={20} />
 					}
 					onClick={() =>
-						run(() => backend.share(file), t("Couldn't share this file"))
+						run(
+							() => backend.share(file),
+							t("Couldn't share this file. Save a copy and send that instead."),
+						)
 					}
 					testId={`${testPrefix}-share`}
 				>
@@ -145,7 +223,12 @@ export function HandOffItems({
 				<Item
 					icon={<Download size={20} />}
 					onClick={() =>
-						run(() => saveCopyOf(file, onOpen), t("Couldn't save a copy"))
+						run(
+							() => saveCopyOf(file, onOpen),
+							t(
+								"Couldn't save a copy. Try another folder, or free some space.",
+							),
+						)
 					}
 					testId={`${testPrefix}-save-copy`}
 				>

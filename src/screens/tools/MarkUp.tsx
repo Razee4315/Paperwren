@@ -695,7 +695,7 @@ export function MarkUp({
 			toast(
 				err instanceof ToolError && err.reason === "password"
 					? t("This PDF's password is needed to save a copy")
-					: t("Couldn't save a copy"),
+					: t("Couldn't save a copy. Try another folder, or free some space."),
 			);
 		} finally {
 			savingRef.current = false;

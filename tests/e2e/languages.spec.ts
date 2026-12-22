@@ -8,6 +8,7 @@ test("the interface changes language at once and keeps it", async ({
 	await page.getByTestId("open-settings").click();
 	const title = page.getByTestId("settings").locator("h1");
 	await expect(title).toHaveText("Settings");
+	await page.getByTestId("language-open").click();
 	await page.getByTestId("language-es").click();
 	await expect(title).toHaveText("Ajustes");
 	await expect(page.locator("html")).toHaveAttribute("lang", "es");
@@ -26,6 +27,8 @@ test("the interface changes language at once and keeps it", async ({
 		"aria-checked",
 		"true",
 	);
+	await expect(page.getByTestId("language-open")).toContainText("中文");
+	await page.getByTestId("language-open").click();
 	await page.getByTestId("language-en").click();
 	await expect(title).toHaveText("Settings");
 });
@@ -35,6 +38,7 @@ test("Urdu and Arabic turn the app around, but not the document", async ({
 }) => {
 	await boot(page);
 	await page.getByTestId("open-settings").click();
+	await page.getByTestId("language-open").click();
 	await page.getByTestId("language-ur").click();
 	await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
 	const settings = page.getByTestId("settings");

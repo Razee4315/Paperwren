@@ -136,5 +136,7 @@ export function renameRefusal(err: unknown): string {
 	if (failure === "permission")
 		return msg("Paperwren isn't allowed to rename this file");
 	if (failure === "not_found") return msg("The file is no longer where it was");
-	return msg("Couldn't rename this file");
+	return msg(
+		"Couldn't rename this file. Close it in other apps, then try again.",
+	);
 }

@@ -39,7 +39,7 @@ import { PasswordDialog } from "./Dialogs";
 import { FileChangedBar, useFileChanged } from "./FileChanged";
 import { type ViewerFile, ViewerFileContext } from "./FileMenu";
 import styles from "./Pane.module.css";
-import { type Pane, PaneContext } from "./pane";
+import { type Pane, PaneContext, docPanelId, docTabId } from "./pane";
 import { runWorker } from "./runWorker";
 import type { ViewerProps } from "./types";
 
@@ -185,6 +185,8 @@ export default function ViewerScreen({
 }: Parameters<typeof Viewer>[0] & { pane?: Pane }) {
 	if (!pane) return <Viewer {...props} />;
 	const half = pane.side && pane.visible;
+	// What its tab controls, while there is a row of tabs.
+	const panel = pane.visible && pane.inStrip ? pane : null;
 	// A press or keyboard focus in this half turns to it: in the half
 	// itself, not in a menu or dialog it opened (drawn elsewhere, over
 	// the window). Ctrl+Tab turns halves too.
@@ -205,6 +207,9 @@ export default function ViewerScreen({
 							: { left: `${pane.ratio * 100}%` }
 						: { display: "contents" }
 				}
+				role={panel ? "tabpanel" : undefined}
+				id={panel ? docPanelId(panel.docKey) : undefined}
+				aria-labelledby={panel ? docTabId(panel.docKey) : undefined}
 				data-pane={half ? pane.side : undefined}
 				data-focused={half && props.active ? "" : undefined}
 				onPointerDownCapture={turn}
@@ -564,7 +569,7 @@ function Viewer({
 							</Button>
 						)}
 						{copy.action === "locate" ? (
-							<Button onClick={onLocate}>{t("Locate file")}</Button>
+							<Button onClick={onLocate}>{t("Choose the file again")}</Button>
 						) : (
 							<Button onClick={onClose} data-testid="error-ok">
 								{t("OK")}

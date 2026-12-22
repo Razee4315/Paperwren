@@ -66,13 +66,13 @@ function typeLabels(types: string[]): string {
 }
 function copy(value: string) {
 	if (!navigator.clipboard) {
-		toast(t("Couldn't copy"));
+		toast(t("Couldn't copy. Please try again."));
 		return;
 	}
 	navigator.clipboard
 		.writeText(value)
 		.then(() => toast(t("Copied")))
-		.catch(() => toast(t("Couldn't copy")));
+		.catch(() => toast(t("Couldn't copy. Please try again.")));
 }
 export default function ContactsView({
 	data,

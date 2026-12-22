@@ -219,7 +219,7 @@ export function ToolsScreen({
 			backend
 				.pickFile()
 				.then((request) => request && onOpen(request))
-				.catch(() => toast(t("Couldn't open the file picker")));
+				.catch(() => toast(t("Couldn't show your files. Please try again.")));
 		else setTool(id as ToolId);
 	};
 	// Back from a tool opened from the list returns to the list, once
@@ -897,7 +897,7 @@ function CompressTool({ file, onOpen }: ToolProps) {
 						label={t("Or keep every picture as it is")}
 						value={way}
 						onChange={choose}
-						options={[["lossless", t("Keep quality (lossless)")]]}
+						options={[["lossless", t("Keep full quality")]]}
 						testId="compress-way"
 					/>
 					{way === "lossless" && (
@@ -1863,7 +1863,7 @@ function WatermarkTool({ file, onOpen }: ToolProps) {
 			/>
 			{!usable && text.trim() && (
 				<p id="watermark-text-error" className={s.hint} role="alert">
-					{t("Use Latin letters: a PDF's standard fonts have no others.")}
+					{t("Only the letters A to Z, numbers and common signs work here.")}
 				</p>
 			)}
 			<Choice

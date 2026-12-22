@@ -95,7 +95,11 @@ export function ReadAloud({
 					);
 				} catch (err) {
 					if (err instanceof Stopped || mine !== run.current) return;
-					toast(t("Couldn't read this aloud"));
+					toast(
+						t(
+							"Couldn't read this aloud. This device may have no voice for its language: you can add one in the device's settings.",
+						),
+					);
 					finish();
 					return;
 				}

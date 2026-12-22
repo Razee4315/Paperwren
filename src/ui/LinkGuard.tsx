@@ -63,13 +63,13 @@ export function LinkGuard() {
 		const address = link?.replace(/^(mailto|tel):/i, "") ?? "";
 		close();
 		if (!navigator.clipboard) {
-			toast(t("Couldn't copy"));
+			toast(t("Couldn't copy. Please try again."));
 			return;
 		}
 		navigator.clipboard
 			.writeText(address)
 			.then(() => toast(t("Link copied")))
-			.catch(() => toast(t("Couldn't copy")));
+			.catch(() => toast(t("Couldn't copy. Please try again.")));
 	};
 
 	return (

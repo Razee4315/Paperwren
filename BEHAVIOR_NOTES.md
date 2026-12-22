@@ -1294,3 +1294,33 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Visible change:** yes.
 - **Checked in the dev server** (headless Chrome): 320x640, 375x812, 812x375, 1280x800 and the computer layout at 412, 900, 1000 and 1280, in English and Russian.
 - **Confirm on:** a phone (a tap on a field brings up the keyboard and the field stays in view; the system's print screen with no card under it) and the Windows release (print, and the words in the bar).
+
+## A copy without its hidden details (`improve/everyone-and-small-features`)
+
+- **Before:** the names, places, dates and software names that a PDF, a picture or an Office file carries were shown in Details, and went along whenever the file was shared.
+- **Now:** **Remove hidden details** is the last item in a file's menu, in a recent's menu on Home, and a button in Details. It lists what the file holds, with the values. **Save a copy** writes "name (no details)" and then says what is not in the copy, and offers Share where the device can share. The file itself is never changed.
+- **What is taken out:** PDF: the information list, XMP records, private data of the app that made it, the file's ID, and the details inside its JPEG photos. JPEG, PNG, WebP, GIF, HEIC and AVIF: EXIF, XMP, IPTC and comments. Word, Excel, PowerPoint and OpenDocument: the author, company, dates, app, custom properties, thumbnail, and the details inside pictures.
+- **What stays, and is said to stay:** comments and marked changes with their names, attached files, and a picture that could not be read. A photo keeps its orientation and its colour profile, so it looks the same.
+- **Refused, with the reason:** a digitally signed file (any change breaks the signature), a file locked with a password, and a damaged PDF whose copy could show something else than the page did. A PDF with limits is saved without them, and the dialog says so first.
+- **Visible change:** yes.
+- **Checked in the dev server** (headless Chrome): the bytes of the results were searched for the names, places and dates that had been put in; cleaned pictures (six) and PDFs (twelve) were drawn and compared with the originals, pixel for pixel, and matched.
+- **Confirm on:** a phone and the Windows release: save, then Share from the dialog. A HEIC photo straight from an iPhone (the test HEIC has no details in it).
+
+## Easier with large text, a screen reader or a long language (`improve/everyone-and-small-features`)
+
+- **Pictures inside documents** (Word, OpenDocument, Excel, PowerPoint, EPUB) had no words for a screen reader. They now have the ones the file gives. A picture without any is passed over.
+- **Tabs:** a document on show is a `tabpanel` named by its tab, and the tab points at it. A document open alone, with no row of tabs, is not.
+- **Settings:** a choice that would be cut at large text takes the next row; the moving highlight is gone, since it can't follow a second row. The eleven languages are behind one row that shows the current one.
+- **Home on a phone:** the tool tiles go to two in a row when their words need it. Their words are 12.5px, from 11.5px.
+- **Fill & sign on a computer:** in a window from 1100 px wide the last tools were cut off, on Windows up to 1300 px in English and 1500 px in Russian. Until all of them fit beside the title they now have a row of their own (41 px of height).
+- **Details of a PDF:** its dates are in the reader's own time. The time zone in the file was ignored before.
+- **Visible change:** yes.
+- **Checked in the dev server:** text at 130% and 200% made larger by the test, not by Android; 320 and 375 px; Arabic, Urdu, Russian; a forced-colours theme; Tab through Home, the viewer, its menu, Fill & sign and Settings. The sign tools were measured in all ten languages from 700 to 1600 px, with and without the window buttons Windows has.
+- **Confirm on:** a phone with the largest system text, TalkBack, and Narrator or NVDA on the Windows release.
+
+## Messages say what to do next (`improve/everyone-and-small-features`)
+
+- **Before:** many messages only said that something failed, or used words such as "outline", "lossless", "locate", "rights management" and "forget".
+- **Now:** each says the next step ("Try another folder, or free some space."), in plain words. "Forget" is "Delete" for saved signatures and stamps, "Locate file" is "Choose the file again", "outline" is "contents list". What each button does has not changed.
+- **Visible change:** words only, in all ten languages.
+- **Confirm on:** someone who reads each language, for the new sentences.

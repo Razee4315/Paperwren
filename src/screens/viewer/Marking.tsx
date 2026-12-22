@@ -359,7 +359,9 @@ export const Marking = forwardRef<
 		if (!selected || !container) return;
 		const picked = pickRange(selected.range, container, spotOf);
 		if (!picked.length) {
-			toast(t("Couldn't mark that selection"));
+			toast(
+				t("Couldn't mark those words. Select them again, then pick a colour."),
+			);
 			return;
 		}
 		store.add(
@@ -387,7 +389,7 @@ export const Marking = forwardRef<
 			await navigator.clipboard.writeText(text);
 			toast(t("Copied"));
 		} catch {
-			toast(t("Couldn't copy"));
+			toast(t("Couldn't copy. Please try again."));
 		}
 	};
 

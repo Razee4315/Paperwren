@@ -277,7 +277,7 @@ test("an unsupported file says so", async ({ page }) => {
 	await boot(page);
 	await openFixture(page, "not-a-document.zip");
 	await expect(page.getByTestId("open-error")).toContainText(
-		"Unsupported file",
+		"Paperwren can't open this kind of file",
 	);
 	await page.getByTestId("error-ok").click();
 	await expect(page.getByTestId("home")).toBeVisible();
@@ -297,7 +297,9 @@ test("a cut-short PowerPoint file is called damaged, not unsupported", async ({
 	await page.getByTestId("open-file").click();
 	const error = page.getByTestId("open-error");
 	await expect(error).toContainText("File is damaged", { timeout: 20_000 });
-	await expect(error).not.toContainText("Unsupported file");
+	await expect(error).not.toContainText(
+		"Paperwren can't open this kind of file",
+	);
 	await page.getByTestId("error-ok").click();
 	await expect(page.getByTestId("home")).toBeVisible();
 });

@@ -1272,10 +1272,10 @@ export function FillSign({
 				void (stamp ? releaseStamps([gone]) : releaseSignatures([gone]));
 			toast(
 				stamp
-					? t("Stamp forgotten")
+					? t("Stamp deleted")
 					: kind === "initials"
-						? t("Initials forgotten")
-						: t("Signature forgotten"),
+						? t("Initials deleted")
+						: t("Signature deleted"),
 				{
 					label: t("Undo"),
 					run: () =>
@@ -1289,14 +1289,14 @@ export function FillSign({
 								else setSignatures(back);
 							})
 							.catch(() => {
-								toast(t("Couldn't change saved data"));
+								toast(t("Couldn't save that change on this device"));
 								release();
 							}),
 					onExpire: release,
 				},
 			);
 		} catch {
-			if (alive.current) toast(t("Couldn't change saved data"));
+			if (alive.current) toast(t("Couldn't save that change on this device"));
 		} finally {
 			forgettingRef.current = false;
 			if (alive.current) setForgetting(null);
@@ -1383,7 +1383,9 @@ export function FillSign({
 						? t("Some fields couldn't be filled in, so no copy was saved")
 						: held
 							? t("Couldn't sign the copy")
-							: t("Couldn't save a copy"),
+							: t(
+									"Couldn't save a copy. Try another folder, or free some space.",
+								),
 			);
 		} finally {
 			savingRef.current = false;

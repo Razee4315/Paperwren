@@ -39,20 +39,16 @@ export const ar: Table = {
 	Diagram: "رسم تخطيطي",
 	"Embedded object": "كائن مضمّن",
 	Image: "صورة",
-	"Couldn't open the file picker": "تعذّر فتح منتقي الملفات",
 	"File not found": "الملف غير موجود",
-	"Access expired": "انتهت صلاحية الوصول",
 	"Couldn't read the file": "تعذّرت قراءة الملف",
 	"Empty file": "ملف فارغ",
 	"File is damaged": "الملف تالف",
-	"Unsupported file": "ملف غير مدعوم",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"يفتح Paperwren ملفات PDF و Word و Excel و PowerPoint و OpenDocument و RTF و EPUB و CSV و Markdown والنصوص، والقصص المصوّرة والصور والشيفرة المصدرية.",
 	"Can't unlock this file": "تعذّر فتح قفل هذا الملف",
 	"Couldn't show this file": "تعذّر عرض هذا الملف",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"يحتوي “{name}” على شيء لا يستطيع Paperwren رسمه. الملف نفسه لم يُمس.",
-	"Locate file": "تحديد موقع الملف",
 	"This is a large file": "هذا ملف كبير",
 	"Open anyway": "فتح على أي حال",
 	"“{name}” is {size}. It may take a while to open, and a file this size can be more than this device has room for.":
@@ -64,10 +60,8 @@ export const ar: Table = {
 	"Good evening": "مساء الخير",
 	"Page {n}": "الصفحة {n}",
 	"Slide {n}": "الشريحة {n}",
-	"Couldn't open the folder picker": "تعذّر فتح منتقي المجلدات",
 	Pinned: "مثبّت",
 	"{n}% read": "تمت قراءة {n}%",
-	"Unavailable · tap to locate": "غير متاح · انقر لتحديد موقعه",
 	"More actions for {name}": "إجراءات أخرى لـ {name}",
 	"Where to look": "مكان البحث",
 	Recent: "الأخيرة",
@@ -88,7 +82,6 @@ export const ar: Table = {
 	"Pinned to the top": "ثُبّت في الأعلى",
 	Unpin: "إلغاء التثبيت",
 	"Pin to top": "تثبيت في الأعلى",
-	"Couldn't share this file": "تعذّرت مشاركة هذا الملف",
 	"Save a copy": "حفظ نسخة",
 	"No other app can open this file": "لا يوجد تطبيق آخر يفتح هذا الملف",
 	"Open in another app": "فتح في تطبيق آخر",
@@ -165,8 +158,6 @@ export const ar: Table = {
 	"Copy email address": "نسخ عنوان البريد الإلكتروني",
 	"Open-source licenses": "تراخيص المصادر المفتوحة",
 	"Delete stored copies?": "حذف النسخ المخزّنة؟",
-	"Files you open are kept as private copies so they can be reopened after the app is closed. Deleting them frees space; those recents will ask you to locate the file again.":
-		"تُحفظ الملفات التي تفتحها كنسخ خاصة ليمكن فتحها مجددًا بعد إغلاق التطبيق. حذفها يوفّر مساحة، وستطلب منك تلك الملفات الأخيرة تحديد موقع الملف من جديد.",
 	"Stored copies deleted": "حُذفت النسخ المخزّنة",
 	"Page {page} of {pages}. Go to page":
 		"الصفحة {page} من {pages}. الانتقال إلى صفحة",
@@ -195,12 +186,10 @@ export const ar: Table = {
 	Size: "الحجم",
 	Unknown: "غير معروف",
 	Location: "الموقع",
-	"Couldn't prepare this file for printing": "تعذّر تجهيز هذا الملف للطباعة",
 	"Text size": "حجم النص",
 	"Reset text size": "إعادة ضبط حجم النص",
 	Rotate: "تدوير",
 	Pages: "الصفحات",
-	"This PDF has no outline": "لا يحتوي هذا الـ PDF على فهرس",
 	Contents: "المحتويات",
 	"Preparing {n} pages for printing…": "جارٍ تجهيز {n} صفحة للطباعة…",
 	"Switch between fit width and whole page":
@@ -239,7 +228,6 @@ export const ar: Table = {
 		"الملف تالف أو ليس جدول بيانات صالحًا.",
 	"This workbook has no sheets.": "هذا المصنف لا يحتوي على أوراق.",
 	Copied: "تم النسخ",
-	"Couldn't copy": "تعذّر النسخ",
 	"Copied {rows} × {cols} cells": "نُسخت {rows} × {cols} خلية",
 	"Select row {n}": "تحديد الصف {n}",
 	"Select column {letter}": "تحديد العمود {letter}",
@@ -358,8 +346,6 @@ export const ar: Table = {
 	Cut: "قص",
 	Paste: "لصق",
 	Minimize: "تصغير",
-	"Couldn't start printing": "تعذّر بدء الطباعة",
-	"Couldn't open that file": "تعذّر فتح ذلك الملف",
 	"Go to slide": "الانتقال إلى شريحة",
 	"Slide number, 1 to {pages}": "رقم الشريحة، من 1 إلى {pages}",
 	"Slide {page} of {pages}. Go to slide":
@@ -398,8 +384,6 @@ export const ar: Table = {
 	"As written": "كما كُتب",
 	Serif: "مذيَّل",
 	"Sans serif": "غير مذيَّل",
-	"Signatures forgotten": "نُسيت التواقيع",
-	"Forget kept signatures": "انسَ التواقيع المحفوظة",
 	"{n} signatures and initials, kept only on this device": {
 		one: "توقيع واحد أو أحرف أولى، على هذا الجهاز فقط",
 		two: "توقيعان أو أحرف أولى، على هذا الجهاز فقط",
@@ -477,8 +461,6 @@ export const ar: Table = {
 		"لا توجد كلمة مرور لإزالتها من ملف PDF هذا.",
 	"Turn left": "تدوير لليسار",
 	"Turn right": "تدوير لليمين",
-	"Use Latin letters: a PDF's standard fonts have no others.":
-		"استخدم الحروف اللاتينية: الخطوط القياسية في PDF لا تحتوي غيرها.",
 	Where: "أين",
 	"Working…": "جارٍ العمل…",
 	locked: "مقفل",
@@ -513,7 +495,6 @@ export const ar: Table = {
 	"Black ink": "حبر أسود",
 	"Blue ink": "حبر أزرق",
 	Clear: "مسح",
-	"Couldn't save a copy": "تعذّر حفظ نسخة",
 	Cross: "علامة خطأ",
 	Date: "التاريخ",
 	Discard: "تجاهل",
@@ -538,8 +519,6 @@ export const ar: Table = {
 	"No signature was found in that picture": "لم يُعثر على توقيع في هذه الصورة",
 	"Your stamp": "ختمك",
 	"New stamp": "ختم جديد",
-	"Forget kept stamps": "انسَ الأختام المحفوظة",
-	"Stamps forgotten": "نُسيت الأختام",
 	"Kept only on this device": "محفوظة على هذا الجهاز فقط",
 	Make: "إنشاء",
 	"Stamp text": "نص الختم",
@@ -564,7 +543,6 @@ export const ar: Table = {
 	"Saving…": "جارٍ الحفظ…",
 	"Sign here": "وقّع هنا",
 	Signature: "التوقيع",
-	"That picture couldn't be read": "تعذّرت قراءة تلك الصورة",
 	"This PDF's password is needed to save a copy":
 		"يلزم كلمة مرور ملف PDF هذا لحفظ نسخة",
 	Tick: "علامة صح",
@@ -592,7 +570,6 @@ export const ar: Table = {
 	"Another file in that folder already has this name":
 		"يوجد ملف آخر في ذلك المجلد بهذا الاسم",
 	"The file is no longer where it was": "لم يعد الملف في مكانه",
-	"Couldn't rename this file": "تعذّرت إعادة تسمية هذا الملف",
 	"This file was changed by another app": "غيّر تطبيق آخر هذا الملف",
 	Reload: "إعادة التحميل",
 	"Keep showing this version": "الاستمرار في عرض هذه النسخة",
@@ -694,7 +671,6 @@ export const ar: Table = {
 	"Reading speed {n}×": "سرعة القراءة {n}×",
 	"Reading speed": "سرعة القراءة",
 	"Stop reading": "إيقاف القراءة",
-	"Couldn't read this aloud": "تعذّرت قراءة هذا بصوت عالٍ",
 	"Scroll by itself": "تمرير تلقائي",
 	Slower: "أبطأ",
 	Faster: "أسرع",
@@ -745,7 +721,6 @@ export const ar: Table = {
 	"Save page as picture": "حفظ الصفحة كصورة",
 	"Save this picture": "حفظ هذه الصورة",
 	"Page {n}, as a picture of its own": "الصفحة {n} كصورة مستقلة",
-	"Couldn't save the picture": "تعذّر حفظ الصورة",
 	"Open documents": "المستندات المفتوحة",
 	"Close {name}": "إغلاق {name}",
 	"Open another file": "فتح ملف آخر",
@@ -762,14 +737,12 @@ export const ar: Table = {
 	"Downloading the update: {percent}%": "جارٍ تنزيل التحديث: {percent}%",
 	"A new version of Paperwren is ready to install.":
 		"إصدار جديد من Paperwren جاهز للتثبيت.",
-	"Couldn't install the update": "تعذّر تثبيت التحديث",
 	"Check for updates automatically": "التحقق من التحديثات تلقائيًا",
 	"When it starts, Paperwren asks GitHub for a new version.":
 		"عند بدء التشغيل، يسأل Paperwren موقع GitHub عن إصدار جديد.",
 	"Check for updates": "التحقق من التحديثات",
 	"Checking for updates": "جارٍ التحقق من التحديثات",
 	"You have the latest version": "لديك أحدث إصدار",
-	"Couldn't check for updates": "تعذّر التحقق من التحديثات",
 	"Paperwren goes online only to check for updates, and only if you allow it. It has no ads, no accounts and no analytics, and it asks for no permissions.":
 		"لا يتصل Paperwren بالإنترنت إلا للتحقق من التحديثات، وبإذنك فقط. لا إعلانات ولا حسابات ولا تحليلات، ولا يطلب أي أذونات.",
 	"Paperwren had to restart": "اضطُر Paperwren إلى إعادة التشغيل",
@@ -904,8 +877,6 @@ export const ar: Table = {
 		"الزوايا متقاطعة. أعدها إلى شكل الصفحة.",
 	"Pick the look you like. Turn the page if it is on its side.":
 		"اختر المظهر الذي يعجبك. أدر الصفحة إن كانت على جانبها.",
-	"This photo couldn't be opened.": "تعذّر فتح هذه الصورة.",
-	"Something went wrong with this photo.": "حدث خطأ ما في هذه الصورة.",
 	"Mark up": "ضع علامات",
 	"Write on a PDF, highlight words, add notes":
 		"اكتب على ملف PDF، وميّز الكلمات، وأضف ملاحظات",
@@ -937,10 +908,8 @@ export const ar: Table = {
 		"انقر على الصفحة حيث تريد وضع الملاحظة.",
 	"Tap or drag over a mark to remove it.": "انقر أو اسحب فوق علامة لإزالتها.",
 	Notes: "الملاحظات",
-	"Couldn't open this note": "تعذّر فتح هذه الملاحظة",
 	"This isn't a Paperwren notes backup":
 		"هذه ليست نسخة احتياطية لملاحظات Paperwren",
-	"Couldn't read this file": "تعذّرت قراءة هذا الملف",
 	"Search your notes": "ابحث في ملاحظاتك",
 	"Nothing here yet": "لا شيء هنا بعد",
 	"Type or write by hand. Notes stay on this device and save themselves.":
@@ -1031,7 +1000,6 @@ export const ar: Table = {
 	"Everything measured on this page will use this scale.":
 		"كل ما يُقاس في هذه الصفحة سيستخدم هذا المقياس.",
 	Show: "إظهار",
-	"Couldn't mark that selection": "تعذّر وضع علامة على هذا التحديد",
 	"Kept on this device. Find it under Highlights.":
 		"محفوظ على هذا الجهاز. ستجده ضمن «التمييزات».",
 	"Mark removed": "أُزيلت العلامة",
@@ -1223,7 +1191,6 @@ export const ar: Table = {
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"محرّك الويب في هذا الهاتف قديم. حدّث Android System WebView (أو Huawei WebView على هواتف Huawei)، ثم حاول مجددًا.",
 	"File in use": "الملف قيد الاستخدام",
-	"Unavailable · click to locate": "غير متاح · انقر لتحديد موقعه",
 	"Nothing to crop on these pages": "لا شيء لقصّه في هذه الصفحات",
 	"Crop by hand": "القص يدويًا",
 	"Crop pages": "قص الصفحات",
@@ -1271,7 +1238,6 @@ export const ar: Table = {
 	"Even as pictures, the smallest this PDF can be is {size}, so no copy was made.":
 		"حتى كصور، أصغر حجم لهذا الملف هو {size}، لذا لم تُنشأ نسخة.",
 	"Or keep every picture as it is": "أو أبقِ كل صورة كما هي",
-	"Keep quality (lossless)": "حافظ على الجودة (بلا فقد)",
 	"No picture is changed: only what nothing uses is taken out, and the rest is packed tighter.":
 		"لا تتغير أي صورة: يُزال فقط ما لا يستخدمه شيء، ويُضغط الباقي بإحكام أكبر.",
 	"No picture was changed.": "لم تتغير أي صورة.",
@@ -1404,7 +1370,6 @@ export const ar: Table = {
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
 		"يضع ملف PDF هذا قيودًا على ما يفعله القارئ، مثل النسخ. ولن تحمل النسخة أي قيود.",
 	"Couldn't delete this note": "تعذّر حذف هذه الملاحظة",
-	"Couldn't change saved data": "تعذّر تغيير البيانات المحفوظة",
 	"A print job is already in progress": "هناك مهمة طباعة قيد التنفيذ بالفعل",
 	"No results. Try different words or turn off search options.":
 		"لا توجد نتائج. جرّب كلمات مختلفة أو أوقف خيارات البحث.",
@@ -1413,10 +1378,6 @@ export const ar: Table = {
 	"Hide highlights": "إخفاء التمييزات",
 	"Show highlights": "إظهار التمييزات",
 	"Page {n}, read": "الصفحة {n}، تمت قراءتها",
-	"“{name}” has been moved or deleted. Choose it again to update this recent.":
-		"“{name}” نُقل أو حُذف. اختره مجددًا لتحديث هذا العنصر.",
-	"This file has been moved or deleted. Choose it again to update this recent.":
-		"نُقل هذا الملف أو حُذف. اختره مجددًا لتحديث هذا العنصر.",
 	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
 		"لم يعد لدى Paperwren إذن الوصول إلى “{name}”. اختره مجددًا لاستعادة الوصول.",
 	"Paperwren no longer has access to this file. Choose it again to restore access.":
@@ -1425,22 +1386,10 @@ export const ar: Table = {
 		"“{name}” مفتوح في تطبيق آخر لا يسمح بمشاركته. أغلقه هناك، ثم حاول مجددًا.",
 	"This file is open in another app that won't share it. Close it there, then try again.":
 		"هذا الملف مفتوح في تطبيق آخر لا يسمح بمشاركته. أغلقه هناك، ثم حاول مجددًا.",
-	"“{name}” could not be read.": "تعذّرت قراءة “{name}”.",
-	"This file could not be read.": "تعذّرت قراءة هذا الملف.",
-	"“{name}” could not be read. The app that provided it may be unavailable.":
-		"تعذّرت قراءة “{name}”. ربما التطبيق الذي وفّره غير متاح.",
-	"This file could not be read. The app that provided it may be unavailable.":
-		"تعذّرت قراءة هذا الملف. ربما التطبيق الذي وفّره غير متاح.",
-	"“{name}” contains no data.": "“{name}” لا يحتوي على بيانات.",
-	"This file contains no data.": "هذا الملف لا يحتوي على بيانات.",
 	"“{name}” looks damaged or incomplete. Try downloading it again.":
 		"يبدو أن “{name}” تالف أو غير مكتمل. جرّب تنزيله من جديد.",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"يبدو أن هذا الملف تالف أو غير مكتمل. جرّب تنزيله من جديد.",
-	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"“{name}” محميّ بطريقة لا يستطيع Paperwren فتحها (شهادة أو إدارة حقوق، لا كلمة مرور).",
-	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"هذا الملف محميّ بطريقة لا يستطيع Paperwren فتحها (شهادة أو إدارة حقوق، لا كلمة مرور).",
 	"No bookmarks yet. Add one from the menu, or with {key}.":
 		"لا توجد إشارات مرجعية بعد. أضف واحدة من القائمة أو باستخدام {key}.",
 	"Show bars": "إظهار الأشرطة",
@@ -1514,16 +1463,6 @@ export const ar: Table = {
 	"Signature {n}": "التوقيع {n}",
 	"Initials {n}": "الأحرف الأولى {n}",
 	"Stamp {n}": "ختم {n}",
-	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
-		"تم الاحتفاظ بـ {n} توقيعًا، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
-	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
-		"تم الاحتفاظ بـ {n} من الأحرف الأولى، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
-	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
-		"تم الاحتفاظ بـ {n} ختمًا، وهو الحد الأقصى. انسَ واحدًا من القائمة للاحتفاظ بآخر.",
-	"Signature forgotten": "نُسي التوقيع",
-	"Initials forgotten": "نُسيت الأحرف الأولى",
-	"Stamp forgotten": "نُسي الختم",
-	"Forget {name}": "انسَ {name}",
 	"Search your signatures": "ابحث في تواقيعك",
 	"Search your initials": "ابحث في أحرفك الأولى",
 	"Search your stamps": "ابحث في أختامك",
@@ -1665,4 +1604,117 @@ export const ar: Table = {
 	"Save as a text file (.md)": "حفظ كملف نصي (.md)",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"ملف PDF هذا تالف أو غير مكتمل. نزّله من جديد، أو اطلب نسخة جديدة.",
+	"Couldn't save a copy. Try another folder, or free some space.":
+		"تعذّر حفظ نسخة. جرّب مجلدًا آخر، أو أفرغ بعض المساحة.",
+	"Couldn't save the picture. Try another folder, or free some space.":
+		"تعذّر حفظ الصورة. جرّب مجلدًا آخر، أو أفرغ بعض المساحة.",
+	"Couldn't share this file. Save a copy and send that instead.":
+		"تعذّرت مشاركة هذا الملف. احفظ نسخة وأرسلها بدلًا منه.",
+	"Couldn't get this file ready to print. Close it, open it again, then try once more.":
+		"تعذّر تجهيز هذا الملف للطباعة. أغلقه وافتحه من جديد، ثم حاول مرة أخرى.",
+	"Couldn't start printing. Check that a printer is set up, then try again.":
+		"تعذّر بدء الطباعة. تأكد من إعداد طابعة، ثم حاول مرة أخرى.",
+	"Couldn't rename this file. Close it in other apps, then try again.":
+		"تعذّرت إعادة تسمية هذا الملف. أغلقه في التطبيقات الأخرى، ثم حاول مرة أخرى.",
+	"Couldn't open that file. Try choosing it again.":
+		"تعذّر فتح ذلك الملف. حاول اختياره مرة أخرى.",
+	"Couldn't show your files. Please try again.":
+		"تعذّر عرض ملفاتك. حاول مرة أخرى.",
+	"Couldn't show your folders. Please try again.":
+		"تعذّر عرض مجلداتك. حاول مرة أخرى.",
+	"That picture couldn't be read. Try a JPEG or PNG picture.":
+		"تعذّرت قراءة تلك الصورة. جرّب صورة JPEG أو PNG.",
+	"Couldn't copy. Please try again.": "تعذّر النسخ. حاول مرة أخرى.",
+	"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"تعذّرت قراءة «{name}». إن كان على ذاكرة USB أو مجلد شبكة، فتأكد من اتصاله ثم حاول مرة أخرى.",
+	"This file could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"تعذّرت قراءة هذا الملف. إن كان على ذاكرة USB أو مجلد شبكة، فتأكد من اتصاله ثم حاول مرة أخرى.",
+	"“{name}” could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"تعذّرت قراءة «{name}». إن كان في بريد إلكتروني أو تخزين سحابي، فنزّله إلى هذا الجهاز أولًا ثم افتحه.",
+	"This file could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"تعذّرت قراءة هذا الملف. إن كان في بريد إلكتروني أو تخزين سحابي، فنزّله إلى هذا الجهاز أولًا ثم افتحه.",
+	"“{name}” has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"الملف «{name}» فارغ. نزّله مرة أخرى، أو اطلب من المرسِل إرساله من جديد.",
+	"This file has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"هذا الملف فارغ. نزّله مرة أخرى، أو اطلب من المرسِل إرساله من جديد.",
+	"Paperwren can't open this kind of file":
+		"لا يستطيع Paperwren فتح هذا النوع من الملفات",
+	"“{name}” is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"الملف «{name}» مقصور على أشخاص معيّنين أو حساب عمل، لا بكلمة مرور، لذا لا يستطيع Paperwren فتحه. اطلب من المرسِل نسخة بلا هذا القفل.",
+	"This file is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"هذا الملف مقصور على أشخاص معيّنين أو حساب عمل، لا بكلمة مرور، لذا لا يستطيع Paperwren فتحه. اطلب من المرسِل نسخة بلا هذا القفل.",
+	"Paperwren can't reach this file any more":
+		"لم يعد Paperwren قادرًا على الوصول إلى هذا الملف",
+	"“{name}” has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"نُقل «{name}» أو تغيّر اسمه أو حُذف. إن كنت تعرف مكانه الآن، فاختره من هناك.",
+	"This file has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"نُقل هذا الملف أو تغيّر اسمه أو حُذف. إن كنت تعرف مكانه الآن، فاختره من هناك.",
+	"Choose the file again": "اختر الملف من جديد",
+	"Not found · tap to choose it again": "غير موجود · انقر لاختياره من جديد",
+	"Not found · click to choose it again":
+		"غير موجود · انقر بالفأرة لاختياره من جديد",
+	"This PDF has no contents list": "لا يحتوي ملف PDF هذا على قائمة محتويات",
+	"Delete saved signatures": "حذف التوقيعات المحفوظة",
+	"Delete saved stamps": "حذف الأختام المحفوظة",
+	"Signatures deleted": "حُذفت التوقيعات",
+	"Stamps deleted": "حُذفت الأختام",
+	"Signature deleted": "حُذف التوقيع",
+	"Initials deleted": "حُذفت الأحرف الأولى",
+	"Stamp deleted": "حُذف الختم",
+	"Delete {name}": "حذف {name}",
+	"{n} signatures are saved, the most there can be. Delete one in the list to save another.":
+		"حُفظ {n} من التوقيعات، وهو الحد الأقصى. احذف واحدًا من القائمة لحفظ غيره.",
+	"{n} initials are saved, the most there can be. Delete one in the list to save another.":
+		"حُفظ {n} من الأحرف الأولى، وهو الحد الأقصى. احذف واحدًا من القائمة لحفظ غيره.",
+	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
+		"حُفظ {n} من الأختام، وهو الحد الأقصى. احذف واحدًا من القائمة لحفظ غيره.",
+	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
+		"يحتفظ Paperwren بنسخة خاصة من الملفات التي تفتحها ليتمكن من فتحها لاحقًا. حذف النسخ يوفّر مساحة ولا يمس ملفاتك. قد تحتاج إلى اختيار بعض الملفات من جديد.",
+	"Keep full quality": "الحفاظ على الجودة الكاملة",
+	"Couldn't check for updates. See that you're online, then try again.":
+		"تعذّر البحث عن تحديثات. تأكد من اتصالك بالإنترنت، ثم حاول مرة أخرى.",
+	"Couldn't install the update. Try again later from Settings.":
+		"تعذّر تثبيت التحديث. حاول لاحقًا من الإعدادات.",
+	"Couldn't save that change on this device": "تعذّر حفظ هذا التغيير على الجهاز",
+	"Couldn't open this note. Tap it again to try once more.":
+		"تعذّر فتح هذه الملاحظة. انقر عليها مجددًا للمحاولة.",
+	"Couldn't read this aloud. This device may have no voice for its language: you can add one in the device's settings.":
+		"تعذّرت القراءة بصوت عالٍ. ربما لا يوجد في هذا الجهاز صوت للغة النص، ويمكنك إضافته من إعدادات الجهاز.",
+	"Something went wrong with this photo. Take it again, or choose another.":
+		"حدث خطأ في هذه الصورة. التقطها مرة أخرى، أو اختر غيرها.",
+	"This photo couldn't be opened. Take it again, or choose another.":
+		"تعذّر فتح هذه الصورة. التقطها مرة أخرى، أو اختر غيرها.",
+	"Couldn't mark those words. Select them again, then pick a colour.":
+		"تعذّر تمييز تلك الكلمات. حدّدها من جديد، ثم اختر لونًا.",
+	"Only the letters A to Z, numbers and common signs work here.":
+		"لا تعمل هنا إلا الحروف من A إلى Z والأرقام والعلامات الشائعة.",
+	"For books, text and Reading view. PDFs keep their own.":
+		"للكتب والنصوص وعرض القراءة. تحتفظ ملفات PDF بخطوطها.",
+	"Remove hidden details": "إزالة التفاصيل المخفية",
+	"Save a copy without names, places and dates":
+		"احفظ نسخة بلا أسماء وأماكن وتواريخ",
+	"Whoever gets this file can also read this in it:":
+		"من يحصل على هذا الملف يمكنه أيضًا قراءة ما يلي فيه:",
+	"The copy won't have any of it. Your own file stays as it is.":
+		"لن تحتوي النسخة على أي من ذلك. ويبقى ملفك كما هو.",
+	"No hidden details were found in this file.":
+		"لم يُعثر على تفاصيل مخفية في هذا الملف.",
+	"Not in the copy: {list}": "ليس في النسخة: {list}",
+	"Still in the copy: {list}": "لا يزال في النسخة: {list}",
+	"Still in it: {list}": "لا يزال فيه: {list}",
+	"no details": "بلا تفاصيل",
+	"Details inside its pictures": "تفاصيل داخل صوره",
+	"Other details": "تفاصيل أخرى",
+	"Comments and marked changes, with the names on them":
+		"التعليقات والتغييرات المعلَّمة مع الأسماء المكتوبة عليها",
+	"Files kept inside it": "الملفات المحفوظة داخله",
+	"Details in a picture that couldn't be read": "تفاصيل صورة تعذّرت قراءتها",
+	"Links to other files, with their folders":
+		"روابط إلى ملفات أخرى مع مجلداتها",
+	"This file has a digital signature, and any change would break it. So no copy was made.":
+		"يحمل هذا الملف توقيعًا رقميًا، وأي تغيير سيبطله. لذلك لم تُنشأ نسخة.",
+	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":
+		"هذا الملف مقفل بكلمة مرور. احفظ أولًا نسخة بلا كلمة مرور، ثم حاول مع تلك النسخة.",
+	"Paperwren can't read the hidden details of this file, so no copy was made.":
+		"لا يستطيع Paperwren قراءة التفاصيل المخفية في هذا الملف، لذلك لم تُنشأ نسخة.",
 };
