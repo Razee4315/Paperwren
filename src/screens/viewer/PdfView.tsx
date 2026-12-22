@@ -24,6 +24,7 @@ import { PrintCancelled } from "@/lib/print";
 import { resolvePageColor } from "@/lib/settings";
 import { hintFor, matches } from "@/lib/shortcuts";
 import { pageAsksForSignature } from "@/lib/signatureSpots";
+import { askingReader } from "@/lib/taskFeedback";
 import { textPicture } from "@/lib/textBox";
 import { loadThumb, saveThumb } from "@/lib/thumbs";
 import type { PdfFlow, Position } from "@/lib/types";
@@ -2910,9 +2911,10 @@ export default function PdfView({
 		if (!doc) return;
 		let choice: PrintChoice = { from: 1, to: doc.numPages };
 		if (doc.numPages > ASK_PAGES_OVER) {
-			setRange({ from: String(page), to: String(page) });
-			const picked = await new Promise<PrintChoice | null>((answer) =>
-				setPrintAsk({ answer }),
+			setRange({ from: "1", to: String(doc.numPages) });
+			const picked = await askingReader(
+				() =>
+					new Promise<PrintChoice | null>((answer) => setPrintAsk({ answer })),
 			);
 			setPrintAsk(null);
 			if (!picked) throw new PrintCancelled();
@@ -3569,64 +3571,72 @@ export default function PdfView({
 						testId="print-range"
 						actions={
 							printAsk !== null ? (
-								<>
-									<Button variant="ghost" onClick={() => answerPrint(null)}>
-										{t("Cancel")}
-									</Button>
-									<Button
-										variant="secondary"
-										onClick={() => answerPrint({ from: page, to: page })}
-										data-testid="print-current"
-									>
-										{t("This page")}
-									</Button>
-									<Button
-										onClick={() => answerPrint({ from: 1, to: pages })}
-										data-testid="print-all"
-									>
-										{tn(pages, "All {n} page", "All {n} pages")}
-									</Button>
-								</>
+								<Button
+									variant="ghost"
+									className={s.printCancel}
+									onClick={() => answerPrint(null)}
+								>
+									{t("Cancel")}
+								</Button>
 							) : undefined
 						}
 					>
 						{printAsk !== null && (
 							<form
-								className={s.range}
+								className={s.printAsk}
 								onSubmit={(e) => {
 									e.preventDefault();
 									const typed = typedRange();
 									if (typed) answerPrint(typed);
 								}}
 							>
-								<span>{t("Pages")}</span>
-								<input
-									className={shellStyles.input}
-									type="number"
-									inputMode="numeric"
-									min={1}
-									max={pages}
-									value={range.from}
-									onChange={(e) =>
-										setRange((r) => ({ ...r, from: e.target.value }))
-									}
-									aria-label={t("First page to print")}
-									data-testid="print-from"
-								/>
-								<span>{t("to")}</span>
-								<input
-									className={shellStyles.input}
-									type="number"
-									inputMode="numeric"
-									min={1}
-									max={pages}
-									value={range.to}
-									onChange={(e) =>
-										setRange((r) => ({ ...r, to: e.target.value }))
-									}
-									aria-label={t("Last page to print")}
-									data-testid="print-to"
-								/>
+								{/* What most people want comes first, whole. */}
+								<Button
+									onClick={() => answerPrint({ from: 1, to: pages })}
+									data-testid="print-all"
+								>
+									{tn(pages, "All {n} page", "All {n} pages")}
+								</Button>
+								<Button
+									variant="secondary"
+									onClick={() => answerPrint({ from: page, to: page })}
+									data-testid="print-current"
+								>
+									{t("This page")}
+								</Button>
+								<div className={s.range}>
+									<span>{t("Pages")}</span>
+									<input
+										className={shellStyles.input}
+										// A phone's keyboard would cover the choices above.
+										data-no-focus={isDesktop ? undefined : ""}
+										type="number"
+										inputMode="numeric"
+										min={1}
+										max={pages}
+										value={range.from}
+										onChange={(e) =>
+											setRange((r) => ({ ...r, from: e.target.value }))
+										}
+										aria-label={t("First page to print")}
+										data-testid="print-from"
+									/>
+									<span>{t("to")}</span>
+									<input
+										className={shellStyles.input}
+										data-no-focus={isDesktop ? undefined : ""}
+										type="number"
+										inputMode="numeric"
+										min={1}
+										max={pages}
+										value={range.to}
+										onChange={(e) =>
+											setRange((r) => ({ ...r, to: e.target.value }))
+										}
+										aria-label={t("Last page to print")}
+										data-testid="print-to"
+									/>
+								</div>
 								<Button
 									type="submit"
 									variant="secondary"

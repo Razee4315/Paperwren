@@ -9,6 +9,7 @@
 import { toast } from "@/ui";
 import { type FileRef, backend } from "./backend";
 import { t } from "./i18n";
+import { askingReader } from "./taskFeedback";
 
 const ROOT_ID = "pw-print";
 
@@ -192,36 +193,44 @@ export async function printDocument(
 			window.setTimeout(() => resolve(null), 120);
 		});
 
+		// The system's print screen is the reader's to answer: no "Loading"
+		// while it is up.
 		if (await backend.printPage(file.name)) {
 			// The host's print screen reads the page while it is open and
 			// covers the app; tidy up once the app is back in front.
-			await new Promise<void>((resolve) => {
-				let left = false;
-				const done = () => {
-					document.removeEventListener("visibilitychange", check);
-					window.removeEventListener("afterprint", done);
-					window.clearTimeout(limit);
-					resolve();
-				};
-				const check = () => {
-					if (document.visibilityState === "hidden") left = true;
-					else if (left) done();
-				};
-				const limit = window.setTimeout(done, 60_000);
-				document.addEventListener("visibilitychange", check);
-				window.addEventListener("afterprint", done);
-			});
+			await askingReader(
+				() =>
+					new Promise<void>((resolve) => {
+						let left = false;
+						const done = () => {
+							document.removeEventListener("visibilitychange", check);
+							window.removeEventListener("afterprint", done);
+							window.clearTimeout(limit);
+							resolve();
+						};
+						const check = () => {
+							if (document.visibilityState === "hidden") left = true;
+							else if (left) done();
+						};
+						const limit = window.setTimeout(done, 60_000);
+						document.addEventListener("visibilitychange", check);
+						window.addEventListener("afterprint", done);
+					}),
+			);
 		} else {
-			await new Promise<void>((resolve) => {
-				const done = () => {
-					window.removeEventListener("afterprint", done);
-					window.clearTimeout(limit);
-					resolve();
-				};
-				window.addEventListener("afterprint", done);
-				const limit = window.setTimeout(done, 60_000);
-				window.print();
-			});
+			await askingReader(
+				() =>
+					new Promise<void>((resolve) => {
+						const done = () => {
+							window.removeEventListener("afterprint", done);
+							window.clearTimeout(limit);
+							resolve();
+						};
+						window.addEventListener("afterprint", done);
+						const limit = window.setTimeout(done, 60_000);
+						window.print();
+					}),
+			);
 		}
 		root.replaceChildren();
 	} finally {

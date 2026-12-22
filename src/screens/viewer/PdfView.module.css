@@ -309,17 +309,41 @@
 :global(html.desktop) aside .thumb canvas {
 	width: 132px;
 }
-/* "Pages 3 to 7" in the print question. */
+/* The print question: all of it, this page, or some pages. On a phone
+ * held upright each choice has a row of its own, as wide as the dialog. */
+.printAsk {
+	display: grid;
+	gap: 8px;
+	padding-top: 4px;
+}
+/* "Pages 3 to 7", always on one line: the boxes give way. */
 .range {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	justify-content: center;
 	gap: 8px;
+	margin-top: 8px;
+	white-space: nowrap;
 }
 .range input {
-	width: 84px;
+	flex: 1;
+	min-width: 0;
+	padding: 0 4px;
 	text-align: center;
+}
+.printCancel {
+	flex: 1;
+}
+@media (min-width: 481px) {
+	.printAsk {
+		grid-template-columns: 1fr 1fr;
+	}
+	.range,
+	.range + button {
+		grid-column: 1 / -1;
+	}
+	.printCancel {
+		flex: none;
+	}
 }
 
 /* Comments, attachments and layers: an icon (or a line of small print)
