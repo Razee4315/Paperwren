@@ -1660,4 +1660,5 @@ export const ar: Table = {
 	"unlock decrypt password": "فتح إلغاء القفل كلمة سر",
 	"print printer printing": "طباعة طابعة اطبع",
 	"note write memo list": "ملاحظة اكتب كتابة مذكرة قائمة",
+	"In this document": "في هذا المستند",
 };

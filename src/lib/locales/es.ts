@@ -1633,4 +1633,5 @@ export const es: Table = {
 	"unlock decrypt password": "desbloquear descifrar contraseña clave",
 	"print printer printing": "imprimir impresora impresión",
 	"note write memo list": "nota escribir apunte lista",
+	"In this document": "En este documento",
 };

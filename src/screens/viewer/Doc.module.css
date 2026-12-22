@@ -347,6 +347,24 @@
 	font-size: 0.7em;
 	line-height: 0;
 }
+/* A footnote's mark (lib/epub.ts) is a digit or two: a tap near it
+ * counts, 44px across. Marks side by side share the width between them,
+ * so a tap on one never opens the other's note. */
+.book a[data-pw-note] {
+	position: relative;
+}
+.book a[data-pw-note]::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 44px;
+	height: 44px;
+	transform: translate(-50%, -50%);
+}
+.book a[data-pw-note="close"]::after {
+	width: 100%;
+}
 /* Each chapter begins on a fresh stretch of the page, and on paper. */
 .chapter + .chapter {
 	margin-top: 2.5em;

@@ -37,6 +37,14 @@ export async function openFixture(
 	await page.getByTestId("open-file").click();
 }
 
+/** Open what a PDF's menu keeps under Page view: two pages, crop, side
+ * lock, and on a phone the two fits. */
+export async function openPageView(page: Page) {
+	await page.getByTestId("file-more").click();
+	await page.getByTestId("pdf-page-view").click();
+	await expect(page.getByTestId("page-view-menu")).toBeVisible();
+}
+
 /** A Fill & sign tool, from the bar or, where a phone keeps the rarer
  * ones, from More. */
 export async function pickTool(page: Page, kind: string) {

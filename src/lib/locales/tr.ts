@@ -1621,4 +1621,5 @@ export const tr: Table = {
 	"unlock decrypt password": "kilidi aç kilit şifre çöz parola",
 	"print printer printing": "yazdır yazıcı baskı",
 	"note write memo list": "not yaz liste",
+	"In this document": "Bu belgede",
 };

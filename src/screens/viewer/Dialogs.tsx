@@ -167,8 +167,11 @@ export function PageJump(props: PageJumpProps) {
 				title={t(words.go)}
 				data-testid={counterTestId ?? `${testId}-page`}
 			>
-				{label && label !== String(page) ? `${label} · ` : ""}
-				{page} / {pages}
+				{/* "3 / 12" reads the same way in every language. */}
+				<span dir="ltr">
+					{label && label !== String(page) ? `${label} · ` : ""}
+					{page} / {pages}
+				</span>
 			</button>
 			<Dialog
 				open={open}

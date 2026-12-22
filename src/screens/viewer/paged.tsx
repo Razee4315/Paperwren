@@ -18,13 +18,14 @@ import { t } from "@/lib/i18n";
 import { PAGE_VIEWS } from "@/lib/pageViews";
 import type { PdfFlow } from "@/lib/types";
 import { useSetting, useUpdateSetting } from "@/state/settings";
-import { Sheet, SheetItem, toast } from "@/ui";
+import { Sheet, SheetDivider, SheetItem, toast } from "@/ui";
 import {
 	GalleryHorizontal,
 	GalleryVertical,
 	RectangleVertical,
 } from "lucide-react";
 import {
+	type ReactNode,
 	type RefObject,
 	useCallback,
 	useContext,
@@ -448,7 +449,13 @@ export function sayHowToTurn() {
 export function PageViewSheet({
 	open,
 	onClose,
-}: { open: boolean; onClose: () => void }) {
+	children,
+}: {
+	open: boolean;
+	onClose: () => void;
+	/** What else the viewer can do about how its pages lie. */
+	children?: ReactNode;
+}) {
 	const pdfFlow = useSetting("pdfFlow");
 	const update = useUpdateSetting();
 	return (
@@ -475,6 +482,8 @@ export function PageViewSheet({
 					{t(name)}
 				</SheetItem>
 			))}
+			{children && <SheetDivider />}
+			{children}
 		</Sheet>
 	);
 }

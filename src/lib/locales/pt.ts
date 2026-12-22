@@ -1640,4 +1640,5 @@ export const pt: Table = {
 	"unlock decrypt password": "desbloquear descriptografar senha",
 	"print printer printing": "imprimir impressora impressão",
 	"note write memo list": "nota escrever anotação lista",
+	"In this document": "Neste documento",
 };

@@ -197,10 +197,20 @@ function FloatBar({
 }) {
 	const bar = useRef<HTMLDivElement>(null);
 	const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+	const [dock, setDock] = useState<"" | "top">("");
 	const { left, right, top, bottom } = anchor;
 	useLayoutEffect(() => {
 		const el = bar.current;
-		if (!el || !isDesktop) return;
+		if (!el) return;
+		if (!isDesktop) {
+			// At the foot, unless it would lie on what it is about there and
+			// the top has more room.
+			const reach = el.offsetHeight + 76;
+			setDock(
+				bottom > window.innerHeight - reach && top > reach + 8 ? "top" : "",
+			);
+			return;
+		}
 		const width = el.offsetWidth;
 		const height = el.offsetHeight;
 		const middle = (left + right) / 2;
@@ -223,7 +233,7 @@ function FloatBar({
 			role="toolbar"
 			aria-label={label}
 			dir={uiDir()}
-			data-docked={isDesktop ? undefined : ""}
+			data-docked={isDesktop ? undefined : dock}
 			data-testid={testId}
 			style={isDesktop ? (at ?? { visibility: "hidden" }) : undefined}
 			// The selection stays while its buttons are pressed.

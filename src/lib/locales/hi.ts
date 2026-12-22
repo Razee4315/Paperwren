@@ -1590,4 +1590,5 @@ export const hi: Table = {
 	"unlock decrypt password": "अनलॉक खोलें पासवर्ड",
 	"print printer printing": "प्रिंट प्रिंटर छापें",
 	"note write memo list": "नोट लिखें मेमो सूची",
+	"In this document": "इस दस्तावेज़ में",
 };

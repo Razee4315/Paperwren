@@ -1615,4 +1615,5 @@ export const ur: Table = {
 	"unlock decrypt password": "ان لاک کھولیں پاس ورڈ",
 	"print printer printing": "پرنٹ پرنٹر چھاپیں",
 	"note write memo list": "نوٹ لکھیں یادداشت فہرست",
+	"In this document": "اس دستاویز میں",
 };

@@ -1504,4 +1504,5 @@ export const zh: Table = {
 	"unlock decrypt password": "解锁 解密 密码",
 	"print printer printing": "打印 打印机",
 	"note write memo list": "笔记 便签 备忘 记事 清单",
+	"In this document": "本文档中",
 };

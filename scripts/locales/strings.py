@@ -930,3 +930,7 @@ ROWS += READING_PEN_ROWS
 # carry Turkish as a tenth column.
 from home_and_tools import RETIRED as HOME_AND_TOOLS_RETIRED, ROWS as HOME_AND_TOOLS_ROWS
 ROWS = [row for row in ROWS if row[0] not in HOME_AND_TOOLS_RETIRED] + HOME_AND_TOOLS_ROWS
+
+# The viewer's menu, in groups. Its row carries Turkish as a tenth column.
+from viewer_room import ROWS as VIEWER_ROOM_ROWS
+ROWS += VIEWER_ROOM_ROWS

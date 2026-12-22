@@ -1674,4 +1674,5 @@ export const ru: Table = {
 	"unlock decrypt password": "разблокировать снять расшифровать пароль",
 	"print printer printing": "печать печатать распечатать напечатать принтер",
 	"note write memo list": "заметка запись записать список",
+	"In this document": "В этом документе",
 };
