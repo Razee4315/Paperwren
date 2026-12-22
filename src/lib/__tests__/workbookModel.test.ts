@@ -3,6 +3,7 @@ import * as XLSX from "xlsx";
 import {
 	MAX_MERGE_EXPANSION,
 	type ParseResult,
+	formatColor,
 	parseWorkbook,
 } from "../workbookModel";
 
@@ -357,6 +358,85 @@ describe("merge ranges (audit XLS-03)", () => {
 		expect(
 			result.sheets[0].cells.filter(([r, c]) => r === 0 && c === 1),
 		).toHaveLength(0);
+	});
+
+	it("shows what a merge holds, and its neighbours, below a hidden row", () => {
+		const wb = XLSX.utils.book_new();
+		const ws = XLSX.utils.aoa_to_sheet([
+			["top", "", ""],
+			["hidden", "", ""],
+			["above", 21, 22],
+			["Merged", "", "beside"],
+			["", "", "below"],
+		]);
+		ws["!rows"] = [{}, { hidden: true }];
+		ws["!merges"] = [{ s: { r: 3, c: 0 }, e: { r: 4, c: 1 } }];
+		XLSX.utils.book_append_sheet(wb, ws, "S1");
+		const result = parseWorkbookDirect(wb);
+		if (!result.ok) throw new Error("parse failed");
+		const shown = result.sheets[0].cells
+			.filter(([, , cell]) => cell.value)
+			.map(([r, c, cell]) => `${r},${c} ${cell.value}`);
+		expect(shown).toEqual([
+			"0,0 top",
+			"1,0 above",
+			"1,1 21",
+			"1,2 22",
+			"2,0 Merged",
+			"2,2 beside",
+			"3,2 below",
+		]);
+	});
+
+	it("keeps a merge's value when its first row or column is hidden", () => {
+		const wb = XLSX.utils.book_new();
+		const ws = XLSX.utils.aoa_to_sheet([
+			["Title", "", "x"],
+			["", "", "y"],
+			["", "", "z"],
+		]);
+		ws["!rows"] = [{ hidden: true }];
+		ws["!cols"] = [{ hidden: true }];
+		ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 2, c: 1 } }];
+		XLSX.utils.book_append_sheet(wb, ws, "S1");
+		const result = parseWorkbookDirect(wb);
+		if (!result.ok) throw new Error("parse failed");
+		const [sheet] = result.sheets;
+		expect(sheet.merges).toEqual([{ r0: 0, c0: 0, r1: 1, c1: 0 }]);
+		expect(
+			sheet.cells
+				.filter(([, , cell]) => cell.value)
+				.map(([r, c, cell]) => `${r},${c} ${cell.value}`),
+		).toEqual(["0,0 Title", "0,1 y", "1,1 z"]);
+	});
+
+	it("sets a cell to the side its type goes, not how it reads", () => {
+		const wb = XLSX.utils.book_new();
+		const ws = XLSX.utils.aoa_to_sheet([[]]);
+		ws["!ref"] = "A1:F1";
+		ws.A1 = { t: "n", v: 45000, w: "15 Mar 2023" };
+		ws.B1 = { t: "n", v: 12.5, w: "12.50 €" };
+		ws.C1 = { t: "s", v: "00123", w: "00123" };
+		ws.D1 = { t: "b", v: true };
+		ws.E1 = { t: "n", v: 7, w: "7" };
+		ws.F1 = { t: "s", v: "text", w: "text" };
+		XLSX.utils.book_append_sheet(wb, ws, "S1");
+		const result = parseWorkbookDirect(wb);
+		if (!result.ok) throw new Error("parse failed");
+		expect(
+			result.sheets[0].cells.map(
+				([, , cell]) => result.styles?.[cell.style ?? -1]?.align,
+			),
+		).toEqual(["right", "right", "left", "center", undefined, undefined]);
+	});
+
+	it("reads the colour a number format gives", () => {
+		expect(formatColor("#,##0;[Red]-#,##0", -3)).toBe("#ff0000");
+		expect(formatColor("#,##0;[Red]-#,##0", 3)).toBeUndefined();
+		expect(formatColor('[Blue]0;[Red]0;"[Green];"0', 0)).toBeUndefined();
+		expect(formatColor("[Blue]0", -3)).toBe("#0000ff");
+		expect(formatColor("[Red][>100]0;0", 300)).toBeUndefined();
+		expect(formatColor("General", 3)).toBeUndefined();
 	});
 
 	it("keeps a cell's link and its note, to show beside the cell", () => {

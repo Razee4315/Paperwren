@@ -23,7 +23,7 @@
  */
 
 import type * as XLSXNamespace from "xlsx";
-import { cellKey } from "./cellPack";
+import { NUMERIC, cellKey } from "./cellPack";
 import { delimitedRowsNeeded } from "./csvCut";
 import {
 	type CellStyle,
@@ -285,6 +285,66 @@ function cellValue(cell: CellObject): {
 	return { value };
 }
 
+/** The names a number format may give its colour, on white or a fill. */
+const FORMAT_COLORS: Record<string, string> = {
+	black: "#000000",
+	blue: "#0000ff",
+	cyan: "#00ffff",
+	green: "#00ff00",
+	magenta: "#ff00ff",
+	red: "#ff0000",
+	white: "#ffffff",
+	yellow: "#ffff00",
+};
+
+/** The colour a number format gives this value: `0;[Red]-0` writes what
+ * is below zero in red. A format that chooses by its own conditions
+ * (`[>100]`) is left alone. */
+export function formatColor(format: unknown, value: unknown) {
+	if (typeof format !== "string" || !format.includes("[")) return undefined;
+	if (typeof value !== "number" || /\[[<>=]/.test(format)) return undefined;
+	// (A quoted or escaped ";" is text, not the end of a part.)
+	const parts = format.replace(/"[^"]*"|\\./g, "").split(";");
+	const part =
+		value < 0 && parts.length > 1
+			? parts[1]
+			: value === 0 && parts.length > 2
+				? parts[2]
+				: parts[0];
+	const name = /\[(black|blue|cyan|green|magenta|red|white|yellow)\]/i.exec(
+		part,
+	)?.[1];
+	return name && FORMAT_COLORS[name.toLowerCase()];
+}
+
+/** What a cell's own type says of its look, where its style is silent.
+ * Excel sets numbers and dates to the right, text to the left, TRUE and
+ * errors in the middle. The grid goes by how a value reads, which put a
+ * date or "12.50 €" on the left and the text "00123" on the right; only
+ * where the two differ is it said. */
+function typedLook(
+	cell: CellObject,
+	value: string,
+	own: CellStyle | undefined,
+): Pick<CellStyle, "align" | "color"> | undefined {
+	if (!value) return undefined;
+	const look: Pick<CellStyle, "align" | "color"> = {};
+	if (!own?.align) {
+		const seems = NUMERIC.test(value) ? "right" : "left";
+		const is =
+			cell.t === "n" || cell.t === "d"
+				? "right"
+				: cell.t === "b" || cell.t === "e"
+					? "center"
+					: "left";
+		if (is !== seems) look.align = is;
+	}
+	const color = formatColor(cell.z, cell.v);
+	// (Black by itself is the app's own ink: it must turn with the theme.)
+	if (color && (own?.fill || color !== FORMAT_COLORS.black)) look.color = color;
+	return look.align || look.color ? look : undefined;
+}
+
 /** Past this many rule-and-cell checks a sheet's conditional formatting
  * is left out, so a huge sheet still opens at once. */
 const MAX_COND_CHECKS = 4_000_000;
@@ -496,12 +556,29 @@ export function parseWorkbook(
 		const { color: _, ...rest } = s;
 		return rest;
 	});
+	// A text file has no types: how a value reads is all there is. The
+	// other kinds (.xls, .ods) have types, but no styles read from them.
+	const looks: CellStyle[] | undefined =
+		styles ?? (typeof data === "string" ? undefined : []);
 	// The styles conditional formatting adds, by what they combine.
 	const made = new Map<string, number>();
 	const styled = (i: number | undefined) =>
 		i !== undefined && styles && Object.keys(styles[i] ?? {}).length > 0
 			? i
 			: undefined;
+	const typed = (cell: CellObject, value: string, style?: number) => {
+		if (!looks) return style;
+		const own = style === undefined ? undefined : looks[style];
+		const look = typedLook(cell, value, own);
+		if (!look) return style;
+		const id = `${style ?? ""}/${look.align ?? ""}/${look.color ?? ""}`;
+		let index = made.get(id);
+		if (index === undefined) {
+			index = looks.push({ ...own, ...look }) - 1;
+			made.set(id, index);
+		}
+		return index;
+	};
 
 	for (let si = 0; si < wb.SheetNames.length; si++) {
 		const sheetName = wb.SheetNames[si];
@@ -573,6 +650,10 @@ export function parseWorkbook(
 		const rawMerges = (ws["!merges"] ?? []).slice(0, MAX_MERGES);
 		const mergeCovered = new Set<number>();
 		const mergeRanges: MergeRange[] = [];
+		// A merge keeps its value in its first cell. When that one's row or
+		// column is hidden, Excel still shows it, in what is left.
+		const shownAt = new Map<number, [number, number]>();
+		const shownIn = new Set<number>();
 		let expanded = 0;
 		let mergeLimitHit = false;
 		/** Last VISIBLE index within [from..to], for merge end anchors. */
@@ -587,10 +668,29 @@ export function parseWorkbook(
 			}
 			return undefined;
 		};
+		const firstVisibleIndex = (
+			indexOf: Map<number, number>,
+			from: number,
+			to: number,
+		): number | undefined => {
+			for (let i = from; i <= to; i++) {
+				const vi = indexOf.get(i);
+				if (vi !== undefined) return vi;
+			}
+			return undefined;
+		};
 		for (const m of rawMerges) {
 			if (!m || !m.s || !m.e) continue;
-			const visR0 = rowIndexOf.get(Math.max(0, m.s.r));
-			const visC0 = colIndexOf.get(Math.max(0, m.s.c));
+			const visR0 = firstVisibleIndex(
+				rowIndexOf,
+				Math.max(0, m.s.r),
+				Math.min(m.e.r, rowLimit),
+			);
+			const visC0 = firstVisibleIndex(
+				colIndexOf,
+				Math.max(0, m.s.c),
+				Math.min(m.e.c, colLimit),
+			);
 			const visR1 = lastVisibleIndex(
 				rowIndexOf,
 				Math.max(0, m.s.r),
@@ -618,6 +718,10 @@ export function parseWorkbook(
 				c1: visC1,
 			};
 			mergeRanges.push(clipped);
+			if (!rowIndexOf.has(m.s.r) || !colIndexOf.has(m.s.c)) {
+				shownAt.set(cellKey(m.s.r, m.s.c), [visR0, visC0]);
+				shownIn.add(cellKey(visR0, visC0));
+			}
 			const area = (visR1 - visR0 + 1) * (visC1 - visC0 + 1);
 			if (expanded + area > MAX_MERGE_EXPANSION) {
 				mergeLimitHit = true;
@@ -626,7 +730,7 @@ export function parseWorkbook(
 			for (let r: number = visR0; r <= visR1; r++) {
 				for (let c: number = visC0; c <= visC1; c++) {
 					if (r === visR0 && c === visC0) continue;
-					mergeCovered.add(r * 1024 + c);
+					mergeCovered.add(cellKey(r, c));
 				}
 			}
 			expanded += area;
@@ -640,10 +744,14 @@ export function parseWorkbook(
 			if (key.startsWith("!")) continue;
 			const addr = XLSX.utils.decode_cell(key);
 			if (addr.r > rowLimit || addr.c > colLimit) continue;
-			if (mergeCovered.has(addr.r * 1024 + addr.c)) continue;
-			const vr = rowIndexOf.get(addr.r);
-			const vc = colIndexOf.get(addr.c);
+			const moved = shownAt.get(cellKey(addr.r, addr.c));
+			const vr = moved?.[0] ?? rowIndexOf.get(addr.r);
+			const vc = moved?.[1] ?? colIndexOf.get(addr.c);
 			if (vr === undefined || vc === undefined) continue;
+			// (By where they show: with a hidden row above it, a merge
+			// blanked other cells and its own value.)
+			const at = cellKey(vr, vc);
+			if (mergeCovered.has(at) || (!moved && shownIn.has(at))) continue;
 			const cell = ws[key] as CellObject | undefined;
 			if (!cell) continue;
 			const { value, noCachedResult } = cellValue(cell);
@@ -658,7 +766,7 @@ export function parseWorkbook(
 					value,
 					noCachedResult,
 					formula: cell.f ? `=${cell.f}` : undefined,
-					style: styled(sheetStyles?.get(key)),
+					style: typed(cell, value, styled(sheetStyles?.get(key))),
 					...extras(cell),
 				},
 			]);
@@ -688,10 +796,11 @@ export function parseWorkbook(
 				if (!styles[index]?.fill || ws[key]) continue;
 				const addr = XLSX.utils.decode_cell(key);
 				if (addr.r > rowLimit || addr.c > colLimit) continue;
-				if (mergeCovered.has(addr.r * 1024 + addr.c)) continue;
 				const vr = rowIndexOf.get(addr.r);
 				const vc = colIndexOf.get(addr.c);
 				if (vr === undefined || vc === undefined) continue;
+				const at = cellKey(vr, vc);
+				if (mergeCovered.has(at) || shownIn.has(at)) continue;
 				cells.push([vr, vc, { value: "", style: index }]);
 			}
 		}
@@ -741,7 +850,7 @@ export function parseWorkbook(
 		for (const [r, c, cell] of cells) {
 			if (!cell.value) continue;
 			const st =
-				styles && cell.style !== undefined ? styles[cell.style] : undefined;
+				looks && cell.style !== undefined ? looks[cell.style] : undefined;
 			const wrap = !!st?.wrap;
 			const hasNewline = cell.value.includes("\n");
 			const merge = anchors?.get(cellKey(r, c));
@@ -887,7 +996,7 @@ export function parseWorkbook(
 	return {
 		ok: true,
 		sheets,
-		styles: authored ? styles : undefined,
+		styles: authored ? styles : looks?.length ? looks : undefined,
 		media: authored?.media.length ? authored.media : undefined,
 		accents: authored?.accents,
 	};

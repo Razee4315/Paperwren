@@ -1248,3 +1248,11 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Visible change:** yes.
 - **Checked in the dev server** (headless Chrome): two made files with all of these, on paper and in Reading view at 390 px.
 - **Confirm on:** a phone (an engine before Android WebView 109 has no equations layout: the letters show in a row), and printing a file with a text box and a DRAFT mark.
+
+### Sheets with hidden rows, dates and money
+
+- **Before:** in a sheet with a hidden row or column above or before a merged cell, the merged cell's value and some of its neighbours were blank. A merge that began in a hidden row was not shown at all. A cell's side went by how its value read: dates, "12.50 €", "(1,234.50)" and phone numbers were on the left, and the text "00123" on the right. `[Red]` in a number format was ignored.
+- **Now:** what a merge covers is worked out by where the cells show, and a merge that begins in a hidden row shows in what is left of it. Numbers and dates are on the right, text on the left, TRUE and errors in the middle, unless the file says otherwise. The eight named colours of number formats are shown. A CSV has no types and goes by how it reads, as before.
+- **Visible change:** yes.
+- **Checked in the dev server** with a made file, and by unit tests.
+- **Confirm on:** nothing more.

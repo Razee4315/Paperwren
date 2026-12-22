@@ -1,4 +1,4 @@
-import { type Cells, cellCoords, cellKey } from "@/lib/cellPack";
+import { type Cells, NUMERIC, cellCoords, cellKey } from "@/lib/cellPack";
 import { t } from "@/lib/i18n";
 import type { ChartColors } from "@/lib/pptx/chart";
 import { attrOf, kid } from "@/lib/pptx/xml";
@@ -16,8 +16,7 @@ export interface Sheet extends Omit<GridSheet, "cells"> {
 
 export const key = cellKey;
 
-/** Looks like a number, as a person would type one (right-aligned). */
-export const NUMERIC = /^[-+(]?[$€£¥]?\s?[\d.,]+%?\)?$/;
+export { NUMERIC };
 
 /** A cell range, corners included. */
 export interface Range {
