@@ -16,25 +16,9 @@ const RUNS = 5;
 
 for (const { fixture, shown } of KINDS)
 	test(`a first ${fixture} opens in good time`, async ({ browser }) => {
-		test.setTimeout(180_000);
-		const both: Record<string, number[]> = { off: [], on: [] };
-		for (let run = 0; run < RUNS * 4; run++) {
-			const kind = run % 2 ? "on" : "off";
-			const times = both[kind];
+		const times: number[] = [];
+		for (let run = 0; run < RUNS; run++) {
 			const page = await browser.newPage();
-			let cut = 0;
-			await page.route(/\/assets\/readers-[^/]*\.js$/, async (route) => {
-				const response = await route.fetch();
-				const text = await response.text();
-				const body = text.replace(
-					/[\w$]+\.call\([\w$]+\)\.catch\(\(\)=>\{\}\)/g,
-					(m) => {
-						cut++;
-						return kind === "off" ? "0" : m;
-					},
-				);
-				await route.fulfill({ response, body });
-			});
 			const cdp = await page.context().newCDPSession(page);
 			await boot(page);
 			await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
@@ -63,12 +47,10 @@ for (const { fixture, shown } of KINDS)
 			);
 			times.push(Math.round((await opened.jsonValue()) ?? 0));
 			await page.close();
-			expect(cut).toBe(2);
 		}
-		for (const [kind, times] of Object.entries(both)) {
-			times.sort((a, b) => a - b);
-			console.log(
-				`opening ${fixture} early=${kind}: median ${(times[RUNS - 1] + times[RUNS]) / 2} ms at 6x (${times.join(", ")})`,
-			);
-		}
+		times.sort((a, b) => a - b);
+		console.log(
+			`opening ${fixture}: median ${times[RUNS >> 1]} ms at 6x (${times.join(", ")})`,
+		);
+		expect(times[RUNS >> 1]).toBeLessThan(10_000);
 	});
