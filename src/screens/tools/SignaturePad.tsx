@@ -866,7 +866,7 @@ export function SignaturePad({
 						{!raw && (
 							<p className={s.hint}>
 								{t(
-									"Pick a PNG of your signature, or a photo of it signed on white paper. Paper is made clear.",
+									"Pick a picture of your signature on white paper. The paper is removed.",
 								)}
 							</p>
 						)}

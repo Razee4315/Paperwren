@@ -426,7 +426,6 @@ export const fr: Table = {
 	"Picture size": "Taille de l'image",
 	Earlier: "Avant",
 	"Every page as its own PDF": "Chaque page dans son propre PDF",
-	Extract: "Extraire",
 	"For example 1-3, 5": "Par exemple 1-3, 5",
 	How: "Comment",
 	"Keep it somewhere safe: without it the copy cannot be opened. Paperwren does not keep it.":
@@ -509,9 +508,6 @@ export const fr: Table = {
 	"New initials": "Nouvelles initiales",
 	"New signature": "Nouvelle signature",
 	"Pick a picture": "Choisir une image",
-	Upload: "Importer",
-	"Pick a PNG of your signature, or a photo of it signed on white paper. Paper is made clear.":
-		"Choisissez un PNG de votre signature, ou une photo de celle-ci sur papier blanc. Le papier devient transparent.",
 	"No signature was found in that picture":
 		"Aucune signature trouvée dans cette image",
 	"Your stamp": "Votre tampon",
@@ -521,8 +517,6 @@ export const fr: Table = {
 	"Stamp text": "Texte du tampon",
 	"Type the stamp's words, or pick one below.":
 		"Tapez les mots du tampon, ou choisissez-en un ci-dessous.",
-	"Pick a PNG of your stamp, or a photo of it on white paper.":
-		"Choisissez un PNG de votre tampon, ou une photo de celui-ci sur papier blanc.",
 	APPROVED: "APPROUVÉ",
 	PAID: "PAYÉ",
 	RECEIVED: "REÇU",
@@ -781,7 +775,6 @@ export const fr: Table = {
 	"Choose a file from your device to get started.":
 		"Choisissez un fichier sur votre appareil pour commencer.",
 	"Changes ready to save": "Modifications prêtes à enregistrer",
-	"Add your details to get started": "Ajoutez vos informations pour commencer",
 	"All tools": "Tous les outils",
 	"Exit full screen": "Quitter le plein écran",
 	"Pen thickness": "Épaisseur du stylo",
@@ -844,7 +837,6 @@ export const fr: Table = {
 	"Black & white": "Noir et blanc",
 	"Whole photo": "Photo entière",
 	"Find edges": "Trouver les bords",
-	"Add page": "Ajouter la page",
 	"Top left corner": "Coin supérieur gauche",
 	"Top right corner": "Coin supérieur droit",
 	"Bottom right corner": "Coin inférieur droit",
@@ -1016,7 +1008,6 @@ export const fr: Table = {
 	},
 	"Copy its words, even from a scan": "Copier ses mots, même d'un scan",
 	"This page is a scan.": "Cette page est un scan.",
-	"Read its text": "Lire son texte",
 	"Couldn't read this page": "Impossible de lire cette page",
 	"Added to Notes": "Ajouté aux Notes",
 	"Getting ready…": "Préparation…",
@@ -1186,7 +1177,6 @@ export const fr: Table = {
 	"Sort by name": "Trier par nom",
 	"Only the first {n} were added": "Seuls les {n} premiers ont été ajoutés",
 	"Or aim for a size": "Ou visez une taille",
-	"Or type a size": "Ou saisissez une taille",
 	KB: "Ko",
 	MB: "Mo",
 	"Trying settings, {n} of up to {total}…":
@@ -1386,7 +1376,6 @@ export const fr: Table = {
 	Unlock: "Déverrouiller",
 	"Remove the lock": "Retirer le verrou",
 	"Lock removed": "Verrou retiré",
-	"Note locked": "Note verrouillée",
 	"Couldn't lock this note": "Impossible de verrouiller cette note",
 	"Couldn't remove the lock": "Impossible de retirer le verrou",
 	"Couldn't set the password": "Impossible de définir le mot de passe",
@@ -1570,7 +1559,6 @@ export const fr: Table = {
 	"Fill in": "Remplir",
 	"Too small to read?": "Trop petit pour être lu ?",
 	"Save a PDF with the highlights": "Enregistrer un PDF avec les surlignages",
-	"Save as a text file (.md)": "Enregistrer en fichier texte (.md)",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"Ce PDF est endommagé ou incomplet. Téléchargez-le à nouveau ou demandez une nouvelle copie.",
 	"A drawing here can't be shown.":
@@ -1677,7 +1665,6 @@ export const fr: Table = {
 	"Still in it: {list}": "Il contient toujours : {list}",
 	"no details": "sans infos",
 	"Details inside its pictures": "Informations dans ses images",
-	"Other details": "Autres informations",
 	"Comments and marked changes, with the names on them":
 		"les commentaires et modifications suivies, avec les noms",
 	"Files kept inside it": "les fichiers qu'il contient",
@@ -1741,4 +1728,20 @@ export const fr: Table = {
 		"Un texte imprimé net se lit le mieux. L'écriture manuscrite et les scans pâles peuvent comporter des erreurs.",
 	"author name hidden details metadata location private":
 		"auteur nom caché détails métadonnées lieu privé",
+	"There is no page {n}.": "Il n’y a pas de page {n}.",
+	"Dotted words were hard to read. Check them.":
+		"Les mots soulignés de points étaient difficiles à lire. Vérifiez-les.",
+	"Locked. It closes when you leave Notes.":
+		"Verrouillée. Elle se ferme quand vous quittez Notes.",
+	"Save these pages": "Enregistrer ces pages",
+	"Each of these pages as its own PDF":
+		"Chacune de ces pages dans son propre PDF",
+	"For example {n}": "Par exemple {n}",
+	"Other hidden data": "Autres données cachées",
+	"Save as a text file": "Enregistrer en fichier texte",
+	"Pick a picture of your signature on white paper. The paper is removed.":
+		"Choisissez une image de votre signature sur papier blanc. Le papier est retiré.",
+	"Pick a picture of your stamp on white paper. The paper is removed.":
+		"Choisissez une image de votre tampon sur papier blanc. Le papier est retiré.",
+	"Use this page": "Utiliser cette page",
 };

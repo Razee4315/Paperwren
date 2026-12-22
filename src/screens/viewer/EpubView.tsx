@@ -108,6 +108,23 @@ function Contents({
 	);
 }
 
+/** About how tall each chapter is, until it is drawn: from how much it
+ * says (Doc.module.css, .book: 18px type, lines 1.7 apart), so the bar
+ * and the progress line are near the truth from the start. */
+function guessHeights(book: EpubBook): number[] {
+	const width = Math.min(680, window.innerWidth) - 60;
+	const letter = /^(zh|ja|ko)/i.test(book.language ?? "") ? 18 : 8.4;
+	const line = width / letter;
+	return book.chapters.map(({ html }) => {
+		const blocks =
+			html.match(/<(p|li|h[1-6]|blockquote|br|tr)\b/gi)?.length ?? 1;
+		const pictures = html.match(/<img\b/gi)?.length ?? 0;
+		const letters = html.replace(/<[^>]*>/g, "").length;
+		const lines = letters / line + blocks / 2;
+		return Math.round(80 + lines * 30.6 + blocks * 14 + pictures * 260);
+	});
+}
+
 /** A book (EPUB): its chapters as one flowing text, its own contents to
  * jump by, the text size, paper and bookmarks of any document. */
 export default function EpubView(props: ViewerProps) {
@@ -204,7 +221,15 @@ export default function EpubView(props: ViewerProps) {
 		active,
 		onTap: (_target, x) => tapTurn(x) || setChromeHidden((h) => !h),
 	});
-	useScrollMemory(scroller, !!book, position, onPosition, zoom);
+	useScrollMemory(
+		scroller,
+		!!book,
+		position,
+		onPosition,
+		zoom,
+		() => (content.current?.children ?? []) as ArrayLike<HTMLElement>,
+	);
+	const heights = useMemo(() => (book ? guessHeights(book) : []), [book]);
 	const marks = useScrollBookmarks(scroller, content);
 	const speech = useMemo(() => domSpeech(scroller, content), []);
 
@@ -365,7 +390,7 @@ export default function EpubView(props: ViewerProps) {
 								className={`${d.paper} ${d.book} pw-paper pw-reading`}
 								lang={book.language}
 							>
-								{book.chapters.map((chapter) => (
+								{book.chapters.map((chapter, n) => (
 									<section
 										key={chapter.id}
 										id={chapter.id}
@@ -376,7 +401,7 @@ export default function EpubView(props: ViewerProps) {
 												? undefined
 												: {
 														contentVisibility: "auto",
-														containIntrinsicSize: "auto 800px",
+														containIntrinsicSize: `auto ${heights[n]}px`,
 													}
 										}
 										// biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized with DOMPurify in lib/epub.ts

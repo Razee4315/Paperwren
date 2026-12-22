@@ -16,9 +16,20 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { BookmarkSource } from "./Shell";
-import { goToRatio, isPaged, readRatio, shownBand } from "./paged";
+import {
+	goToPlace,
+	isPaged,
+	readPlace,
+	restAt,
+	setParts,
+	shownBand,
+	unrest,
+} from "./paged";
 
 export interface ZoomOptions {
+	/** The buttons keep the top corner of the page in place, for words;
+	 * without it the middle, for a picture. */
+	fromCorner?: boolean;
 	/** The scrolling viewport. */
 	scroller: RefObject<HTMLElement | null>;
 	/** The element whose box grows and shrinks with the zoom. */
@@ -289,12 +300,28 @@ export function useZoom(options: ZoomOptions): ZoomApi {
 				timer = window.setTimeout(finish, ZOOM_MS * 2);
 			}
 		};
+		/** Where a button zooms from: the line being read stays the line at
+		 * the top. From the middle, two steps on a phone took the words off
+		 * the screen. A page that still fits grows from its middle. */
+		const corner = (factor: number): [number, number] | undefined => {
+			if (!o.current.fromCorner) return undefined;
+			const r = box.getBoundingClientRect();
+			const page = o.current
+				.anchor?.(r.left + r.width / 2, r.top + r.height / 2)
+				?.getBoundingClientRect();
+			if (page && page.width * factor <= r.width)
+				return [r.left + r.width / 2, r.top];
+			const rtl = getComputedStyle(body).direction === "rtl";
+			const left = Math.max(r.left, page?.left ?? r.left);
+			const right = Math.min(r.right, page?.right ?? r.right);
+			return [rtl ? right : left, r.top];
+		};
 		api.current = {
 			zoomTo,
 			zoomBy: (factor, origin) => {
 				// From where the step under way ends, so quick taps all count.
 				finish();
-				zoomTo(get() * factor, origin);
+				zoomTo(get() * factor, origin ?? corner(factor));
 			},
 			settle: finish,
 		};
@@ -482,7 +509,12 @@ export function useScrollMemory(
 	position: Position | undefined,
 	onPosition: (p: Position) => void,
 	zoom?: number,
+	/** The document's parts, where those off the screen are not laid
+	 * out (paged.tsx, setParts). */
+	parts?: () => ArrayLike<HTMLElement>,
 ) {
+	const partsRef = useRef(parts);
+	partsRef.current = parts;
 	const remember = useSetting("rememberPosition");
 	const restored = useRef(false);
 	const onPositionRef = useRef(onPosition);
@@ -494,23 +526,29 @@ export function useScrollMemory(
 		const el = scroller.current;
 		if (!ready || !el || restored.current) return;
 		restored.current = true;
+		if (partsRef.current) setParts(el, () => partsRef.current?.() ?? []);
 		if (remember && position?.kind === "scroll") {
-			requestAnimationFrame(() => goToRatio(el, position.ratio));
+			requestAnimationFrame(() => goToPlace(el, position));
 		}
 	}, [ready, scroller, position, remember]);
 
 	useEffect(() => {
 		const el = scroller.current;
-		if (!ready || !el || !remember) return;
+		if (!ready || !el) return;
 		let timer = 0;
 		const save = () => {
+			// Behind another tab nothing has a size to measure.
+			if (!el.clientHeight) return;
+			const place = restAt(el);
+			if (!remember) return;
 			onPositionRef.current({
 				kind: "scroll",
-				ratio: readRatio(el),
+				...place,
 				zoom: zoomRef.current,
 			});
 		};
 		const onScroll = () => {
+			unrest(el);
 			window.clearTimeout(timer);
 			timer = window.setTimeout(save, 400);
 		};
@@ -573,17 +611,18 @@ export function useScrollBookmarks(
 			here: () => {
 				const el = scroller.current;
 				if (!el) return null;
-				const ratio = readRatio(el);
+				const place = readPlace(el);
 				const words = content.current ? wordsAtTop(el, content.current) : "";
 				return {
-					label: words || t("{n}% through", { n: Math.round(ratio * 100) }),
-					position: { kind: "scroll", ratio },
+					label:
+						words || t("{n}% through", { n: Math.round(place.ratio * 100) }),
+					position: { kind: "scroll", ...place },
 				};
 			},
 			go: (position) => {
 				const el = scroller.current;
 				if (!el || position.kind !== "scroll") return;
-				goToRatio(el, position.ratio);
+				goToPlace(el, position);
 			},
 		}),
 		[scroller, content],

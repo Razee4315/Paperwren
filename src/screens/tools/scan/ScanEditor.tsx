@@ -511,7 +511,7 @@ export function ScanEditor({
 								data-testid="scan-done"
 							>
 								<Check size={18} />
-								{editing ? t("Done") : t("Add page")}
+								{editing ? t("Done") : t("Use this page")}
 							</Button>
 						</>
 					)}

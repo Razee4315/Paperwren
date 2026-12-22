@@ -983,6 +983,7 @@ export default function SlidesView({
 	}, [shown]);
 
 	const { zoomBy, zoomTo } = useZoom({
+		fromCorner: true,
 		scroller,
 		content: list,
 		stage,
@@ -1342,7 +1343,15 @@ export default function SlidesView({
 										height={deck.height}
 									/>
 									{notes && slide.notes && (
-										<div className={s.notes} style={{ width: deck.width }}>
+										<div
+											className={s.notes}
+											style={{
+												width: deck.width,
+												// The slide is shrunk to the screen; its notes
+												// are to be read.
+												fontSize: `${14 / Math.min(1, scale)}px`,
+											}}
+										>
 											{slide.notes}
 										</div>
 									)}

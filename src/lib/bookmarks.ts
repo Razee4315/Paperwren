@@ -43,6 +43,19 @@ export function orderOf(position: Position): number {
 	}
 }
 
+/** By chapter where both know theirs: a share of the whole height is a
+ * guess until every chapter has been drawn. */
+function inOrder(a: Position, b: Position): number {
+	if (
+		a.kind === "scroll" &&
+		b.kind === "scroll" &&
+		a.part !== undefined &&
+		b.part !== undefined
+	)
+		return a.part - b.part || (a.within ?? 0) - (b.within ?? 0);
+	return orderOf(a) - orderOf(b);
+}
+
 /** Two positions so close a second bookmark there would be the same. */
 export function samePlace(a: Position, b: Position): boolean {
 	if (a.kind !== b.kind) return false;
@@ -63,7 +76,11 @@ export function samePlace(a: Position, b: Position): boolean {
 				Math.abs(a.left - b.left) < 40
 			);
 		case "scroll":
-			return b.kind === "scroll" && Math.abs(a.ratio - b.ratio) < 0.005;
+			if (b.kind !== "scroll") return false;
+			return a.part !== undefined && b.part !== undefined
+				? a.part === b.part &&
+						Math.abs((a.within ?? 0) - (b.within ?? 0)) < 0.01
+				: Math.abs(a.ratio - b.ratio) < 0.005;
 	}
 }
 
@@ -78,7 +95,7 @@ export function addBookmark(list: Bookmark[], mark: Bookmark): Bookmark[] {
 	const label = tidyLabel(mark.label);
 	const kept = list.filter((b) => !samePlace(b.position, mark.position));
 	return [...kept, { ...mark, label }]
-		.sort((a, b) => orderOf(a.position) - orderOf(b.position))
+		.sort((a, b) => inOrder(a.position, b.position))
 		.slice(0, MAX_PER_FILE);
 }
 

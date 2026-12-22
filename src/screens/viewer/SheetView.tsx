@@ -95,6 +95,8 @@ import {
 } from "./sheetHelpers";
 import type { ViewerProps } from "./types";
 
+/** Room kept under a cell gone to: the strip with its value opens there. */
+const STRIP_ROOM = 140;
 const MIN_ZOOM = 0.4;
 const MAX_ZOOM = 3;
 const MIN_COL = 24;
@@ -144,7 +146,7 @@ interface PlacedObject {
 }
 
 interface SheetGridHandle {
-	reveal: (r: number, c: number) => void;
+	reveal: (r: number, c: number, below?: number) => void;
 	zoomBy: (factor: number) => void;
 	zoomTo: (scale: number) => void;
 }
@@ -477,7 +479,7 @@ export default function SheetView({
 		}
 		setAnchor({ r: hit.r, c: hit.c });
 		setFocus(null);
-		gridRef.current?.reveal(hit.r, hit.c);
+		gridRef.current?.reveal(hit.r, hit.c, STRIP_ROOM);
 	};
 	const stepFind = (dir: 1 | -1) => {
 		if (!find.total) return;
@@ -499,7 +501,7 @@ export default function SheetView({
 			return;
 		}
 		select(r, c);
-		gridRef.current?.reveal(r, c);
+		gridRef.current?.reveal(r, c, STRIP_ROOM);
 	};
 
 	// --- charts on the sheet, parsed where there is a DOM ---
@@ -1368,6 +1370,7 @@ const SheetGrid = memo(function SheetGrid({
 	);
 	const settle = useCallback(() => flushSync(syncView), [syncView]);
 	const { zoomBy, zoomTo } = useZoom({
+		fromCorner: true,
 		scroller,
 		content: surface,
 		zoom,
@@ -1384,7 +1387,7 @@ const SheetGrid = memo(function SheetGrid({
 	/** Scroll just enough to bring a cell out from under the headers
 	 * and frozen panes. Offsets are in surface (zoomed) pixels. */
 	const reveal = useCallback(
-		(r: number, c: number) => {
+		(r: number, c: number, below = 0) => {
 			const el = scroller.current;
 			if (!el) return;
 			const z = zoomRef.current;
@@ -1393,8 +1396,12 @@ const SheetGrid = memo(function SheetGrid({
 				const top = (HEADER_HEIGHT + sheet.rowPrefix[r]) * z;
 				const bottom = (HEADER_HEIGHT + sheet.rowPrefix[r + 1]) * z;
 				if (top < el.scrollTop + pinned) el.scrollTop = top - pinned;
-				else if (bottom > el.scrollTop + el.clientHeight)
-					el.scrollTop = bottom - el.clientHeight;
+				else if (bottom > el.scrollTop + el.clientHeight - below)
+					// Well clear of the foot, where the strip with the
+					// cell's value is about to open.
+					el.scrollTop = below
+						? Math.max(0, top - Math.max(pinned, el.clientHeight / 3))
+						: bottom - el.clientHeight;
 			}
 			if (c >= frozenCols) {
 				const pinned = (ROW_LABEL_WIDTH + frozenW) * z;
@@ -1432,7 +1439,7 @@ const SheetGrid = memo(function SheetGrid({
 		pendingRef.current = null;
 		setAnchor(target);
 		setFocus(null);
-		if (target) reveal(target.r, target.c);
+		if (target) reveal(target.r, target.c, STRIP_ROOM);
 		setView((v) => ({ ...v, top: el.scrollTop, left: el.scrollLeft }));
 	}, [sheet]);
 

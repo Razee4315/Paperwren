@@ -726,6 +726,10 @@
 .ways[data-none]::before {
 	opacity: 0;
 }
+/* Still there to be chosen: not the grey of a button that is off. */
+.ways[data-none] .way {
+	color: var(--text);
+}
 /* Compress: a size typed, with its unit beside it. */
 .typedSize {
 	display: flex;
@@ -857,6 +861,9 @@
 		grid-area: tabs;
 		align-self: center;
 		margin: 0;
+	}
+	.drawSheet .ways .way {
+		height: 44px;
 	}
 	.drawSheet .padSurface {
 		margin: 0;
@@ -2541,6 +2548,9 @@
 .inkDepth input {
 	flex: 1;
 	min-width: 0;
+	height: 44px;
+	margin: 0;
+	accent-color: var(--accent);
 }
 /* Keep colours or one ink, for a picture; the inks beside it. */
 .inkChoice {
@@ -3172,5 +3182,28 @@
 		color: CanvasText;
 		outline: 2px solid Highlight;
 		outline-offset: 2px;
+	}
+}
+/* A computer used by touch: every target a finger's size, and what
+ * removes well away from what changes. */
+@media (pointer: coarse) {
+	:global(html.desktop) .fill .tool,
+	:global(html.desktop) .fill .cancelTool,
+	:global(html.desktop) .fill .fillActions > button,
+	:global(html.desktop) .fill .segment button,
+	:global(html.desktop) .fill .fillFaces > button {
+		min-height: 44px;
+	}
+	:global(html.desktop) .fill .cancelTool {
+		padding-inline: 12px;
+	}
+	:global(html.desktop) .fill .cancelTool + .cancelTool {
+		margin-inline-start: 24px;
+	}
+	:global(html.desktop) .fill .zoom > button,
+	:global(html.desktop) .fill .fillInk > button,
+	:global(html.desktop) .fill .swatch {
+		width: 44px;
+		height: 44px;
 	}
 }

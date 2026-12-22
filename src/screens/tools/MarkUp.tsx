@@ -1009,14 +1009,6 @@ export function MarkUp({
 						{steps}
 						{zoomer}
 					</div>
-					<Button
-						variant="secondary"
-						onClick={close}
-						disabled={saving === "busy"}
-						data-testid="mark-done"
-					>
-						{t("Done")}
-					</Button>
 					{saveButton}
 				</div>
 			)}

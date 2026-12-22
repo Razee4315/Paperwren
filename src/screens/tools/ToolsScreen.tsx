@@ -119,6 +119,26 @@ function parsePages(text: string, count: number): number[] | null {
 	return out.length ? out : null;
 }
 
+/** The first page asked for that the document does not have. */
+function pageBeyond(text: string, count: number): number | null {
+	for (const [digits] of plainDigits(text).matchAll(/\d+/g))
+		if (Number(digits) > count) return Number(digits);
+	return null;
+}
+
+/** What is wrong with the pages typed, and what would be right. */
+function rangeMessage(text: string, count: number): string {
+	const beyond = pageBeyond(text, count);
+	const has = tn(
+		count,
+		"The document has {n} page",
+		"The document has {n} pages",
+	);
+	return beyond
+		? `${t("There is no page {n}.", { n: beyond })} ${has}.`
+		: `${t("For example 1-3, 5")}. ${has}.`;
+}
+
 function sizeLimit(n: number, unit: "kb" | "mb"): SizeLimit {
 	return unit === "kb"
 		? { aim: Math.round(n * 1000), most: Math.round(n * 1024) }
@@ -913,8 +933,10 @@ function CompressTool({ file, onOpen }: ToolProps) {
 							}}
 							onFocus={() => way !== "typed" && typed && choose("typed")}
 							inputMode="decimal"
-							placeholder={t("Or type a size")}
-							aria-label={t("Or type a size")}
+							placeholder={t("For example {n}", {
+								n: unit === "kb" ? 500 : 2,
+							})}
+							aria-label={t("Or aim for a size")}
 							aria-invalid={
 								(way === "typed" && !!typed.trim() && !limit) || undefined
 							}
@@ -1487,7 +1509,7 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 						aria-live="polite"
 					>
 						{wrongRange
-							? `${t("For example 1-3, 5")}. ${tn(pages, "The document has {n} page", "The document has {n} pages")}`
+							? rangeMessage(which, pages)
 							: each
 								? t(
 										"Each page is saved as a PDF of its own, together in a ZIP file.",
@@ -1503,13 +1525,15 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 							onChange={(e) => setEach(e.target.checked)}
 							data-testid="tool-each"
 						/>
-						{t("Every page as its own PDF")}
+						{which.trim()
+							? t("Each of these pages as its own PDF")
+							: t("Every page as its own PDF")}
 					</label>
 				</>
 			)}
 			{feedback}
 			<Go
-				label={each ? t("Split") : t("Extract")}
+				label={each ? t("Split") : t("Save these pages")}
 				disabled={!list}
 				running={running}
 				onClick={() =>
@@ -1663,11 +1687,7 @@ function PicturesTool({ file, onOpen }: ToolProps) {
 					/>
 					{wrongRange && (
 						<p id="pictures-range-error" className={s.hint} role="alert">
-							{tn(
-								pages,
-								"The document has {n} page",
-								"The document has {n} pages",
-							)}
+							{rangeMessage(which, pages)}
 						</p>
 					)}
 					{list && list.length > 1 && (
@@ -2142,7 +2162,11 @@ function UnlockTool({ file, onOpen }: ToolProps) {
 						if (sniffFormat(bytes.buffer as ArrayBuffer) !== "pdf")
 							throw new Error("bad");
 						return {
-							name: copyName(picked.name, t("unlocked")),
+							// The copy it was locked as goes back to its own name.
+							name: copyName(
+								picked.name.replace(` (${t("locked")})`, ""),
+								t("unlocked"),
+							),
 							bytes,
 							mime: PDF,
 						};

@@ -74,7 +74,6 @@ import {
 	SlidersHorizontal,
 	StretchHorizontal,
 	Wrench,
-	X,
 } from "lucide-react";
 import type {
 	PDFDocumentLoadingTask,
@@ -578,7 +577,6 @@ export default function PdfView({
 	// What the page on show suggests: reading a scan, filling in a form,
 	// signing.
 	const [offer, setOffer] = useState<"scan" | "fill" | "sign" | null>(null);
-	const [refused, setRefused] = useState<string[]>([]);
 	const [signed, setSigned] = useState<boolean | null>(null);
 	// The file says it holds signatures (its form's SigFlags), so the
 	// Signatures check is offered. Nothing is checked until asked.
@@ -1459,6 +1457,7 @@ export default function PdfView({
 		setChromeHidden((h) => !h);
 	};
 	const { zoomBy, zoomTo, settle } = useZoom({
+		fromCorner: true,
 		scroller: container,
 		content: viewerEl,
 		stage: viewerEl,
@@ -1928,10 +1927,10 @@ export default function PdfView({
 	// A scan has no words to search or select, and a form wants signing.
 	// Asked of the page on show, a moment after it settles, so paging
 	// through costs nothing.
-	// Once the reader has turned the scan offer down, no page is asked
-	// again: asking reads all the drawing steps of the page, which on a
-	// page that is one big photo is costly on a phone.
-	const scanRefused = refused.includes("scan");
+	// Once one page was found to be a scan, the others without words are
+	// taken for the same: asking reads all the drawing steps of the page,
+	// which on a page that is one big photo is costly on a phone.
+	const scanned = useRef<PDFDocumentProxy | null>(null);
 	useEffect(() => {
 		if (!doc || status !== "ready") return;
 		let live = true;
@@ -1948,10 +1947,15 @@ export default function PdfView({
 				if (!live) return;
 				let next: "scan" | "fill" | "sign" | null = null;
 				if (hasForm && hasFieldsToFill(notes)) next = "fill";
-				if (!next && !scanRefused && !hasOwnText(words)) {
+				if (!next && !hasOwnText(words) && scanned.current === doc) {
+					next = "scan";
+				} else if (!next && !hasOwnText(words)) {
 					const { pdfjs } = await loadEngine();
 					try {
-						if (await looksScanned(proxy, pdfjs.OPS)) next = "scan";
+						if (await looksScanned(proxy, pdfjs.OPS)) {
+							next = "scan";
+							scanned.current = doc;
+						}
 					} finally {
 						// Release the extra OPLIST decode on phones right away (#106).
 						if (!isDesktop) proxy.cleanup();
@@ -2009,7 +2013,7 @@ export default function PdfView({
 			window.clearTimeout(timer);
 			if (waitBus && onRendered) waitBus.off("pagerendered", onRendered);
 		};
-	}, [doc, status, page, rights.fill, scanRefused, hasForm]);
+	}, [doc, status, page, rights.fill, hasForm]);
 
 	// --- marks on the pages ---
 	const mapOf = (view: DrawnPage): PageMap | null =>
@@ -3333,6 +3337,22 @@ export default function PdfView({
 						<span>{offered ?? t("Fill & sign")}</span>
 					</button>
 				)}
+				{offer === "scan" && (
+					<button
+						type="button"
+						className={s.signButton}
+						data-here="true"
+						data-scan=""
+						aria-label={t("Read text")}
+						title={t("This page is a scan.")}
+						onClick={() => setReadingText(true)}
+						disabled={status !== "ready"}
+						data-testid="scan-offer-go"
+					>
+						<ScanText size={20} aria-hidden="true" />
+						<span>{t("Read text")}</span>
+					</button>
+				)}
 				{rights.mark && (
 					<button
 						type="button"
@@ -3354,6 +3374,7 @@ export default function PdfView({
 					shortcut={hintFor("find")}
 					onClick={() => setFindOpen(true)}
 					active={findOpen}
+					className={offer === "scan" ? s.noWords : undefined}
 					data-testid="pdf-find"
 				>
 					<Search size={20} />
@@ -3511,29 +3532,6 @@ export default function PdfView({
 						</button>
 					)}
 
-					{offer === "scan" &&
-						!refused.includes(offer) &&
-						!findOpen &&
-						status === "ready" && (
-							<div className={s.scanOffer} data-testid="scan-offer">
-								<ScanText size={18} aria-hidden="true" />
-								<span>{t("This page is a scan.")}</span>
-								<Button
-									variant="secondary"
-									onClick={() => setReadingText(true)}
-									data-testid="scan-offer-go"
-								>
-									{t("Read its text")}
-								</Button>
-								<IconButton
-									label={t("Close")}
-									onClick={() => setRefused((list) => [...list, offer])}
-									data-testid="scan-offer-close"
-								>
-									<X size={16} />
-								</IconButton>
-							</div>
-						)}
 					{status === "ready" && marks.ready && (
 						<Marking
 							ref={marking}

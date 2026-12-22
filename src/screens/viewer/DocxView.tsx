@@ -436,6 +436,7 @@ export default function DocxView({
 		restoreDocSpot(el, resizeAnchor.current);
 	}, [scale, restoreDocSpot]);
 	const { zoomBy, zoomTo } = useZoom({
+		fromCorner: true,
 		scroller,
 		content: pages,
 		stage,
@@ -448,7 +449,14 @@ export default function DocxView({
 		active,
 		onTap: (_target, x) => tapTurn(x) || setChromeHidden((h) => !h),
 	});
-	useScrollMemory(scroller, status === "ready", position, onPosition, zoom);
+	useScrollMemory(
+		scroller,
+		status === "ready",
+		position,
+		onPosition,
+		zoom,
+		() => host.current?.querySelectorAll<HTMLElement>("section.docx") ?? [],
+	);
 	const marks = useScrollBookmarks(scroller, host);
 	const speech = useMemo(() => domSpeech(scroller, host), []);
 

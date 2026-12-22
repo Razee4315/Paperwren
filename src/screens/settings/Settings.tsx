@@ -175,6 +175,7 @@ function Segmented<T extends string | number>({
 			)}
 			<div
 				className={s.segmented}
+				data-four={options.length === 4 ? "" : undefined}
 				role="radiogroup"
 				aria-labelledby={`${testId}-label`}
 			>

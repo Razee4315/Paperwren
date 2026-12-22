@@ -52,7 +52,15 @@ export type Position =
 			/** How many pages it has, to show how far through it this is. */
 			pages?: number;
 	  }
-	| { kind: "scroll"; ratio: number; zoom?: number }
+	| {
+			kind: "scroll";
+			ratio: number;
+			zoom?: number;
+			/** Which part of the document (a book's chapter, a page of a Word
+			 * file), and how far through it: 0 to 1. */
+			part?: number;
+			within?: number;
+	  }
 	| { kind: "sheet"; sheet: number; top: number; left: number; zoom?: number }
 	| { kind: "slides"; slide: number }
 	/** The picture on show of several (a comic book, a TIFF's pages). */

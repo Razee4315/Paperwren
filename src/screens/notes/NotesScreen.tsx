@@ -857,7 +857,12 @@ function NoteEditor({
 		try {
 			const done = await change;
 			if (!alive.current) return;
-			if (done) toast(locked ? t("Note locked") : t("Lock removed"));
+			if (done)
+				toast(
+					locked
+						? t("Locked. It closes when you leave Notes.")
+						: t("Lock removed"),
+				);
 			else
 				toast(
 					locked ? t("Couldn't lock this note") : t("Couldn't remove the lock"),
@@ -901,6 +906,15 @@ function NoteEditor({
 					aria-label={t("Title")}
 					value={note.title}
 					onChange={(e) => update({ title: e.target.value })}
+					enterKeyHint="next"
+					onKeyDown={(e) => {
+						if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+						const text = sheet.current?.querySelector("textarea");
+						if (!text) return;
+						e.preventDefault();
+						text.focus();
+						text.setSelectionRange(0, 0);
+					}}
 					data-testid="note-title"
 				/>
 				{note.locked && (

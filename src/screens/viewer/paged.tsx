@@ -7,9 +7,9 @@ import { scrollBehavior } from "@/lib/motion";
  * would in a book. The scroller is marked `data-flow="across"`, which
  * the Shell already reads for its progress bar and Home/End.
  *
- * Where the reader is stays a ratio through the document either way, so
- * a remembered place, a bookmark or a jump from the contents lands on
- * the same text in both layouts.
+ * Where the reader is stays a share of the chapter (or of the whole)
+ * either way, so a remembered place, a bookmark or a jump from the
+ * contents lands on the same text in both layouts.
  */
 
 import { isDesktop } from "@/lib/env";
@@ -59,6 +59,123 @@ export function goToRatio(el: HTMLElement, ratio: number) {
 	} else el.scrollTop = ratio * (el.scrollHeight - el.clientHeight);
 }
 
+/** A place in a document: how far through the whole, and where it is
+ * made of parts (a book's chapters), which one and how far through it. */
+export interface Place {
+	ratio: number;
+	part?: number;
+	within?: number;
+}
+
+/** The parts of the document in a scroller, in order. Parts off the
+ * screen are not laid out, and their heights are guesses: a share of the
+ * whole is another chapter each time a book is opened. A share of a part
+ * is the same words. */
+const partsOf = new WeakMap<HTMLElement, () => ArrayLike<HTMLElement>>();
+export const setParts = (
+	el: HTMLElement,
+	parts: () => ArrayLike<HTMLElement>,
+) => {
+	partsOf.set(el, parts);
+};
+
+const share = (n: number) => Math.min(1, Math.max(0, n || 0));
+
+/** Where the reader is. */
+export function readPlace(el: HTMLElement): Place {
+	const ratio = readRatio(el);
+	const parts = partsOf.get(el)?.();
+	if (!parts || parts.length < 2) return { ratio };
+	const paged = isPaged(el);
+	const view = el.getBoundingClientRect();
+	// The first part that ends past the edge the reading starts from.
+	let lo = 0;
+	let hi = parts.length - 1;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		const box = parts[mid].getBoundingClientRect();
+		if (paged ? box.right <= view.left + 1 : box.bottom <= view.top + 1)
+			lo = mid + 1;
+		else hi = mid;
+	}
+	const box = parts[lo].getBoundingClientRect();
+	const within = paged
+		? (view.left - box.left) / box.width
+		: (view.top - box.top) / box.height;
+	return { ratio, part: lo, within: share(within) };
+}
+
+/** What still holds a scroller at a place it was put at. */
+const holding = new WeakMap<HTMLElement, () => void>();
+/** How many frames a place is held while what is around it is drawn. */
+const HOLD_FRAMES = 20;
+
+/** Put a scroller at a place: its part first, then inside it. The parts
+ * near it are laid out only once they are on the screen, so it is held
+ * there for a moment, unless the reader moves. */
+export function goToPlace(el: HTMLElement, place: Place) {
+	holding.get(el)?.();
+	const part =
+		place.part === undefined ? undefined : partsOf.get(el)?.()[place.part];
+	if (!part || (place.part === 0 && !place.within)) {
+		goToRatio(el, place.part === 0 ? 0 : place.ratio);
+		return;
+	}
+	const within = share(place.within ?? 0);
+	if (isPaged(el)) {
+		const box = part.getBoundingClientRect();
+		el.scrollLeft =
+			pageAt(el, box.left + Math.min(box.width - 4, within * box.width + 2)) *
+			el.clientWidth;
+		return;
+	}
+	const was = part.style.contentVisibility;
+	part.style.contentVisibility = "visible";
+	const pin = () => {
+		const box = part.getBoundingClientRect();
+		const off = box.top + within * box.height - el.getBoundingClientRect().top;
+		if (Math.abs(off) > 1) el.scrollTop += off;
+	};
+	pin();
+	let left = HOLD_FRAMES;
+	let frame = 0;
+	const stop = () => {
+		cancelAnimationFrame(frame);
+		holding.delete(el);
+		if (part.style.contentVisibility === "visible")
+			part.style.contentVisibility = was;
+		for (const kind of MOVES) el.removeEventListener(kind, stop);
+	};
+	const hold = () => {
+		if (isPaged(el) || !el.clientHeight) return stop();
+		pin();
+		if (--left > 0) frame = requestAnimationFrame(hold);
+		else stop();
+	};
+	for (const kind of MOVES)
+		el.addEventListener(kind, stop, { passive: true, once: true });
+	holding.set(el, stop);
+	frame = requestAnimationFrame(hold);
+}
+/** What a reader does to move on their own. */
+const MOVES = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
+/** The last place each scroller came to rest at, until it is scrolled
+ * again: a change of layout moves the text before it can be asked. */
+const rested = new WeakMap<HTMLElement, Place>();
+export const unrest = (el: HTMLElement) => {
+	rested.delete(el);
+};
+export function restAt(el: HTMLElement): Place {
+	const place = readPlace(el);
+	rested.set(el, place);
+	return place;
+}
+/** Where the reader was before a change of layout. */
+function placeBefore(el: HTMLElement): Place {
+	return rested.get(el) ?? readPlace(el);
+}
+
 /** The page (0-based) a spot on screen is on. */
 function pageAt(el: HTMLElement, x: number): number {
 	const left = x - el.getBoundingClientRect().left + el.scrollLeft;
@@ -93,6 +210,7 @@ export function shownBand(el: HTMLElement) {
 /** Go to where an element begins (a heading, a chapter): its top just
  * under the bar, or the page it starts on. */
 export function jumpTo(el: HTMLElement, target: Element, offset = 12) {
+	holding.get(el)?.();
 	const rect = target.getBoundingClientRect();
 	if (isPaged(el)) {
 		el.scrollLeft = pageAt(el, rect.left) * el.clientWidth;
@@ -102,7 +220,7 @@ export function jumpTo(el: HTMLElement, target: Element, offset = 12) {
 }
 
 /** Where a layout that was just taken down had its reader. */
-const handover = new WeakMap<HTMLElement, { ratio: number; top: number }>();
+const handover = new WeakMap<HTMLElement, { place: Place; top: number }>();
 
 /** The widest a page's column of text is drawn, at 100%. */
 const MEASURE = 680;
@@ -181,8 +299,14 @@ export function usePaged({
 		// exact place a layout just taken down left, while the reader has
 		// not moved since (a new text size lays the pages out afresh).
 		const left = handover.get(el);
-		let ratio = left && el.scrollTop === left.top ? left.ratio : readRatio(el);
+		let place =
+			left && el.scrollTop === left.top ? left.place : placeBefore(el);
 		handover.delete(el);
+		// Laid out again (a font arrived, the window changed) before the
+		// reader turned a page, the place asked for stays the one meant: a
+		// page's start is only near it, and each reading would drift.
+		let putAt = -1;
+		const moved = () => Math.abs(el.scrollLeft - putAt) > 1;
 		const marks = document.createElement("div");
 		marks.setAttribute("aria-hidden", "true");
 		marks.className = "pw-page-marks";
@@ -195,7 +319,7 @@ export function usePaged({
 			const tall = el.clientHeight;
 			if (!screen || !tall) return;
 			if (isPaged(el) && screen === width && tall === height) {
-				ratio = readRatio(el);
+				if (moved()) place = readPlace(el);
 			}
 			width = screen;
 			height = tall;
@@ -251,7 +375,8 @@ export function usePaged({
 					(mark as HTMLElement).style.left = `${i * screen}px`;
 				});
 			}
-			goToRatio(el, ratio);
+			goToPlace(el, place);
+			putAt = el.scrollLeft;
 			setState({ page: Math.round(el.scrollLeft / screen), pages });
 		};
 		layout();
@@ -262,7 +387,7 @@ export function usePaged({
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(() => {
 				if (!alive) return;
-				ratio = readRatio(el);
+				if (moved()) place = readPlace(el);
 				width = 0;
 				layout();
 			});
@@ -328,15 +453,15 @@ export function usePaged({
 			sheet.removeEventListener("load", later, true);
 			el.removeEventListener("scroll", onScroll);
 			el.removeEventListener("wheel", onWheel);
-			const at = readRatio(el);
+			const at = moved() ? placeBefore(el) : place;
 			for (const prop of PROPS) sheet.style.removeProperty(prop);
 			sheet.classList.remove("pw-paged-paper");
 			el.classList.remove("pw-paged");
 			delete el.dataset.flow;
 			marks.remove();
 			el.scrollLeft = 0;
-			goToRatio(el, at);
-			handover.set(el, { ratio: at, top: el.scrollTop });
+			goToPlace(el, at);
+			handover.set(el, { place: at, top: el.scrollTop });
 			setState({ page: 0, pages: 0 });
 		};
 	}, [on, zoom, relayout, scroller]);

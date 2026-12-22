@@ -43,7 +43,7 @@ export const LABEL = {
 	taken: msg("Taken"),
 	folder: msg("Folder path"),
 	pictures: msg("Details inside its pictures"),
-	other: msg("Other details"),
+	other: msg("Other hidden data"),
 } as const;
 
 export const STAYS = {

@@ -431,7 +431,6 @@ export const ru: Table = {
 	"Picture size": "Размер фото",
 	Earlier: "Раньше",
 	"Every page as its own PDF": "Каждая страница как отдельный PDF",
-	Extract: "Извлечь",
 	"For example 1-3, 5": "Например, 1-3, 5",
 	How: "Как",
 	"Keep it somewhere safe: without it the copy cannot be opened. Paperwren does not keep it.":
@@ -516,9 +515,6 @@ export const ru: Table = {
 	"New initials": "Новые инициалы",
 	"New signature": "Новая подпись",
 	"Pick a picture": "Выбрать изображение",
-	Upload: "Загрузить",
-	"Pick a PNG of your signature, or a photo of it signed on white paper. Paper is made clear.":
-		"Выберите PNG с вашей подписью или фото подписи на белой бумаге. Бумага станет прозрачной.",
 	"No signature was found in that picture":
 		"На этом изображении подпись не найдена",
 	"Your stamp": "Ваш штамп",
@@ -528,8 +524,6 @@ export const ru: Table = {
 	"Stamp text": "Текст штампа",
 	"Type the stamp's words, or pick one below.":
 		"Введите текст штампа или выберите один из вариантов ниже.",
-	"Pick a PNG of your stamp, or a photo of it on white paper.":
-		"Выберите PNG со штампом или его фото на белой бумаге.",
 	APPROVED: "УТВЕРЖДЕНО",
 	PAID: "ОПЛАЧЕНО",
 	RECEIVED: "ПОЛУЧЕНО",
@@ -789,7 +783,6 @@ export const ru: Table = {
 	"Choose a file from your device to get started.":
 		"Выберите файл на устройстве, чтобы начать.",
 	"Changes ready to save": "Изменения готовы к сохранению",
-	"Add your details to get started": "Добавьте свои данные, чтобы начать",
 	"All tools": "Все инструменты",
 	"Exit full screen": "Выйти из полноэкранного режима",
 	"Pen thickness": "Толщина пера",
@@ -854,7 +847,6 @@ export const ru: Table = {
 	"Black & white": "Чёрно-белый",
 	"Whole photo": "Всё фото",
 	"Find edges": "Найти края",
-	"Add page": "Добавить страницу",
 	"Top left corner": "Левый верхний угол",
 	"Top right corner": "Правый верхний угол",
 	"Bottom right corner": "Правый нижний угол",
@@ -1032,7 +1024,6 @@ export const ru: Table = {
 	},
 	"Copy its words, even from a scan": "Скопируйте слова, даже из скана",
 	"This page is a scan.": "Эта страница — скан.",
-	"Read its text": "Прочитать текст",
 	"Couldn't read this page": "Не удалось прочитать эту страницу",
 	"Added to Notes": "Добавлено в «Заметки»",
 	"Getting ready…": "Подготовка…",
@@ -1205,7 +1196,6 @@ export const ru: Table = {
 	"Sort by name": "Сортировать по имени",
 	"Only the first {n} were added": "Добавлены только первые {n}",
 	"Or aim for a size": "Или укажите нужный размер",
-	"Or type a size": "Или введите размер",
 	KB: "КБ",
 	MB: "МБ",
 	"Trying settings, {n} of up to {total}…":
@@ -1408,7 +1398,6 @@ export const ru: Table = {
 	Unlock: "Разблокировать",
 	"Remove the lock": "Снять блокировку",
 	"Lock removed": "Блокировка снята",
-	"Note locked": "Заметка заблокирована",
 	"Couldn't lock this note": "Не удалось заблокировать заметку",
 	"Couldn't remove the lock": "Не удалось снять блокировку",
 	"Couldn't set the password": "Не удалось задать пароль",
@@ -1596,7 +1585,6 @@ export const ru: Table = {
 	"Fill in": "Заполнить",
 	"Too small to read?": "Слишком мелко?",
 	"Save a PDF with the highlights": "Сохранить PDF с выделениями",
-	"Save as a text file (.md)": "Сохранить как текстовый файл (.md)",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"Этот PDF повреждён или неполон. Скачайте его снова или попросите новую копию.",
 	"A drawing here can't be shown.":
@@ -1703,7 +1691,6 @@ export const ru: Table = {
 	"Still in it: {list}": "В нём есть: {list}",
 	"no details": "без сведений",
 	"Details inside its pictures": "Сведения внутри его изображений",
-	"Other details": "Прочие сведения",
 	"Comments and marked changes, with the names on them":
 		"комментарии и отмеченные правки с именами",
 	"Files kept inside it": "вложенные в него файлы",
@@ -1766,4 +1753,19 @@ export const ru: Table = {
 		"Лучше всего читается чёткая печать. В рукописном тексте и бледных сканах возможны ошибки.",
 	"author name hidden details metadata location private":
 		"автор имя скрытые сведения метаданные место приватность",
+	"There is no page {n}.": "Страницы {n} нет.",
+	"Dotted words were hard to read. Check them.":
+		"Слова с точками снизу читались плохо. Проверьте их.",
+	"Locked. It closes when you leave Notes.":
+		"Заблокировано. Закроется, когда вы выйдете из заметок.",
+	"Save these pages": "Сохранить эти страницы",
+	"Each of these pages as its own PDF": "Каждая из этих страниц отдельным PDF",
+	"For example {n}": "Например, {n}",
+	"Other hidden data": "Другие скрытые данные",
+	"Save as a text file": "Сохранить как текстовый файл",
+	"Pick a picture of your signature on white paper. The paper is removed.":
+		"Выберите снимок подписи на белой бумаге. Бумага убирается.",
+	"Pick a picture of your stamp on white paper. The paper is removed.":
+		"Выберите снимок печати на белой бумаге. Бумага убирается.",
+	"Use this page": "Взять эту страницу",
 };

@@ -82,6 +82,13 @@ html.desktop {
 	 * document the viewer takes the pinch itself (viewer/hooks.ts). */
 	touch-action: pan-x pan-y;
 }
+/* A computer used by touch: a finger's sizes in the same layout. */
+@media (pointer: coarse) {
+	html.desktop {
+		--bar-h: 48px;
+		--icon-btn: 44px;
+	}
+}
 html.frame {
 	--win-controls: 138px;
 }

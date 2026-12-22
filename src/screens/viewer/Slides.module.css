@@ -111,11 +111,12 @@
 }
 .notes {
 	margin-top: 8px;
-	padding: 10px 14px;
+	padding: 0.7em 1em;
 	border-radius: var(--r-m);
 	background: var(--surface);
 	border: 1px solid var(--line);
 	font-size: 14px;
+	line-height: 1.45;
 	color: var(--text-2);
 	white-space: pre-wrap;
 }
@@ -360,6 +361,8 @@
 	gap: 10px;
 	flex: 1;
 	min-width: 0;
+	/* Long notes scroll in their own box, clear of the buttons. */
+	min-height: 0;
 	align-self: stretch;
 	color: var(--stage-ink);
 	user-select: text;

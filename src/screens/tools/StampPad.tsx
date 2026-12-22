@@ -271,7 +271,7 @@ export function StampPad({
 				{(
 					[
 						["make", t("Make")],
-						["upload", t("Upload")],
+						["upload", t("Photo")],
 					] as const
 				).map(([value, label]) => (
 					<button
@@ -303,7 +303,9 @@ export function StampPad({
 					<p className={s.hint}>
 						{way === "make"
 							? t("Type the stamp's words, or pick one below.")
-							: t("Pick a PNG of your stamp, or a photo of it on white paper.")}
+							: t(
+									"Pick a picture of your stamp on white paper. The paper is removed.",
+								)}
 					</p>
 				)}
 			</div>

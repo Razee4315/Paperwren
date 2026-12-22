@@ -705,6 +705,21 @@ export function ReadText({
 										<p>{t("The words will appear here.")}</p>
 									</div>
 								)}
+								{phase === "done" &&
+									readPages.some(
+										(page) =>
+											!reads[page].own &&
+											reads[page].lines.some((line) =>
+												line.words.some(
+													(word) =>
+														word.sure !== undefined && word.sure < DOUBTFUL,
+												),
+											),
+									) && (
+										<p className={s.doubtNote} data-testid="read-doubt">
+											{t("Dotted words were hard to read. Check them.")}
+										</p>
+									)}
 								{readPages.map((page) => (
 									<article key={page} data-page={page}>
 										<h3>

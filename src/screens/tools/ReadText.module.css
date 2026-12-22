@@ -399,6 +399,13 @@
 	text-decoration: underline dotted var(--text-3);
 	text-underline-offset: 3px;
 }
+.doubtNote {
+	margin: 0 0 4px;
+	color: var(--text-2);
+	font-size: 13px;
+	text-decoration: underline dotted var(--text-3);
+	text-underline-offset: 3px;
+}
 .none {
 	margin: 0;
 	color: var(--text-3);
@@ -534,5 +541,46 @@
 		color: HighlightText;
 		outline: 2px solid ButtonText;
 		outline-offset: -2px;
+	}
+}
+/* A phone on its side: the page beside its words, and one row of
+ * buttons. */
+@media (max-height: 480px) and (min-width: 560px) {
+	.body {
+		grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+		grid-template-rows: minmax(0, 1fr);
+	}
+	.room {
+		padding: 8px;
+	}
+	.panel {
+		border-top: 0;
+		border-inline-start: 1px solid var(--line);
+	}
+	.actions,
+	.actions.withLink {
+		display: flex;
+		flex-wrap: nowrap;
+		padding-block: 4px calc(4px + var(--safe-bottom));
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.actions > button,
+	.actions.withLink > button {
+		flex: none;
+		padding-inline: 12px;
+		font-size: 13px;
+	}
+	.actions.withLink > .copyNote {
+		flex: none;
+		max-width: 40ch;
+	}
+	/* The link takes two short lines rather than run off the edge. */
+	.actions.withLink > .link {
+		flex: 1 1 0;
+		min-width: 150px;
+		line-height: 1.25;
+		white-space: normal;
+		text-align: start;
 	}
 }

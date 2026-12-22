@@ -418,7 +418,6 @@ export const tr: Table = {
 	"Picture size": "Resim boyutu",
 	Earlier: "Önce",
 	"Every page as its own PDF": "Her sayfa kendi PDF'si olarak",
-	Extract: "Ayıkla",
 	"For example 1-3, 5": "Örneğin 1-3, 5",
 	How: "Nasıl",
 	"Keep it somewhere safe: without it the copy cannot be opened. Paperwren does not keep it.":
@@ -497,9 +496,6 @@ export const tr: Table = {
 	"New initials": "Yeni paraf",
 	"New signature": "Yeni imza",
 	"Pick a picture": "Resim seç",
-	Upload: "Yükle",
-	"Pick a PNG of your signature, or a photo of it signed on white paper. Paper is made clear.":
-		"İmzanızın PNG dosyasını veya beyaz kağıda atılmış fotoğrafını seçin. Kağıt arka planı şeffaf yapılır.",
 	"No signature was found in that picture": "Bu resimde imza bulunamadı",
 	"Your stamp": "Damganız",
 	"New stamp": "Yeni damga",
@@ -508,8 +504,6 @@ export const tr: Table = {
 	"Stamp text": "Damga metni",
 	"Type the stamp's words, or pick one below.":
 		"Damga sözcüklerini yazın veya aşağıdan birini seçin.",
-	"Pick a PNG of your stamp, or a photo of it on white paper.":
-		"Damganızın PNG dosyasını veya beyaz kağıt üzerindeki fotoğrafını seçin.",
 	APPROVED: "ONAYLANDI",
 	PAID: "ÖDENDİ",
 	RECEIVED: "TESLİM ALINDI",
@@ -762,7 +756,6 @@ export const tr: Table = {
 	"Choose a file from your device to get started.":
 		"Başlamak için cihazınızdan bir dosya seçin.",
 	"Changes ready to save": "Değişiklikler kaydedilmeye hazır",
-	"Add your details to get started": "Başlamak için bilgilerinizi ekleyin",
 	"All tools": "Tüm araçlar",
 	"Exit full screen": "Tam ekrandan çık",
 	"Pen thickness": "Kalem kalınlığı",
@@ -824,7 +817,6 @@ export const tr: Table = {
 	"Black & white": "Siyah-beyaz",
 	"Whole photo": "Tüm fotoğraf",
 	"Find edges": "Kenarları bul",
-	"Add page": "Sayfa ekle",
 	"Top left corner": "Sol üst köşe",
 	"Top right corner": "Sağ üst köşe",
 	"Bottom right corner": "Sağ alt köşe",
@@ -992,7 +984,6 @@ export const tr: Table = {
 	"Copy its words, even from a scan":
 		"Bir taramadan bile sözcüklerini kopyalayın",
 	"This page is a scan.": "Bu sayfa bir taramadır.",
-	"Read its text": "Metnini oku",
 	"Couldn't read this page": "Bu sayfa okunamadı",
 	"Added to Notes": "Notlara eklendi",
 	"Getting ready…": "Hazırlanıyor…",
@@ -1160,7 +1151,6 @@ export const tr: Table = {
 	"Sort by name": "Ada göre sırala",
 	"Only the first {n} were added": "Yalnızca ilk {n} eklendi",
 	"Or aim for a size": "Veya bir boyut hedefleyin",
-	"Or type a size": "Veya bir boyut yazın",
 	KB: "KB",
 	MB: "MB",
 	"Trying settings, {n} of up to {total}…":
@@ -1360,7 +1350,6 @@ export const tr: Table = {
 	Unlock: "Kilidi aç",
 	"Remove the lock": "Kilidi kaldır",
 	"Lock removed": "Kilit kaldırıldı",
-	"Note locked": "Not kilitlendi",
 	"Couldn't lock this note": "Bu not kilitlenemedi",
 	"Couldn't remove the lock": "Kilit kaldırılamadı",
 	"Couldn't set the password": "Parola ayarlanamadı",
@@ -1542,7 +1531,6 @@ export const tr: Table = {
 	"Fill in": "Doldur",
 	"Too small to read?": "Okumak için çok mu küçük?",
 	"Save a PDF with the highlights": "Vurgularla bir PDF kaydet",
-	"Save as a text file (.md)": "Metin dosyası (.md) olarak kaydet",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"Bu PDF bozuk veya eksik. Yeniden indirin ya da yeni bir kopya isteyin.",
 	"A drawing here can't be shown.": "Buradaki bir çizim gösterilemiyor.",
@@ -1647,7 +1635,6 @@ export const tr: Table = {
 	"Still in it: {list}": "İçinde hâlâ var: {list}",
 	"no details": "bilgisiz",
 	"Details inside its pictures": "İçindeki resimlerin bilgileri",
-	"Other details": "Diğer bilgiler",
 	"Comments and marked changes, with the names on them":
 		"yorumlar ve işaretli değişiklikler, üzerlerindeki adlarla",
 	"Files kept inside it": "içinde saklanan dosyalar",
@@ -1701,4 +1688,20 @@ export const tr: Table = {
 		"Net baskılar en iyi şekilde okunur. El yazısı ve silik taramalar hatalı çıkabilir.",
 	"author name hidden details metadata location private":
 		"yazar ad gizli ayrıntılar meta veri konum özel",
+	"There is no page {n}.": "{n}. sayfa yok.",
+	"Dotted words were hard to read. Check them.":
+		"Altı noktalı sözcükler zor okundu. Bunları denetleyin.",
+	"Locked. It closes when you leave Notes.":
+		"Kilitlendi. Notlar'dan çıkınca kapanır.",
+	"Save these pages": "Bu sayfaları kaydet",
+	"Each of these pages as its own PDF":
+		"Bu sayfaların her biri kendi PDF'si olarak",
+	"For example {n}": "Örneğin {n}",
+	"Other hidden data": "Diğer gizli veriler",
+	"Save as a text file": "Metin dosyası olarak kaydet",
+	"Pick a picture of your signature on white paper. The paper is removed.":
+		"Beyaz kağıttaki imzanızın bir resmini seçin. Kağıt kaldırılır.",
+	"Pick a picture of your stamp on white paper. The paper is removed.":
+		"Beyaz kağıttaki damganızın bir resmini seçin. Kağıt kaldırılır.",
+	"Use this page": "Bu sayfayı kullan",
 };

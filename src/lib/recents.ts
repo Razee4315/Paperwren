@@ -77,6 +77,12 @@ export function cleanPosition(value: unknown): Position | undefined {
 				kind: "scroll",
 				ratio: Math.min(1, Math.max(0, finite(p.ratio))),
 				zoom: cleanZoom(p.zoom),
+				...(Number.isInteger(p.part) && (p.part as number) >= 0
+					? {
+							part: p.part as number,
+							within: Math.min(1, Math.max(0, finite(p.within))),
+						}
+					: {}),
 			};
 		case "sheet":
 			return {

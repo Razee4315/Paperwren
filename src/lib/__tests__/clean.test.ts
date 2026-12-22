@@ -219,7 +219,7 @@ describe("an Office file without its details", () => {
 			}),
 			"pptx",
 		);
-		expect(labels(made)).toContain("Other details");
+		expect(labels(made)).toContain("Other hidden data");
 		expect(everything(made.bytes)).not.toMatch(/Maria|changesInfo/);
 		expect(everything(made.bytes)).toContain("slides/slide1.xml");
 	});
@@ -347,7 +347,7 @@ describe("a PDF without its details", () => {
 				"Author",
 				"Made with",
 				"Created",
-				"Other details",
+				"Other hidden data",
 				"Details inside its pictures",
 			]),
 		);

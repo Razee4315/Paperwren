@@ -252,6 +252,12 @@
 	transition: color var(--t-fast) var(--ease), background-color var(--t-fast)
 		var(--ease);
 }
+/* Four in a narrow row: two and two, never one alone under three. */
+@media (max-width: 359px) {
+	.segmented[data-four] .segment {
+		flex-basis: 40%;
+	}
+}
 .segment[aria-checked="true"] {
 	color: var(--text);
 	background: var(--surface);
