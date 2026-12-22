@@ -1604,6 +1604,7 @@ export const ar: Table = {
 	"Save as a text file (.md)": "حفظ كملف نصي (.md)",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"ملف PDF هذا تالف أو غير مكتمل. نزّله من جديد، أو اطلب نسخة جديدة.",
+	"A drawing here can't be shown.": "يوجد هنا رسم لا يمكن عرضه.",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"تعذّر حفظ نسخة. جرّب مجلدًا آخر، أو أفرغ بعض المساحة.",
 	"Couldn't save the picture. Try another folder, or free some space.":

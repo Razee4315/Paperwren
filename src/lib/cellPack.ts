@@ -17,6 +17,9 @@ import type { GridCell } from "./workbookModel";
  * so 1024 leaves room). */
 export const CELL_STRIDE = 1024;
 
+/** Looks like a number, as a person would type one (right-aligned). */
+export const NUMERIC = /^[-+(]?[$€£¥]?\s?[\d.,]+%?\)?$/;
+
 /** A cell's place as one number: its row, then its column. */
 export const cellKey = (r: number, c: number) => r * CELL_STRIDE + c;
 

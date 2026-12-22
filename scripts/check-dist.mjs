@@ -1,4 +1,4 @@
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 // tauri-utils 2.10 uses infer 0.22 before the extension. Unlike the
@@ -33,3 +33,24 @@ else
 	console.log(
 		`Checked ${checked} script, style and HTML assets for PDF signatures.`,
 	);
+
+// What index.html loads before the first screen (PERFORMANCE.md section
+// 2: 300 KB of script, 80 KB of style). Printed in every build, so a
+// change that adds to it is seen when it is made. It does not fail one.
+const html = await readFile(path.join(root, "index.html"), "utf8").catch(
+	() => "",
+);
+const atStart = { js: [], css: [] };
+for (const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/g)) {
+	const file = /(?:src|href)="\/?([^"]+\.(js|css))"/.exec(tag);
+	if (!file) continue;
+	const { size } = await stat(path.join(root, file[1]));
+	atStart[file[2]].push([size, path.basename(file[1])]);
+}
+for (const [kind, files] of Object.entries(atStart)) {
+	const total = files.reduce((sum, [size]) => sum + size, 0);
+	const names = files
+		.sort((a, b) => b[0] - a[0])
+		.map(([size, name]) => `${name} ${size}`);
+	console.log(`Loaded at start, ${kind}: ${total} B (${names.join(", ")})`);
+}

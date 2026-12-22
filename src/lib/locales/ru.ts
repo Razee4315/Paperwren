@@ -1617,6 +1617,8 @@ export const ru: Table = {
 	"Save as a text file (.md)": "Сохранить как текстовый файл (.md)",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"Этот PDF повреждён или неполон. Скачайте его снова или попросите новую копию.",
+	"A drawing here can't be shown.":
+		"Здесь есть рисунок, который нельзя показать.",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"Не удалось сохранить копию. Выберите другую папку или освободите место.",
 	"Couldn't save the picture. Try another folder, or free some space.":

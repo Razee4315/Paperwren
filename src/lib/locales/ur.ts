@@ -1559,6 +1559,8 @@ export const ur: Table = {
 	"Save as a text file (.md)": "ٹیکسٹ فائل (.md) کے طور پر محفوظ کریں",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"یہ PDF خراب یا نامکمل ہے۔ اسے دوبارہ ڈاؤن لوڈ کریں، یا نئی نقل مانگیں۔",
+	"A drawing here can't be shown.":
+		"یہاں ایک ڈرائنگ ہے جو دکھائی نہیں جا سکتی۔",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"نقل محفوظ نہیں ہو سکی۔ کوئی اور فولڈر آزمائیں، یا کچھ جگہ خالی کریں۔",
 	"Couldn't save the picture. Try another folder, or free some space.":

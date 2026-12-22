@@ -944,6 +944,10 @@ ROWS = [row for row in ROWS if row[0] not in WELCOME_RETIRED] + WELCOME_AND_SIGN
 from review_viewer import RETIRED as REVIEW_VIEWER_RETIRED, ROWS as REVIEW_VIEWER_ROWS
 ROWS = [row for row in ROWS if row[0] not in REVIEW_VIEWER_RETIRED] + REVIEW_VIEWER_ROWS
 
+# Drawings in a Word document. Its row carries Turkish as a tenth column.
+from documents_right import ROWS as DOCUMENTS_RIGHT_ROWS
+ROWS += DOCUMENTS_RIGHT_ROWS
+
 # Plainer words, messages that say what to do next, and hidden details.
 from plain_words import RETIRED as PLAIN_WORDS_RETIRED, ROWS as PLAIN_WORDS_ROWS
 ROWS = [row for row in ROWS if row[0] not in PLAIN_WORDS_RETIRED] + PLAIN_WORDS_ROWS

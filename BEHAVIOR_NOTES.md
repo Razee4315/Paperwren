@@ -1295,6 +1295,48 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Checked in the dev server** (headless Chrome): 320x640, 375x812, 812x375, 1280x800 and the computer layout at 412, 900, 1000 and 1280, in English and Russian.
 - **Confirm on:** a phone (a tap on a field brings up the keyboard and the field stays in view; the system's print screen with no card under it) and the Windows release (print, and the words in the bar).
 
+## Office documents look right (`improve/speed-and-documents`)
+
+### Bold and italic with the real fonts installed
+
+- **Before:** every face of Calibri, Cambria, Arial, Times New Roman and Courier New asked for the installed regular face, `local("Arial")`. On a computer that has these fonts (Windows, Mac) bold and italic text in Office documents was drawn plain. A phone uses the bundled fonts and was right.
+- **Now:** each face asks for its own installed face, by its full name and its PostScript name.
+- **Visible change:** yes, on computers: bold and italic show, and lines with them break where Word breaks them.
+- **Confirm on:** the Windows and Mac releases: a Word file with bold and italic in Calibri and Arial.
+
+### Word files keep what was dropped
+
+- **Before:** these were missing with nothing said: text boxes and shapes, equations, charts, SmartArt, a DRAFT mark, older pictures (VML), a caption's number and other simple fields, moved text, rows and cells inside content controls, the hyphen that does not break, the answers of older form fields. Each page's number was the one the file was saved with. Footnotes counted from 1 again on each page, and a note from Google Docs was listed twice. A list label such as "1.a)" was written "a.a)".
+- **Now:** the file's XML is put into words docx-preview reads before it is read (`src/lib/office/docxRepair.ts`), and drawings are boxes of their own (`src/lib/office/docxShapes.ts`). A box beside the text floats to the side it is nearer; one fixed to the page is placed there. In Reading view a box stands on its own line before its paragraph. A chart is drawn as in a deck. One that can't be drawn says "Chart preview unavailable", and any other drawing "A drawing here can't be shown." A shape with no words that is not a plain box or line (an arrow, a callout) is still left out.
+- **If a repair fails**, the part is shown as the library first read it.
+- **Visible change:** yes.
+- **Checked in the dev server** (headless Chrome): two made files with all of these, on paper and in Reading view at 390 px.
+- **Confirm on:** a phone (an engine before Android WebView 109 has no equations layout: the letters show in a row), and printing a file with a text box and a DRAFT mark.
+
+### Sheets with hidden rows, dates and money
+
+- **Before:** in a sheet with a hidden row or column above or before a merged cell, the merged cell's value and some of its neighbours were blank. A merge that began in a hidden row was not shown at all. A cell's side went by how its value read: dates, "12.50 €", "(1,234.50)" and phone numbers were on the left, and the text "00123" on the right. `[Red]` in a number format was ignored.
+- **Now:** what a merge covers is worked out by where the cells show, and a merge that begins in a hidden row shows in what is left of it. Numbers and dates are on the right, text on the left, TRUE and errors in the middle, unless the file says otherwise. The eight named colours of number formats are shown. A CSV has no types and goes by how it reads, as before.
+- **Visible change:** yes.
+- **Checked in the dev server** with a made file, and by unit tests.
+- **Confirm on:** nothing more.
+
+### Text files in older encodings
+
+- **Before:** a text file or CSV that was not UTF-8 was always read as Windows-1252, so Russian, Greek, Arabic, Hebrew, Turkish, Japanese, Chinese and Korean files showed as nonsense until an encoding was picked by hand. UTF-16 without its mark was refused as a kind that is not supported. One broken character in a UTF-8 file made all of it nonsense.
+- **Now:** `src/lib/textEncoding.ts` follows the traces each of these leaves in the first 64 KB beyond ASCII. Without a clear one the file is read as Windows-1252, as before. The choice by hand still wins. Central European files (Windows-1250) are not told apart.
+- **Visible change:** yes, for such files.
+- **Checked in the dev server** with five made files, and by unit tests in eleven encodings.
+- **Confirm on:** nothing more.
+
+### Footnotes in OpenDocument text; lists and formulas in books
+
+- **Before:** an `.odt` file's footnotes and endnotes were dropped, both the mark and the note. In a book, the numbers and bullets of a list fell outside the chapter's box and were cut off, and a formula (MathML) was removed.
+- **Now:** a note's mark is raised in the text and the notes follow the text, each beside its mark. Lists in a book are set in, so their numbers show. A formula is written anew from a fixed list of MathML parts, with no attributes, and drawn.
+- **Visible change:** yes.
+- **Checked in the dev server** with made files, and by unit tests.
+- **Confirm on:** a phone with an Android WebView before 109: a book's formula shows as letters in a row.
+
 ## A copy without its hidden details (`improve/everyone-and-small-features`)
 
 - **Before:** the names, places, dates and software names that a PDF, a picture or an Office file carries were shown in Details, and went along whenever the file was shared.

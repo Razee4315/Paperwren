@@ -1563,6 +1563,7 @@ export const tr: Table = {
 	"Save as a text file (.md)": "Metin dosyası (.md) olarak kaydet",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"Bu PDF bozuk veya eksik. Yeniden indirin ya da yeni bir kopya isteyin.",
+	"A drawing here can't be shown.": "Buradaki bir çizim gösterilemiyor.",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"Kopya kaydedilemedi. Başka bir klasör deneyin veya biraz yer açın.",
 	"Couldn't save the picture. Try another folder, or free some space.":

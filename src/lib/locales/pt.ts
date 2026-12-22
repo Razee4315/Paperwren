@@ -1581,6 +1581,8 @@ export const pt: Table = {
 	"Save as a text file (.md)": "Salvar como arquivo de texto (.md)",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"Este PDF está danificado ou incompleto. Baixe-o novamente ou peça uma nova cópia.",
+	"A drawing here can't be shown.":
+		"Há aqui um desenho que não pode ser mostrado.",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"Não foi possível salvar uma cópia. Tente outra pasta ou libere espaço.",
 	"Couldn't save the picture. Try another folder, or free some space.":

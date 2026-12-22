@@ -22,6 +22,8 @@ import {
 	Search,
 } from "lucide-react";
 import {
+	Suspense,
+	lazy,
 	useCallback,
 	useContext,
 	useEffect,
@@ -30,6 +32,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 import "@/styles/office-fonts.css";
 import { PageJump } from "./Dialogs";
 import s from "./Doc.module.css";
@@ -43,7 +46,7 @@ import {
 	shellStyles,
 } from "./Shell";
 import { seedListCounters } from "./docxLists";
-import { renderDocx } from "./docxRender";
+import { type DocxChart, renderDocx } from "./docxRender";
 import { type Heading, HeadingList, readHeadings } from "./headings";
 import {
 	useOfficeDetails,
@@ -68,6 +71,10 @@ import { PaneContext, onShow } from "./pane";
 import { domSpeech } from "./speechSources";
 import type { ViewerProps } from "./types";
 import { useDomFind } from "./useDomFind";
+
+const SlideChart = lazy(() =>
+	import("./SlideChart").then((m) => ({ default: m.SlideChart })),
+);
 
 /** A page is never opened larger than this: on a wide window it sits
  * at a comfortable reading size instead of being stretched to fill it
@@ -151,6 +158,7 @@ export default function DocxView({
 	const [headings, setHeadings] = useState<Heading[]>([]);
 	const [outlineOpen, setOutlineOpen] = useState(false);
 	const [comments, setComments] = useState(false);
+	const [charts, setCharts] = useState<DocxChart[]>([]);
 	const commented = useMemo(() => hasComments(data), [data]);
 	const find = useDomFind(host, scroller);
 
@@ -164,7 +172,7 @@ export default function DocxView({
 		lastSize.current = { w: 0, h: 0 };
 		(async () => {
 			try {
-				await renderDocx(
+				const found = await renderDocx(
 					data,
 					staging,
 					{
@@ -190,6 +198,7 @@ export default function DocxView({
 					...host.current.querySelectorAll<HTMLElement>("section.docx"),
 				];
 				setHeadings(readHeadings(host.current));
+				setCharts(found);
 				setPageCount(count);
 				setStatus("ready");
 			} catch (err) {
@@ -751,6 +760,15 @@ export default function DocxView({
 						style={{ zoom: scale }}
 					>
 						<div ref={host} />
+						{charts.map(({ host: box, chart, w, h }, i) =>
+							createPortal(
+								<Suspense fallback={null}>
+									<SlideChart chart={chart} w={w} h={h} />
+								</Suspense>,
+								box,
+								`chart-${i}`,
+							),
+						)}
 					</div>
 				</div>
 			</div>

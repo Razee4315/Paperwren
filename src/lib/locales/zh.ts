@@ -1448,6 +1448,7 @@ export const zh: Table = {
 	"Save as a text file (.md)": "保存为文本文件 (.md)",
 	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
 		"此 PDF 已损坏或不完整。请重新下载，或向对方要一份新的。",
+	"A drawing here can't be shown.": "此处有一个图形无法显示。",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"无法保存副本。请换一个文件夹，或腾出一些空间。",
 	"Couldn't save the picture. Try another folder, or free some space.":
