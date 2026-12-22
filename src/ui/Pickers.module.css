@@ -22,6 +22,9 @@
 }
 .preview {
 	position: relative;
+	/* The tick's layer counts only inside the picture: without this it
+	 * was drawn over the bar of sections the page scrolls under. */
+	isolation: isolate;
 	width: 100%;
 	aspect-ratio: 3 / 4;
 	border-radius: 12px;

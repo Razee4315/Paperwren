@@ -23,7 +23,9 @@ import { path, attrOf, kid, kids, relId, xmlBool } from "./xml";
 
 import { listNumber } from "./numbering";
 import { type Crop, pictureCrop, pictureEffects } from "./picture";
-import { type Matrix, boxMatrix, multiply } from "./transform";
+import { type Handles, presetName, presetPaths } from "./presets";
+import { type TableStyles, readTableStyles } from "./tableStyles";
+import { type Matrix, inGroup } from "./transform";
 
 export type { Chart };
 
@@ -49,6 +51,9 @@ export interface Para {
 	align: "left" | "center" | "right" | "justify";
 	level: number;
 	bullet?: string;
+	/** The bullet's own colour and size, when not those of the text. */
+	bulletColor?: string;
+	bulletSize?: number; // px
 	indent: number; // px
 	lineHeight?: number; // multiplier
 	linePoints?: number;
@@ -115,7 +120,14 @@ export type SlideElement =
 			imageOpacity?: number;
 			imageFilter?: string;
 			imageCrop?: Crop;
-			line?: { color: string; width: number; dash: boolean };
+			line?: {
+				color: string;
+				width: number;
+				dash: boolean;
+				/** Arrowheads where the line starts and ends. */
+				head?: boolean;
+				tail?: boolean;
+			};
 			radius?: number;
 			/** Freeform outlines (custGeom); replaces the preset `geom`. */
 			paths?: GeomPath[];
@@ -227,6 +239,12 @@ function hslToRgb([h, s, l]: [number, number, number]): [
 	};
 	return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255];
 }
+
+/** sRGB to linear light and back, 0 to 1. */
+const toLight = (c: number) =>
+	c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+const fromLight = (c: number) =>
+	c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
 
 const PRESET: Record<string, string> = {
 	black: "000000",
@@ -414,8 +432,7 @@ class Palette {
 		}
 		let [r, g, b] = hexToRgb(hex);
 		if (c.localName === "scrgbClr") {
-			const srgb = (n: number) =>
-				255 * (n <= 0.0031308 ? 12.92 * n : 1.055 * n ** (1 / 2.4) - 0.055);
+			const srgb = (n: number) => 255 * fromLight(n);
 			[r, g, b] = ["r", "g", "b"].map((n) =>
 				srgb(Math.max(0, Math.min(1, Number(attrOf(c, n) ?? 0) / 100000))),
 			);
@@ -440,14 +457,19 @@ class Palette {
 				hsl[2] =
 					mod.localName === "lumMod" ? hsl[2] * v : Math.min(1, hsl[2] + v);
 				[r, g, b] = hslToRgb(hsl);
-			} else if (mod.localName === "tint") {
-				r = r + (255 - r) * (1 - v);
-				g = g + (255 - g) * (1 - v);
-				b = b + (255 - b) * (1 - v);
-			} else if (mod.localName === "shade") {
-				r *= v;
-				g *= v;
-				b *= v;
+			} else if (mod.localName === "satMod" || mod.localName === "satOff") {
+				const hsl = rgbToHsl([r, g, b]);
+				const sat = mod.localName === "satMod" ? hsl[1] * v : hsl[1] + v;
+				hsl[1] = Math.max(0, Math.min(1, sat));
+				[r, g, b] = hslToRgb(hsl);
+			} else if (mod.localName === "tint" || mod.localName === "shade") {
+				// Mixed with white or black as light, not as stored values:
+				// Office's own greys (a "75% tint" of black is #898989) come out
+				// far too dark otherwise.
+				const white = mod.localName === "tint" ? 1 - v : 0;
+				[r, g, b] = [r, g, b].map(
+					(c) => 255 * fromLight(toLight(c / 255) * v + white),
+				);
 			}
 		}
 		alpha = Math.max(0, Math.min(1, alpha));
@@ -623,6 +645,9 @@ interface Level {
 	rtl?: boolean;
 	bullet?: string | null;
 	numbering?: { scheme: string; start?: number } | null;
+	bulletColor?: string;
+	/** Of the text's size. */
+	bulletScale?: number;
 	baseline?: number;
 	tracking?: number;
 	caps?: string;
@@ -634,9 +659,16 @@ interface Level {
 	lineHeight?: number;
 	spaceBefore?: number;
 	spaceAfter?: number;
+	/** Spacing given in lines rather than points. */
+	linesBefore?: number;
+	linesAfter?: number;
 }
 
 type LevelStyles = Level[]; // index 0..8
+
+/** A share of one, written "90000" or, in strict files, "90%". */
+const percent = (value: string) =>
+	value.endsWith("%") ? Number.parseFloat(value) / 100 : Number(value) / 100000;
 
 function readLevel(pPr: Element | null, pal: Palette, fonts: Fonts): Level {
 	if (!pPr) return {};
@@ -684,13 +716,33 @@ function readLevel(pPr: Element | null, pal: Palette, fonts: Fonts): Level {
 	}
 	const lnPct = attrOf(path(pPr, "lnSpc", "spcPct"), "val");
 	if (lnPct !== null) {
-		out.lineHeight = Number(lnPct) / 100000;
+		out.lineHeight = percent(lnPct);
 		out.linePoints = undefined;
 	}
-	const before = attrOf(path(pPr, "spcBef", "spcPts"), "val");
-	if (before) out.spaceBefore = (Number(before) / 100) * (4 / 3);
-	const after = attrOf(path(pPr, "spcAft", "spcPts"), "val");
-	if (after) out.spaceAfter = (Number(after) / 100) * (4 / 3);
+	// In points, or in lines of the text (the usual form in older
+	// templates). Either replaces the other when inherited.
+	const gap = (name: string) => {
+		const points = attrOf(path(pPr, name, "spcPts"), "val");
+		if (points) return { px: (Number(points) / 100) * (4 / 3) };
+		const lines = attrOf(path(pPr, name, "spcPct"), "val");
+		return lines ? { lines: percent(lines) } : null;
+	};
+	const before = gap("spcBef");
+	if (before) {
+		out.spaceBefore = before.px;
+		out.linesBefore = before.lines;
+	}
+	const after = gap("spcAft");
+	if (after) {
+		out.spaceAfter = after.px;
+		out.linesAfter = after.lines;
+	}
+	if (kid(pPr, "buClrTx")) out.bulletColor = undefined;
+	const bulletColor = pal.resolve(kid(pPr, "buClr"));
+	if (bulletColor) out.bulletColor = bulletColor;
+	if (kid(pPr, "buSzTx")) out.bulletScale = undefined;
+	const bulletScale = attrOf(kid(pPr, "buSzPct"), "val");
+	if (bulletScale) out.bulletScale = percent(bulletScale);
 	Object.assign(out, readRun(kid(pPr, "defRPr"), pal, fonts));
 	return out;
 }
@@ -761,19 +813,39 @@ function placeholderOf(sp: Element): Ph | null {
 	return { type: attrOf(ph, "type") ?? "body", idx: attrOf(ph, "idx") };
 }
 
-function findPlaceholder(tree: Element | null, ph: Ph): Element | null {
-	if (!tree) return null;
-	const candidates = kids(tree).filter((e) => e.localName === "sp");
-	const norm = (t: string) =>
-		t === "ctrTitle" ? "title" : t === "subTitle" || t === "obj" ? "body" : t;
+/** The master's own kinds of placeholder. Every other kind (a picture,
+ * a chart, a subtitle, plain content) follows its body text. */
+const masterKind = (type: string) =>
+	type === "title" || type === "ctrTitle"
+		? "title"
+		: ["dt", "ftr", "sldNum", "hdr"].includes(type)
+			? type
+			: "body";
+
+const placeholders = (tree: Element | null) =>
+	kids(tree).filter((e) => e.localName === "sp");
+
+/** The layout's placeholder a slide's one was made from: the same
+ * number, else the same kind. */
+function layoutPlaceholder(tree: Element | null, ph: Ph): Element | null {
+	const candidates = placeholders(tree);
 	if (ph.idx !== null) {
 		const byIdx = candidates.find((sp) => placeholderOf(sp)?.idx === ph.idx);
 		if (byIdx) return byIdx;
 	}
+	return masterPlaceholder(tree, ph.type);
+}
+
+/** The master's placeholder of a kind. Never by number: a master numbers
+ * its date, footer and page number 2, 3 and 4, and a layout numbers its
+ * second to fourth pieces of content the same. Matched by number, the
+ * right-hand column took the look and the side of the footer. */
+function masterPlaceholder(tree: Element | null, type: string): Element | null {
 	return (
-		candidates.find(
-			(sp) => norm(placeholderOf(sp)?.type ?? "") === norm(ph.type),
-		) ?? null
+		placeholders(tree).find((sp) => {
+			const own = placeholderOf(sp);
+			return !!own && masterKind(own.type) === masterKind(type);
+		}) ?? null
 	);
 }
 
@@ -869,6 +941,7 @@ interface Context {
 	layoutTree: Element | null;
 	masterTree: Element | null;
 	masterStyles: { title: LevelStyles; body: LevelStyles; other: LevelStyles };
+	tableStyles: TableStyles;
 	formatScheme?: Element | null;
 	layoutPart?: string;
 	masterPart?: string;
@@ -881,11 +954,10 @@ interface Context {
 	map: (b: Box) => Box;
 }
 
-function styleCategory(ph: Ph | null): "title" | "body" | "other" {
-	if (!ph) return "other";
-	if (ph.type === "title" || ph.type === "ctrTitle") return "title";
-	if (["body", "subTitle", "obj"].includes(ph.type)) return "body";
-	return "other";
+function styleCategory(kind: string | null): "title" | "body" | "other" {
+	if (!kind) return "other";
+	const own = masterKind(kind);
+	return own === "title" || own === "body" ? own : "other";
 }
 
 function readTextBody(
@@ -919,15 +991,17 @@ function readTextBody(
 		.find(Boolean);
 	const fontScale = Math.max(
 		0.01,
-		Math.min(1, Number(attrOf(autofit, "fontScale") ?? 100000) / 100000),
+		Math.min(1, percent(attrOf(autofit, "fontScale") ?? "100000")),
 	);
+	// Text shrunk to fit its box has its lines moved closer as well.
+	const tighter = percent(attrOf(autofit, "lnSpcReduction") ?? "0");
 	const layers = [
 		...inherited,
 		readList(kid(txBody, "lstStyle"), ctx.pal, ctx.fonts),
 	];
 
 	const counters = new Map<number, { scheme: string; value: number }>();
-	const paras: Para[] = kids(txBody, "p").map((p) => {
+	const paras: Para[] = kids(txBody, "p").map((p, index) => {
 		const pPr = kid(p, "pPr");
 		const level = Number(attrOf(pPr, "lvl") ?? 0);
 		const merged: Level = {};
@@ -977,6 +1051,9 @@ function readTextBody(
 			bullet = listNumber(value, numbering.scheme);
 		} else if (!merged.numbering) counters.delete(level);
 		const endSize = readRun(kid(p, "endParaRPr"), ctx.pal, ctx.fonts).size;
+		const textSize = runs[0]?.size ?? baseSize;
+		const lines = (count: number | undefined) =>
+			count === undefined ? 0 : count * textSize * 1.2;
 		// A flag on the paragraph itself is final. A template's blanket
 		// "left-to-right, left-aligned" is not: there the text decides,
 		// so Urdu or Arabic typed into an English template still reads
@@ -994,12 +1071,22 @@ function readTextBody(
 			align,
 			level,
 			bullet,
+			bulletColor: merged.bulletColor,
+			bulletSize: merged.bulletScale
+				? textSize * merged.bulletScale
+				: undefined,
 			indent: merged.indent ?? 0,
-			lineHeight: merged.lineHeight,
+			lineHeight: tighter
+				? Math.max(0.1, (merged.lineHeight ?? 1) - tighter)
+				: merged.lineHeight,
 			linePoints: merged.linePoints,
 			hanging: merged.hanging,
-			spaceBefore: merged.spaceBefore ?? 0,
-			spaceAfter: merged.spaceAfter ?? 0,
+			// The gap above the first paragraph is not kept: the text starts
+			// at the top of its box.
+			spaceBefore: index
+				? (merged.spaceBefore ?? lines(merged.linesBefore))
+				: 0,
+			spaceAfter: merged.spaceAfter ?? lines(merged.linesAfter),
 			endSize: (endSize ?? baseSize / fontScale) * fontScale,
 		};
 	});
@@ -1037,6 +1124,14 @@ function runFrom(style: Level, size: number): Run {
 		color: style.color ?? "rgb(0, 0, 0)",
 		font: style.font,
 	};
+}
+
+/** A fill on its own, held the way `Palette.fill` reads one. */
+function asProps(fill: Element | null): Element | null {
+	if (!fill) return null;
+	const props = fill.ownerDocument.createElement("props");
+	props.appendChild(fill);
+	return props;
 }
 
 /** Expand a theme style matrix entry without discarding its geometry/effects. */
@@ -1095,8 +1190,10 @@ function readShape(
 ) {
 	const ph = placeholderOf(sp);
 	if (inheritOnly && ph) return; // layout/master placeholders are templates, not content
-	const layoutPh = ph ? findPlaceholder(ctx.layoutTree, ph) : null;
-	const masterPh = ph ? findPlaceholder(ctx.masterTree, ph) : null;
+	const layoutPh = ph ? layoutPlaceholder(ctx.layoutTree, ph) : null;
+	// A slide often gives only the number; the layout knows the kind.
+	const kind = ph && (placeholderOf(layoutPh ?? sp)?.type ?? ph.type);
+	const masterPh = kind ? masterPlaceholder(ctx.masterTree, kind) : null;
 	const ownProps = kid(sp, "spPr");
 	let fillRels = ctx.rels;
 	const spPr = (
@@ -1133,7 +1230,7 @@ function readShape(
 		readXfrm(path(masterPh, "spPr", "xfrm"));
 	if (!box) return;
 
-	const category = styleCategory(ph);
+	const category = styleCategory(kind);
 	const inheritedLists = [
 		ctx.masterStyles[category],
 		readList(path(masterPh, "txBody", "lstStyle"), ctx.pal, ctx.fonts),
@@ -1182,10 +1279,24 @@ function readShape(
 			? null
 			: (ctx.pal.resolve(kid(ln, "solidFill")) ?? styleLine);
 	const lnW = ln ? px(attrOf(ln, "w") ?? "12700") : 0.75;
-	const geom = attrOf(kid(spPr, "prstGeom"), "prst") ?? "rect";
-	const paths = readPaths(kid(spPr, "custGeom"), box);
-	const adj = attrOf(path(spPr, "prstGeom", "avLst", "gd"), "fmla");
+	const geom = presetName(attrOf(kid(spPr, "prstGeom"), "prst") ?? "rect");
+	const handles: Handles = {};
+	for (const gd of kids(path(spPr, "prstGeom", "avLst"), "gd")) {
+		const value = Number(attrOf(gd, "fmla")?.split(" ")[1]);
+		if (Number.isFinite(value)) handles[attrOf(gd, "name") ?? ""] = value;
+	}
 	const mapped = ctx.map(box);
+	const paths = kid(spPr, "custGeom")
+		? readPaths(kid(spPr, "custGeom"), box)
+		: (presetPaths(geom, mapped.w, mapped.h, handles) ?? []).map((p) => ({
+				...p,
+				w: Math.max(1, mapped.w),
+				h: Math.max(1, mapped.h),
+			}));
+	const arrow = (end: string) => {
+		const type = attrOf(kid(ln, end), "type");
+		return (type && type !== "none") || undefined;
+	};
 	const blip = relId(path(spPr, "blipFill", "blip"), "embed");
 	const blipRel = blip ? fillRels.get(blip) : undefined;
 
@@ -1218,12 +1329,14 @@ function readShape(
 						dash:
 							!!path(ln, "prstDash") &&
 							attrOf(path(ln, "prstDash"), "val") !== "solid",
+						head: arrow("headEnd"),
+						tail: arrow("tailEnd"),
 					}
 				: undefined,
 		radius:
 			geom === "roundRect"
 				? Math.min(mapped.w, mapped.h) *
-					(adj ? Number(adj.split(" ")[1]) / 100000 : 0.1667)
+					Math.max(0, Math.min(0.5, (handles.adj ?? 16667) / 100000))
 				: undefined,
 		imageOpacity: pictureEffects(kid(spPr, "blipFill")).opacity,
 		imageFilter: pictureEffects(kid(spPr, "blipFill")).imageFilter,
@@ -1354,13 +1467,28 @@ function readFrame(frame: Element, ctx: Context, out: SlideElement[]) {
 	const cols = kids(kid(tbl, "tblGrid"), "gridCol").map((c) =>
 		px(attrOf(c, "w")),
 	);
-	const rows = kids(tbl, "tr").map((tr) => ({
+	const tblPr = kid(tbl, "tblPr");
+	const trs = kids(tbl, "tr");
+	const rows = trs.map((tr, ri) => ({
 		h: px(attrOf(tr, "h")),
-		cells: kids(tr, "tc").map((tc) => {
+		cells: kids(tr, "tc").map((tc, ci) => {
+			// What the table's style gives a cell in this place.
+			const look = ctx.tableStyles.cell(
+				tblPr,
+				ri,
+				ci,
+				trs.length,
+				Math.max(cols.length, 1),
+			);
+			const cellText: Level = {};
+			if (look.bold) cellText.bold = true;
+			if (look.italic) cellText.italic = true;
+			const inkColor = ctx.pal.resolve(look.ink);
+			if (inkColor) cellText.color = inkColor;
 			const text = readTextBody(
 				kid(tc, "txBody"),
 				ctx,
-				[ctx.masterStyles.other],
+				[ctx.masterStyles.other, Array(9).fill(cellText)],
 				[],
 			) ?? {
 				paras: [],
@@ -1370,7 +1498,13 @@ function readFrame(frame: Element, ctx: Context, out: SlideElement[]) {
 				vertical: false,
 			};
 			const tcPr = kid(tc, "tcPr");
-			const fill = ctx.pal.fill(tcPr);
+			const ownFill = ctx.pal.fill(tcPr);
+			const fill =
+				ownFill === undefined
+					? ctx.pal.fill(
+							look.fillRef ? asProps(themeStyle(look.fillRef, ctx)) : look.fill,
+						)
+					: ownFill;
 			text.insets = ["marL", "marT", "marR", "marB"].map((n, i) =>
 				tcPr?.hasAttribute(n) ? px(attrOf(tcPr, n)) : text.insets[i],
 			) as [number, number, number, number];
@@ -1378,8 +1512,11 @@ function readFrame(frame: Element, ctx: Context, out: SlideElement[]) {
 			if (anchor)
 				text.anchor =
 					anchor === "ctr" ? "middle" : anchor === "b" ? "bottom" : "top";
-			const border = (name: string) => {
-				const line = kid(tcPr, name);
+			const border = (name: string, side: keyof typeof look.lines) => {
+				const styled = look.lines[side];
+				const line =
+					kid(tcPr, name) ??
+					(styled?.localName === "lnRef" ? themeStyle(styled, ctx) : styled);
 				if (!line || kid(line, "noFill")) return "none";
 				const color = ctx.pal.resolve(kid(line, "solidFill")) ?? "#000000";
 				const width = px(attrOf(line, "w") ?? "12700");
@@ -1387,10 +1524,10 @@ function readFrame(frame: Element, ctx: Context, out: SlideElement[]) {
 				return `${width}px ${dash && dash !== "solid" ? "dashed" : "solid"} ${color}`;
 			};
 			const borders = {
-				top: border("lnT"),
-				right: border("lnR"),
-				bottom: border("lnB"),
-				left: border("lnL"),
+				top: border("lnT", "top"),
+				right: border("lnR", "right"),
+				bottom: border("lnB", "bottom"),
+				left: border("lnL", "left"),
 			};
 			return {
 				text,
@@ -1402,7 +1539,7 @@ function readFrame(frame: Element, ctx: Context, out: SlideElement[]) {
 			};
 		}),
 	}));
-	const tableRtl = attrOf(kid(tbl, "tblPr"), "rtl");
+	const tableRtl = attrOf(tblPr, "rtl");
 	out.push({
 		kind: "table",
 		...ctx.map(box),
@@ -1440,31 +1577,19 @@ function readTree(
 					readTree(el, { ...ctx, depth: ctx.depth + 1 }, out, inheritOnly);
 					break;
 				}
-				const cx = px(attrOf(chOff, "x"));
-				const cy = px(attrOf(chOff, "y"));
-				const sx = outer.w / (px(attrOf(chExt, "cx")) || outer.w || 1);
-				const sy = outer.h / (px(attrOf(chExt, "cy")) || outer.h || 1);
+				const inner = {
+					x: px(attrOf(chOff, "x")),
+					y: px(attrOf(chOff, "y")),
+					w: px(attrOf(chExt, "cx")) || outer.w || 1,
+					h: px(attrOf(chExt, "cy")) || outer.h || 1,
+				};
 				const parent = ctx.map;
 				readTree(
 					el,
 					{
 						...ctx,
 						depth: ctx.depth + 1,
-						map: (b) =>
-							parent({
-								...b,
-								matrix: multiply(
-									multiply(boxMatrix(outer), [
-										sx,
-										0,
-										0,
-										sy,
-										-cx * sx,
-										-cy * sy,
-									]),
-									boxMatrix(b),
-								),
-							}),
+						map: (b) => parent(inGroup(outer, inner, b)),
 					},
 					out,
 					inheritOnly,
@@ -1510,11 +1635,7 @@ function background(cSld: Element | null, ctx: Context): string | undefined {
 	}
 	const ref = kid(bg, "bgRef");
 	const entry = themeStyle(ref, ctx);
-	if (entry) {
-		const props = entry.ownerDocument.createElement("props");
-		props.appendChild(entry);
-		return ctx.pal.fill(props) ?? undefined;
-	}
+	if (entry) return ctx.pal.fill(asProps(entry)) ?? undefined;
 	return ref ? ctx.pal.resolve(ref) : undefined;
 }
 
@@ -1576,6 +1697,10 @@ function* readDeck(bytes: Uint8Array): Generator<undefined, Presentation> {
 	const width = px(attrOf(size, "cx")) || 960;
 	const height = px(attrOf(size, "cy")) || 540;
 	const presRels = pkg.rels("ppt/presentation.xml");
+	const defaultText = kid(root, "defaultTextStyle");
+	const tableStyles = readTableStyles(
+		pkg.xml("ppt/tableStyles.xml")?.documentElement ?? null,
+	);
 	const slideParts = kids(kid(root, "sldIdLst"), "sldId")
 		.map((s) => presRels.get(relId(s, "id") ?? "")?.target)
 		.filter((t): t is string => !!t);
@@ -1652,7 +1777,13 @@ function* readDeck(bytes: Uint8Array): Generator<undefined, Presentation> {
 		const masterStyles = {
 			title: readList(kid(txStyles, "titleStyle"), pal, master.fonts),
 			body: readList(kid(txStyles, "bodyStyle"), pal, master.fonts),
-			other: readList(kid(txStyles, "otherStyle"), pal, master.fonts),
+			// Text outside the placeholders follows the deck's own default;
+			// PowerPoint passes over the master's "other" style when it has one.
+			other: readList(
+				kids(defaultText).length ? defaultText : kid(txStyles, "otherStyle"),
+				pal,
+				master.fonts,
+			),
 		};
 		const slideRoot = slideDoc.documentElement;
 		const layoutRoot = layoutDoc?.documentElement ?? null;
@@ -1665,6 +1796,7 @@ function* readDeck(bytes: Uint8Array): Generator<undefined, Presentation> {
 			layoutTree,
 			masterTree,
 			masterStyles,
+			tableStyles,
 			formatScheme: master.formatScheme,
 			layoutPart,
 			masterPart,

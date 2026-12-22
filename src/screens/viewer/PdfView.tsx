@@ -142,6 +142,7 @@ import {
 } from "./Shell";
 import { TurnArrows } from "./TurnArrows";
 import { useZoom } from "./hooks";
+import { PageCopies } from "./pageCopies";
 import { PageViewIcon, PageViewSheet } from "./paged";
 import { PaneContext, onShow } from "./pane";
 import { canCrop, cropPages, whole } from "./pdfCrop";
@@ -644,6 +645,8 @@ export default function PdfView({
 	const keepPictures = useRef<(view: DrawnPage) => void>(() => {});
 	/** Draw the reader's marks on a page. */
 	const paintPage = useRef<(view: DrawnPage) => void>(() => {});
+	/** Small copies of the pages, shown until a page is drawn (phones). */
+	const copies = useRef<PageCopies | null>(null);
 	/** The pictures of a page, read once. */
 	const boxesOf = useRef<(view: DrawnPage) => Promise<Box[]>>(() =>
 		Promise.resolve([]),
@@ -1076,6 +1079,35 @@ export default function PdfView({
 							if (!isDesktop && !cancelled) page.cleanup();
 						});
 				};
+				if (!isDesktop)
+					copies.current = new PageCopies(doc, {
+						viewOf: (n) => v.getPageView(n - 1) as DrawnPage | undefined,
+						current: () => v.currentPageNumber,
+						rotation: () => v.pagesRotation,
+						layers: () => v.optionalContentConfigPromise,
+						busy: () => {
+							const ext = v as unknown as MobileCacheViewer;
+							for (const id of ext._getVisiblePages?.().ids ?? []) {
+								const view = v.getPageView(id - 1) as DrawnPage | undefined;
+								if (view?.renderingState !== RENDERED) return true;
+							}
+							for (const view of ext.getCachedPageViews?.() ?? [])
+								if (![UNDRAWN, RENDERED].includes(view.renderingState))
+									return true;
+							return false;
+						},
+						keepsColours: async (page) => {
+							if (!tintedRef.current) return false;
+							const [x0, y0, x1, y1] = page.view;
+							const boxes = await findPictures(page, pdfjs.OPS);
+							const covered = boxes.reduce(
+								(sum, [ax, ay, bx, by]) =>
+									sum + Math.abs((bx - ax) * (by - ay)),
+								0,
+							);
+							return covered > Math.abs((x1 - x0) * (y1 - y0)) / 2;
+						},
+					});
 				// On phones, pdf.js's default 10-page cache holds up to 10 full
 				// canvases and decoded bitmaps at once, exhausting Android WebView
 				// memory and clogging the worker with offscreen renders during fast
@@ -1121,6 +1153,7 @@ export default function PdfView({
 					window.innerHeight === lastWinSize.current.h;
 				// pdf.js clears a page's own layers before it draws it again.
 				eventBus.on("pagerender", (e: { source: DrawnPage }) => {
+					copies.current?.drawing(e.source);
 					paintPage.current(e.source);
 					trimMobilePages();
 				});
@@ -1137,6 +1170,7 @@ export default function PdfView({
 							e.source.pdfPage?.cleanup();
 						}
 						paintPage.current(e.source);
+						if (!e.cssTransform) copies.current?.drawn(e.source);
 						trimMobilePages();
 					},
 				);
@@ -1157,9 +1191,10 @@ export default function PdfView({
 						}
 					},
 				);
-				eventBus.on("rotationchanging", (e: { pagesRotation: number }) =>
-					setRotation(e.pagesRotation),
-				);
+				eventBus.on("rotationchanging", (e: { pagesRotation: number }) => {
+					copies.current?.clear();
+					setRotation(e.pagesRotation);
+				});
 				eventBus.on(
 					"scalechanging",
 					(e: { scale: number; presetValue?: string }) => {
@@ -1211,6 +1246,7 @@ export default function PdfView({
 					}) => {
 						const loc = e.location;
 						const sizeSteady = isSizeSteady();
+						copies.current?.moved();
 						if (loc) {
 							here.current = {
 								page: loc.pageNumber,
@@ -1268,6 +1304,7 @@ export default function PdfView({
 
 				relayout.current = (scale) => {
 					pictures.clear();
+					copies.current?.clear();
 					relaidAt.current = {
 						page: v.currentPageNumber,
 						scale: scale ?? v.currentScaleValue,
@@ -1309,6 +1346,8 @@ export default function PdfView({
 					// Left within the pause after the last scroll: that place counts.
 					savePlace();
 					pageLabels.current = null;
+					copies.current?.end();
+					copies.current = null;
 					v.cleanup();
 					// Letting go of the document is what takes the viewer's own
 					// listeners off the page: its "copy" listener on `document`, and
@@ -1782,6 +1821,9 @@ export default function PdfView({
 	// Pages already drawn when the paper takes a colour get their
 	// pictures back now; the rest as they are drawn.
 	const tinted = tintedRef.current;
+	const paperColour = resolvePageColor(settings.pageColor, theme);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the copies were made for the last paper
+	useEffect(() => copies.current?.clear(), [paperColour]);
 	useEffect(() => {
 		const v = pdfViewer.current;
 		if (!tinted || !v) return;
@@ -3010,6 +3052,7 @@ export default function PdfView({
 		const config = layerConfig.current;
 		if (!v || !config) return;
 		config.setVisibility(layer.id, !layer.visible);
+		copies.current?.clear();
 		// Handing the config back makes pdf.js draw the pages again.
 		v.optionalContentConfigPromise = Promise.resolve(
 			config as unknown as NonNullable<
