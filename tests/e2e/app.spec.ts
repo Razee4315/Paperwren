@@ -70,8 +70,9 @@ test("Home shows the last file at once, on a small phone and on its side", async
 		{ width: 812, height: 375 },
 	]) {
 		await page.setViewportSize(size);
+		// Not 1: the browser rounds the list's clip by part of a pixel.
 		await expect(page.getByTestId("recent").first()).toBeInViewport({
-			ratio: 1,
+			ratio: 0.98,
 		});
 		await expect(page.getByTestId("home-tool-sign")).toBeInViewport();
 	}
