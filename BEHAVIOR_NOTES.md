@@ -1073,7 +1073,7 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 - **Text size of the phone:** Android enlarges all text by the system's Font size setting. A slide's boxes do not grow with it, so its text ran out of them. `src/lib/textZoom.ts` measures that factor and slide text is divided by it. Menus still follow the setting.
 - **Visible change:** yes, most decks look closer to PowerPoint.
 - **Not covered:** numbered lists in a .ppt show bullets, and gradients and shadows in a .ppt are flat. Less common shapes (cloud, action buttons, outlines with arcs in a .ppt) are still boxes or ovals.
-- **Confirm on:** phone, with the system Font size at its largest: open a .pptx and a .ppt with columns, a table and a group. The text size step was checked only by faking the measurement in Chrome.
+- **Confirm on:** phone, with the system Font size at its largest: open a .pptx and a .ppt with columns, a table and a group. Checked on Android emulators (API 31 and 34) with the text size at 1.3: a slide's words keep their size.
 
 ### Bold in Office files
 
@@ -1096,7 +1096,7 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 - **Before:** pdf.js read every JPEG itself, in JavaScript, at full size. A page photographed at 12 MP kept its worker busy for seconds, and pages the reader had scrolled past waited in line before the one on show. The browser's decoder had been turned off because it obeyed a photo's EXIF turn (#80).
 - **Now:** in the viewer on a phone, the browser's decoder is used through `src/lib/scanDecoder.ts`. It leaves the EXIF part out, asks for the picture at a smaller size, and reads one at a time. What it cannot read goes to pdf.js's decoder as before. Two lines of pdf.js's worker are changed while it is built (`vite.config.ts`); the build stops if a new pdf.js no longer has them. Desktop and the PDF tools are not affected.
 - **Visible change:** yes. Scans open and scroll much faster. Numbers are in PERFORMANCE.md section 6.
-- **Confirm on:** phone: a CamScanner file of 100 MB, a grey scan, and a page that is a phone photo taken sideways (it must stand as in other readers). A WebView older than version 94 has no such decoder and is as slow as before.
+- **Confirm on:** phone: a CamScanner file of 100 MB, a grey scan, and a page that is a phone photo taken sideways (it must stand as in other readers; checked on emulators, API 31 and 34). A WebView older than version 94 has no such decoder and is as slow as before.
 
 ### A small copy shows until the page is sharp
 

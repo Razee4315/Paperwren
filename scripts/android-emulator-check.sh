@@ -109,33 +109,6 @@ adb shell settings put system user_rotation 0
 sleep 3
 shot 04-portrait-again
 
-echo "== A photographed page, and slides with large system text"
-# hand_over <file name> <type>: as another app does.
-hand_over() {
-	local id
-	id=$(adb shell "content query --uri content://media/external/file --projection _id --where \"_display_name='$1'\"" | tr -d '\r' | sed -nE 's/.*_id=([0-9]+).*/\1/p' | tail -1)
-	[ -n "$id" ] || return 1
-	adb shell "su shell am start -W -a android.intent.action.VIEW -t $2 -d content://media/external/file/$id --grant-read-uri-permission -n $PKG/.MainActivity" | grep -E 'Status|Error'
-	sleep 12
-}
-adb push fixtures/viewer-regressions/photo-page.pdf /sdcard/Download/photo-page.pdf >/dev/null
-adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
-sleep 3
-# The page is a photo with an EXIF turn, which a PDF ignores: look at the
-# picture, no words tell which way up it is.
-if hand_over photo-page.pdf application/pdf; then shot 04a-photo-page; else echo "::warning::the photographed page was not opened"; fi
-# The words of a slide keep to their boxes whatever the system's text size.
-adb shell settings put system font_scale 1.3
-sleep 4
-if hand_over sample.pptx application/vnd.openxmlformats-officedocument.presentationml.presentation; then
-	shot 04b-slides-large-text
-	if in_front; then pass "slides open with large system text"; else fail "slides with large system text closed the app"; fi
-else
-	echo "::warning::the slides were not opened"
-fi
-adb shell settings put system font_scale 1.0
-sleep 4
-
 echo "== A dead page is built again"
 BEFORE=$(app_pid)
 R=$(renderer)
@@ -170,6 +143,34 @@ if [ -n "$R" ]; then
 else
 	echo "::warning::no renderer process found; the dead page was not checked"
 fi
+
+# Last: a new text size starts the screen again, and the WebView it leaves
+# behind makes one dead renderer count as several in the step above.
+echo "== A photographed page, and slides with large system text"
+# hand_over <file name> <type>: as another app does.
+hand_over() {
+	local id
+	id=$(adb shell "content query --uri content://media/external/file --projection _id --where \"_display_name='$1'\"" | tr -d '\r' | sed -nE 's/.*_id=([0-9]+).*/\1/p' | tail -1)
+	[ -n "$id" ] || return 1
+	adb shell "su shell am start -W -a android.intent.action.VIEW -t $2 -d content://media/external/file/$id --grant-read-uri-permission -n $PKG/.MainActivity" | grep -E 'Status|Error'
+	sleep 12
+}
+adb push fixtures/viewer-regressions/photo-page.pdf /sdcard/Download/photo-page.pdf >/dev/null
+adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
+sleep 3
+# The page is a photo with an EXIF turn, which a PDF ignores: look at the
+# picture, no words tell which way up it is.
+if hand_over photo-page.pdf application/pdf; then shot 08-photo-page; else echo "::warning::the photographed page was not opened"; fi
+# The words of a slide keep to their boxes whatever the system's text size.
+adb shell settings put system font_scale 1.3
+sleep 4
+if hand_over sample.pptx application/vnd.openxmlformats-officedocument.presentationml.presentation; then
+	shot 09-slides-large-text
+	if in_front; then pass "slides open with large system text"; else fail "slides with large system text closed the app"; fi
+else
+	echo "::warning::the slides were not opened"
+fi
+adb shell settings put system font_scale 1.0
 
 adb logcat -d >"$OUT/logcat.txt"
 # A crash the walk did not cause itself.
