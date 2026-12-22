@@ -118,7 +118,8 @@ import { url } from "../data/site";
    if (inView && !held && !document.hidden) video.play().catch(() => { video.muted = true; video.play().catch(sync); });
    else video.pause();
   };
-  new IntersectionObserver(([e]) => { inView = !!e && e.intersectionRatio >= .4; update(); }, { threshold: [0, .4] }).observe(frame);
+  // It peeks onto a phone's first screen: until it is asked for, more of it has to show.
+  new IntersectionObserver(([e]) => { inView = !!e && e.intersectionRatio >= (video.src ? .4 : .8); update(); }, { threshold: [0, .4, .8] }).observe(frame);
   document.addEventListener("visibilitychange", update);
   play.addEventListener("click", () => { held = !video.paused; if (held) video.pause(); else { inView = true; update(); } });
   sound.addEventListener("click", () => { video.muted = !video.muted; if (!video.muted && video.paused) { held = false; update(); } sync(); });
