@@ -1654,8 +1654,9 @@
 	padding: 6px var(--panel-pad);
 	background: var(--surface);
 }
-/* Its word starts where the words around the row do. */
-.actions > [data-select] {
+/* Its word starts where the words around the row do. (Named twice, to come
+ * before a computer's own button padding.) */
+.actions > button[data-select][data-select] {
 	min-width: 0;
 	padding-inline: 12px;
 	margin-inline-start: -12px;
@@ -1670,7 +1671,7 @@
 		padding-inline: 6px;
 		font-size: 14px;
 	}
-	.actions > [data-select] {
+	.actions > button[data-select][data-select] {
 		padding-inline: calc(var(--panel-pad) - 8px);
 		margin-inline-start: 0;
 	}
