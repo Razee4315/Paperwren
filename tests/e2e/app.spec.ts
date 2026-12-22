@@ -172,7 +172,8 @@ test("closing find gives the focus back to the Find button", async ({
 	]) {
 		await openFixture(page, fixture);
 		const button = page.getByTestId(id);
-		await expect(button).toBeVisible({ timeout: 20_000 });
+		// It shows, disabled, while the document is still being read.
+		await expect(button).toBeEnabled({ timeout: 20_000 });
 		// Esc closes the bar; the focus is not dropped on the page body.
 		await button.focus();
 		await page.keyboard.press("Enter");
@@ -721,6 +722,9 @@ test.describe("where the reader stopped (#139)", () => {
 		await boot(page);
 		await deliver(page, "content://files/4", longPdf(40), true);
 		await on(page, 1);
+		// The bars that come in with a document resize it first; a scroll
+		// inside that moment is not taken for the reader's.
+		await page.waitForTimeout(600);
 		await goTo(page, 25);
 		await on(page, 25);
 		await leave(page);
