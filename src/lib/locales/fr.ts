@@ -182,7 +182,6 @@ export const fr: Table = {
 	"Provided by another app": "Fourni par une autre application",
 	"This browser": "Ce navigateur",
 	Name: "Nom",
-	Type: "Type",
 	Size: "Taille",
 	Unknown: "Inconnue",
 	Location: "Emplacement",
@@ -783,10 +782,6 @@ export const fr: Table = {
 	"Start with your pictures": "Commencez avec vos images",
 	"Choose a file from your device to get started.":
 		"Choisissez un fichier sur votre appareil pour commencer.",
-	"{tool}: select a spot on the page to place it.":
-		"{tool} : choisissez un endroit sur la page pour le placer.",
-	"Choose Text or Signature above, then select a spot on the page.":
-		"Choisissez Texte ou Signature ci-dessus, puis un endroit sur la page.",
 	"Changes ready to save": "Modifications prêtes à enregistrer",
 	"Add your details to get started": "Ajoutez vos informations pour commencer",
 	"All tools": "Tous les outils",
@@ -894,18 +889,12 @@ export const fr: Table = {
 	Colour: "Couleur",
 	"Colour {n}": "Couleur {n}",
 	Thickness: "Épaisseur",
-	"Write with a finger, stylus or mouse. Two fingers scroll.":
-		"Écrivez avec un doigt, un stylet ou la souris. Deux doigts pour faire défiler.",
-	"Colour over anything on the page. Two fingers scroll.":
-		"Coloriez par-dessus n'importe quoi sur la page. Deux doigts pour faire défiler.",
 	"Drag across the words to highlight them.":
 		"Faites glisser sur les mots pour les surligner.",
 	"Drag across the words to underline them.":
 		"Faites glisser sur les mots pour les souligner.",
 	"Drag across the words to strike them out.":
 		"Faites glisser sur les mots pour les barrer.",
-	"Tap the page where the note belongs.":
-		"Touchez la page à l'endroit où placer la note.",
 	"Tap or drag over a mark to remove it.":
 		"Touchez ou faites glisser sur une marque pour la retirer.",
 	Notes: "Notes",
@@ -976,8 +965,6 @@ export const fr: Table = {
 	Darker: "Plus foncé",
 	"Enter a length above zero.": "Saisissez une longueur supérieure à zéro.",
 	Measure: "Mesurer",
-	"Scroll and zoom the pages. Tap a note or a text box to change it.":
-		"Faites défiler et zoomez sur les pages. Touchez une note ou une zone de texte pour la modifier.",
 	"Tap the page where the text goes.":
 		"Touchez la page à l'endroit où placer le texte.",
 	"Drag along something whose real length you know.":
@@ -1449,7 +1436,6 @@ export const fr: Table = {
 	"Search your signatures": "Rechercher dans vos signatures",
 	"Search your initials": "Rechercher dans vos initiales",
 	"Search your stamps": "Rechercher dans vos tampons",
-	"Name (optional)": "Nom (facultatif)",
 	Handwriting: "Écriture",
 	Plain: "Standard",
 	"Neat print": "Écriture soignée",
@@ -1661,7 +1647,6 @@ export const fr: Table = {
 		"{n} tampons sont enregistrés, le maximum possible. Supprimez-en un dans la liste pour en enregistrer un autre.",
 	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
 		"Paperwren garde sa propre copie des fichiers que vous ouvrez, pour pouvoir les rouvrir plus tard. Supprimer ces copies libère de l'espace sans toucher à vos fichiers. Vous devrez peut-être en choisir certains à nouveau.",
-	"Keep full quality": "Garder toute la qualité",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"Impossible de rechercher des mises à jour. Vérifiez votre connexion internet, puis réessayez.",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1710,4 +1695,50 @@ export const fr: Table = {
 		"Ce fichier est verrouillé par un mot de passe. Enregistrez d'abord une copie sans mot de passe, puis réessayez avec elle.",
 	"Paperwren can't read the hidden details of this file, so no copy was made.":
 		"Paperwren ne peut pas lire les informations cachées de ce fichier ; aucune copie n'a donc été faite.",
+	Type: "Écrire",
+	"File type": "Type de fichier",
+	"A name to find it by (optional)": "Un nom pour la retrouver (facultatif)",
+	"Tap the page where the date goes.":
+		"Touchez la page à l'endroit où placer la date.",
+	"Click the page where the date goes.":
+		"Cliquez sur la page à l'endroit où placer la date.",
+	"Click the page where the text goes.":
+		"Cliquez sur la page à l'endroit où placer le texte.",
+	"Tap the page where the tick goes.":
+		"Touchez la page à l'endroit où placer la coche.",
+	"Click the page where the tick goes.":
+		"Cliquez sur la page à l'endroit où placer la coche.",
+	"Tap the page where the cross goes.":
+		"Touchez la page à l'endroit où placer la croix.",
+	"Click the page where the cross goes.":
+		"Cliquez sur la page à l'endroit où placer la croix.",
+	"Tap the page where the signature goes.":
+		"Touchez la page à l'endroit où placer la signature.",
+	"Click the page where the signature goes.":
+		"Cliquez sur la page à l'endroit où placer la signature.",
+	"Tap the page where the note goes.":
+		"Touchez la page à l'endroit où placer la note.",
+	"Click the page where the note goes.":
+		"Cliquez sur la page à l'endroit où placer la note.",
+	"Tap the page where it goes.": "Touchez la page à l'endroit voulu.",
+	"Click the page where it goes.": "Cliquez sur la page à l'endroit voulu.",
+	"Choose what to add above, then tap the page where it goes.":
+		"Choisissez ci-dessus quoi ajouter, puis touchez la page à l'endroit voulu.",
+	"Choose what to add above, then click the page where it goes.":
+		"Choisissez ci-dessus quoi ajouter, puis cliquez sur la page à l'endroit voulu.",
+	"Choose a tool, or tap a note to change it.":
+		"Choisissez un outil, ou touchez une note pour la modifier.",
+	"Choose a tool, or click a note to change it.":
+		"Choisissez un outil, ou cliquez sur une note pour la modifier.",
+	"One finger draws, two fingers zoom.": "Un doigt dessine, deux zooment.",
+	"Draw on the page with the mouse.": "Dessinez sur la page avec la souris.",
+	"Colour over anything on the page.":
+		"Coloriez par-dessus n'importe quoi sur la page.",
+	"Saved as {name}. The original is unchanged.":
+		"Enregistré sous {name}. L'original n'a pas changé.",
+	"Your changes are lost unless you save a copy.":
+		"Vos modifications sont perdues si vous n'enregistrez pas de copie.",
+	"Keep pictures as they are": "Garder les images telles quelles",
+	"This PDF is {size} now": "Ce PDF fait actuellement {size}",
+	"{n} of {total} pages": "{n} pages sur {total}",
 };

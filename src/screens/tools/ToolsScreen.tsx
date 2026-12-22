@@ -430,12 +430,14 @@ function OnePdf({
 	rewrites = true,
 	disabled = false,
 	onRemove,
+	left,
 }: {
 	kit: ReturnType<typeof useToolFiles>;
 	copy?: boolean;
 	rewrites?: boolean;
 	disabled?: boolean;
 	onRemove?: (key: number) => void;
+	left?: number;
 }) {
 	return (
 		<>
@@ -445,6 +447,7 @@ function OnePdf({
 				addLabel={t("Choose a PDF")}
 				disabled={disabled}
 				onRemove={onRemove}
+				left={left}
 			/>
 			{kit.dialog}
 			{rewrites && <SignedNote files={kit.files} />}
@@ -849,6 +852,13 @@ function CompressTool({ file, onOpen }: ToolProps) {
 					/>
 					<Choice
 						label={t("Or aim for a size")}
+						note={
+							<span className={s.hint} data-testid="compress-now">
+								{t("This PDF is {size} now", {
+									size: formatBytes(picked.bytes.length),
+								})}
+							</span>
+						}
 						value={way}
 						onChange={choose}
 						options={
@@ -895,9 +905,10 @@ function CompressTool({ file, onOpen }: ToolProps) {
 					</div>
 					<Choice
 						label={t("Or keep every picture as it is")}
+						labelHidden
 						value={way}
 						onChange={choose}
-						options={[["lossless", t("Keep full quality")]]}
+						options={[["lossless", t("Keep pictures as they are")]]}
 						testId="compress-way"
 					/>
 					{way === "lossless" && (
@@ -1254,6 +1265,7 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 				kit={kit}
 				disabled={running}
 				onRemove={(key) => askLeave([scope], () => kit.remove(key))}
+				left={doc ? pages.length : undefined}
 			/>
 			{doc && picked && (
 				<>

@@ -2,6 +2,7 @@ import { type SavedFile, backend, requestForSaved } from "@/lib/backend";
 import { unreadNote } from "@/lib/errors";
 import { byName } from "@/lib/fileName";
 import { t, tn } from "@/lib/i18n";
+import { scrollBehavior } from "@/lib/motion";
 import { holdOpen } from "@/lib/openFiles";
 import { openPdf } from "@/lib/pdfEngine";
 import type { Protection } from "@/lib/pdfTools";
@@ -23,6 +24,8 @@ import {
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
 	type CSSProperties,
+	type ReactNode,
+	type RefObject,
 	createContext,
 	useCallback,
 	useContext,
@@ -32,7 +35,6 @@ import {
 	useState,
 } from "react";
 import s from "./Tools.module.css";
-import { announceSaved } from "./saved";
 
 /** A file a tool works on, read into memory. */
 export interface ToolFile {
@@ -287,6 +289,7 @@ export function FileList({
 	addLabel,
 	disabled = false,
 	onRemove,
+	left,
 }: {
 	kit: ReturnType<typeof useToolFiles>;
 	/** Several files, in an order the reader sets. */
@@ -296,6 +299,8 @@ export function FileList({
 	disabled?: boolean;
 	/** Custom remove handler (e.g. to guard unsaved edits with askLeave). */
 	onRemove?: (key: number) => void;
+	/** How many of the one file's pages are left, once some are out. */
+	left?: number;
 }) {
 	const { files, busy, add, move, remove, adding, sortByName } = kit;
 	const handleRemove = onRemove ?? remove;
@@ -341,7 +346,9 @@ export function FileList({
 					</span>
 					{file.pages !== undefined && (
 						<span className={s.fileMeta}>
-							{tn(file.pages, "{n} page", "{n} pages")}
+							{left !== undefined && left !== file.pages
+								? t("{n} of {total} pages", { n: left, total: file.pages })
+								: tn(file.pages, "{n} page", "{n} pages")}
 						</span>
 					)}
 					{several && (
@@ -450,7 +457,6 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 			const saved = await backend.saveFile(made.name, made.bytes, made.mime);
 			if (!alive.current) return saved;
 			setResult(saved ? { ...saved, size: made.bytes.length } : null);
-			if (saved) announceSaved(saved, onOpen, made.bytes.length);
 			return saved;
 		} catch (err) {
 			if (!alive.current) return null;
@@ -466,16 +472,26 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 								"Couldn't save a copy. Try another folder, or free some space.",
 							);
 			setError(message);
-			toast(message);
 			return null;
 		} finally {
 			inFlight.current = false;
 			if (alive.current) setRunning(false);
 		}
 	};
+	// What came of it is said once, where it stays, over the button that was
+	// pressed: brought into view, where a long tool has it out of sight.
+	const outcome = useRef<HTMLElement>(null);
+	const over = !!result || !!error;
+	useEffect(() => {
+		if (over)
+			outcome.current?.scrollIntoView({
+				block: "nearest",
+				behavior: scrollBehavior(),
+			});
+	}, [over]);
 	const request = result ? requestForSaved(result, result.size) : null;
 	const feedback = result ? (
-		<output className={s.result}>
+		<output ref={outcome as RefObject<HTMLOutputElement>} className={s.result}>
 			<Check size={20} />
 			<span>{t("Saved as {name}", { name: result.name })}</span>
 			{request && onOpen && (
@@ -485,7 +501,11 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 			)}
 		</output>
 	) : error ? (
-		<p className={s.error} role="alert">
+		<p
+			ref={outcome as RefObject<HTMLParagraphElement>}
+			className={s.error}
+			role="alert"
+		>
 			{error}
 		</p>
 	) : null;
@@ -763,12 +783,18 @@ export function Go({
 /** A choice of a few, as a row of buttons. */
 export function Choice<T extends string>({
 	label,
+	labelHidden = false,
+	note,
 	value,
 	onChange,
 	options,
 	testId,
 }: {
 	label: string;
+	/** Its one choice says it all: the label is only read out. */
+	labelHidden?: boolean;
+	/** Something to compare the choices with, across from the label. */
+	note?: ReactNode;
 	value: T;
 	onChange: (value: T) => void;
 	options: Array<[T, string]>;
@@ -798,7 +824,12 @@ export function Choice<T extends string>({
 	}, [words]);
 	return (
 		<>
-			<span className={s.label}>{label}</span>
+			{!labelHidden && (
+				<div className={s.choiceHead}>
+					<span className={s.label}>{label}</span>
+					{note}
+				</div>
+			)}
 			<div
 				ref={box}
 				className={s.ways}

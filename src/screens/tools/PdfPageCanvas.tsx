@@ -17,12 +17,14 @@ interface PageObserverBucket {
 const pageObservers = new WeakMap<Element, PageObserverBucket>();
 let viewportPageObserver: PageObserverBucket | null = null;
 
-/** One shared IntersectionObserver per scrolling container (or viewport). */
+/** One shared IntersectionObserver per scrolling container (or viewport).
+ * The pages sit in a layer of their own inside it, scaled as they are
+ * zoomed, so the container says that it is one (`data-scroller`). */
 export function observePageNear(
 	el: Element,
 	onChange: (near: boolean) => void,
 ): () => void {
-	const root = el.parentElement;
+	const root = el.closest("[data-scroller]");
 	let bucket = root ? pageObservers.get(root) : viewportPageObserver;
 	if (!bucket) {
 		const listeners = new Map<Element, (near: boolean) => void>();
@@ -150,13 +152,40 @@ export function FillPage({
 					Math.max(rawW, rawH) > maxEdge ? maxEdge / Math.max(rawW, rawH) : 1;
 				const scale = (rawW * Math.min(pixelCap, edgeCap)) / base.width;
 				const viewport = whole(proxy, () => proxy.getViewport({ scale }));
-				target.width = Math.ceil(viewport.width);
-				target.height = Math.ceil(viewport.height);
-				task = proxy.render({
-					canvasContext: ctx,
-					viewport,
-					annotationMode: forms ? ENABLE_FORMS : undefined,
-				});
+				const w = Math.ceil(viewport.width);
+				const h = Math.ceil(viewport.height);
+				const annotationMode = forms ? ENABLE_FORMS : undefined;
+				if (target.dataset.drawn) {
+					// Zoomed: what is there stays until the sharper drawing of it
+					// is done, so the page is never blank after two fingers.
+					const next = document.createElement("canvas");
+					next.width = w;
+					next.height = h;
+					const to = next.getContext("2d");
+					let done = false;
+					if (to) {
+						task = proxy.render({
+							canvasContext: to,
+							viewport,
+							annotationMode,
+						});
+						done = await task.promise.then(
+							() => true,
+							() => false,
+						);
+					}
+					if (alive && done) {
+						target.width = w;
+						target.height = h;
+						ctx.drawImage(next, 0, 0);
+					}
+					next.width = 0;
+					next.height = 0;
+					return;
+				}
+				target.width = w;
+				target.height = h;
+				task = proxy.render({ canvasContext: ctx, viewport, annotationMode });
 				await task.promise.catch(() => {});
 				if (alive) target.dataset.drawn = "1";
 			} catch {

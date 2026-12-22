@@ -1016,8 +1016,10 @@ describe("incremental PAdES signatures", () => {
 				},
 				now,
 			});
-			const before = await PDFDocument.load(original);
-			const after = await PDFDocument.load(signed);
+			// The dates in the file, not the second each was loaded in.
+			const asStored = { updateMetadata: false };
+			const before = await PDFDocument.load(original, asStored);
+			const after = await PDFDocument.load(signed, asStored);
 			expect(after.getPage(0).node.Contents()?.toString()).toBe(
 				before.getPage(0).node.Contents()?.toString(),
 			);

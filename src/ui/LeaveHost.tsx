@@ -63,7 +63,7 @@ export function LeaveHost({ show }: { show?: (scope: string) => void }) {
 				</>
 			}
 		>
-			{t("What you added is lost unless you save a copy.")}
+			{t("Your changes are lost unless you save a copy.")}
 		</Dialog>
 	);
 }

@@ -11,7 +11,9 @@ export function announceSaved(
 ) {
 	const request = requestForSaved(saved, size);
 	toast(
-		t("Saved as {name}", { name: saved.name }),
+		saved.ofOriginal
+			? t("Saved as {name}. The original is unchanged.", { name: saved.name })
+			: t("Saved as {name}", { name: saved.name }),
 		request && open
 			? { label: t("Open"), run: () => open(request) }
 			: undefined,

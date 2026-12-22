@@ -173,7 +173,6 @@ export const zh: Table = {
 	"Provided by another app": "由其他应用提供",
 	"This browser": "此浏览器",
 	Name: "名称",
-	Type: "类型",
 	Size: "大小",
 	Unknown: "未知",
 	Location: "位置",
@@ -714,10 +713,6 @@ export const zh: Table = {
 	"Start with your pictures": "从您的图片开始",
 	"Choose a file from your device to get started.":
 		"从设备中选择一个文件即可开始。",
-	"{tool}: select a spot on the page to place it.":
-		"{tool}：选择页面上的位置进行放置。",
-	"Choose Text or Signature above, then select a spot on the page.":
-		"在上方选择文字或签名，然后选择页面上的位置。",
 	"Changes ready to save": "更改已就绪，可以保存",
 	"Add your details to get started": "添加您的信息以开始",
 	"All tools": "全部工具",
@@ -815,14 +810,9 @@ export const zh: Table = {
 	Colour: "颜色",
 	"Colour {n}": "颜色 {n}",
 	Thickness: "粗细",
-	"Write with a finger, stylus or mouse. Two fingers scroll.":
-		"用手指、触控笔或鼠标书写。双指滚动。",
-	"Colour over anything on the page. Two fingers scroll.":
-		"可在页面上的任何内容上涂色。双指滚动。",
 	"Drag across the words to highlight them.": "在文字上拖动即可高亮。",
 	"Drag across the words to underline them.": "在文字上拖动即可加下划线。",
 	"Drag across the words to strike them out.": "在文字上拖动即可加删除线。",
-	"Tap the page where the note belongs.": "轻点页面上要放置注释的位置。",
 	"Tap or drag over a mark to remove it.": "轻点或拖过标记即可将其移除。",
 	Notes: "笔记",
 	"This isn't a Paperwren notes backup": "这不是 Paperwren 笔记备份",
@@ -883,8 +873,6 @@ export const zh: Table = {
 	Darker: "更深",
 	"Enter a length above zero.": "请输入大于零的长度。",
 	Measure: "测量",
-	"Scroll and zoom the pages. Tap a note or a text box to change it.":
-		"滚动和缩放页面。轻点注释或文本框即可修改。",
 	"Tap the page where the text goes.": "轻点页面上要放置文字的位置。",
 	"Drag along something whose real length you know.":
 		"沿着一个你知道真实长度的物体拖动。",
@@ -1322,7 +1310,6 @@ export const zh: Table = {
 	"Search your signatures": "搜索你的签名",
 	"Search your initials": "搜索你的姓名缩写",
 	"Search your stamps": "搜索你的图章",
-	"Name (optional)": "名称（可选）",
 	Handwriting: "手写",
 	Plain: "普通",
 	"Neat print": "工整手写",
@@ -1511,7 +1498,6 @@ export const zh: Table = {
 		"已保存 {n} 个印章，达到上限。请从列表中删除一个，再保存新的。",
 	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
 		"Paperwren 会为你打开的文件保留自己的副本，以便以后再次打开。删除这些副本可以腾出空间，不会动你自己的文件。有些文件可能需要重新选择。",
-	"Keep full quality": "保持完整质量",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"无法检查更新。请确认已联网，然后重试。",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1557,4 +1543,38 @@ export const zh: Table = {
 		"此文件用密码锁定。请先保存一份没有密码的副本，再用该副本重试。",
 	"Paperwren can't read the hidden details of this file, so no copy was made.":
 		"Paperwren 无法读取此文件的隐藏信息，因此没有生成副本。",
+	Type: "输入",
+	"File type": "文件类型",
+	"A name to find it by (optional)": "便于查找的名称（可选）",
+	"Tap the page where the date goes.": "轻点页面上要放置日期的位置。",
+	"Click the page where the date goes.": "点击页面上要放置日期的位置。",
+	"Click the page where the text goes.": "点击页面上要放置文字的位置。",
+	"Tap the page where the tick goes.": "轻点页面上要放置勾号的位置。",
+	"Click the page where the tick goes.": "点击页面上要放置勾号的位置。",
+	"Tap the page where the cross goes.": "轻点页面上要放置叉号的位置。",
+	"Click the page where the cross goes.": "点击页面上要放置叉号的位置。",
+	"Tap the page where the signature goes.": "轻点页面上要放置签名的位置。",
+	"Click the page where the signature goes.": "点击页面上要放置签名的位置。",
+	"Tap the page where the note goes.": "轻点页面上要放置注释的位置。",
+	"Click the page where the note goes.": "点击页面上要放置注释的位置。",
+	"Tap the page where it goes.": "轻点页面上要放置的位置。",
+	"Click the page where it goes.": "点击页面上要放置的位置。",
+	"Choose what to add above, then tap the page where it goes.":
+		"先在上方选择要添加的内容，再轻点页面上的位置。",
+	"Choose what to add above, then click the page where it goes.":
+		"先在上方选择要添加的内容，再点击页面上的位置。",
+	"Choose a tool, or tap a note to change it.":
+		"选择工具，或轻点注释进行修改。",
+	"Choose a tool, or click a note to change it.":
+		"选择工具，或点击注释进行修改。",
+	"One finger draws, two fingers zoom.": "单指绘画，双指缩放。",
+	"Draw on the page with the mouse.": "用鼠标在页面上绘画。",
+	"Colour over anything on the page.": "可在页面上的任何内容上涂色。",
+	"Saved as {name}. The original is unchanged.":
+		"已另存为 {name}。原文件未更改。",
+	"Your changes are lost unless you save a copy.":
+		"除非保存副本，否则您的更改将丢失。",
+	"Keep pictures as they are": "图片保持原样",
+	"This PDF is {size} now": "此 PDF 现在为 {size}",
+	"{n} of {total} pages": "{n} / {total} 页",
 };

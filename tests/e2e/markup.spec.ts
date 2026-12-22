@@ -15,7 +15,16 @@ async function openMarkUp(page: Page) {
 		1,
 		{ timeout: 20_000 },
 	);
+	const pen = page.getByTestId("mark-tool-pen");
+	if ((await pen.getAttribute("aria-pressed")) !== "true") await pen.click();
 	return page.locator('[data-page="0"]');
+}
+
+/** Take a tool from the row, or from More, where the rarer ones wait. */
+async function pickMark(page: Page, kind: string) {
+	const tool = page.getByTestId(`mark-tool-${kind}`);
+	if (!(await tool.count())) await page.getByTestId("mark-tool-more").click();
+	await tool.click();
 }
 
 const strokes = (page: Page) => page.locator('[data-testid="mark-layer"] path');
@@ -66,11 +75,16 @@ test.describe("mark up", () => {
 		await page.getByTestId("mark-note-keep").click();
 		await expect(page.getByTestId("mark-note-pin")).toHaveCount(1);
 
-		await page.getByTestId("mark-save").click();
+		// Nothing to warn of: it saves at once, and says what became of both.
 		const download = page.waitForEvent("download");
-		await page.getByTestId("mark-save-go").click();
+		await page.getByTestId("mark-save").click();
 		const saved = await download;
 		expect(saved.suggestedFilename()).toBe("sample (marked up).pdf");
+		await expect(
+			page.getByText(
+				"Saved as sample (marked up).pdf. The original is unchanged.",
+			),
+		).toBeVisible();
 		expect(await savedKinds(await saved.path())).toEqual([
 			"/Ink",
 			"/Highlight",
@@ -118,16 +132,16 @@ test.describe("mark up", () => {
 		await page.getByTestId("mark-note-keep").click();
 		await expect(page.getByTestId("mark-text")).toHaveCount(1);
 
-		await page.getByTestId("mark-tool-measure").click();
+		await pickMark(page, "measure");
 		await page.mouse.move(box.x + 100, box.y + 400);
 		await page.mouse.down();
 		await page.mouse.move(box.x + 300, box.y + 400, { steps: 4 });
 		await page.mouse.up();
 		await expect(page.getByTestId("measure-label")).toHaveCount(1);
 
-		await page.getByTestId("mark-save").click();
+		// Nothing to warn of: it saves at once, and says what became of both.
 		const download = page.waitForEvent("download");
-		await page.getByTestId("mark-save-go").click();
+		await page.getByTestId("mark-save").click();
 		const saved = await download;
 		expect(await savedKinds(await saved.path())).toEqual([
 			"/FreeText",
@@ -135,8 +149,60 @@ test.describe("mark up", () => {
 		]);
 	});
 
+	test("on a phone each tool has its word, and the page most of the screen", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 320, height: 640 });
+		await openMarkUp(page);
+		const tools = page.locator('[data-testid^="mark-tool-"]');
+		await expect(tools).toHaveText([
+			"Highlight",
+			"Pen",
+			"Note",
+			"Text",
+			"Eraser",
+			"More",
+		]);
+		for (const box of await tools.evaluateAll((els) =>
+			els.map((el) => el.getBoundingClientRect().toJSON()),
+		)) {
+			expect(box.left).toBeGreaterThanOrEqual(0);
+			expect(box.right).toBeLessThanOrEqual(320);
+			expect(box.height).toBeGreaterThanOrEqual(44);
+		}
+		const pages = await page.getByTestId("mark-pages").boundingBox();
+		expect(pages?.height ?? 0).toBeGreaterThan(640 * 0.68);
+		await pickMark(page, "marker");
+		await expect(page.getByTestId("mark-more")).toHaveCount(0);
+		await expect(page.getByTestId("mark-hint")).toContainText("Colour over");
+	});
+
 	test.describe("on a touch screen", () => {
 		test.use({ hasTouch: true });
+
+		test("two fingers zoom the page, and put nothing on it", async ({
+			page,
+		}) => {
+			const sheet = await openMarkUp(page);
+			await page.getByTestId("mark-tool-note").click();
+			const box = await sheet.boundingBox();
+			if (!box) throw new Error("no page");
+			const cdp = await page.context().newCDPSession(page);
+			const [x, y] = [box.x + box.width / 2, box.y + 200];
+			const touch = (type: string, apart: number[]) =>
+				cdp.send("Input.dispatchTouchEvent", {
+					type,
+					touchPoints: apart.map((by, id) => ({ x: x + by, y, id })),
+				});
+			await touch("touchStart", [-40]);
+			await touch("touchStart", [-40, 40]);
+			for (const by of [50, 60, 70, 80]) await touch("touchMove", [-by, by]);
+			await touch("touchEnd", []);
+			await expect
+				.poll(async () => (await sheet.boundingBox())?.width ?? 0)
+				.toBeGreaterThan(box.width * 1.5);
+			await expect(page.getByTestId("mark-note-text")).toHaveCount(0);
+		});
 
 		test("one finger writes, two fingers move the page", async ({ page }) => {
 			const sheet = await openMarkUp(page);

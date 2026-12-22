@@ -507,7 +507,9 @@ test.describe("fill & sign", () => {
 		}
 		await page.setViewportSize({ width: 1536, height: 824 });
 		await page.getByTestId("fill-tool-text").click();
-		await expect(page.getByTestId("fill-hint")).toContainText("Text:");
+		await expect(page.getByTestId("fill-hint")).toContainText(
+			"where the text goes",
+		);
 		await page
 			.getByTestId("fill-guidance")
 			.getByRole("button", { name: "Cancel", exact: true })
@@ -854,7 +856,20 @@ test.describe("fill & sign", () => {
 		await expect(editor.getByTestId("fill-field")).toHaveCount(5);
 		await expect(page.getByTestId("fill-save")).toBeDisabled();
 
-		await editor.getByLabel("fullname").fill("Ayesha Khan");
+		const name = editor.getByLabel("fullname");
+		await name.fill("Ayesha Khan");
+		// Too small to read on a screen this narrow, it came closer.
+		await expect
+			.poll(() =>
+				name.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+			)
+			.toBeGreaterThanOrEqual(15);
+		// Back to the whole page, to put things on it.
+		const out = page.getByTestId("fill-zoom-out");
+		await page.getByTestId("fill-tool-more").click();
+		while (await out.isEnabled()) await out.click();
+		await page.keyboard.press("Escape");
+		await expect(out).toHaveCount(0);
 		await editor.getByLabel("agree").click();
 		await editor.getByLabel("plan").selectOption("Yearly");
 		await editor.getByLabel("size").nth(1).click();
@@ -1142,7 +1157,9 @@ test.describe("fill & sign by touch", () => {
 		// No hint until there is a next step.
 		await expect(page.getByTestId("fill-guidance")).toHaveCount(0);
 		await page.getByTestId("fill-tool-text").click();
-		await expect(page.getByTestId("fill-hint")).toContainText("Text:");
+		await expect(page.getByTestId("fill-hint")).toContainText(
+			"where the text goes",
+		);
 		await page
 			.getByTestId("fill-guidance")
 			.getByRole("button", { name: "Cancel", exact: true })
@@ -2143,6 +2160,7 @@ test.describe("PDF tools", () => {
 		await expect(sheet.locator("canvas[data-drawn]")).toHaveCount(1, {
 			timeout: 20_000,
 		});
+		await page.getByTestId("mark-tool-pen").click();
 		const box = await sheet.boundingBox();
 		if (!box) throw new Error("no page");
 		await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6);
@@ -3223,7 +3241,9 @@ test.describe("sign with a digital ID", () => {
 		await expect(page.getByTestId("signature-pad")).toBeVisible();
 		await sign(page);
 		await page.getByTestId("signature-done").click();
-		await expect(page.getByTestId("fill-hint")).toContainText("Digital ID:");
+		await expect(page.getByTestId("fill-hint")).toContainText(
+			"where the signature goes",
+		);
 		await editor.getByTestId("fill-sign-here").click();
 		const item = editor.locator(
 			'[data-testid="fill-item"][data-kind="digital"]',
