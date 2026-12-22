@@ -7,8 +7,8 @@ describe("words for kept signatures", () => {
 		expect(fullWords("signature")).toBe(
 			`${MAX_KEPT} signatures are saved, the most there can be. Delete one in the list to save another.`,
 		);
-		expect(fullWords("initials")).toContain(`${MAX_KEPT} initials are kept`);
-		expect(fullWords("stamp")).toContain(`${MAX_KEPT} stamps are kept`);
+		expect(fullWords("initials")).toContain(`${MAX_KEPT} initials are saved`);
+		expect(fullWords("stamp")).toContain(`${MAX_KEPT} stamps are saved`);
 		for (const kind of ["signature", "initials", "stamp"] as const)
 			expect(fullWords(kind)).toContain("Delete one in the list");
 	});

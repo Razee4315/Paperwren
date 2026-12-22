@@ -980,7 +980,7 @@ test.describe("a PDF on the desktop", () => {
 		await page.keyboard.press("Escape");
 		await expect(ask).toHaveCount(0);
 		await expect(paper.locator("img")).toHaveCount(0);
-		await expect(page.getByText("Couldn't prepare")).toHaveCount(0);
+		await expect(page.getByText("Couldn't get this file ready")).toHaveCount(0);
 
 		// Pages 2 to 4: three sheets, not twelve.
 		await page.keyboard.press("Control+p");

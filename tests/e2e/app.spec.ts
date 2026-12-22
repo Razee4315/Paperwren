@@ -559,7 +559,7 @@ test("Locate file replaces a missing recent with the chosen file", async ({
 	await page.getByTestId("viewer-back").click();
 	await expect(page.getByTestId("recent")).toHaveCount(1);
 	await expect(page.getByTestId("recent").first()).not.toContainText(
-		"Unavailable",
+		"Not found",
 	);
 });
 
