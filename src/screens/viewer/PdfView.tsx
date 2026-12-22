@@ -5,7 +5,7 @@ import { type DocMark, contentKeyAsync, fileSample } from "@/lib/docMarks";
 import { isDesktop } from "@/lib/env";
 import { explainFailure } from "@/lib/errors";
 import { copyName, splitName } from "@/lib/fileName";
-import type { FindOptions } from "@/lib/find";
+import { type FindOptions, sidewaysTo } from "@/lib/find";
 import { fitWhenSettled } from "@/lib/fullscreen";
 import { locale, t, tn } from "@/lib/i18n";
 import { measureLabel as labelOf } from "@/lib/measure";
@@ -928,6 +928,31 @@ export default function PdfView({
 					linkService,
 				});
 				finder.current = findController;
+				// pdf.js scrolls so that a match is 400 px in from the left: on a
+				// zoomed page on a phone that is past the edge of the screen. It
+				// keeps the height; sideways the page moves only as far as the
+				// match needs.
+				const toMatch = findController.scrollMatchIntoView.bind(findController);
+				findController.scrollMatchIntoView = (match) => {
+					const box = container.current;
+					const from = box?.scrollLeft ?? 0;
+					const wants = findController as unknown as {
+						_scrollMatches: boolean;
+					};
+					const waiting = wants._scrollMatches;
+					toMatch(match);
+					if (!box || !waiting || wants._scrollMatches) return;
+					const words = match.element.querySelector(".highlight.selected");
+					if (!words) return;
+					const word = words.getBoundingClientRect();
+					const view = box.getBoundingClientRect();
+					box.scrollLeft = sidewaysTo(
+						from,
+						word.left - view.left + box.scrollLeft,
+						word.width,
+						box.clientWidth,
+					);
+				};
 				// Ends the viewer's watch on the scroller (its scroll listener and
 				// resize observer) when the document closes.
 				const ended = new AbortController();
