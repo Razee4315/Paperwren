@@ -520,6 +520,9 @@ export function Home({
 	const hasAny = entries.length > 0;
 	// Nothing found: no families to choose between either.
 	const chips = hasChoice(counts) && !(seeking && !visible.length);
+	// On a phone the families have the whole width: beside these only two
+	// of them fitted.
+	const actionsBelow = !chips || !isDesktop;
 	const emptyHome = !activeFolder && ready && !hasAny;
 	const openButton = (className: string, size: number) => (
 		<button
@@ -789,7 +792,7 @@ export function Home({
 										value={shown}
 										onChange={setFilter}
 									/>
-									{listActions}
+									{isDesktop && listActions}
 								</div>
 							)}
 
@@ -819,7 +822,7 @@ export function Home({
 											{t("Pinned")}{" "}
 											<span className={s.bubble}>{pinned.length}</span>
 										</h2>
-										{!chips && listActions}
+										{actionsBelow && listActions}
 									</div>
 									<div className={s.list}>{pinned.map(row)}</div>
 								</>
@@ -842,7 +845,7 @@ export function Home({
 											{t("Recent")}{" "}
 											<span className={s.bubble}>{recent.length}</span>
 										</h2>
-										{!chips && pinned.length === 0 && listActions}
+										{actionsBelow && pinned.length === 0 && listActions}
 									</div>
 									<div className={s.list}>{recent.map(row)}</div>
 								</>
@@ -955,7 +958,7 @@ export function Home({
 								const previous = remove(menuFor.id);
 								setMenuFor(null);
 								// Its copy is kept for as long as the Undo is up.
-								toast(t("Removed from recents"), {
+								toast(t("Removed from Recent files"), {
 									label: t("Undo"),
 									run: () => restore(previous),
 									onExpire: () => settle(previous),

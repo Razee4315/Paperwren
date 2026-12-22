@@ -700,6 +700,20 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+/* A phone's row is narrow, and what tells a copy from its original
+ * ("(signed)") is at the end of the name: three lines before it is cut. */
+:global(html:not(.desktop)) .name {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-height: 1.3;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+:global(html:not(.desktop)) .meta {
+	flex-wrap: wrap;
+	row-gap: 0;
+}
 .meta {
 	display: flex;
 	align-items: center;

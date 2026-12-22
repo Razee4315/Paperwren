@@ -62,7 +62,7 @@ import {
 } from "./kit";
 import { drawPages, recodePicture } from "./pdfFiles";
 import { type ReadSource, bytesSource, pdfSource } from "./readSource";
-import { announceSaved } from "./saved";
+import { useAnnounceSaved, useKeepSaved } from "./saved";
 import { ALSO, type Findable, TOOLS, type ToolId, findTools } from "./toolList";
 
 const FillSign = lazy(() =>
@@ -169,12 +169,10 @@ const GROUPS = [
 	},
 ];
 
-const GUIDANCE: Record<ToolId, string> = {
+/** Not for a scan: its own three steps are on the screen. */
+const GUIDANCE: Partial<Record<ToolId, string>> = {
 	sign: msg(
 		"Choose your PDF, add your details and signature, then save a copy.",
-	),
-	scan: msg(
-		"Photograph each page, check its edges and pick a look, then save them all as one PDF.",
 	),
 	markup: msg(
 		"Choose a PDF, write on it or highlight its words, then save a copy.",
@@ -387,7 +385,7 @@ export function ToolsScreen({
 							<span className={s.toolIcon}>{shown.icon}</span>
 							<div>
 								<h2>{t(shown.hint)}</h2>
-								<p>{t(GUIDANCE[tool])}</p>
+								{GUIDANCE[tool] && <p>{t(GUIDANCE[tool])}</p>}
 							</div>
 						</div>
 					)}
@@ -513,6 +511,7 @@ function SignTool({ file, onOpen }: ToolProps) {
 	const doc = usePdf(kit.files[0]);
 	const [open, setOpen] = useState(false);
 	const [saved, setSaved] = useState<Saved | null>(null);
+	const keepSaved = useKeepSaved();
 	const picked = kit.files[0];
 	const done = !!saved && saved.of === picked?.key;
 	useEffect(() => {
@@ -570,8 +569,9 @@ function SignTool({ file, onOpen }: ToolProps) {
 						protection={picked.protection}
 						onClose={() => setOpen(false)}
 						onSaved={(saved, size) => {
+							// Said on the card, which stays: not over it as well.
 							setSaved({ file: saved, size: size ?? 0, of: picked.key });
-							announceSaved(saved, onOpen, size);
+							keepSaved(saved, size ?? 0);
 						}}
 					/>
 				</Suspense>
@@ -600,6 +600,7 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 	const doc = usePdf(kit.files[0]);
 	const [open, setOpen] = useState(false);
 	const [saved, setSaved] = useState<Saved | null>(null);
+	const keepSaved = useKeepSaved();
 	const picked = kit.files[0];
 	const done = !!saved && saved.of === picked?.key;
 	useEffect(() => {
@@ -648,8 +649,9 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 						protection={picked.protection}
 						onClose={() => setOpen(false)}
 						onSaved={(saved, size) => {
+							// Said on the card, which stays: not over it as well.
 							setSaved({ file: saved, size: size ?? 0, of: picked.key });
-							announceSaved(saved, onOpen, size);
+							keepSaved(saved, size ?? 0);
 						}}
 					/>
 				</Suspense>
@@ -1034,6 +1036,7 @@ function CompressTool({ file, onOpen }: ToolProps) {
 }
 
 function ReadTool({ file, onOpen }: ToolProps) {
+	const announce = useAnnounceSaved(onOpen);
 	const kit = useToolFiles("any", file);
 	const picked = kit.files[0];
 	const isPdf = picked?.pages !== undefined;
@@ -1087,7 +1090,7 @@ function ReadTool({ file, onOpen }: ToolProps) {
 							setSource(null);
 							kit.remove(picked.key);
 						}}
-						onSaved={(saved, size) => announceSaved(saved, onOpen, size)}
+						onSaved={(saved, size) => announce(saved, size)}
 					/>
 				</Suspense>
 			)}

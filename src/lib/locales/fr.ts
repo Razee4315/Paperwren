@@ -90,7 +90,6 @@ export const fr: Table = {
 	"Couldn't show the folder": "Impossible d'afficher le dossier",
 	"Show in folder": "Afficher dans le dossier",
 	"The file itself is not deleted": "Le fichier lui-même n'est pas supprimé",
-	"Removed from recents": "Retiré des récents",
 	"Remove from recents": "Retirer des récents",
 	"Looking through {name}": "Exploration de {name}",
 	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
@@ -136,9 +135,7 @@ export const fr: Table = {
 	Files: "Fichiers",
 	"Keep a list of recent files": "Conserver la liste des fichiers récents",
 	"Stored only on this device": "Enregistrée uniquement sur cet appareil",
-	"Recents cleared and turned off": "Récents effacés et désactivés",
 	"Keep up to": "Conserver jusqu'à",
-	"Recents cleared": "Récents effacés",
 	"Clear recent files": "Effacer les fichiers récents",
 	"{n} on this device. Your files are not touched.":
 		"{n} sur cet appareil. Vos fichiers ne sont pas modifiés.",
@@ -784,8 +781,6 @@ export const fr: Table = {
 	"Scan a document": "Numériser un document",
 	"Photos of paper as a clean, straight PDF":
 		"Des photos de papier en un PDF net et droit",
-	"Photograph each page, check its edges and pick a look, then save them all as one PDF.":
-		"Photographiez chaque page, vérifiez ses bords et choisissez un rendu, puis enregistrez-les toutes dans un seul PDF.",
 	"Paper to PDF": "Du papier au PDF",
 	"Turn paper into a PDF": "Transformez du papier en PDF",
 	"Take a photo of the page, or choose photos you already have. Paperwren finds the edges, straightens the page and cleans it up.":
@@ -1522,8 +1517,6 @@ export const fr: Table = {
 	"Print a file": "Imprimer un fichier",
 	"Open the file, then choose Print in its menu":
 		"Ouvrez le fichier, puis choisissez Imprimer dans son menu",
-	"sign signature signing fill form initials date":
-		"signature signer remplir formulaire initiales paraphe date",
 	"scan scanner camera photo paper receipt":
 		"scanner scan numériser appareil photo papier reçu",
 	"highlight draw write annotate comment underline marker":
@@ -1744,4 +1737,14 @@ export const fr: Table = {
 	"Pick a picture of your stamp on white paper. The paper is removed.":
 		"Choisissez une image de votre tampon sur papier blanc. Le papier est retiré.",
 	"Use this page": "Utiliser cette page",
+	"Removed from Recent files": "Retiré des récents",
+	"Recent files cleared and turned off": "Récents effacés et désactivés",
+	"Recent files cleared": "Récents effacés",
+	"sign signature signing fill form initials date stamp":
+		"signature signer remplir formulaire initiales paraphe date tampon",
+	"Placed on page {n}, on the line to sign":
+		"Placée page {n}, sur la ligne à signer",
+	"No comments came with this PDF. Yours are in another list.":
+		"Ce PDF ne contenait aucun commentaire. Les vôtres sont dans une autre liste.",
+	Found: "Trouvées",
 };

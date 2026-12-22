@@ -1420,3 +1420,19 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Visible change:** yes.
 - **Checked in the dev server** (headless Chrome with touch at 320, 375, 640x320 and 812x375, and as a computer window), with a book of 40 chapters.
 - **Confirm on:** a phone: a long book left and opened again, and the keyboard's Next key in a note's title.
+
+## After the fourth round of two readers (`fix/review-round-4`)
+
+- **Text typed in Fill & sign, before:** one line as long as what was typed. Past the page's edge it was cut off on the screen, and in the saved copy it lay outside the page. **Now:** it breaks at the page's edge, moves in when begun close to it, and is saved line by line as it is seen. While it is typed on a phone, all of it is on the screen.
+- **After Save a copy in Fill & sign, before:** the unsigned file again, and a message. **Now:** the signed copy opens over it, at the page signed. Back goes to the original. In a browser, where a saved file cannot be opened again, it is as before.
+- **Copies made by the tools** (signed, scanned, merged and so on) are in Recent files, unless those are turned off or the copy could not be opened again. The card that says where a copy went has Share beside Open.
+- **Where a signature lands:** on a line drawn on the page too, over its label or after it. Before, only a line made of characters counted. The edge of a table's box does not count.
+- **A file whose first page asks for no signature:** Sign on that page looks at the last 30 pages, from the end, for one that does. It goes there and says so. From any other page it signs the page in view.
+- **Home on a phone:** a name takes up to three lines, so "(signed)" can be read. Add folder and Sort are beside "Recent", and the kinds of file have the whole width.
+- **Highlighting** takes whole words, except in scripts written without spaces.
+- **Mark up** opens at the reader's zoom and place.
+- **A form:** Enter goes to the next box. Ticking a box after typing keeps the page as close as it was.
+- **Comments** in a file with none, when the reader has marks of their own, shows the way to them.
+- **Visible change:** yes.
+- **Checked in the dev server** (headless Chrome with touch at 320, 375 and 812x375, and as a computer window). The saved copies were read back. Opening a saved copy was checked with a stand-in for the system's save window.
+- **Confirm on:** Windows and a phone: save a signed copy, see it open, go Back, and find it on Home.

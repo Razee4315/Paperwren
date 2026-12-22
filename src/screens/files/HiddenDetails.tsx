@@ -202,11 +202,9 @@ export function HiddenDetails({
 						{rowsOf(state.made.found).map(([label, value]) => (
 							<div key={label}>
 								<dt>{label}</dt>
-								{value && (
-									<dd>
-										<bdi>{value}</bdi>
-									</dd>
-								)}
+								<dd>
+									<bdi>{value || t("Found")}</bdi>
+								</dd>
 							</div>
 						))}
 					</dl>

@@ -10,7 +10,7 @@ import { hintFor } from "@/lib/shortcuts";
 import { picturesAround } from "@/lib/siblings";
 import type { OpenRequest } from "@/lib/types";
 import { type ReadSource, pictureSource } from "@/screens/tools/readSource";
-import { announceSaved } from "@/screens/tools/saved";
+import { useAnnounceSaved } from "@/screens/tools/saved";
 import { useSettingsOf } from "@/state/settings";
 import {
 	Button,
@@ -380,6 +380,7 @@ export default function ImageView({
 
 	// --- one picture: the others of its folder, to step through ---
 	const context = useContext(ViewerFileContext);
+	const announce = useAnnounceSaved(context?.openOver);
 	const [reading, setReading] = useState<ReadSource | null>(null);
 	const file = context?.file;
 	const openOther = context?.openOther;
@@ -784,9 +785,7 @@ export default function ImageView({
 					<ReadText
 						source={reading}
 						onClose={() => setReading(null)}
-						onSaved={(saved, size) =>
-							announceSaved(saved, context?.openOver, size)
-						}
+						onSaved={(saved, size) => announce(saved, size)}
 					/>
 				</Suspense>
 			)}

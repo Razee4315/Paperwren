@@ -797,7 +797,11 @@ export function SignaturePad({
 									type="button"
 									className={s.hand}
 									aria-pressed={hand === i}
-									style={{ fontFamily: family, color: ink }}
+									// Grey until it is a name: the sample is not a signature.
+									style={{
+										fontFamily: family,
+										color: typed ? ink : "var(--text-3)",
+									}}
 									onClick={() => setHand(i)}
 									data-testid="signature-hand"
 								>

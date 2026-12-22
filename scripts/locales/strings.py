@@ -959,3 +959,5 @@ ROWS = [row for row in ROWS if row[0] not in REVIEW_TOOLS_RETIRED] + REVIEW_TOOL
 # What the second round of two readers found.
 from review_two import RETIRED as REVIEW_TWO_RETIRED, ROWS as REVIEW_TWO_ROWS
 ROWS = [row for row in ROWS if row[0] not in REVIEW_TWO_RETIRED] + REVIEW_TWO_ROWS
+from review_four import RETIRED as REVIEW_FOUR_RETIRED, ROWS as REVIEW_FOUR_ROWS
+ROWS = [row for row in ROWS if row[0] not in REVIEW_FOUR_RETIRED] + REVIEW_FOUR_ROWS

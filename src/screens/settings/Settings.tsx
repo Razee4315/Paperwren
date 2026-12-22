@@ -437,6 +437,15 @@ export function SettingsScreen() {
 	}, []);
 	const [showLicenses, setShowLicenses] = useState(false);
 	const [languagesOpen, setLanguagesOpen] = useState(false);
+	const languageList = useRef<HTMLDivElement>(null);
+	// Opened, it can lie below what is seen of the screen.
+	useEffect(() => {
+		if (languagesOpen)
+			languageList.current?.scrollIntoView({
+				block: "nearest",
+				behavior: scrollBehavior(),
+			});
+	}, [languagesOpen]);
 	const languages: Array<[LanguageSetting, string]> = [
 		["system", t("Same as the device")],
 		...LANGUAGES,
@@ -592,6 +601,7 @@ export function SettingsScreen() {
 								<div
 									className={s.choices}
 									role="radiogroup"
+									ref={languageList}
 									aria-labelledby="language-label"
 									hidden={!languagesOpen}
 								>
@@ -747,7 +757,7 @@ export function SettingsScreen() {
 									const previous = clear();
 									const places = clearPlaces();
 									update("keepRecents", false);
-									toast(t("Recents cleared and turned off"), {
+									toast(t("Recent files cleared and turned off"), {
 										label: t("Undo"),
 										run: () => {
 											update("keepRecents", true);
@@ -780,7 +790,7 @@ export function SettingsScreen() {
 								onClick={() => {
 									const previous = clear();
 									const places = clearPlaces();
-									toast(t("Recents cleared"), {
+									toast(t("Recent files cleared"), {
 										label: t("Undo"),
 										run: () => {
 											restore(previous);

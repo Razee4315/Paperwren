@@ -104,6 +104,25 @@ function lineAt(lines: TextLine[], u: number, v: number): number {
 	return best;
 }
 
+/** A letter of a word set off by spaces. Scripts written without them
+ * have no such words to keep whole. */
+const IN_WORD =
+	/(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])[\p{L}\p{M}\p{N}'’-]/u;
+
+/** Letters `lo` to `hi` of a run, out to whole words: a finger cannot
+ * start on one letter of small print, and half a word is no quotation. */
+function wholeWords(text: string, lo: number, hi: number): [number, number] {
+	let [from, to] = [lo, hi];
+	while (from < to && /\s/.test(text[from])) from++;
+	while (to > from && /\s/.test(text[to - 1])) to--;
+	if (from === to) return [lo, hi];
+	if (IN_WORD.test(text[from]))
+		while (from > 0 && IN_WORD.test(text[from - 1])) from--;
+	if (IN_WORD.test(text[to - 1]))
+		while (to < text.length && IN_WORD.test(text[to])) to++;
+	return [from, to];
+}
+
 /** The text between two points: one box to a line, and its words.
  * Null where neither is near any text. */
 export function textBetween(
@@ -134,14 +153,17 @@ export function textBetween(
 			const count = run.text.length;
 			const first = Math.floor(((from_ - run.x) / run.w) * count);
 			const past = Math.ceil(((to_ - run.x) / run.w) * count);
-			const lo = Math.max(0, first);
-			const hi = Math.min(count, past);
-			if (hi <= lo) continue;
+			const near = Math.max(0, first);
+			const far = Math.min(count, past);
+			if (far <= near) continue;
+			// Right to left, the letters are counted from the other end.
+			const [from, to] = run.rtl
+				? wholeWords(run.text, count - far, count - near)
+				: wholeWords(run.text, near, far);
+			const [lo, hi] = run.rtl ? [count - to, count - from] : [from, to];
 			x0 = Math.min(x0, run.x + (lo / count) * run.w);
 			x1 = Math.max(x1, run.x + (hi / count) * run.w);
-			text += run.rtl
-				? run.text.slice(count - hi, count - lo)
-				: run.text.slice(lo, hi);
+			text += run.text.slice(from, to);
 		}
 		if (x1 <= x0) continue;
 		boxes.push({ x: x0, y: line.top, w: x1 - x0, h: line.bottom - line.top });

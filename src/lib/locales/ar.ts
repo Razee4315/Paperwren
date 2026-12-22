@@ -88,7 +88,6 @@ export const ar: Table = {
 	"Couldn't show the folder": "تعذّر عرض المجلد",
 	"Show in folder": "إظهار في المجلد",
 	"The file itself is not deleted": "الملف نفسه لا يُحذف",
-	"Removed from recents": "أُزيل من الأخيرة",
 	"Remove from recents": "إزالة من الأخيرة",
 	"Looking through {name}": "جارٍ البحث في {name}",
 	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
@@ -134,9 +133,7 @@ export const ar: Table = {
 	Files: "الملفات",
 	"Keep a list of recent files": "الاحتفاظ بقائمة الملفات الأخيرة",
 	"Stored only on this device": "تُحفظ على هذا الجهاز فقط",
-	"Recents cleared and turned off": "مُسحت الأخيرة وأُوقفت",
 	"Keep up to": "الاحتفاظ بما يصل إلى",
-	"Recents cleared": "مُسحت الأخيرة",
 	"Clear recent files": "مسح الملفات الأخيرة",
 	"{n} on this device. Your files are not touched.":
 		"{n} على هذا الجهاز. ملفاتك لا تُمس.",
@@ -786,8 +783,6 @@ export const ar: Table = {
 	"Scan a document": "مسح مستند ضوئيًا",
 	"Photos of paper as a clean, straight PDF":
 		"صور الأوراق كملف PDF نظيف ومستقيم",
-	"Photograph each page, check its edges and pick a look, then save them all as one PDF.":
-		"صوّر كل صفحة، وتحقق من حوافها واختر مظهرها، ثم احفظها جميعًا في ملف PDF واحد.",
 	"Paper to PDF": "من الورق إلى PDF",
 	"Turn paper into a PDF": "حوّل الورق إلى ملف PDF",
 	"Take a photo of the page, or choose photos you already have. Paperwren finds the edges, straightens the page and cleans it up.":
@@ -1539,8 +1534,6 @@ export const ar: Table = {
 	"Print a file": "طباعة ملف",
 	"Open the file, then choose Print in its menu":
 		"افتح الملف، ثم اختر «طباعة» من قائمته",
-	"sign signature signing fill form initials date":
-		"توقيع وقع إمضاء تعبئة نموذج استمارة تاريخ",
 	"scan scanner camera photo paper receipt":
 		"مسح ماسح سكان كاميرا صورة ورق إيصال",
 	"highlight draw write annotate comment underline marker":
@@ -1747,4 +1740,13 @@ export const ar: Table = {
 	"Pick a picture of your stamp on white paper. The paper is removed.":
 		"اختر صورة لختمك على ورق أبيض. تُزال الورقة.",
 	"Use this page": "استخدم هذه الصفحة",
+	"Removed from Recent files": "أُزيل من الأخيرة",
+	"Recent files cleared and turned off": "مُسحت الأخيرة وأُوقفت",
+	"Recent files cleared": "مُسحت الأخيرة",
+	"sign signature signing fill form initials date stamp":
+		"توقيع وقع إمضاء تعبئة نموذج استمارة تاريخ ختم",
+	"Placed on page {n}, on the line to sign": "وُضع في صفحة {n} على سطر التوقيع",
+	"No comments came with this PDF. Yours are in another list.":
+		"لم تأتِ تعليقات مع ملف PDF هذا. ملاحظاتك في قائمة أخرى.",
+	Found: "موجودة",
 };

@@ -13,8 +13,9 @@ import {
 	handWrites,
 	loadHand,
 } from "@/lib/handwriting";
-import { formatDate, msg, t } from "@/lib/i18n";
+import { formatDate, formatNumber, msg, t } from "@/lib/i18n";
 import { INKS, type Ink } from "@/lib/inks";
+import { placeText } from "@/lib/lineWrap";
 import { scrollBehavior } from "@/lib/motion";
 import {
 	type FieldValue,
@@ -25,7 +26,11 @@ import {
 	standardText,
 } from "@/lib/pdfTools";
 import type { SignBlocker } from "@/lib/sign";
-import { signatureLines } from "@/lib/signatureSpots";
+import {
+	asksForSignature,
+	drawnRules,
+	signatureLines,
+} from "@/lib/signatureSpots";
 import {
 	type KeptEntry,
 	KeptFullError,
@@ -157,6 +162,8 @@ interface Item extends Box {
 	/** A signature's or a stamp's picture. */
 	src?: string;
 	text?: string;
+	/** Typed text as it is broken to stay on the page: one to a line. */
+	lines?: string[];
 	/** A digital signature put in the form's own signature field: its
 	 * full name. */
 	field?: string;
@@ -199,6 +206,16 @@ function labelBefore(el: HTMLElement): { rtl: boolean; lead: number } {
 		if (gap >= 0) lead = Math.min(lead, gap);
 	}
 	return { rtl, lead: Math.max(0, lead) };
+}
+
+/** The form's next box to fill in after this one, on any page. */
+function nextField(el: HTMLElement): HTMLElement | undefined {
+	const all = [
+		...(el
+			.closest("[data-testid=fill-pages]")
+			?.querySelectorAll<HTMLElement>("[data-testid=fill-field]") ?? []),
+	];
+	return all[all.indexOf(el) + 1];
 }
 
 let made = 0;
@@ -397,7 +414,8 @@ export function FillSign({
 	/** Opened at a form field: a point in it, as shares of the page. */
 	startAt?: [u: number, v: number];
 	onClose: () => void;
-	onSaved?: (saved: SavedFile, size?: number) => void;
+	/** `page`: the one signed, from 0. */
+	onSaved?: (saved: SavedFile, size?: number, page?: number) => void;
 }) {
 	const [form, setForm] = useState<Form | null>(null);
 	const fields = form?.fields ?? null;
@@ -588,8 +606,7 @@ export function FillSign({
 							if (item.kind !== "text" && item.kind !== "date") return item;
 							const [pw, ph] = sizes[item.page] ?? [600, 800];
 							const text = item.text ?? "";
-							const w = textWidth(text, item.h, pw, ph, familyFor(face, text));
-							return { ...item, w: Math.min(1 - item.x, Math.max(0.06, w)) };
+							return { ...item, ...laid(item, text, pw, ph, face) };
 						})
 					: list,
 			);
@@ -820,7 +837,11 @@ export function FillSign({
 	const opening = useRef(false);
 	const pickKept = async (kind: Kept, into: Field | null = null) => {
 		const stamp = kind === "stamp";
-		if (kind === "sign" && !into) await readSignLines(spotInView()?.page);
+		if (kind === "sign" && !into) {
+			const shown = spotInView()?.page;
+			await readSignLines(shown);
+			await findSignPage(shown);
+		}
 		const used = lastUsed.current[kind];
 		const kept = stamp
 			? stamps
@@ -951,12 +972,16 @@ export function FillSign({
 			const { items: words } = await proxy.getTextContent();
 			const view = whole(proxy, () => proxy.getViewport({ scale: 1 }));
 			// A turned page has its lines the other way: the middle does.
-			const lines = view.rotation
-				? []
-				: signatureLines(
-						words as Parameters<typeof signatureLines>[0],
+			const pieces = words as Parameters<typeof signatureLines>[0];
+			const asked =
+				!view.rotation && pieces.some((it) => asksForSignature(it.str ?? ""));
+			const lines = asked
+				? signatureLines(
+						pieces,
 						view.width,
-					);
+						drawnRules(await proxy.getOperatorList()),
+					)
+				: [];
 			signLines.current.set(
 				page,
 				lines.map((line) => {
@@ -967,6 +992,26 @@ export function FillSign({
 			);
 		} catch {
 			signLines.current.set(page, []);
+		}
+	};
+	/** The page that asks to be signed when the first one, where a file
+	 * opens, does not: the last that does. Read once. */
+	const signPage = useRef<number | null | undefined>(undefined);
+	const findSignPage = async (shown: number | undefined) => {
+		if (shown !== 0 || signPage.current !== undefined) return;
+		if (signLines.current.get(0)?.length) return;
+		const asks = (page: number) =>
+			fieldsByPage.get(page)?.some((f) => f.kind === "signature");
+		signPage.current = null;
+		if (asks(0)) return;
+		const last = sizes.length - 1;
+		for (let page = last; page > Math.max(0, last - 30); page--) {
+			await readSignLines(page);
+			if (!alive.current) return;
+			if (asks(page) || signLines.current.get(page)?.length) {
+				signPage.current = page;
+				return;
+			}
 		}
 	};
 	/** The first line of a page still to be signed, with a signature
@@ -1023,14 +1068,50 @@ export function FillSign({
 			setTool(kind);
 			return;
 		}
+		const other =
+			kind === "sign" && spot?.page === 0 ? (signPage.current ?? null) : null;
+		const there =
+			other === null
+				? null
+				: (fieldsByPage
+						.get(other)
+						?.find((f) => f.kind === "signature" && !signedIn(f, items)) ??
+					null);
+		const elsewhere =
+			other === null
+				? null
+				: there
+					? fitted(picture, there)
+					: onLine(picture, other);
+		if (elsewhere)
+			toast(
+				t("Placed on page {n}, on the line to sign", {
+					n: formatNumber(elsewhere.page + 1),
+				}),
+			);
 		const field =
-			into ?? (kind === "sign" && spot ? emptyField(spot.page) : null);
-		const box = field
-			? fitted(picture, field)
-			: spot &&
-				((kind === "sign" && onLine(picture, spot.page)) ||
-					sized(picture, kind, spot.page, 0.5, spot.v));
+			into ??
+			(kind === "sign" && spot && !elsewhere ? emptyField(spot.page) : null);
+		const box = elsewhere
+			? elsewhere
+			: field
+				? fitted(picture, field)
+				: spot &&
+					((kind === "sign" && onLine(picture, spot.page)) ||
+						sized(picture, kind, spot.page, 0.5, spot.v));
 		if (!box) return;
+		// Not on top of what was put there just before.
+		if (!into && !elsewhere)
+			while (
+				items.some(
+					(other) =>
+						other.page === box.page &&
+						Math.abs(other.x + other.w / 2 - box.x - box.w / 2) < 0.04 &&
+						Math.abs(other.y + other.h / 2 - box.y - box.h / 2) < 0.03,
+				) &&
+				box.y + box.h * 2 <= 1
+			)
+				box.y += Math.max(0.04, box.h * 0.8);
 		const item: Item = { id: newId(), kind, src: picture.src, ...box };
 		setItems((list) => [...list, item]);
 		setSelected(item.id);
@@ -1041,7 +1122,11 @@ export function FillSign({
 		requestAnimationFrame(() =>
 			scroller.current
 				?.querySelector(`[data-item="${item.id}"]`)
-				?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }),
+				?.scrollIntoView({
+					block: elsewhere ? "center" : "nearest",
+					// Pages away, a smooth scroll is a long blur.
+					behavior: elsewhere ? "auto" : scrollBehavior(),
+				}),
 		);
 	};
 	const stampWith = (stamp: Signature) => {
@@ -1244,8 +1329,20 @@ export function FillSign({
 	};
 
 	/** What was put on the pages, as the PDF tools take it. */
-	const marksOf = async (list: Item[]): Promise<Mark[]> => {
+	const marksOf = async (placed: Item[]): Promise<Mark[]> => {
 		const marks: Mark[] = [];
+		// Each line of typed text is written where it is seen.
+		const list = placed.flatMap((item) => {
+			const { lines } = item;
+			if (!lines || lines.length < 2) return [item];
+			const h = item.h / lines.length;
+			return lines.map((text, i) => ({
+				...item,
+				text,
+				h,
+				y: item.y + i * h,
+			}));
+		});
 		// The face is read only when a line is written in it.
 		const written = list
 			.filter((item) => item.kind === "text" || item.kind === "date")
@@ -1472,7 +1569,11 @@ export function FillSign({
 			// Signed: the ID is let go at once.
 			if (held) holdDigital(null);
 			setSaving(null);
-			onSaved?.({ ...saved, ofOriginal: true }, bytes.byteLength);
+			onSaved?.(
+				{ ...saved, ofOriginal: true },
+				bytes.byteLength,
+				(items.find((i) => i.kind === "sign") ?? items[0])?.page ?? startPage,
+			);
 			onClose();
 		} catch (err) {
 			if (!alive.current) return;
@@ -1579,6 +1680,9 @@ export function FillSign({
 			const came = cameCloser.current;
 			cameCloser.current = null;
 			if (!came || !el || Math.abs(zoomNow.current - came.to) > 0.02) return;
+			// A box ticked next is still filling in: the boxes after it are
+			// as small, so the page stays close.
+			if (document.activeElement?.closest("[data-testid=fill-field]")) return;
 			const r = el.getBoundingClientRect();
 			zoomTo(came.from, [r.left, r.top + r.height / 2]);
 		}, 200);
@@ -2137,24 +2241,13 @@ export function FillSign({
 											setFloating(null);
 											update(item.id, change);
 										}}
-										onText={(text) =>
+										onText={(typed) => {
+											const text = typed.replace(/[\r\n]+/g, " ");
 											update(item.id, {
 												text,
-												w: Math.min(
-													1 - item.x,
-													Math.max(
-														0.06,
-														textWidth(
-															text,
-															item.h,
-															pw,
-															ph,
-															familyFor(face, text),
-														),
-													),
-												),
-											})
-										}
+												...laid(item, text, pw, ph, face),
+											});
+										}}
 									/>
 								))}
 							</FillPage>
@@ -2537,6 +2630,15 @@ function textWidth(
 	return (measureCtx.measureText(text || "M").width + size * 0.4) / pw;
 }
 
+/** Where typed text goes, whole on its page, one line as tall as now. */
+function laid(item: Item, text: string, pw: number, ph: number, face: Face) {
+	const tall = item.h / (item.lines?.length ?? 1);
+	const family = familyFor(face, text);
+	return placeText(text, item, tall, 0.06, (line) =>
+		textWidth(line, tall, pw, ph, family),
+	);
+}
+
 const at = (b: FieldBox): CSSProperties => ({
 	left: `${b.x * 100}%`,
 	top: `${b.y * 100}%`,
@@ -2686,6 +2788,13 @@ function FieldInput({
 				maxLength={field.maxLength}
 				aria-label={label}
 				readOnly={locked}
+				enterKeyHint={field.multiline ? undefined : "next"}
+				onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
+					if (e.key !== "Enter" || field.multiline) return;
+					if (e.nativeEvent.isComposing) return;
+					e.preventDefault();
+					nextField(e.currentTarget)?.focus();
+				}}
 				dir="auto"
 				onChange={(
 					e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -2749,7 +2858,7 @@ function PlacedItem({
 		to: Partial<Item> | null;
 	} | null>(null);
 	const tap = useRef<Press | null>(null);
-	const input = useRef<HTMLInputElement>(null);
+	const input = useRef<HTMLTextAreaElement>(null);
 	const self = useRef<HTMLDivElement>(null);
 	const fixed = item.kind === "digital" && !!item.field;
 	useEffect(() => {
@@ -2913,17 +3022,33 @@ function PlacedItem({
 			onEdit();
 	};
 
-	const fontPx = (item.h * pageHeight) / 1.2;
+	const rows = item.lines?.length ?? 1;
+	const fontPx = (item.h * pageHeight) / 1.2 / rows;
 	// Text too small to read as it is typed grows while it is typed.
 	const enlarged = readable && fontPx < READABLE;
-	// The field widens after each letter, once the browser has already
-	// slid the words along to keep the caret in view: slide them back.
+	// As wide as the words typed until that is the page or the screen, and
+	// from there as tall as they need: every word stays in view.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: again as the words change
 	useLayoutEffect(() => {
 		const el = input.current;
-		if (enlarged && el && el.scrollWidth <= el.clientWidth + 1)
-			el.scrollLeft = 0;
-	}, [enlarged, item.text]);
+		if (!el || !enlarged) return;
+		const screen =
+			el.closest<HTMLElement>("[data-page]")?.parentElement?.parentElement;
+		const most = Math.min(pageWidth, screen?.clientWidth || pageWidth) - 16;
+		el.style.marginInlineStart = "";
+		el.style.whiteSpace = "pre";
+		el.style.width = "0";
+		const words = el.scrollWidth + 4;
+		el.style.whiteSpace = "";
+		const wide = Math.min(most, Math.max(item.w * pageWidth, words, 90));
+		el.style.width = `${wide}px`;
+		el.style.height = "0";
+		el.style.height = `${el.scrollHeight}px`;
+		// Moved in from the page's far edge, not run past it.
+		const over = item.x * pageWidth + wide - (pageWidth - 8);
+		el.style.left = `${-Math.max(0, over)}px`;
+		el.scrollLeft = 0;
+	}, [enlarged, editing, item.text, item.x, item.w, pageWidth]);
 	return (
 		<div
 			ref={self}
@@ -2991,17 +3116,14 @@ function PlacedItem({
 					<X width="100%" height="100%" strokeWidth={3} color={ink} />
 				)
 			) : editing ? (
-				<input
+				<textarea
 					ref={input}
+					rows={1}
 					className={`${s.itemInput} ${enlarged ? s.itemInputLarge : ""}`}
 					style={{
 						fontSize: enlarged ? READABLE : fontPx,
 						color: ink,
 						fontFamily: family,
-						// Wide enough for what is typed, at the size it is typed.
-						...(enlarged
-							? { width: `max(100%, ${(item.text?.length ?? 0) + 3}ch)` }
-							: {}),
 					}}
 					value={item.text ?? ""}
 					dir="auto"
@@ -3026,7 +3148,7 @@ function PlacedItem({
 					style={{ fontSize: fontPx, color: ink, fontFamily: family }}
 					dir="auto"
 				>
-					{item.text || t("Type here")}
+					{rows > 1 ? item.lines?.join("\n") : item.text || t("Type here")}
 				</span>
 			)}
 			{selected && !fixed && (

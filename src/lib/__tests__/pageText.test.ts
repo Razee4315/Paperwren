@@ -61,7 +61,7 @@ describe("textBetween", () => {
 	it("runs to the end of a line and from the start of the last", () => {
 		const found = textBetween(lines, [0.34, 0.17], [0.22, 0.57]);
 		expect(found?.boxes).toHaveLength(3);
-		expect(found?.text).toBe("world second line thi");
+		expect(found?.text).toBe("world second line third");
 	});
 
 	it("reads the same dragged backwards", () => {

@@ -6,7 +6,7 @@ import { useDelayed } from "@/lib/useDelayed";
 import { useExitPresence } from "@/lib/useExitPresence";
 import { notifyModalDepth } from "@/state/leave";
 import { useBackClose } from "@/state/navigation";
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import {
 	type ReactNode,
 	isValidElement,
@@ -533,6 +533,8 @@ export function SheetItem({
 					{keys(shortcut)}
 				</kbd>
 			)}
+			{/* Which one is chosen, not said by its colour alone. */}
+			{checked && <Check size={18} className={s.itemTick} aria-hidden />}
 		</button>
 	);
 }

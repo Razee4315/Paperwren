@@ -1,4 +1,4 @@
-import { backend, requestForBytes } from "@/lib/backend";
+import { type SavedFile, backend, requestForBytes } from "@/lib/backend";
 import { type CropChoice, cropOn } from "@/lib/crop";
 import { pageNumberIn, westernDigits } from "@/lib/digits";
 import { type DocMark, contentKeyAsync, fileSample } from "@/lib/docMarks";
@@ -95,7 +95,7 @@ import type { MarkTool } from "@/screens/tools/MarkUp";
 
 import { markHit } from "@/screens/tools/ink";
 import { pdfSource } from "@/screens/tools/readSource";
-import { announceSaved } from "@/screens/tools/saved";
+import { useAnnounceSaved } from "@/screens/tools/saved";
 import {
 	Suspense,
 	createContext,
@@ -515,6 +515,33 @@ export default function PdfView({
 		"comments" | "attachments" | "layers" | null
 	>(null);
 	const file = useContext(ViewerFileContext);
+	const announce = useAnnounceSaved(file?.openOver);
+	/** The copy Fill & sign saved: opened once that has closed, as until
+	 * then it still holds its question about work not saved. */
+	const signedCopy = useRef<
+		[saved: SavedFile, size: number | undefined, page: number] | null
+	>(null);
+	useEffect(() => {
+		if (filling || !signedCopy.current) return;
+		const [saved, size, at] = signedCopy.current;
+		signedCopy.current = null;
+		// At the page signed, as large as the pages are now.
+		const v = pdfViewer.current;
+		const scale = v?.currentScaleValue ?? "page-width";
+		const view = v?.getPageView(at) as
+			| { viewport?: { viewBox?: number[] } }
+			| undefined;
+		announce(saved, size, {
+			kind: "pdf",
+			page: at + 1,
+			scale: /^[\d.]+$/.test(scale)
+				? String(Math.round(Number(scale) * 100))
+				: scale,
+			top: view?.viewport?.viewBox?.[3] ?? 842,
+			left: 0,
+			rotation: v?.pagesRotation ?? 0,
+		});
+	}, [filling, announce]);
 	// On show, or kept behind another tab (pane.ts).
 	const shown = onShow(active, useContext(PaneContext));
 	const shownRef = useRef(shown);
@@ -1529,6 +1556,23 @@ export default function PdfView({
 		runFind("", false);
 	};
 
+	/** How the page read is seen: for Mark up to open the same way. */
+	const spotNow = useCallback(() => {
+		const v = pdfViewer.current;
+		const box = container.current?.getBoundingClientRect();
+		const view = v?.getPageView(v.currentPageNumber - 1) as
+			| { div?: HTMLElement }
+			| undefined;
+		const r = view?.div?.getBoundingClientRect();
+		if (!box || !r?.width) return null;
+		const share = (x: number) => Math.min(0.95, Math.max(0, x));
+		return {
+			width: r.width,
+			u: share((box.left - r.left) / r.width),
+			v: share((box.top - r.top) / r.height),
+		};
+	}, []);
+
 	const goTo = (n: number) => {
 		cancelResize.current();
 		settle();
@@ -2222,7 +2266,7 @@ export default function PdfView({
 				bytes,
 				"application/pdf",
 			);
-			if (saved) announceSaved(saved, file?.openOver, bytes.byteLength);
+			if (saved) announce(saved, bytes.byteLength);
 		} catch {
 			toast(t("Couldn't save a copy. Try another folder, or free some space."));
 		} finally {
@@ -3307,7 +3351,10 @@ export default function PdfView({
 
 	// On a page with a form or a place to sign, the button says so in words
 	// and starts there: nothing has to lie over the page to offer it.
-	const signHere = offer === "sign" && rights.mark;
+	// A copy signed here has its signature: signing it again is there, but
+	// it is not what the reader is asked to do.
+	const signHere =
+		offer === "sign" && rights.mark && !name.includes(`(${t("signed")})`);
 	const fillHere = offer === "fill";
 	const offered = signHere ? t("Sign") : fillHere ? t("Fill in") : null;
 	const longNames = t("Fill & sign").length + t("Mark up").length > 22;
@@ -3580,12 +3627,11 @@ export default function PdfView({
 								store={marks}
 								start={markingUp}
 								startPage={page - 1}
+								startSpot={spotNow}
 								signed={signed}
 								protection={protection}
 								onClose={() => setMarkingUp(null)}
-								onSaved={(saved, size) =>
-									announceSaved(saved, file?.openOver, size)
-								}
+								onSaved={(saved, size) => announce(saved, size)}
 							/>
 						</Suspense>
 					)}
@@ -3597,9 +3643,7 @@ export default function PdfView({
 								docKey={markDoc?.persist ? markDoc.key : null}
 								start={page - 1}
 								onClose={() => setReadingText(false)}
-								onSaved={(saved, size) =>
-									announceSaved(saved, file?.openOver, size)
-								}
+								onSaved={(saved, size) => announce(saved, size)}
 							/>
 						</Suspense>
 					)}
@@ -3617,9 +3661,9 @@ export default function PdfView({
 								signNow={signNow}
 								startAt={fieldStart}
 								onClose={() => setFilling(false)}
-								onSaved={(saved, size) =>
-									announceSaved(saved, file?.openOver, size)
-								}
+								onSaved={(saved, size, at = 0) => {
+									signedCopy.current = [saved, size, at];
+								}}
 							/>
 						</Suspense>
 					)}
@@ -3647,7 +3691,7 @@ export default function PdfView({
 								password={passwordRef.current}
 								signed={signed}
 								protection={protection}
-								onSaved={(saved) => announceSaved(saved, file?.openOver)}
+								onSaved={(saved) => announce(saved)}
 								choice={crop}
 								page={page}
 								rotation={rotation}
@@ -3902,7 +3946,15 @@ export default function PdfView({
 						testId="pdf-extra"
 					>
 						{extra === "comments" && doc && (
-							<Comments doc={doc} onPick={showComment} />
+							<Comments
+								doc={doc}
+								onPick={showComment}
+								own={marks.list.length}
+								onOwn={() => {
+									setExtra(null);
+									setMarksOpen(true);
+								}}
+							/>
 						)}
 						{extra === "attachments" && (
 							<AttachmentList items={attachments} onOpen={openAttachment} />
@@ -3958,16 +4010,16 @@ function InFile({
 function Comments({
 	doc,
 	onPick,
-	compact,
+	...rest
 }: {
 	doc: PDFDocumentProxy;
 	onPick: (item: Comment) => void;
 	compact?: boolean;
+	own?: number;
+	onOwn?: () => void;
 }) {
 	const { items, done } = useComments(doc, true);
-	return (
-		<CommentList items={items} done={done} onPick={onPick} compact={compact} />
-	);
+	return <CommentList items={items} done={done} onPick={onPick} {...rest} />;
 }
 
 function OutlineList({

@@ -91,7 +91,6 @@ export const es: Table = {
 	"Couldn't show the folder": "No se pudo mostrar la carpeta",
 	"Show in folder": "Mostrar en la carpeta",
 	"The file itself is not deleted": "El archivo en sí no se elimina",
-	"Removed from recents": "Quitado de recientes",
 	"Remove from recents": "Quitar de recientes",
 	"Looking through {name}": "Revisando {name}",
 	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
@@ -138,9 +137,7 @@ export const es: Table = {
 	Files: "Archivos",
 	"Keep a list of recent files": "Mantener una lista de archivos recientes",
 	"Stored only on this device": "Se guarda solo en este dispositivo",
-	"Recents cleared and turned off": "Recientes borrados y desactivados",
 	"Keep up to": "Conservar hasta",
-	"Recents cleared": "Recientes borrados",
 	"Clear recent files": "Borrar archivos recientes",
 	"{n} on this device. Your files are not touched.":
 		"{n} en este dispositivo. Tus archivos no se tocan.",
@@ -777,8 +774,6 @@ export const es: Table = {
 	"Scan a document": "Escanear un documento",
 	"Photos of paper as a clean, straight PDF":
 		"Fotos de papel convertidas en un PDF limpio y recto",
-	"Photograph each page, check its edges and pick a look, then save them all as one PDF.":
-		"Fotografía cada página, revisa sus bordes y elige un aspecto; luego guárdalas todas en un solo PDF.",
 	"Paper to PDF": "Del papel al PDF",
 	"Turn paper into a PDF": "Convierte papel en PDF",
 	"Take a photo of the page, or choose photos you already have. Paperwren finds the edges, straightens the page and cleans it up.":
@@ -1507,8 +1502,6 @@ export const es: Table = {
 	"Print a file": "Imprimir un archivo",
 	"Open the file, then choose Print in its menu":
 		"Abre el archivo y elige Imprimir en su menú",
-	"sign signature signing fill form initials date":
-		"firma firmar rellenar formulario iniciales fecha",
 	"scan scanner camera photo paper receipt":
 		"escanear escáner cámara foto papel recibo",
 	"highlight draw write annotate comment underline marker":
@@ -1729,4 +1722,14 @@ export const es: Table = {
 	"Pick a picture of your stamp on white paper. The paper is removed.":
 		"Elige una imagen de tu sello en papel blanco. El papel se quita.",
 	"Use this page": "Usar esta página",
+	"Removed from Recent files": "Quitado de recientes",
+	"Recent files cleared and turned off": "Recientes borrados y desactivados",
+	"Recent files cleared": "Recientes borrados",
+	"sign signature signing fill form initials date stamp":
+		"firma firmar rellenar formulario iniciales fecha sello",
+	"Placed on page {n}, on the line to sign":
+		"Puesta en la página {n}, en la línea para firmar",
+	"No comments came with this PDF. Yours are in another list.":
+		"Este PDF no traía comentarios. Los tuyos están en otra lista.",
+	Found: "Encontrados",
 };

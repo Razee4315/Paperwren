@@ -146,6 +146,7 @@ export function MarkUp({
 	store,
 	start = "highlight",
 	startPage = 0,
+	startSpot,
 	signed = false,
 	protection = null,
 	onClose,
@@ -160,6 +161,9 @@ export function MarkUp({
 	start?: MarkTool;
 	/** The page to open at, from 0. */
 	startPage?: number;
+	/** How the reader had that page: its width on the screen, and the share
+	 * of it that was off the left and the top. */
+	startSpot?: () => { width: number; u: number; v: number } | null;
 	/** The file has a digital signature, which a copy will not keep. */
 	signed?: boolean;
 	/** What a copy will not keep of the file's password or limits. */
@@ -278,14 +282,29 @@ export function MarkUp({
 	}, [doc, startPage]);
 
 	const placed = useRef(false);
+	const setZoom = useRef<(zoom: number) => void>(() => {});
 	useEffect(() => {
 		if (placed.current || !sizes.length || !width) return;
 		placed.current = true;
-		if (startPage > 0)
-			scroller.current
-				?.querySelector(`[data-page="${startPage}"]`)
-				?.scrollIntoView({ block: "start" });
-	}, [sizes, width, startPage]);
+		const page = () =>
+			scroller.current?.querySelector(`[data-page="${startPage}"]`);
+		if (startPage > 0) page()?.scrollIntoView({ block: "start" });
+		// Zoomed in to read, it is marked as large, and at the same words.
+		const spot = startSpot?.();
+		if (!spot) return;
+		const zoomed = Math.min(MAX_ZOOM, spot.width / Math.max(200, width));
+		if (zoomed > 1.15) setZoom.current(zoomed);
+		else if (spot.v < 0.02) return;
+		requestAnimationFrame(() => {
+			const box = scroller.current?.getBoundingClientRect();
+			const r = page()?.getBoundingClientRect();
+			if (!box || !r) return;
+			scroller.current?.scrollBy(
+				r.left - box.left + (zoomed > 1.15 ? spot.u * r.width : 0),
+				r.top - box.top + spot.v * r.height,
+			);
+		});
+	}, [sizes, width, startPage, startSpot]);
 
 	useLayoutEffect(() => {
 		const el = scroller.current;
@@ -365,12 +384,18 @@ export function MarkUp({
 	const draws = tool !== "move";
 	// Two quick taps zoom while no tool is in hand, but not on a note,
 	// which the first of them opens.
-	const { zoom, zoomIn, zoomOut } = usePageZoom(
+	const {
+		zoom,
+		setZoom: zoomAt,
+		zoomIn,
+		zoomOut,
+	} = usePageZoom(
 		scroller,
 		stage,
 		(x, y) =>
 			!draws && !document.elementFromPoint(x, y)?.closest('[role="button"]'),
 	);
+	setZoom.current = zoomAt;
 	const pageWidth = Math.max(200, width) * zoom;
 	/** Tools that follow the words: a finger that goes up or down scrolls
 	 * the page instead (touch-action), one that goes along a line marks. */
