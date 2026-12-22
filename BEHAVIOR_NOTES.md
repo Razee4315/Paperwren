@@ -1434,6 +1434,7 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **An Arabic, Urdu or Hebrew form on a phone, before:** tapping a box showed its left end, with the label off the right of the screen. **Now:** the side the label is on is read from the page's words.
 - **Right-to-left text of several lines** is saved with its lines meeting at the right, as shown.
 - **A heading "Signatures"** is not taken for the place to sign where the page has lines to sign on.
+- **A form's answers in Arabic, Urdu, Russian, Chinese, Hindi and other scripts, before:** the PDF's own font lacks their letters. Kept as fields, each reader's app drew them its own way, or not at all. Made part of the page, they were saved as question marks. **Now:** such an answer is drawn as a picture in its box, on the right for a right-to-left one, and the field keeps its text. If it cannot be drawn, no copy is saved and it says so.
 - **Change, on a placed signature, before:** each new picture was fitted inside the last, so after a tall one a wide one was a speck, and was saved so. **Now:** all are fitted into the place the first one had, until the reader moves or sizes it.
 - **Arabic letters on Windows** use Segoe UI and its bold by name. At the heaviest weight an Urdu page fell to a calligraphic face too small to read.
 - **Typed text opened again** has the cursor after its last letter. In a right-to-left language the box being typed in stays on the screen.

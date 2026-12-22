@@ -8,13 +8,19 @@
 
 import type {
 	PDFDocument as Doc,
+	PDFDict,
+	PDFField,
 	PDFFont,
+	PDFImage,
+	PDFObject,
+	PDFOperator,
 	PDFPage,
 	PDFRef,
 	PDFRawStream as RawStream,
 	SecurityOptions,
 } from "@cantoo/pdf-lib";
 
+import type { AnswerBox } from "./fieldPicture";
 import { adoptStrayFields, assemble, reorderInPlace } from "./pdfKeep";
 
 const lib = () => import("@cantoo/pdf-lib");
@@ -256,6 +262,141 @@ async function drawMark(
 	}
 }
 
+/** Text the standard Helvetica can write over several lines. */
+const plainAnswer = (text: string) =>
+	standardText(text.replace(/[\r\n\t]/g, " "));
+
+/** What a field's drawing says: its text, or the option chosen. */
+function answerOf(
+	L: Awaited<ReturnType<typeof lib>>,
+	field: PDFField,
+): string | null {
+	if (field instanceof L.PDFTextField) return field.getText() ?? "";
+	if (field instanceof L.PDFDropdown || field instanceof L.PDFOptionList) {
+		// Kept as the export value: what is shown is its other name.
+		const options = field.acroField.getOptions();
+		return field
+			.getSelected()
+			.map((value) => {
+				const option = options.find((o) => o.value.decodeText() === value);
+				return (option?.display ?? option?.value)?.decodeText() ?? value;
+			})
+			.join("\n");
+	}
+	return null;
+}
+
+/** Draw an answer Helvetica has no letters for as a picture in each of
+ * its field's boxes. The field itself keeps its text. */
+async function drawAnswer(
+	L: Awaited<ReturnType<typeof lib>>,
+	doc: Doc,
+	field: PDFField,
+	text: string,
+	font: PDFFont,
+	paint: (text: string, box: AnswerBox) => Promise<Uint8Array>,
+) {
+	const { PDFName, PDFStream } = L;
+	const dict = field.acroField.dict;
+	const widgets = field.acroField.getWidgets();
+	const asked = (widget: (typeof widgets)[number]) =>
+		widget.getDefaultAppearance() ?? field.acroField.getDefaultAppearance();
+	const pictures = new Map<PDFDict, { name: string; w: number; h: number }>();
+	const images = new Map<string, PDFImage>();
+	for (const [i, widget] of widgets.entries()) {
+		const { width, height } = widget.getRectangle();
+		const turn = widget.getAppearanceCharacteristics()?.getRotation() ?? 0;
+		const [w, h] = turn % 180 === 0 ? [width, height] : [height, width];
+		if (w <= 0 || h <= 0) continue;
+		const how = asked(widget) ?? "";
+		const size = Number(/([\d.]+)\s+Tf/.exec(how)?.[1] ?? 0);
+		const rgb = /([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+rg\b/.exec(how);
+		const grey = /([\d.]+)\s+g\b/.exec(how);
+		const parts = rgb ? rgb.slice(1, 4) : Array(3).fill(grey?.[1] ?? "0");
+		const png = await paint(text, {
+			w,
+			h,
+			size: size > 0 ? size : undefined,
+			multiline:
+				field instanceof L.PDFOptionList ||
+				(field instanceof L.PDFTextField && field.isMultiline()),
+			align:
+				field instanceof L.PDFTextField
+					? ((["left", "center", "right"] as const)[field.getAlignment()] ??
+						"left")
+					: "left",
+			color: `rgb(${parts.map((p) => Math.round(Number(p) * 255)).join(",")})`,
+		});
+		const name = `Answer${i}`;
+		images.set(name, await doc.embedPng(png));
+		pictures.set(widget.dict, { name, w, h });
+	}
+	// The library draws the box and its border, for a field with nothing
+	// in it: what it changes on the way is put back.
+	const kept = [dict, ...widgets.map((widget) => widget.dict)].map(
+		(d) =>
+			[d, d.get(PDFName.of("V")), d.get(PDFName.of("DA"))] as [
+				PDFDict,
+				PDFObject | undefined,
+				PDFObject | undefined,
+			],
+	);
+	for (const [d] of kept) d.delete(PDFName.of("V"));
+	const over = (ops: PDFOperator[], widget: { dict: PDFDict }) => {
+		const picture = pictures.get(widget.dict);
+		if (!picture) return ops;
+		return [
+			...ops,
+			L.pushGraphicsState(),
+			L.concatTransformationMatrix(picture.w, 0, 0, picture.h, 0, 0),
+			L.drawObject(picture.name),
+			L.popGraphicsState(),
+		];
+	};
+	try {
+		if (field instanceof L.PDFTextField)
+			field.updateAppearances(font, (f, widget, face) =>
+				over(
+					L.defaultTextFieldAppearanceProvider(
+						f,
+						widget,
+						face,
+					) as PDFOperator[],
+					widget,
+				),
+			);
+		else if (field instanceof L.PDFDropdown)
+			field.updateAppearances(font, (f, widget, face) =>
+				over(
+					L.defaultDropdownAppearanceProvider(f, widget, face) as PDFOperator[],
+					widget,
+				),
+			);
+		else if (field instanceof L.PDFOptionList)
+			field.updateAppearances(font, (_, widget) => over([], widget));
+	} finally {
+		for (const [d, value, how] of kept) {
+			if (value) d.set(PDFName.of("V"), value);
+			if (how) d.set(PDFName.of("DA"), how);
+			else d.delete(PDFName.of("DA"));
+		}
+	}
+	for (const widget of widgets) {
+		const picture = pictures.get(widget.dict);
+		const image = picture && images.get(picture.name);
+		const drawn = widget.getAppearances()?.normal;
+		if (!image || !(drawn instanceof PDFStream)) continue;
+		const has = drawn.dict.lookupMaybe(PDFName.of("Resources"), L.PDFDict);
+		const resources = has ?? doc.context.obj({});
+		resources.set(
+			PDFName.of("XObject"),
+			doc.context.obj({ [picture.name]: image.ref }),
+		);
+		drawn.dict.set(PDFName.of("Resources"), resources);
+	}
+	doc.getForm().markFieldAsClean(field.ref);
+}
+
 /**
  * Fill in a form's fields and put the marks on its pages. `flatten`
  * makes the fields part of the page, so the copy reads the same
@@ -268,11 +409,16 @@ export async function fillAndSign(
 		fields = [],
 		marks = [],
 		flatten = false,
+		paint,
 	}: {
 		password?: string;
 		fields?: FieldValue[];
 		marks?: Mark[];
 		flatten?: boolean;
+		/** Draws an answer in a script the PDF's own font lacks. Without
+		 * it such an answer is left to the reader's app to draw, and
+		 * cannot be made part of the page. */
+		paint?: (text: string, box: AnswerBox) => Promise<Uint8Array>;
 	},
 ): Promise<Uint8Array> {
 	const {
@@ -379,7 +525,6 @@ export async function fillAndSign(
 			}
 			if (field instanceof PDFTextField) {
 				const text = String(value);
-				if (!standardText(text)) needsReader = true;
 				field.setText(text || undefined);
 			} else if (field instanceof PDFCheckBox) {
 				if (value) field.check();
@@ -396,7 +541,22 @@ export async function fillAndSign(
 			}
 		}
 		if (missed) throw new ToolError("fields", `${missed} not written`);
-		if (needsReader && !flatten) {
+		for (const field of form.getFields()) {
+			const text = answerOf(await lib(), field);
+			if (!text || plainAnswer(text)) continue;
+			const drawn = field.acroField
+				.getWidgets()
+				.every((widget) => widget.getAppearances()?.normal);
+			// An answer that was there before, and drawn, stays as it is.
+			if (drawn && !form.fieldIsDirty(field.ref)) continue;
+			if (paint)
+				await drawAnswer(await lib(), doc, field, text, await font(), paint);
+			else needsReader = true;
+		}
+		// Never a page with question marks where the answers were.
+		if (needsReader && flatten)
+			throw new ToolError("fields", "no way to draw an answer");
+		if (needsReader) {
 			// Text in a script Helvetica lacks: the reader's app draws the
 			// fields from their values instead of a drawn appearance.
 			form.acroForm.dict.set(PDFName.of("NeedAppearances"), PDFBool.True);
@@ -407,7 +567,8 @@ export async function fillAndSign(
 				form.acroForm.dict.set(PDFName.of("NeedAppearances"), PDFBool.True);
 				needsReader = true;
 			}
-			if (flatten && !needsReader) form.flatten();
+			if (flatten && !needsReader)
+				form.flatten({ updateFieldAppearances: false });
 		}
 	}
 	for (const mark of marks) await drawMark(doc, mark, markFont);

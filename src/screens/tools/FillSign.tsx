@@ -1,6 +1,7 @@
 import { type SavedFile, backend } from "@/lib/backend";
 import { startsRtl } from "@/lib/bidi";
 import { isDesktop, isTouch } from "@/lib/env";
+import { answerPicture } from "@/lib/fieldPicture";
 import { copyName } from "@/lib/fileName";
 import { fitWhenSettled } from "@/lib/fullscreen";
 import {
@@ -1093,9 +1094,16 @@ export function FillSign({
 			const same = fitted(picture, { page: old.page, ...slot });
 			const [pw, ph] = sizes[old.page] ?? [600, 800];
 			let box = same;
-			if (Math.max(same.w * pw, same.h * ph) < 60) {
+			// A form's own box holds whatever is put in it.
+			const inField = fieldsByPage
+				.get(old.page)
+				?.some(
+					(f) => f.kind === "signature" && f.x === slot.x && f.y === slot.y,
+				);
+			if (!inField && Math.max(same.w * pw, same.h * ph) < 60) {
 				box = sized(picture, kind, old.page, slot.x + slot.w / 2, slot.y);
-				// On the line the first one stood on.
+				// On the line the first one stood on, from where it began.
+				box.x = Math.min(1 - box.w, slot.x);
 				box.y = Math.min(1 - box.h, Math.max(0, slot.y + slot.h - box.h));
 			}
 			setItems((list) =>
@@ -1535,6 +1543,7 @@ export function FillSign({
 						fields: changedFields,
 						marks: preparedMarks,
 						flatten,
+						paint: answerPicture,
 					}),
 				);
 		return signPdf(base, held.id, {
@@ -1646,6 +1655,7 @@ export function FillSign({
 						fields: changedFields,
 						marks: await marksOf(items),
 						flatten,
+						paint: answerPicture,
 					});
 			if (!alive.current) return;
 			const signedCopy =

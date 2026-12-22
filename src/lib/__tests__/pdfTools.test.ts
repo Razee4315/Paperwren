@@ -245,6 +245,39 @@ describe("filling a form", () => {
 		const f = (await PDFDocument.load(urdu)).getForm();
 		expect(f.getTextField("name").getText()).toBe("عائشہ خان");
 		expect(standardText("عائشہ")).toBe(false);
+		// Made part of the page it is drawn, or not saved: never "????".
+		await expect(
+			fillAndSign(await form(), {
+				fields: [{ name: "name", value: "عائشہ خان" }],
+				flatten: true,
+			}),
+		).rejects.toMatchObject({ reason: "fields" });
+		const asked: string[] = [];
+		const paint = async (text: string) => {
+			asked.push(text);
+			return new Uint8Array(readFileSync("fixtures/sample.png"));
+		};
+		const drawn = await fillAndSign(await form(), {
+			fields: [{ name: "name", value: "عائشہ خان" }],
+			paint,
+		});
+		const g = (await PDFDocument.load(drawn)).getForm();
+		expect(g.getTextField("name").getText()).toBe("عائشہ خان");
+		expect(
+			g.getTextField("name").acroField.getWidgets()[0].getAppearances()?.normal,
+		).toBeTruthy();
+		const page = await fillAndSign(await form(), {
+			fields: [{ name: "name", value: "عائشہ خان" }],
+			flatten: true,
+			paint,
+		});
+		expect((await PDFDocument.load(page)).getForm().getFields()).toHaveLength(
+			0,
+		);
+		expect(asked).toEqual(["عائشہ خان", "عائشہ خان"]);
+		expect(
+			(await read(page))[0].words.map((w) => w.text).join(""),
+		).not.toContain("?");
 		expect(standardText("Zoë – café")).toBe(true);
 	});
 });
