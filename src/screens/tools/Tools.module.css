@@ -413,6 +413,23 @@
 		grid-template-areas: "title title actions" "hint hint hint" "pages pages pages";
 	}
 }
+/* The signing tools need more width than the marking ones, and in French
+ * and Russian more still. Until all fit beside the title they keep their
+ * own row, so none is cut off at the end. */
+@media (min-width: 1100px) and (max-width: 1199px) {
+	:global(html.desktop) .signFill[data-can-mark] {
+		grid-template-columns: minmax(160px, 1fr) auto;
+		grid-template-areas: "title actions" "tools tools" "hint hint" "pages pages";
+		grid-template-rows: 44px auto auto minmax(0, 1fr);
+	}
+}
+@media (min-width: 1200px) and (max-width: 1379px) {
+	:global(html.desktop:is(:lang(fr), :lang(ru))) .signFill[data-can-mark] {
+		grid-template-columns: minmax(160px, 1fr) auto;
+		grid-template-areas: "title actions" "tools tools" "hint hint" "pages pages";
+		grid-template-rows: 44px auto auto minmax(0, 1fr);
+	}
+}
 
 /* The file's own form fields, live over its drawing of them. */
 .fieldText {
