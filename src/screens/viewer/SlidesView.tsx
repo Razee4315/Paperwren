@@ -12,7 +12,7 @@ import {
 	type TextBody,
 	parsePptxAsync,
 } from "@/lib/pptx/parse";
-import { fitted } from "@/lib/print";
+import { fitPages, fitted } from "@/lib/print";
 import { hintFor, matches } from "@/lib/shortcuts";
 import { textZoom } from "@/lib/textZoom";
 import { useSetting } from "@/state/settings";
@@ -1204,6 +1204,16 @@ export default function SlidesView({
 							const clone = list.current?.cloneNode(true) as HTMLElement | null;
 							if (!clone) return;
 							clone.style.zoom = "";
+							// Upright slides are taller than some paper: each goes on one
+							// sheet. Wide ones keep to the paper's width, two to a sheet
+							// where there is room.
+							if (deck.height > deck.width) {
+								const slides = [...clone.children] as HTMLElement[];
+								for (const slide of slides)
+									slide.style.width = `${deck.width}px`;
+								root.append(...slides);
+								return fitPages(root, slides);
+							}
 							root.appendChild(fitted(clone, deck.width + 24));
 						}
 					: undefined

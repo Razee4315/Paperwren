@@ -1125,6 +1125,7 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 
 - **Before:** a PDF or comic page was printed as wide as the sheet, whatever its height came to. An A4 page came out a hair taller than A4 paper and a good deal taller than Letter, so its last strip, with the footer, took a sheet of its own: a 4-page PDF printed on 8 sheets, half of them all but blank. Word pages did the same on Letter, and every kind did on paper turned on its side.
 - **Now:** a page is never taller than the sheet, whichever paper is chosen in the print dialog and whichever way round. A PDF or comic page is held by `max-height: 100%` of the print container. A Word page goes in a box of its own (`fitPages` in `src/lib/print.ts`), scaled by the stylesheet from the sheet's own size. A Word page up to 15% over-full goes on one sheet; one much longer (a document with no page breaks in it) runs over several as before.
+- **Slides:** a deck taller than it is wide prints one slide a sheet on every paper (a 3-slide A4 deck took 7 sheets of Letter). Wide decks print as before, two to a sheet where there is room.
 - **Not Chromium (macOS, Linux):** viewport units are not the sheet there, so a Word page is scaled to fit A4 and Letter upright. On paper turned on its side it can still run over.
 - **Checked in the dev server** (headless Chrome, `page.pdf()`): PDF, comic, Word, slides, sheet, text and picture fixtures on A4 and Letter, both ways round.
 - **Visible change:** yes, in every print of a PDF, comic or Word file.
