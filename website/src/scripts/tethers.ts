@@ -45,6 +45,12 @@ export function pluckAt(size: number, t: number, s: number) {
  if (!size || t < 0 || t > 1.6) return 0;
  return size * Math.exp(-3.4 * t) * Math.sin(Math.PI * clamp(s, 0, 1)) * Math.cos(46 * t);
 }
+/** The draught a passing pointer or a scroll makes, in px/s²: it leans the
+ * files over by a degree or two and no further, however fast or often. */
+export const MOST_DRAUGHT = 45;
+export function draught(speed: number, share: number) {
+ return MOST_DRAUGHT * Math.tanh(speed * share / MOST_DRAUGHT);
+}
 /** Pulled far enough, and downwards: the file is opened. */
 export function isOpened(x: number, y: number, threshold: number) {
  return y > threshold && y > Math.abs(x) * .8;
@@ -71,10 +77,12 @@ export function initTethers(root: HTMLElement) {
  const nodes = [...root.querySelectorAll<HTMLButtonElement>('[data-file]')].map((el, i) => ({
   el, paths: [...cords[i]!.querySelectorAll('path')], r: 0, rv: 0, th: 0, w: 0, length: 1, delay: 0, falling: false, fallV: 0,
   left: 0, top: 0, w0: 0, h: 0, x: 0, y: 0, dragVX: 0, dragVY: 0,
-  dip: 0, dipV: 0, rest: LINE_Y, pluck: 0, plucked: -9,
+  dip: 0, dipV: 0, rest: LINE_Y, pluck: 0, plucked: -9, gust: 0,
   angle: 0, pointer: -1, lastX: 0, lastY: 0, startX: 0, startY: 0, lastTime: 0, rope: [] as { x: number; y: number; px: number; py: number }[],
  }));
  let visible = false, frame = 0, previous = 0, elapsed = 0;
+ /** The draught of a scroll: where it is going, and where it is now. */
+ let drawn = 0, drift = 0;
  let width = root.clientWidth;
  type Node = typeof nodes[number];
  /** Where its peg holds the line now: lower while something pulls on it. */
@@ -167,6 +175,7 @@ export function initTethers(root: HTMLElement) {
   if (!visible || document.hidden || reduced.matches) return;
   const dt = previous ? Math.min((now - previous) / 1000, .033) : 1 / 60;
   previous = now; elapsed += dt;
+  drift += (drawn - drift) * Math.min(1, dt * 3); drawn *= Math.exp(-5 * dt);
   // The line gives where a file pulls on its peg, and springs back.
   for (const n of nodes) {
    if (!n.w0) continue;
@@ -192,7 +201,8 @@ export function initTethers(root: HTMLElement) {
     return;
    }
    // Two slow gusts per icon, out of phase, read as a draught rather than a loop.
-   const wind = 55 * Math.sin(elapsed * .37 + i * 1.9) + 30 * Math.sin(elapsed * .83 + i * .7);
+   n.gust *= Math.exp(-2.6 * dt);
+   const wind = 55 * Math.sin(elapsed * .37 + i * 1.9) + 30 * Math.sin(elapsed * .83 + i * .7) + n.gust + drift;
    stepPendulum(n, dt, n.length, wind);
    syncXY(n);
    // The page edges are walls: an icon knocks against them and swings back.
@@ -303,19 +313,19 @@ export function initTethers(root: HTMLElement) {
    const from = peg(n), to = n.top + n.y;
    if (y > from + 6 && y < to - 4) {
     const at = n.rope[Math.round((y - from) / (to - from) * 11)]?.x ?? 0;
-    if ((was - at) * (x - at) < 0) { n.pluck = clamp(speed * .012, -13, 13); n.plucked = elapsed; n.w += speed * .00035; }
+    if ((was - at) * (x - at) < 0) { n.pluck = clamp(speed * .012, -13, 13); n.plucked = elapsed; }
    }
    const near = Math.hypot(n.left + n.w0 / 2 + n.x - x, n.top + n.y + n.h / 2 - mouseY);
-   if (near < 210) n.w += speed * .00022 * (1 - near / 210);
+   if (near < 210) { const push = draught(speed, .06) * (1 - near / 210); if (Math.abs(push) > Math.abs(n.gust)) n.gust = push; }
   }
   start();
  }, { passive: true });
- // Scrolling carries the page away from under them: they lag behind, and swing.
- let scrolled = window.scrollY;
- addEventListener('scroll', () => {
-  const by = clamp(window.scrollY - scrolled, -60, 60); scrolled = window.scrollY;
-  if (!visible || reduced.matches) return;
-  nodes.forEach((n, i) => { if (n.pointer === -1 && !n.falling && n.delay <= 0) { n.rv -= by * 3.2; n.w += by * .006 * (i % 2 ? 1 : -1); } });
+ // Scrolling barely stirs them: a lean that is eased in and out, never a kick.
+ let scrolled = window.scrollY, scrollT = 0;
+ addEventListener('scroll', event => {
+  const dt = Math.max(.008, (event.timeStamp - scrollT) / 1000), by = window.scrollY - scrolled;
+  scrolled = window.scrollY; scrollT = event.timeStamp;
+  if (visible && dt < .2) drawn = draught(by / dt, .012);
  }, { passive: true });
  const observer = new IntersectionObserver(entries => {
   visible = entries[0]?.isIntersecting ?? false;
