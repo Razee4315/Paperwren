@@ -111,6 +111,10 @@ function useSelected(container: HTMLElement | null, enabled: boolean) {
 		};
 		const read = () => {
 			frame = 0;
+			// Asked now, not as this was drawn: a tool or a dialog that closes
+			// still counts as open while the reader is drawn again under it,
+			// and the bar then stayed away until the next redraw.
+			if (!ownsKeys()) return clear();
 			const selection = window.getSelection();
 			if (down || !selection || selection.isCollapsed || !selection.rangeCount)
 				return clear();
@@ -332,7 +336,7 @@ export const Marking = forwardRef<
 	},
 	ref,
 ) {
-	const selected = useSelected(container, active && ownsKeys());
+	const selected = useSelected(container, active);
 	const [color, setColor] = useState(MARKER_COLORS[0]);
 	const [menu, setMenu] = useState<{ id: string; at: Spot } | null>(null);
 	const [noteFor, setNoteFor] = useState<NoteFor | null>(null);
