@@ -91,7 +91,6 @@ export const pt: Table = {
 	"Couldn't show the folder": "Não foi possível mostrar a pasta",
 	"Show in folder": "Mostrar na pasta",
 	"The file itself is not deleted": "O arquivo em si não é excluído",
-	"Removed from recents": "Removido dos recentes",
 	"Remove from recents": "Remover dos recentes",
 	"Looking through {name}": "Procurando em {name}",
 	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
@@ -137,9 +136,7 @@ export const pt: Table = {
 	Files: "Arquivos",
 	"Keep a list of recent files": "Manter uma lista de arquivos recentes",
 	"Stored only on this device": "Armazenada somente neste dispositivo",
-	"Recents cleared and turned off": "Recentes limpos e desativados",
 	"Keep up to": "Manter até",
-	"Recents cleared": "Recentes limpos",
 	"Clear recent files": "Limpar arquivos recentes",
 	"{n} on this device. Your files are not touched.":
 		"{n} neste dispositivo. Seus arquivos não são alterados.",
@@ -776,8 +773,6 @@ export const pt: Table = {
 	"Scan a document": "Digitalizar um documento",
 	"Photos of paper as a clean, straight PDF":
 		"Fotos de papel em um PDF limpo e reto",
-	"Photograph each page, check its edges and pick a look, then save them all as one PDF.":
-		"Fotografe cada página, confira as bordas e escolha um visual; depois salve todas em um único PDF.",
 	"Paper to PDF": "Do papel para PDF",
 	"Turn paper into a PDF": "Transforme papel em PDF",
 	"Take a photo of the page, or choose photos you already have. Paperwren finds the edges, straightens the page and cleans it up.":
@@ -1512,8 +1507,6 @@ export const pt: Table = {
 	"Print a file": "Imprimir um arquivo",
 	"Open the file, then choose Print in its menu":
 		"Abra o arquivo e escolha Imprimir no menu dele",
-	"sign signature signing fill form initials date":
-		"assinatura assinar preencher formulário iniciais rubrica data",
 	"scan scanner camera photo paper receipt":
 		"escanear scanner digitalizar câmera foto papel recibo",
 	"highlight draw write annotate comment underline marker":
@@ -1732,4 +1725,14 @@ export const pt: Table = {
 	"Pick a picture of your stamp on white paper. The paper is removed.":
 		"Escolha uma imagem do seu carimbo em papel branco. O papel é removido.",
 	"Use this page": "Usar esta página",
+	"Removed from Recent files": "Removido dos recentes",
+	"Recent files cleared and turned off": "Recentes limpos e desativados",
+	"Recent files cleared": "Recentes limpos",
+	"sign signature signing fill form initials date stamp":
+		"assinatura assinar preencher formulário iniciais rubrica data carimbo",
+	"Placed on page {n}, on the line to sign":
+		"Colocada na página {n}, na linha para assinar",
+	"No comments came with this PDF. Yours are here:":
+		"Este PDF não trouxe comentários. Os seus estão aqui:",
+	Found: "Encontrados",
 };

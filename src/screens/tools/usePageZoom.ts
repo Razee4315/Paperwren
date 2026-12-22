@@ -62,5 +62,11 @@ export function usePageZoom(
 		zoomBy(1);
 		zoomTo(nextStep(now.current, by));
 	};
-	return { zoom, zoomTo, zoomIn: () => step(1), zoomOut: () => step(-1) };
+	return {
+		zoom,
+		setZoom,
+		zoomTo,
+		zoomIn: () => step(1),
+		zoomOut: () => step(-1),
+	};
 }

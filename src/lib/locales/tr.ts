@@ -90,7 +90,6 @@ export const tr: Table = {
 	"Couldn't show the folder": "Klasör gösterilemedi",
 	"Show in folder": "Klasörde göster",
 	"The file itself is not deleted": "Dosyanın kendisi silinmez",
-	"Removed from recents": "Son kullanılanlardan kaldırıldı",
 	"Remove from recents": "Son kullanılanlardan kaldır",
 	"Looking through {name}": "{name} taranıyor",
 	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
@@ -136,9 +135,7 @@ export const tr: Table = {
 	Files: "Dosyalar",
 	"Keep a list of recent files": "Son dosyaların listesini tut",
 	"Stored only on this device": "Yalnızca bu cihazda saklanır",
-	"Recents cleared and turned off": "Son kullanılanlar temizlendi ve kapatıldı",
 	"Keep up to": "Saklama sınırı",
-	"Recents cleared": "Son kullanılanlar temizlendi",
 	"Clear recent files": "Son dosyaları temizle",
 	"{n} on this device. Your files are not touched.":
 		"Bu cihazda {n} öğe. Dosyalarınıza dokunulmaz.",
@@ -765,8 +762,6 @@ export const tr: Table = {
 	"Scan a document": "Belge tara",
 	"Photos of paper as a clean, straight PDF":
 		"Kağıt fotoğraflarını temiz, düzgün bir PDF'ye dönüştürün",
-	"Photograph each page, check its edges and pick a look, then save them all as one PDF.":
-		"Her sayfayı fotoğraflayın, kenarlarını kontrol edip bir görünüm seçin, ardından hepsini tek PDF olarak kaydedin.",
 	"Paper to PDF": "Kağıttan PDF'ye",
 	"Turn paper into a PDF": "Kağıdı PDF'ye dönüştürün",
 	"Take a photo of the page, or choose photos you already have. Paperwren finds the edges, straightens the page and cleans it up.":
@@ -1494,8 +1489,6 @@ export const tr: Table = {
 	"Print a file": "Dosya yazdır",
 	"Open the file, then choose Print in its menu":
 		"Dosyayı açın, sonra menüsünden Yazdır'ı seçin",
-	"sign signature signing fill form initials date":
-		"imza imzala doldur form paraf tarih",
 	"scan scanner camera photo paper receipt":
 		"tara tarama tarayıcı kamera fotoğraf kağıt fiş",
 	"highlight draw write annotate comment underline marker":
@@ -1704,4 +1697,15 @@ export const tr: Table = {
 	"Pick a picture of your stamp on white paper. The paper is removed.":
 		"Beyaz kağıttaki damganızın bir resmini seçin. Kağıt kaldırılır.",
 	"Use this page": "Bu sayfayı kullan",
+	"Removed from Recent files": "Son kullanılanlardan kaldırıldı",
+	"Recent files cleared and turned off":
+		"Son kullanılanlar temizlendi ve kapatıldı",
+	"Recent files cleared": "Son kullanılanlar temizlendi",
+	"sign signature signing fill form initials date stamp":
+		"imza imzala doldur form paraf tarih damga kaşe",
+	"Placed on page {n}, on the line to sign":
+		"{n}. sayfadaki imza çizgisine yerleştirildi",
+	"No comments came with this PDF. Yours are here:":
+		"Bu PDF ile yorum gelmedi. Sizinkiler burada:",
+	Found: "Bulundu",
 };

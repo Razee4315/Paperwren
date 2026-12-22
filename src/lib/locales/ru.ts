@@ -91,7 +91,6 @@ export const ru: Table = {
 	"Couldn't show the folder": "Не удалось показать папку",
 	"Show in folder": "Показать в папке",
 	"The file itself is not deleted": "Сам файл не удаляется",
-	"Removed from recents": "Убрано из недавних",
 	"Remove from recents": "Убрать из недавних",
 	"Looking through {name}": "Просматривается {name}",
 	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
@@ -137,9 +136,7 @@ export const ru: Table = {
 	Files: "Файлы",
 	"Keep a list of recent files": "Хранить список недавних файлов",
 	"Stored only on this device": "Хранится только на этом устройстве",
-	"Recents cleared and turned off": "Недавние очищены и отключены",
 	"Keep up to": "Хранить до",
-	"Recents cleared": "Недавние очищены",
 	"Clear recent files": "Очистить недавние файлы",
 	"{n} on this device. Your files are not touched.":
 		"{n} на этом устройстве. Ваши файлы не затрагиваются.",
@@ -792,8 +789,6 @@ export const ru: Table = {
 	"Scan a document": "Сканировать документ",
 	"Photos of paper as a clean, straight PDF":
 		"Фото бумаги в виде чистого ровного PDF",
-	"Photograph each page, check its edges and pick a look, then save them all as one PDF.":
-		"Сфотографируйте каждую страницу, проверьте её края и выберите вид, затем сохраните всё как один PDF.",
 	"Paper to PDF": "Из бумаги в PDF",
 	"Turn paper into a PDF": "Превратите бумагу в PDF",
 	"Take a photo of the page, or choose photos you already have. Paperwren finds the edges, straightens the page and cleans it up.":
@@ -1547,8 +1542,6 @@ export const ru: Table = {
 	"Print a file": "Напечатать файл",
 	"Open the file, then choose Print in its menu":
 		"Откройте файл и выберите «Печать» в его меню",
-	"sign signature signing fill form initials date":
-		"подпись подписать роспись заполнить форма бланк анкета инициалы дата",
 	"scan scanner camera photo paper receipt":
 		"скан сканер сканировать камера фото бумага чек",
 	"highlight draw write annotate comment underline marker":
@@ -1768,4 +1761,14 @@ export const ru: Table = {
 	"Pick a picture of your stamp on white paper. The paper is removed.":
 		"Выберите снимок печати на белой бумаге. Бумага убирается.",
 	"Use this page": "Взять эту страницу",
+	"Removed from Recent files": "Убрано из недавних",
+	"Recent files cleared and turned off": "Недавние очищены и отключены",
+	"Recent files cleared": "Недавние очищены",
+	"sign signature signing fill form initials date stamp":
+		"подпись подписать роспись заполнить форма бланк анкета инициалы дата штамп",
+	"Placed on page {n}, on the line to sign":
+		"Поставлено на странице {n}, на линии для подписи",
+	"No comments came with this PDF. Yours are here:":
+		"В этом PDF не было комментариев. Ваши находятся здесь:",
+	Found: "Есть",
 };

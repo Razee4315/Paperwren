@@ -6,7 +6,7 @@
 
 import { formatBytes } from "@/lib/backend";
 import { formatNumber, locale, msg, t } from "@/lib/i18n";
-import { Spinner } from "@/ui";
+import { Button, Spinner } from "@/ui";
 import { Eye, EyeOff, File as FileIcon } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useState } from "react";
@@ -158,11 +158,17 @@ export function CommentList({
 	done,
 	onPick,
 	compact = false,
+	own = 0,
+	onOwn,
 }: {
 	items: Comment[];
 	done: boolean;
 	onPick: (item: Comment) => void;
 	compact?: boolean;
+	/** How many marks of the reader's own there are, kept in another
+	 * list: someone looking for theirs here is shown the way. */
+	own?: number;
+	onOwn?: () => void;
 }) {
 	return (
 		<>
@@ -194,7 +200,18 @@ export function CommentList({
 				</div>
 			)}
 			{done && !items.length && (
-				<p className={shellStyles.sideEmpty}>{t("This PDF has no comments")}</p>
+				<p className={shellStyles.sideEmpty}>
+					{own
+						? t("No comments came with this PDF. Yours are here:")
+						: t("This PDF has no comments")}
+				</p>
+			)}
+			{done && !items.length && own > 0 && onOwn && (
+				<div className={s.ownMarks}>
+					<Button variant="secondary" onClick={onOwn} data-testid="own-marks">
+						{`${t("Highlights and notes")} (${own})`}
+					</Button>
+				</div>
 			)}
 		</>
 	);

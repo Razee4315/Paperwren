@@ -122,9 +122,11 @@
 .icon:active:not(:disabled) {
 	background: var(--surface-3);
 }
+/* Paler than the grey of an icon that works: a picture that does
+ * nothing now is not text to be read. */
 .icon:disabled {
 	background: transparent;
-	color: var(--text-3);
+	color: var(--line-control);
 	cursor: default;
 }
 .ghost:disabled,

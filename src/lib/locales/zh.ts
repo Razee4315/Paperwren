@@ -88,7 +88,6 @@ export const zh: Table = {
 	"Couldn't show the folder": "无法显示文件夹",
 	"Show in folder": "在文件夹中显示",
 	"The file itself is not deleted": "文件本身不会被删除",
-	"Removed from recents": "已从最近中移除",
 	"Remove from recents": "从最近中移除",
 	"Looking through {name}": "正在查看 {name}",
 	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
@@ -133,9 +132,7 @@ export const zh: Table = {
 	Files: "文件",
 	"Keep a list of recent files": "保留最近文件列表",
 	"Stored only on this device": "仅存储在此设备上",
-	"Recents cleared and turned off": "已清除并关闭最近记录",
 	"Keep up to": "最多保留",
-	"Recents cleared": "已清除最近记录",
 	"Clear recent files": "清除最近文件",
 	"{n} on this device. Your files are not touched.":
 		"此设备上有 {n} 条。你的文件不会被改动。",
@@ -714,8 +711,6 @@ export const zh: Table = {
 	"Thick pen": "粗笔画",
 	"Scan a document": "扫描文档",
 	"Photos of paper as a clean, straight PDF": "把纸张照片变成干净、端正的 PDF",
-	"Photograph each page, check its edges and pick a look, then save them all as one PDF.":
-		"拍下每一页，检查边缘并选择效果，然后全部保存为一个 PDF。",
 	"Paper to PDF": "纸张转 PDF",
 	"Turn paper into a PDF": "把纸张变成 PDF",
 	"Take a photo of the page, or choose photos you already have. Paperwren finds the edges, straightens the page and cleans it up.":
@@ -1385,8 +1380,6 @@ export const zh: Table = {
 	"Print a file": "打印文件",
 	"Open the file, then choose Print in its menu":
 		"打开文件，然后在菜单中选择“打印”",
-	"sign signature signing fill form initials date":
-		"签名 签字 签署 填写 填表 表格 日期",
 	"scan scanner camera photo paper receipt": "扫描 扫描仪 相机 拍照 纸张 收据",
 	"highlight draw write annotate comment underline marker":
 		"高亮 画 写 批注 注释 评论 下划线 标记",
@@ -1578,4 +1571,13 @@ export const zh: Table = {
 	"Pick a picture of your stamp on white paper. The paper is removed.":
 		"选择一张盖在白纸上的印章图片，纸张会被去除。",
 	"Use this page": "使用此页",
+	"Removed from Recent files": "已从最近中移除",
+	"Recent files cleared and turned off": "已清除并关闭最近记录",
+	"Recent files cleared": "已清除最近记录",
+	"sign signature signing fill form initials date stamp":
+		"签名 签字 签署 填写 填表 表格 日期 印章 盖章",
+	"Placed on page {n}, on the line to sign": "已放在第 {n} 页的签名线上",
+	"No comments came with this PDF. Yours are here:":
+		"此 PDF 没有自带批注。您的标注在这里：",
+	Found: "已发现",
 };

@@ -128,7 +128,7 @@
 }
 .add {
 	position: absolute;
-	inset-inline-end: calc(20px + var(--safe-right, 0px));
+	inset-inline-end: calc(16px + var(--safe-right, 0px));
 	bottom: calc(20px + var(--safe-bottom, 0px));
 	display: flex;
 	align-items: center;
@@ -219,6 +219,10 @@
 		gap: 4px;
 		padding-left: calc(6px + var(--safe-left, 0px));
 		padding-right: calc(6px + var(--safe-right, 0px));
+	}
+	/* Not beside the pens: in line with the words under it. */
+	.tools:not(:has(.tool)) {
+		padding-inline: 12px;
 	}
 	.tool {
 		width: 44px;

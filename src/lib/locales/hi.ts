@@ -88,7 +88,6 @@ export const hi: Table = {
 	"Couldn't show the folder": "फ़ोल्डर दिखाया नहीं जा सका",
 	"Show in folder": "फ़ोल्डर में दिखाएँ",
 	"The file itself is not deleted": "फ़ाइल खुद नहीं हटती",
-	"Removed from recents": "हाल की सूची से हटाया गया",
 	"Remove from recents": "हाल की सूची से हटाएँ",
 	"Looking through {name}": "{name} में देखा जा रहा है",
 	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
@@ -133,9 +132,7 @@ export const hi: Table = {
 	Files: "फ़ाइलें",
 	"Keep a list of recent files": "हाल की फ़ाइलों की सूची रखें",
 	"Stored only on this device": "केवल इसी डिवाइस पर सहेजी जाती है",
-	"Recents cleared and turned off": "हाल की सूची साफ़ करके बंद कर दी गई",
 	"Keep up to": "अधिकतम इतनी रखें",
-	"Recents cleared": "हाल की सूची साफ़ हो गई",
 	"Clear recent files": "हाल की फ़ाइलें साफ़ करें",
 	"{n} on this device. Your files are not touched.":
 		"इस डिवाइस पर {n}। आपकी फ़ाइलों को छुआ नहीं जाता।",
@@ -754,8 +751,6 @@ export const hi: Table = {
 	"Scan a document": "दस्तावेज़ स्कैन करें",
 	"Photos of paper as a clean, straight PDF":
 		"काग़ज़ की तस्वीरों से साफ़ और सीधी PDF",
-	"Photograph each page, check its edges and pick a look, then save them all as one PDF.":
-		"हर पृष्ठ की फ़ोटो लें, उसके किनारे जाँचें और रूप चुनें, फिर सबको एक PDF के रूप में सहेजें।",
 	"Paper to PDF": "काग़ज़ से PDF",
 	"Turn paper into a PDF": "काग़ज़ को PDF में बदलें",
 	"Take a photo of the page, or choose photos you already have. Paperwren finds the edges, straightens the page and cleans it up.":
@@ -1470,8 +1465,6 @@ export const hi: Table = {
 	"Print a file": "फ़ाइल प्रिंट करें",
 	"Open the file, then choose Print in its menu":
 		"फ़ाइल खोलें, फिर उसके मेनू में प्रिंट चुनें",
-	"sign signature signing fill form initials date":
-		"हस्ताक्षर साइन दस्तखत फ़ॉर्म फॉर्म भरें तारीख",
 	"scan scanner camera photo paper receipt": "स्कैन कैमरा फ़ोटो काग़ज़ कागज रसीद",
 	"highlight draw write annotate comment underline marker":
 		"हाइलाइट लिखें ड्रॉ चित्र टिप्पणी रेखांकित",
@@ -1676,4 +1669,14 @@ export const hi: Table = {
 	"Pick a picture of your stamp on white paper. The paper is removed.":
 		"सफ़ेद काग़ज़ पर अपनी मुहर की तस्वीर चुनें। काग़ज़ हटा दिया जाता है।",
 	"Use this page": "यह पृष्ठ इस्तेमाल करें",
+	"Removed from Recent files": "हाल की सूची से हटाया गया",
+	"Recent files cleared and turned off": "हाल की सूची साफ़ करके बंद कर दी गई",
+	"Recent files cleared": "हाल की सूची साफ़ हो गई",
+	"sign signature signing fill form initials date stamp":
+		"हस्ताक्षर साइन दस्तखत फ़ॉर्म फॉर्म भरें तारीख मुहर",
+	"Placed on page {n}, on the line to sign":
+		"पृष्ठ {n} पर हस्ताक्षर की रेखा पर रखा गया",
+	"No comments came with this PDF. Yours are here:":
+		"इस PDF के साथ कोई टिप्पणी नहीं आई। आपकी टिप्पणियाँ यहाँ हैं:",
+	Found: "मिला",
 };

@@ -7,6 +7,7 @@ import { linesOfTable, textOfLines } from "../ocr";
 import { digitallySigned } from "../pdfTools";
 import {
 	asksForSignature,
+	drawnRules,
 	pageAsksForSignature,
 	signatureLines,
 } from "../signatureSpots";
@@ -228,6 +229,10 @@ describe("a place to sign", () => {
 			),
 		).toBe(false);
 		expect(asksForSignature("Designer")).toBe(false);
+		expect(asksForSignature("Signed copy")).toBe(false);
+		expect(asksForSignature("4. Signatures ............ 5")).toBe(false);
+		expect(asksForSignature("Signed: ________  Date: ____")).toBe(true);
+		expect(asksForSignature("Signed")).toBe(true);
 	});
 
 	it("looks through a page's lines", () => {
@@ -239,6 +244,39 @@ describe("a place to sign", () => {
 });
 
 describe("the line a signature stands on", () => {
+	it("is a line under a heading, not the heading", () => {
+		const piece = (str: string, x: number, y: number, width: number) => ({
+			str,
+			width,
+			transform: [11, 0, 0, 11, x, y],
+		});
+		const found = signatureLines(
+			[
+				piece("4. Signatures", 72, 700, 70),
+				piece("Signature: ____________________", 72, 400, 200),
+			],
+			595,
+		);
+		expect(found).toHaveLength(1);
+		expect(found[0].y).toBe(400);
+	});
+	it("is not on a contents page", () => {
+		const piece = (str: string, x: number, width: number) => ({
+			str,
+			width,
+			transform: [11, 0, 0, 11, x, 500],
+		});
+		expect(
+			signatureLines(
+				[
+					piece("4. Signatures", 72, 70),
+					piece(" ................ ", 142, 300),
+					piece("5", 450, 6),
+				],
+				595,
+			),
+		).toEqual([]);
+	});
 	const at = (str: string, x: number, y: number, width: number) => ({
 		str,
 		width,
@@ -280,6 +318,75 @@ describe("the line a signature stands on", () => {
 				600,
 			),
 		).toEqual([]);
+	});
+
+	const rule = (x: number, y: number, width: number) => ({ x, y, width });
+
+	it("is a drawn line over its label, one for each signer", () => {
+		expect(
+			signatureLines(
+				[
+					at("Signature of tenant", 50, 300, 90),
+					at("Signature of landlord", 320, 300, 100),
+				],
+				600,
+				[rule(50, 314, 200), rule(320, 314, 200), rule(0, 340, 600)],
+			),
+		).toEqual([rule(50, 314, 200), rule(320, 314, 200)]);
+	});
+
+	it("is a drawn line after its label", () => {
+		expect(
+			signatureLines([at("Signature:", 50, 300, 60)], 600, [
+				rule(40, 297, 300),
+			]),
+		).toEqual([rule(114, 297, 226)]);
+	});
+
+	it("is not the edge of the box a label is in", () => {
+		expect(
+			signatureLines([at("Signature", 50, 300, 60)], 600, [
+				rule(45, 312, 100),
+				rule(45, 294, 100),
+			]),
+		).toEqual([{ x: 116, y: 300, width: null }]);
+	});
+
+	it("reads the level lines a page draws, not what it cuts out", () => {
+		const draw = [
+			// Twice the size, moved up by 100: a line, then a box.
+			[10, null],
+			[12, [2, 0, 0, 2, 0, 100]],
+			[
+				91,
+				[
+					[13, 14],
+					[10, 50, 110, 50],
+				],
+			],
+			[20, null],
+			[91, [[19], [10, 10, 100, 20]]],
+			[22, null],
+			[11, null],
+			// Cut out with, upright, and short.
+			[91, [[19], [0, 0, 300, 20]]],
+			[29, null],
+			[28, null],
+			[
+				91,
+				[
+					[13, 14, 13, 14],
+					[5, 5, 5, 300, 5, 5, 25, 5],
+				],
+			],
+			[20, null],
+		] as const;
+		expect(
+			drawnRules({
+				fnArray: draw.map(([fn]) => fn),
+				argsArray: draw.map(([, args]) => args),
+			}),
+		).toEqual([rule(20, 200, 200), rule(20, 120, 200), rule(20, 160, 200)]);
 	});
 
 	it("reads from the top, and never a page on its side", () => {

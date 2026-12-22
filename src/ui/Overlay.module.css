@@ -430,6 +430,9 @@
 		color: Highlight;
 	}
 }
+.itemTick {
+	flex-shrink: 0;
+}
 .itemText {
 	flex: 1;
 	min-width: 0;

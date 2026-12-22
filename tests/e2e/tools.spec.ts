@@ -2591,6 +2591,38 @@ test("kept signatures move to their own keys, each with its own name, and a fail
 	await expect(kept).toHaveCount(6);
 });
 
+test("a tall kept signature stands over its name, not on it", async ({
+	page,
+}) => {
+	const picture = (w: number, h: number) =>
+		`data:image/png;base64,${Buffer.from(solidPng(w, h)).toString("base64")}`;
+	// Two: one alone goes onto the page without a list.
+	await boot(page, {
+		signatures_v2: [
+			{ id: "tall", w: 260, h: 520, name: "Bank", created: 2 },
+			{ id: "wide", w: 600, h: 200, name: "Work", created: 1 },
+		],
+		sig_tall: picture(260, 520),
+		sig_wide: picture(600, 200),
+	});
+	await page.getByTestId("home-tool-sign").click();
+	await addFile(page, "features/form.pdf");
+	await page.getByTestId("fill-sign").getByTestId("fill-tool-sign").click();
+	const tiles = page.getByTestId("signature-kept");
+	await expect(tiles.locator("img")).toHaveCount(2);
+	// Both measured at once: the sheet may still be sliding up.
+	const gaps = await tiles.evaluateAll((all) =>
+		all.map((tile) => {
+			const image = tile.querySelector("img")?.getBoundingClientRect();
+			const name = tile
+				.querySelector("span[aria-hidden]")
+				?.getBoundingClientRect();
+			return image && name ? name.top - image.bottom : -1;
+		}),
+	);
+	expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
+});
+
 test("a full list of signatures says how to make room, and the chooser can be searched", async ({
 	page,
 }) => {

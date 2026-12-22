@@ -559,6 +559,9 @@
 /* What the reader put on a page. */
 .item {
 	position: absolute;
+	/* From the left, whatever the language: the page is. The words in it go
+	 * their own way (dir=auto). */
+	direction: ltr;
 	display: flex;
 	align-items: center;
 	cursor: grab;
@@ -566,6 +569,8 @@
 	 * it drags the mark. */
 	touch-action: pan-x pan-y;
 	user-select: none;
+	/* Brought into view with the handle at its corner. */
+	scroll-margin: 16px 28px 44px 16px;
 	transform-origin: 0 0;
 	animation: pw-settle var(--t-slow) var(--ease);
 }
@@ -606,6 +611,9 @@
 	background: rgba(255, 255, 255, 0.85);
 	font-family: Helvetica, Arial, sans-serif;
 	line-height: 1.2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	resize: none;
 	outline: none;
 }
 /* Typing on a phone: the words at a size that reads, over the page,
@@ -1024,7 +1032,8 @@
 	border-radius: 50%;
 	/* A black ink on a dark look still has an edge. */
 	outline: 1px solid var(--line-control);
-	color: var(--on-accent);
+	/* The inks are dark in every look, and so is what is written on them. */
+	color: #fff;
 }
 .inkDot[aria-pressed="true"] {
 	border-color: var(--accent);
@@ -1261,11 +1270,15 @@
 .keptPick:active {
 	transform: scale(0.98);
 }
-/* The picture on paper, as it goes on the page. */
+/* The picture on paper, as it goes on the page. Its row is the box's
+ * height: a tall signature is made smaller, not laid over its name. */
 .keptPicture {
 	display: grid;
 	place-items: center;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	height: 84px;
+	flex-shrink: 0;
+	overflow: hidden;
 	padding: 8px;
 	background: #fff;
 }
@@ -1439,6 +1452,7 @@
 }
 .shapes {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 8px;
 	min-width: 0;
 	margin: 0;
@@ -1631,6 +1645,7 @@
 }
 .result {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 12px;
 	padding: 14px 16px;
@@ -1644,7 +1659,7 @@
 	flex-shrink: 0;
 }
 .result > span {
-	flex: 1;
+	flex: 1 1 140px;
 	overflow-wrap: anywhere;
 }
 .error {

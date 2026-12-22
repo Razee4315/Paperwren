@@ -1,6 +1,7 @@
 import { type SavedFile, backend, requestForSaved } from "@/lib/backend";
 import { unreadNote } from "@/lib/errors";
 import { byName } from "@/lib/fileName";
+import { formatFromName } from "@/lib/formats";
 import { t, tn } from "@/lib/i18n";
 import { scrollBehavior } from "@/lib/motion";
 import { holdOpen } from "@/lib/openFiles";
@@ -36,6 +37,7 @@ import {
 	useState,
 } from "react";
 import s from "./Tools.module.css";
+import { useKeepSaved } from "./saved";
 
 /** A file a tool works on, read into memory. */
 export interface ToolFile {
@@ -352,7 +354,7 @@ export function FileList({
 								: tn(file.pages, "{n} page", "{n} pages")}
 						</span>
 					)}
-					{several && (
+					{several && files.length > 1 && (
 						<>
 							<IconButton
 								label={t("Move up")}
@@ -439,6 +441,7 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 		null,
 	);
 	const [error, setError] = useState("");
+	const keepSaved = useKeepSaved();
 	const run = async (
 		make: () => Promise<{
 			name: string;
@@ -456,6 +459,7 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 			// The tool found nothing to save, and says so itself.
 			if (!made || !alive.current) return null;
 			const saved = await backend.saveFile(made.name, made.bytes, made.mime);
+			if (saved) keepSaved(saved, made.bytes.length);
 			if (!alive.current) return saved;
 			setResult(saved ? { ...saved, size: made.bytes.length } : null);
 			return saved;
@@ -535,10 +539,37 @@ export const SavedCard = forwardRef<
 	}
 >(function SavedCard({ saved, size, onOpen }, ref) {
 	const request = requestForSaved(saved, size);
+	const file = saved.reopen && {
+		name: saved.name,
+		format: formatFromName(saved.name),
+		reopen: saved.reopen,
+	};
+	const can = file && backend.abilities(file);
+	const sharing = useRef(false);
+	const share = async () => {
+		if (!file || sharing.current) return;
+		sharing.current = true;
+		try {
+			await backend.share(file);
+		} catch {
+			toast(t("Couldn't share this file. Save a copy and send that instead."));
+		} finally {
+			sharing.current = false;
+		}
+	};
 	return (
 		<output ref={ref} className={s.result} data-testid="tool-saved">
 			<Check size={20} />
 			<span>{t("Saved as {name}", { name: saved.name })}</span>
+			{can?.share && !can.shareIsDownload && (
+				<Button
+					variant="ghost"
+					onClick={() => void share()}
+					data-testid="saved-share"
+				>
+					{t("Share")}
+				</Button>
+			)}
 			{request && onOpen && (
 				<Button variant="secondary" onClick={() => onOpen(request)}>
 					{t("Open")}

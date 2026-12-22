@@ -89,7 +89,6 @@ export const ur: Table = {
 	"Couldn't show the folder": "فولڈر نہیں دکھایا جا سکا",
 	"Show in folder": "فولڈر میں دکھائیں",
 	"The file itself is not deleted": "اصل فائل حذف نہیں ہوتی",
-	"Removed from recents": "حالیہ فہرست سے ہٹا دیا گیا",
 	"Remove from recents": "حالیہ فہرست سے ہٹائیں",
 	"Looking through {name}": "{name} میں دیکھا جا رہا ہے",
 	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
@@ -135,9 +134,7 @@ export const ur: Table = {
 	Files: "فائلیں",
 	"Keep a list of recent files": "حالیہ فائلوں کی فہرست رکھیں",
 	"Stored only on this device": "صرف اسی آلے پر محفوظ",
-	"Recents cleared and turned off": "حالیہ فہرست صاف کر کے بند کر دی گئی",
 	"Keep up to": "زیادہ سے زیادہ رکھیں",
-	"Recents cleared": "حالیہ فہرست صاف ہو گئی",
 	"Clear recent files": "حالیہ فائلیں صاف کریں",
 	"{n} on this device. Your files are not touched.":
 		"اس آلے پر {n}۔ آپ کی فائلوں کو نہیں چھیڑا جاتا۔",
@@ -764,8 +761,6 @@ export const ur: Table = {
 	"Scan a document": "دستاویز اسکین کریں",
 	"Photos of paper as a clean, straight PDF":
 		"کاغذ کی تصاویر سے صاف اور سیدھی PDF",
-	"Photograph each page, check its edges and pick a look, then save them all as one PDF.":
-		"ہر صفحے کی تصویر لیں، اس کے کنارے دیکھیں اور انداز چنیں، پھر سب کو ایک PDF کے طور پر محفوظ کریں۔",
 	"Paper to PDF": "کاغذ سے PDF",
 	"Turn paper into a PDF": "کاغذ کو PDF میں بدلیں",
 	"Take a photo of the page, or choose photos you already have. Paperwren finds the edges, straightens the page and cleans it up.":
@@ -1492,8 +1487,6 @@ export const ur: Table = {
 	"Print a file": "فائل پرنٹ کریں",
 	"Open the file, then choose Print in its menu":
 		"فائل کھولیں، پھر اس کے مینو میں پرنٹ منتخب کریں",
-	"sign signature signing fill form initials date":
-		"دستخط سائن فارم پُر پر بھریں تاریخ",
 	"scan scanner camera photo paper receipt": "اسکین سکین کیمرہ تصویر کاغذ رسید",
 	"highlight draw write annotate comment underline marker":
 		"ہائی لائٹ نمایاں لکھیں ڈرا تبصرہ خط کشیدہ نشان",
@@ -1711,4 +1704,14 @@ export const ur: Table = {
 	"Pick a picture of your stamp on white paper. The paper is removed.":
 		"سفید کاغذ پر اپنی مہر کی تصویر چنیں۔ کاغذ ہٹا دیا جاتا ہے۔",
 	"Use this page": "یہ صفحہ استعمال کریں",
+	"Removed from Recent files": "حالیہ فہرست سے ہٹا دیا گیا",
+	"Recent files cleared and turned off": "حالیہ فہرست صاف کر کے بند کر دی گئی",
+	"Recent files cleared": "حالیہ فہرست صاف ہو گئی",
+	"sign signature signing fill form initials date stamp":
+		"دستخط سائن فارم پُر پر بھریں تاریخ مہر",
+	"Placed on page {n}, on the line to sign":
+		"صفحہ {n} پر دستخط کی لکیر پر رکھ دیا",
+	"No comments came with this PDF. Yours are here:":
+		"اس PDF کے ساتھ کوئی تبصرہ نہیں آیا۔ آپ کے نوٹ یہاں ہیں:",
+	Found: "موجود",
 };

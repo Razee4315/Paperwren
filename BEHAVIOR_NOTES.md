@@ -1420,3 +1420,32 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Visible change:** yes.
 - **Checked in the dev server** (headless Chrome with touch at 320, 375, 640x320 and 812x375, and as a computer window), with a book of 40 chapters.
 - **Confirm on:** a phone: a long book left and opened again, and the keyboard's Next key in a note's title.
+
+## After the fourth round of two readers (`fix/review-round-4`)
+
+- **Text typed in Fill & sign, before:** one line as long as what was typed. Past the page's edge it was cut off on the screen, and in the saved copy it lay outside the page. **Now:** it breaks at the page's edge, moves in when begun close to it, and is saved line by line as it is seen. While it is typed on a phone, all of it is on the screen.
+- **After Save a copy in Fill & sign, before:** the unsigned file again, and a message. **Now:** the signed copy opens over it, with the signature in sight. Back goes to the original. In a browser, where a saved file cannot be opened again, it is as before.
+- **Copies made by the tools** (signed, scanned, merged and so on) are in Recent files, unless those are turned off or the copy could not be opened again. The card that says where a copy went has Share beside Open.
+- **Where a signature lands:** on a line drawn on the page too, over its label or after it. Before, only a line made of characters counted. The edge of a table's box does not count.
+- **A file whose first page asks for no signature:** Sign on that page looks at the last 30 pages, from the end, for one that does. It goes there and says so. From any other page it signs the page in view.
+- **Home on a phone:** a name takes up to three lines, so "(signed)" can be read. Add folder and Sort are beside "Recent", and the kinds of file have the whole width.
+- **Highlighting** takes whole words, except in scripts written without spaces.
+- **Where a highlight ends, before:** every letter was taken to be as wide as the next, so it ended up to a letter off, or took a neighbour word. **Now:** letters have the widths of a common face, and one counts when more than half of it is in the drag.
+- **An Arabic, Urdu or Hebrew form on a phone, before:** tapping a box showed its left end, with the label off the right of the screen. **Now:** the side the label is on is read from the page's words.
+- **Right-to-left text of several lines** is saved with its lines meeting at the right, as shown.
+- **A heading "Signatures"** is not taken for the place to sign where the page has lines to sign on.
+- **A form's answers in Arabic, Urdu, Russian, Chinese, Hindi and other scripts, before:** the PDF's own font lacks their letters. Kept as fields, each reader's app drew them its own way, or not at all. Made part of the page, they were saved as question marks. **Now:** such an answer is drawn as a picture in its box, on the right for a right-to-left one, and the field keeps its text. If it cannot be drawn, no copy is saved and it says so.
+- **Change, on a placed signature, before:** each new picture was fitted inside the last, so after a tall one a wide one was a speck, and was saved so. **Now:** all are fitted into the place the first one had, until the reader moves or sizes it.
+- **Arabic letters on Windows** use Segoe UI and its bold by name. At the heaviest weight an Urdu page fell to a calligraphic face too small to read.
+- **Typed text opened again** has the cursor after its last letter. In a right-to-left language the box being typed in stays on the screen.
+- **Tapping where a signature should go** keeps its size, and puts it on the line there if there is one.
+- **A contents page** ("4. Signatures ..... 5") is not taken for a place to sign.
+- **Mark up's text** begun close to the right edge moves in, rather than running down in single words.
+- **Mark up** opens at the reader's zoom and place.
+- **A form:** Enter goes to the next box. Ticking a box after typing keeps the page as close as it was.
+- **A kept signature in the list, before:** one taller than about a third of its width ran over its own name and bin. **Now:** it is made to fit over them. Initials and stamps use the same list.
+- **Typing in a field wider than the screen:** the field ends at the screen's edge while it is typed in. Before, the browser moved the page to show the cursor, and the field's label went off the screen.
+- **Comments** in a file with none, when the reader has marks of their own, shows the way to them.
+- **Visible change:** yes.
+- **Checked in the dev server** (headless Chrome with touch at 320, 375 and 812x375, and as a computer window). The saved copies were read back. Opening a saved copy was checked with a stand-in for the system's save window.
+- **Confirm on:** Windows and a phone: save a signed copy, see it open, go Back, and find it on Home.
