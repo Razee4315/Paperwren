@@ -2582,3 +2582,25 @@ test("save a cropped copy matches the screen and leaves the opened file unchange
 		)
 		.toBeCloseTo(box.width / box.height, 2);
 });
+
+test.describe("with reduced motion", () => {
+	test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+	test("zooming stays on the page being read", async ({ page }) => {
+		await boot(page);
+		await page.evaluate((text) => {
+			(window as unknown as { __paperwrenTestFile: File }).__paperwrenTestFile =
+				new File([text], "long.pdf");
+		}, longPdf(12));
+		await page.getByTestId("open-file").first().click();
+		const counter = page.getByTestId("pdf-page");
+		await expect(counter).toHaveText("1 / 12", { timeout: 20_000 });
+		await counter.click();
+		await page.keyboard.type("7");
+		await page.keyboard.press("Enter");
+		await expect(counter).toHaveText("7 / 12");
+		for (let i = 0; i < 4; i++) await page.getByTestId("pdf-zoom-in").click();
+		await page.waitForTimeout(300);
+		await expect(counter).toHaveText("7 / 12");
+	});
+});

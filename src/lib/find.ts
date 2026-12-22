@@ -62,6 +62,26 @@ export const matches = (
 	options: FindOptions = ANY_MATCH,
 ) => matchesIn(text, query, options, 1).length > 0;
 
+/** Room kept beside a match brought into view, in pixels. */
+const MATCH_EDGE = 16;
+
+/** Where a view `view` wide goes sideways to show a match, which is at
+ * `left` and `width` wide in what is scrolled: nowhere when it can be
+ * seen from `at`, else so that the match is in the middle (or starts at
+ * the edge, when it is wider than the view). */
+export function sidewaysTo(
+	at: number,
+	left: number,
+	width: number,
+	view: number,
+): number {
+	if (left >= at + MATCH_EDGE && left + width <= at + view - MATCH_EDGE)
+		return at;
+	const before =
+		width > view - 2 * MATCH_EDGE ? MATCH_EDGE : (view - width) / 2;
+	return Math.max(0, left - before);
+}
+
 /** The words around a match, for a list of results. `at` is where the
  * search engine says it is, for when its text and this one differ. */
 export function snippet(

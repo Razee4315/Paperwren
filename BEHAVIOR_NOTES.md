@@ -1274,6 +1274,27 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Checked in the dev server** (headless Chrome): the whole way in English, Russian, French, Hindi and Arabic at 320x568, 375x812, 568x320, 812x375, 800x1200, 720x700 and 1280x800, light and dark, with a script that compares the boxes of the controls; drag, resize, arrow keys, +, Delete, initials, text, date, tick, the stamp maker, the digital ID's file picker, saving.
 - **Confirm on:** a phone (the feel of the line and of a drag, scrolling with a finger past a mark, the keyboard over the Type tab), a stylus with pressure, and the Windows release (the narrow window's bar, the save picker with no dialog before it).
 
+## Reduced motion and zoom (`fix/review-round-1`)
+
+- **Before:** with "reduce motion" on, each zoom step with the buttons, a key or a double tap moved the reader towards the first page (page 7 became page 4 after four steps). The rule for reduced motion gave every element a 1 ms transition of every property, so sizes read right after a change were the old ones.
+- **Now:** no transition at all with reduced motion. The point in the middle of the screen stays put while zooming, as with motion on.
+- **Quick taps:** each tap on + or - counts, also while the last step is still moving (four quick taps gave two steps).
+- **Confirm on:** a phone with animations off, and Windows with "Show animations" off: go to a page in the middle, zoom in four times, and the page number stays.
+
+## The viewer after two readers used it (`fix/review-round-1`)
+
+- **Find.** Before: on a page zoomed in on a phone, "1 of 1" could name a word off the side of the screen (pdf.js puts it 400 px in). Now the page also moves sideways, as far as the word needs and no further. A word found right after the find bar or the keyboard came up also stays in view; the page used to jump back to where it was.
+- **Print.** Before: the "Loading" card lay over the question which pages to print, and "Pages 1 to 12" broke over two lines on a phone. Now there is no card while the app waits for an answer (also while the system's print screen is up). "All 12 pages" is first, then "This page", then a range on one line, which starts as the whole document instead of the page on screen. On a phone the keyboard does not come up by itself.
+- **Words selected after a tool closed.** Before: after Mark up, Fill & sign, Print or "Highlights and notes", selecting words brought no bar until a zoom. Now it does.
+- **Forms.** Before: a tap on a field hid the bars, and the button said "Sign" and opened the signature pad. Now a tap or click on a field opens Fill & sign at that field (a signature field: the pad). On a page with fields to fill in the button says "Fill in" and opens the form. "Sign" stays for a page that only asks for a signature. A form that is already signed, or may not be filled in, is left as it was.
+- **Word.** Before: a page fitted to a phone had letters about 7 px high, and the Reading view was only in the menu. Now it has a button beside Find on phones, and the line about page breaks asks "Too small to read?" with a Reading view button when the page is shown under three quarters of its size.
+- **The bar.** A file's name takes two lines on a phone held upright. Under 360 px Mark up is in the menu only. "Sign" and "Fill in" are 44 px to the finger. From 900 px the bar shows the words "Fill & sign" and "Mark up"; on a computer, languages with long names show them from 1,120 px.
+- **Highlights and notes.** Rows are 44 px on touch. The buttons say what they save: "Save a PDF with the highlights" and "Save as a text file (.md)".
+- **A damaged PDF** says to download it again or ask for a new copy, and the bar has no tools that could not work.
+- **Visible change:** yes.
+- **Checked in the dev server** (headless Chrome): 320x640, 375x812, 812x375, 1280x800 and the computer layout at 412, 900, 1000 and 1280, in English and Russian.
+- **Confirm on:** a phone (a tap on a field brings up the keyboard and the field stays in view; the system's print screen with no card under it) and the Windows release (print, and the words in the bar).
+
 ## Office documents look right (`improve/speed-and-documents`)
 
 ### Bold and italic with the real fonts installed

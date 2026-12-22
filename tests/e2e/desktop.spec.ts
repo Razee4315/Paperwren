@@ -977,6 +977,9 @@ test.describe("a PDF on the desktop", () => {
 		// Backing out prints nothing, and says nothing went wrong.
 		await page.keyboard.press("Control+p");
 		await expect(ask).toBeVisible();
+		// Waiting for the answer is not loading: nothing lies over it.
+		await page.waitForTimeout(600);
+		await expect(page.getByRole("status")).toHaveText("");
 		await page.keyboard.press("Escape");
 		await expect(ask).toHaveCount(0);
 		await expect(paper.locator("img")).toHaveCount(0);
@@ -985,6 +988,8 @@ test.describe("a PDF on the desktop", () => {
 		// Pages 2 to 4: three sheets, not twelve.
 		await page.keyboard.press("Control+p");
 		await expect(page.getByTestId("print-all")).toHaveText("All 12 pages");
+		await expect(page.getByTestId("print-from")).toHaveValue("1");
+		await expect(page.getByTestId("print-to")).toHaveValue("12");
 		await page.getByTestId("print-from").fill("2");
 		await page.getByTestId("print-to").fill("4");
 		await page.getByTestId("print-range-go").click();
@@ -1112,6 +1117,24 @@ test.describe("on a phone", () => {
 					.boundingBox()
 			)?.width,
 		).toBeCloseTo(before, 0);
+	});
+
+	test("small print in a Word file offers the reading view", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 375, height: 812 });
+		await boot(page);
+		await openFixture(page, "viewer-regressions/multipage.docx");
+		const offer = page.getByTestId("doc-reading-offer");
+		await expect(offer).toBeVisible({ timeout: 20_000 });
+		await offer.click();
+		await expect(page.getByTestId("doc-page")).toHaveCount(0);
+		await expect(offer).toHaveCount(0);
+		// The same button in the bar goes back.
+		const button = page.getByTestId("doc-reading-button");
+		await expect(button).toHaveAttribute("aria-pressed", "true");
+		await button.click();
+		await expect(page.getByTestId("doc-page")).toHaveText("1 / 3");
 	});
 
 	test("text can keep its long lines, and number them", async ({ page }) => {

@@ -216,6 +216,26 @@
 	font-size: 13px;
 	color: var(--text-2);
 }
+/* The page came out as small print: the way to larger text is beside it. */
+.bannerOffer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-inline: 12px;
+	padding: 8px 8px 8px 14px;
+}
+:global([dir="rtl"]) .bannerOffer {
+	padding: 8px 14px 8px 8px;
+}
+.bannerOffer strong {
+	display: block;
+	font-size: 14px;
+	color: var(--text);
+}
+.bannerOffer > button {
+	flex: none;
+}
 
 /* Rich documents: legacy Word and OpenDocument text with their own
  * formatting. Sizes and colours come from the file. */

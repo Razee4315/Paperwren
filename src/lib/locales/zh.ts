@@ -186,7 +186,6 @@ export const zh: Table = {
 	"Switch between fit width and whole page": "在适合宽度和整页之间切换",
 	"Opening PDF": "正在打开 PDF",
 	"Can't open this PDF": "无法打开此 PDF",
-	"The file is damaged or isn't a valid PDF.": "文件已损坏或不是有效的 PDF。",
 	"{n} pages": "{n} 页",
 	"Opening document": "正在打开文档",
 	"Can't open this document": "无法打开此文档",
@@ -911,8 +910,6 @@ export const zh: Table = {
 	"Notes about this document": "关于此文档的注释",
 	"Select words on a page, then pick a colour. What you mark shows up here and stays with this PDF.":
 		"在页面上选中文字，然后选一种颜色。你标记的内容会显示在这里，并与此 PDF 保存在一起。",
-	"Save as a file": "保存为文件",
-	"Save a copy with them": "连同它们保存副本",
 	"Kept on this device. The PDF itself is not changed.":
 		"保存在此设备上。PDF 本身不会被更改。",
 	"This PDF has a password, so nothing is kept. Save a copy to keep your marks.":
@@ -1445,6 +1442,12 @@ export const zh: Table = {
 	"Drag it into place, or tap where it should go.":
 		"拖到合适的位置，或点按要放的地方。",
 	"Drag to move, pull the corner to resize.": "拖动可移动，拖角可缩放。",
+	"Fill in": "填写",
+	"Too small to read?": "字太小，看不清？",
+	"Save a PDF with the highlights": "保存带高亮的 PDF",
+	"Save as a text file (.md)": "保存为文本文件 (.md)",
+	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
+		"此 PDF 已损坏或不完整。请重新下载，或向对方要一份新的。",
 	"A drawing here can't be shown.": "此处有一个图形无法显示。",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"无法保存副本。请换一个文件夹，或腾出一些空间。",

@@ -288,7 +288,11 @@ export function useZoom(options: ZoomOptions): ZoomApi {
 		};
 		api.current = {
 			zoomTo,
-			zoomBy: (factor, origin) => zoomTo(get() * factor, origin),
+			zoomBy: (factor, origin) => {
+				// From where the step under way ends, so quick taps all count.
+				finish();
+				zoomTo(get() * factor, origin);
+			},
 		};
 
 		// --- touch: pinch, tap, double tap ---

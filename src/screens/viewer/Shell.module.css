@@ -26,6 +26,8 @@
 	background: var(--surface);
 	border-bottom: 1px solid var(--line);
 	padding-top: var(--safe-top);
+	/* Its buttons say their names when it is wide enough (PdfView). */
+	container-type: inline-size;
 	transition: margin-top var(--t-med) var(--ease), opacity var(--t-med)
 		var(--ease);
 }
@@ -104,11 +106,34 @@
 	flex-shrink: 0;
 	white-space: nowrap;
 }
-/* The narrowest screens: the few letters there is room for are the
- * name's. The dot's colour still tells the kind. */
-@media (max-width: 374px) {
-	.ext {
+/* The narrowest screens: the name says the kind, and needs the room. */
+@media (max-width: 359px) {
+	.dot {
 		display: none;
+	}
+}
+/* A computer's name stays on one line: its few letters are the name's,
+ * not the extension's. */
+@media (max-width: 374px) {
+	:global(html.desktop) .ext {
+		display: none;
+	}
+}
+/* A phone held upright has few letters to a line beside the buttons:
+ * the name takes two, and the extension follows it while there is room. */
+@media (max-width: 480px) {
+	:global(html:not(.desktop)) .name {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		font-size: 14px;
+		line-height: 1.25;
+		overflow-wrap: anywhere;
+	}
+	:global(html:not(.desktop)) .stem,
+	:global(html:not(.desktop)) .ext {
+		white-space: normal;
 	}
 }
 .dot {

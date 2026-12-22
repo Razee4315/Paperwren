@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folded, matches, matchesIn } from "../find";
+import { folded, matches, matchesIn, sidewaysTo } from "../find";
 
 describe("matchesIn", () => {
 	it("ignores case unless asked", () => {
@@ -69,5 +69,25 @@ describe("folded", () => {
 			const c = String.fromCodePoint(cp);
 			if (folded(c).length !== c.length) throw new Error(cp.toString(16));
 		}
+	});
+});
+
+describe("sidewaysTo", () => {
+	it("leaves the page where it is when the match can be seen", () => {
+		expect(sidewaysTo(0, 100, 60, 375)).toBe(0);
+		expect(sidewaysTo(200, 300, 60, 375)).toBe(200);
+	});
+
+	it("puts a match past either edge in the middle", () => {
+		// Where pdf.js left it: 400 px in, on a screen of 375.
+		expect(sidewaysTo(0, 400, 75, 375)).toBe(250);
+		expect(sidewaysTo(500, 200, 75, 375)).toBe(50);
+		// Half cut off by the edge counts as past it.
+		expect(sidewaysTo(0, 340, 75, 375)).toBe(190);
+	});
+
+	it("never goes before the page, and shows a long match from its start", () => {
+		expect(sidewaysTo(300, 20, 40, 375)).toBe(0);
+		expect(sidewaysTo(0, 400, 600, 375)).toBe(384);
 	});
 });

@@ -197,8 +197,6 @@ export const pt: Table = {
 		"Alternar entre ajustar à largura e página inteira",
 	"Opening PDF": "Abrindo PDF",
 	"Can't open this PDF": "Não é possível abrir este PDF",
-	"The file is damaged or isn't a valid PDF.":
-		"O arquivo está danificado ou não é um PDF válido.",
 	"{n} pages": {
 		one: "{n} página",
 		other: "{n} páginas",
@@ -997,8 +995,6 @@ export const pt: Table = {
 	"Notes about this document": "Notas sobre este documento",
 	"Select words on a page, then pick a colour. What you mark shows up here and stays with this PDF.":
 		"Selecione palavras em uma página e escolha uma cor. O que você marcar aparece aqui e fica com este PDF.",
-	"Save as a file": "Salvar como arquivo",
-	"Save a copy with them": "Salvar uma cópia com elas",
 	"Kept on this device. The PDF itself is not changed.":
 		"Mantido neste dispositivo. O PDF em si não é alterado.",
 	"This PDF has a password, so nothing is kept. Save a copy to keep your marks.":
@@ -1579,6 +1575,12 @@ export const pt: Table = {
 		"Arraste até o lugar ou toque onde deve ficar.",
 	"Drag to move, pull the corner to resize.":
 		"Arraste para mover; o canto muda o tamanho.",
+	"Fill in": "Preencher",
+	"Too small to read?": "Pequeno demais para ler?",
+	"Save a PDF with the highlights": "Salvar um PDF com os destaques",
+	"Save as a text file (.md)": "Salvar como arquivo de texto (.md)",
+	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
+		"Este PDF está danificado ou incompleto. Baixe-o novamente ou peça uma nova cópia.",
 	"A drawing here can't be shown.":
 		"Há aqui um desenho que não pode ser mostrado.",
 	"Couldn't save a copy. Try another folder, or free some space.":

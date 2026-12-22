@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PDFDict, PDFDocument, PDFName } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
-import { boot, openFixture } from "./helpers";
+import { boot, longPdf, openFixture } from "./helpers";
 
 async function openReader(page: Page) {
 	await openFixture(page, "sample.pdf");
@@ -38,6 +38,38 @@ test.describe("marking while reading", () => {
 		await expect(page.getByTestId("home")).toBeVisible();
 		await openReader(page);
 		await expect(page.locator(".pw-marks-under rect")).toHaveCount(1);
+	});
+
+	test("the bar still comes after a tool, a list or a question closed", async ({
+		page,
+	}) => {
+		await page.addInitScript(() => {
+			window.print = () => {};
+		});
+		await boot(page);
+		await page.evaluate((text) => {
+			window.__paperwrenTestFile = new File([text], "long.pdf");
+		}, longPdf(12));
+		await page.getByTestId("open-file").click();
+		await expect(
+			page.locator('.page[data-page-number="1"] .textLayer span').first(),
+		).toBeVisible({ timeout: 20_000 });
+		for (const [item, layer, close] of [
+			["pdf-mark-up", "mark-up", "Close"],
+			["pdf-fill-sign", "fill-sign", "Close"],
+			["pdf-highlights", "marks-sheet", "Close"],
+			["file-print", "print-range", "Cancel"],
+		]) {
+			await page.getByTestId("file-more").click();
+			await page.getByTestId(item).click();
+			const over = page.getByTestId(layer);
+			await expect(over).toBeVisible();
+			await over.getByRole("button", { name: close, exact: true }).click();
+			await expect(over).toHaveCount(0);
+			await selectLine(page);
+			await page.evaluate(() => window.getSelection()?.removeAllRanges());
+			await expect(page.getByTestId("selection-bar")).toHaveCount(0);
+		}
 	});
 
 	test("a note goes on the words, and into the list", async ({ page }) => {

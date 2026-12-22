@@ -191,7 +191,6 @@ export const hi: Table = {
 		"चौड़ाई के अनुसार और पूरे पृष्ठ के बीच बदलें",
 	"Opening PDF": "PDF खुल रही है",
 	"Can't open this PDF": "यह PDF नहीं खुल सकती",
-	"The file is damaged or isn't a valid PDF.": "फ़ाइल खराब है या सही PDF नहीं है।",
 	"{n} pages": {
 		one: "{n} पृष्ठ",
 		other: "{n} पृष्ठ",
@@ -967,8 +966,6 @@ export const hi: Table = {
 	"Notes about this document": "इस दस्तावेज़ के बारे में नोट्स",
 	"Select words on a page, then pick a colour. What you mark shows up here and stays with this PDF.":
 		"किसी पृष्ठ पर शब्द चुनें, फिर रंग चुनें। आप जो निशान लगाएँगे वह यहाँ दिखेगा और इस PDF के साथ रहेगा।",
-	"Save as a file": "फ़ाइल के रूप में सहेजें",
-	"Save a copy with them": "उनके साथ एक प्रति सहेजें",
 	"Kept on this device. The PDF itself is not changed.":
 		"इसी डिवाइस पर रखा गया है। PDF में खुद कोई बदलाव नहीं होता।",
 	"This PDF has a password, so nothing is kept. Save a copy to keep your marks.":
@@ -1530,6 +1527,12 @@ export const hi: Table = {
 	"Drag it into place, or tap where it should go.":
 		"इसे खींचकर जगह पर रखें, या जहाँ चाहिए वहाँ टैप करें।",
 	"Drag to move, pull the corner to resize.": "जगह बदलने को खींचें, आकार को कोना।",
+	"Fill in": "भरें",
+	"Too small to read?": "पढ़ने के लिए बहुत छोटा है?",
+	"Save a PDF with the highlights": "हाइलाइट के साथ PDF सहेजें",
+	"Save as a text file (.md)": "टेक्स्ट फ़ाइल (.md) के रूप में सहेजें",
+	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
+		"यह PDF खराब या अधूरी है। इसे फिर से डाउनलोड करें, या नई प्रति माँगें।",
 	"A drawing here can't be shown.": "यहाँ एक चित्र है जिसे दिखाया नहीं जा सकता।",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"प्रति सहेजी नहीं जा सकी। कोई दूसरा फ़ोल्डर आज़माएँ, या कुछ जगह खाली करें।",

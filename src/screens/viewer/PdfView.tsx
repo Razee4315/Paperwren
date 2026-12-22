@@ -5,7 +5,7 @@ import { type DocMark, contentKeyAsync, fileSample } from "@/lib/docMarks";
 import { isDesktop } from "@/lib/env";
 import { explainFailure } from "@/lib/errors";
 import { copyName, splitName } from "@/lib/fileName";
-import type { FindOptions } from "@/lib/find";
+import { type FindOptions, sidewaysTo } from "@/lib/find";
 import { fitWhenSettled } from "@/lib/fullscreen";
 import { locale, t, tn } from "@/lib/i18n";
 import { measureLabel as labelOf } from "@/lib/measure";
@@ -24,6 +24,7 @@ import { PrintCancelled } from "@/lib/print";
 import { resolvePageColor } from "@/lib/settings";
 import { hintFor, matches } from "@/lib/shortcuts";
 import { pageAsksForSignature } from "@/lib/signatureSpots";
+import { askingReader } from "@/lib/taskFeedback";
 import { textPicture } from "@/lib/textBox";
 import { loadThumb, saveThumb } from "@/lib/thumbs";
 import type { PdfFlow, Position } from "@/lib/types";
@@ -141,6 +142,12 @@ import {
 	shellStyles,
 } from "./Shell";
 import { TurnArrows } from "./TurnArrows";
+import {
+	type PageNote,
+	fieldAt,
+	hasFieldsToFill,
+	signatureField,
+} from "./formFields";
 import { useZoom } from "./hooks";
 import { PageCopies } from "./pageCopies";
 import { PageViewIcon, PageViewSheet } from "./paged";
@@ -264,6 +271,8 @@ const SCAN_EAGERLY_UP_TO = 16 * 1024 * 1024;
 const ZOOM_LEVELS = [50, 75, 100, 125, 150, 200, 400];
 /** A picture on a page at least this big on screen can be opened. */
 const MIN_PICTURE = 40;
+/** A tap this near a form field, in CSS pixels, is meant for it. */
+const FIELD_REACH = 8;
 /** A file longer than this asks which pages to print before any are
  * drawn; a short one just prints. */
 const ASK_PAGES_OVER = 10;
@@ -493,6 +502,10 @@ export default function PdfView({
 	const [rights, setRights] = useState({ mark: true, fill: true });
 	const [filling, setFilling] = useState(false);
 	const [signNow, setSignNow] = useState(false);
+	/** The field Fill & sign opens at, as shares of its page. */
+	const [fieldStart, setFieldStart] = useState<[number, number]>();
+	/** The file says it has a form: only then is a tap looked up in it. */
+	const [hasForm, setHasForm] = useState(false);
 	const [markingUp, setMarkingUp] = useState<MarkTool | null>(null);
 	const [viewOpen, setViewOpen] = useState(false);
 	// The password the reader opened it with, held for saving copies.
@@ -562,8 +575,9 @@ export default function PdfView({
 		() => (doc ? pdfSource(doc, name, passwordRef.current, protection) : null),
 		[doc, name, protection],
 	);
-	// What the page on show suggests: reading a scan, signing a form.
-	const [offer, setOffer] = useState<"scan" | "sign" | null>(null);
+	// What the page on show suggests: reading a scan, filling in a form,
+	// signing.
+	const [offer, setOffer] = useState<"scan" | "fill" | "sign" | null>(null);
 	const [refused, setRefused] = useState<string[]>([]);
 	const [signed, setSigned] = useState<boolean | null>(null);
 	// The file says it holds signatures (its form's SigFlags), so the
@@ -685,6 +699,7 @@ export default function PdfView({
 		setProtection(null);
 		setSigned(null);
 		setSignedHint(false);
+		setHasForm(false);
 		setSignaturesOpen(false);
 		const drawn = new Promise<void>((resolve) => {
 			firstDraw.current = resolve;
@@ -855,6 +870,8 @@ export default function PdfView({
 							// The notice offers the check; it runs only if asked.
 							const hasSignatures = meta.IsSignaturesPresent === true;
 							setSignedHint(hasSignatures);
+							// A form already signed is read, not filled in again.
+							setHasForm(meta.IsAcroFormPresent === true && !hasSignatures);
 							if (
 								hasSignatures &&
 								shownRef.current &&
@@ -939,6 +956,34 @@ export default function PdfView({
 					linkService,
 				});
 				finder.current = findController;
+				// pdf.js scrolls so that a match is 400 px in from the left: on a
+				// zoomed page on a phone that is past the edge of the screen. It
+				// keeps the height; sideways the page moves only as far as the
+				// match needs.
+				const toMatch = findController.scrollMatchIntoView.bind(findController);
+				findController.scrollMatchIntoView = (match) => {
+					const box = container.current;
+					const from = box?.scrollLeft ?? 0;
+					const wants = findController as unknown as {
+						_scrollMatches: boolean;
+					};
+					const waiting = wants._scrollMatches;
+					toMatch(match);
+					if (!box || !waiting || wants._scrollMatches) return;
+					// The find bar and the keyboard change the height; the wait for
+					// that to end must not put the page back where it was.
+					cancelResize.current();
+					const words = match.element.querySelector(".highlight.selected");
+					if (!words) return;
+					const word = words.getBoundingClientRect();
+					const view = box.getBoundingClientRect();
+					box.scrollLeft = sidewaysTo(
+						from,
+						word.left - view.left + box.scrollLeft,
+						word.width,
+						box.clientWidth,
+					);
+				};
 				// Ends the viewer's watch on the scroller (its scroll listener and
 				// resize observer) when the document closes.
 				const ended = new AbortController();
@@ -1400,6 +1445,19 @@ export default function PdfView({
 		return (box.clientWidth / (view.width * across)) * view.scale;
 	};
 	fitWidthRef.current = fitWidthScale;
+	/** A tap on the page itself: it turns the page, or the bars come and
+	 * go. */
+	const tapPage = (x: number) => {
+		// Pages turned a page at a time turn with a tap on either side,
+		// and so do pages down a scroll where the reader asked for it.
+		const box = container.current?.getBoundingClientRect();
+		if ((turnsPages(flowRef.current) || settings.tapToTurn) && box) {
+			const at = (x - box.left) / box.width;
+			if (at < 0.25) return turn(-1);
+			if (at > 0.75) return turn(1);
+		}
+		setChromeHidden((h) => !h);
+	};
 	const { zoomBy, zoomTo } = useZoom({
 		scroller: container,
 		content: viewerEl,
@@ -1419,15 +1477,9 @@ export default function PdfView({
 			null,
 		onTap: (_target, x, y) => {
 			if (marksVisibleRef.current && marking.current?.tap(x, y)) return;
-			// Pages turned a page at a time turn with a tap on either side,
-			// and so do pages down a scroll where the reader asked for it.
-			const box = container.current?.getBoundingClientRect();
-			if ((turnsPages(flowRef.current) || settings.tapToTurn) && box) {
-				const at = (x - box.left) / box.width;
-				if (at < 0.25) return turn(-1);
-				if (at > 0.75) return turn(1);
-			}
-			setChromeHidden((h) => !h);
+			const rest = () => tapPage(x);
+			if (hasForm) openField(x, y).then((opened) => opened || rest(), rest);
+			else rest();
 		},
 		onDoubleTap: (x, y) => {
 			const v = pdfViewer.current;
@@ -1888,8 +1940,13 @@ export default function PdfView({
 				const { items } = await proxy.getTextContent();
 				if (!live) return;
 				const words = items as Array<{ str?: string }>;
-				let next: "scan" | "sign" | null = null;
-				if (!scanRefused && !hasOwnText(words)) {
+				const notes = rights.fill
+					? ((await proxy.getAnnotations()) as PageNote[])
+					: [];
+				if (!live) return;
+				let next: "scan" | "fill" | "sign" | null = null;
+				if (hasForm && hasFieldsToFill(notes)) next = "fill";
+				if (!next && !scanRefused && !hasOwnText(words)) {
 					const { pdfjs } = await loadEngine();
 					try {
 						if (await looksScanned(proxy, pdfjs.OPS)) next = "scan";
@@ -1899,13 +1956,7 @@ export default function PdfView({
 					}
 				}
 				if (!next && rights.fill && signedRef.current !== true) {
-					const notes = (await proxy.getAnnotations()) as Array<{
-						fieldType?: string;
-					}>;
-					if (
-						notes.some((note) => note.fieldType === "Sig") ||
-						pageAsksForSignature(words)
-					) {
+					if (notes.some(signatureField) || pageAsksForSignature(words)) {
 						if (signedRef.current === false) {
 							next = "sign";
 						} else if (
@@ -1956,7 +2007,7 @@ export default function PdfView({
 			window.clearTimeout(timer);
 			if (waitBus && onRendered) waitBus.off("pagerendered", onRendered);
 		};
-	}, [doc, status, page, rights.fill, scanRefused]);
+	}, [doc, status, page, rights.fill, scanRefused, hasForm]);
 
 	// --- marks on the pages ---
 	const mapOf = (view: DrawnPage): PageMap | null =>
@@ -2078,13 +2129,20 @@ export default function PdfView({
 		};
 	};
 
-	// A click on a mark. A tap on a phone comes through `onTap`.
+	const openFieldRef = useRef<(x: number, y: number) => Promise<boolean>>(
+		async () => false,
+	);
+	// A click on a mark, or on a field of a form. A tap on a phone comes
+	// through `onTap`.
 	useEffect(() => {
 		if (!scrollBox) return;
 		const onClick = (e: MouseEvent) => {
 			if ((e as PointerEvent).pointerType === "touch" || e.button !== 0) return;
 			if ((e.target as Element).closest("a, .annotationLayer section")) return;
-			if (marksVisibleRef.current) marking.current?.tap(e.clientX, e.clientY);
+			if (marksVisibleRef.current && marking.current?.tap(e.clientX, e.clientY))
+				return;
+			if (!window.getSelection()?.toString())
+				openFieldRef.current(e.clientX, e.clientY).catch(() => {});
 		};
 		scrollBox.addEventListener("click", onClick);
 		return () => scrollBox.removeEventListener("click", onClick);
@@ -2526,8 +2584,40 @@ export default function PdfView({
 	const fillAndSign = (now = false) => {
 		setFillFrom(page - 1);
 		setSignNow(now);
+		setFieldStart(undefined);
 		setFilling(true);
 	};
+	/** Fill & sign at the form field under a point of the screen; false
+	 * when there is none. */
+	const openField = async (x: number, y: number) => {
+		if (!hasForm || !rights.fill || signedRef.current === true) return false;
+		const pageDiv = document
+			.elementsFromPoint(x, y)
+			.find((el) => el.classList.contains("page")) as HTMLElement | undefined;
+		const n = Number(pageDiv?.dataset.pageNumber);
+		const view = n
+			? (pdfViewer.current?.getPageView(n - 1) as DrawnPage | undefined)
+			: undefined;
+		const proxy = view?.pdfPage;
+		if (!view || !proxy) return false;
+		const box = view.div.getBoundingClientRect();
+		const [px, py] = view.viewport.convertToPdfPoint(
+			((x - box.left) / box.width) * view.viewport.width,
+			((y - box.top) / box.height) * view.viewport.height,
+		);
+		const notes = (await proxy.getAnnotations()) as PageNote[];
+		const field = fieldAt(notes, px, py, FIELD_REACH / view.viewport.scale);
+		if (!field) return false;
+		// Its middle, on the page as Fill & sign shows it.
+		const shown = whole(proxy, () => proxy.getViewport({ scale: 1 }));
+		const [a, b, c, d] = shown.convertToViewportRectangle(field.rect);
+		setFillFrom(n - 1);
+		setSignNow(signatureField(field) && rights.mark);
+		setFieldStart([(a + c) / 2 / shown.width, (b + d) / 2 / shown.height]);
+		setFilling(true);
+		return true;
+	};
+	openFieldRef.current = openField;
 	// The "more" menu. First what most people open it for, beside Print
 	// and Share; then what is in the document; then the rest.
 	const menuLead = (close: () => void) => (
@@ -2896,9 +2986,10 @@ export default function PdfView({
 		if (!doc) return;
 		let choice: PrintChoice = { from: 1, to: doc.numPages };
 		if (doc.numPages > ASK_PAGES_OVER) {
-			setRange({ from: String(page), to: String(page) });
-			const picked = await new Promise<PrintChoice | null>((answer) =>
-				setPrintAsk({ answer }),
+			setRange({ from: "1", to: String(doc.numPages) });
+			const picked = await askingReader(
+				() =>
+					new Promise<PrintChoice | null>((answer) => setPrintAsk({ answer })),
 			);
 			setPrintAsk(null);
 			if (!picked) throw new PrintCancelled();
@@ -3206,49 +3297,65 @@ export default function PdfView({
 		...percentPresets(ZOOM_LEVELS, preset ? 0 : scale, (z) => zoomTo(z)),
 	];
 
-	// On a page with a place to sign, the button says so in words and
-	// starts there: nothing has to lie over the page to offer it.
+	// On a page with a form or a place to sign, the button says so in words
+	// and starts there: nothing has to lie over the page to offer it.
 	const signHere = offer === "sign" && rights.mark;
-	const actions = (
-		<>
-			{rights.fill && (
-				<button
-					type="button"
-					className={s.signButton}
-					data-here={signHere || undefined}
-					aria-label={signHere ? t("Sign") : t("Fill & sign")}
-					title={
-						signHere ? t("This page has a place to sign.") : t("Fill & sign")
-					}
-					onClick={() => fillAndSign(signHere)}
-					disabled={status !== "ready"}
-					data-testid="pdf-sign"
-				>
-					<Signature size={20} aria-hidden="true" />
-					{signHere && <span>{t("Sign")}</span>}
-				</button>
-			)}
-			{rights.mark && (
+	const fillHere = offer === "fill";
+	const offered = signHere ? t("Sign") : fillHere ? t("Fill in") : null;
+	const longNames = t("Fill & sign").length + t("Mark up").length > 22;
+	// A file that did not open has nothing to fill in, mark or search.
+	const actions =
+		status === "error" ? undefined : (
+			<>
+				{rights.fill && (
+					<button
+						type="button"
+						className={s.signButton}
+						data-here={offered ? "true" : undefined}
+						data-long={longNames ? "" : undefined}
+						aria-label={offered ?? t("Fill & sign")}
+						title={
+							signHere
+								? t("This page has a place to sign.")
+								: fillHere
+									? t("Fill in its form, sign it, add text or a date")
+									: t("Fill & sign")
+						}
+						onClick={() => fillAndSign(signHere)}
+						disabled={status !== "ready"}
+						data-testid="pdf-sign"
+					>
+						<Signature size={20} aria-hidden="true" />
+						<span>{offered ?? t("Fill & sign")}</span>
+					</button>
+				)}
+				{rights.mark && (
+					<button
+						type="button"
+						className={s.signButton}
+						data-mark=""
+						data-long={longNames ? "" : undefined}
+						aria-label={t("Mark up")}
+						title={t("Mark up")}
+						onClick={() => setMarkingUp("pen")}
+						disabled={status !== "ready"}
+						data-testid="pdf-mark-button"
+					>
+						<Highlighter size={20} aria-hidden="true" />
+						<span>{t("Mark up")}</span>
+					</button>
+				)}
 				<IconButton
-					label={t("Mark up")}
-					onClick={() => setMarkingUp("pen")}
-					disabled={status !== "ready"}
-					data-testid="pdf-mark-button"
+					label={t("Find")}
+					shortcut={hintFor("find")}
+					onClick={() => setFindOpen(true)}
+					active={findOpen}
+					data-testid="pdf-find"
 				>
-					<Highlighter size={20} />
+					<Search size={20} />
 				</IconButton>
-			)}
-			<IconButton
-				label={t("Find")}
-				shortcut={hintFor("find")}
-				onClick={() => setFindOpen(true)}
-				active={findOpen}
-				data-testid="pdf-find"
-			>
-				<Search size={20} />
-			</IconButton>
-		</>
-	);
+			</>
+		);
 
 	const pager =
 		status === "ready" ? (
@@ -3455,7 +3562,9 @@ export default function PdfView({
 						>
 							{explainFailure(
 								fault,
-								t("The file is damaged or isn't a valid PDF."),
+								t(
+									"This PDF is damaged or incomplete. Download it again, or ask for a new copy.",
+								),
 							)}
 						</StateView>
 					)}
@@ -3504,6 +3613,7 @@ export default function PdfView({
 								protection={protection}
 								startPage={fillFrom}
 								signNow={signNow}
+								startAt={fieldStart}
 								onClose={() => setFilling(false)}
 								onSaved={(saved, size) =>
 									announceSaved(saved, file?.openOver, size)
@@ -3555,64 +3665,72 @@ export default function PdfView({
 						testId="print-range"
 						actions={
 							printAsk !== null ? (
-								<>
-									<Button variant="ghost" onClick={() => answerPrint(null)}>
-										{t("Cancel")}
-									</Button>
-									<Button
-										variant="secondary"
-										onClick={() => answerPrint({ from: page, to: page })}
-										data-testid="print-current"
-									>
-										{t("This page")}
-									</Button>
-									<Button
-										onClick={() => answerPrint({ from: 1, to: pages })}
-										data-testid="print-all"
-									>
-										{tn(pages, "All {n} page", "All {n} pages")}
-									</Button>
-								</>
+								<Button
+									variant="ghost"
+									className={s.printCancel}
+									onClick={() => answerPrint(null)}
+								>
+									{t("Cancel")}
+								</Button>
 							) : undefined
 						}
 					>
 						{printAsk !== null && (
 							<form
-								className={s.range}
+								className={s.printAsk}
 								onSubmit={(e) => {
 									e.preventDefault();
 									const typed = typedRange();
 									if (typed) answerPrint(typed);
 								}}
 							>
-								<span>{t("Pages")}</span>
-								<input
-									className={shellStyles.input}
-									type="number"
-									inputMode="numeric"
-									min={1}
-									max={pages}
-									value={range.from}
-									onChange={(e) =>
-										setRange((r) => ({ ...r, from: e.target.value }))
-									}
-									aria-label={t("First page to print")}
-									data-testid="print-from"
-								/>
-								<span>{t("to")}</span>
-								<input
-									className={shellStyles.input}
-									type="number"
-									inputMode="numeric"
-									min={1}
-									max={pages}
-									value={range.to}
-									onChange={(e) =>
-										setRange((r) => ({ ...r, to: e.target.value }))
-									}
-									aria-label={t("Last page to print")}
-									data-testid="print-to"
-								/>
+								{/* What most people want comes first, whole. */}
+								<Button
+									onClick={() => answerPrint({ from: 1, to: pages })}
+									data-testid="print-all"
+								>
+									{tn(pages, "All {n} page", "All {n} pages")}
+								</Button>
+								<Button
+									variant="secondary"
+									onClick={() => answerPrint({ from: page, to: page })}
+									data-testid="print-current"
+								>
+									{t("This page")}
+								</Button>
+								<div className={s.range}>
+									<span>{t("Pages")}</span>
+									<input
+										className={shellStyles.input}
+										// A phone's keyboard would cover the choices above.
+										data-no-focus={isDesktop ? undefined : ""}
+										type="number"
+										inputMode="numeric"
+										min={1}
+										max={pages}
+										value={range.from}
+										onChange={(e) =>
+											setRange((r) => ({ ...r, from: e.target.value }))
+										}
+										aria-label={t("First page to print")}
+										data-testid="print-from"
+									/>
+									<span>{t("to")}</span>
+									<input
+										className={shellStyles.input}
+										data-no-focus={isDesktop ? undefined : ""}
+										type="number"
+										inputMode="numeric"
+										min={1}
+										max={pages}
+										value={range.to}
+										onChange={(e) =>
+											setRange((r) => ({ ...r, to: e.target.value }))
+										}
+										aria-label={t("Last page to print")}
+										data-testid="print-to"
+									/>
+								</div>
 								<Button
 									type="submit"
 									variant="secondary"

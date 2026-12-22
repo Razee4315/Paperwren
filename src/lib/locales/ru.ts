@@ -198,8 +198,6 @@ export const ru: Table = {
 		"Переключить: по ширине или страница целиком",
 	"Opening PDF": "Открывается PDF",
 	"Can't open this PDF": "Не удаётся открыть этот PDF",
-	"The file is damaged or isn't a valid PDF.":
-		"Файл повреждён или не является допустимым PDF.",
 	"{n} pages": {
 		one: "{n} страница",
 		few: "{n} страницы",
@@ -1020,8 +1018,6 @@ export const ru: Table = {
 	"Notes about this document": "Заметки об этом документе",
 	"Select words on a page, then pick a colour. What you mark shows up here and stays with this PDF.":
 		"Выделите слова на странице и выберите цвет. Всё, что вы отметите, появится здесь и останется с этим PDF.",
-	"Save as a file": "Сохранить как файл",
-	"Save a copy with them": "Сохранить копию с ними",
 	"Kept on this device. The PDF itself is not changed.":
 		"Хранится на этом устройстве. Сам PDF не меняется.",
 	"This PDF has a password, so nothing is kept. Save a copy to keep your marks.":
@@ -1615,6 +1611,12 @@ export const ru: Table = {
 		"Перетащите на место или коснитесь нужного места.",
 	"Drag to move, pull the corner to resize.":
 		"Тяните, чтобы двигать; за угол, чтобы менять размер.",
+	"Fill in": "Заполнить",
+	"Too small to read?": "Слишком мелко?",
+	"Save a PDF with the highlights": "Сохранить PDF с выделениями",
+	"Save as a text file (.md)": "Сохранить как текстовый файл (.md)",
+	"This PDF is damaged or incomplete. Download it again, or ask for a new copy.":
+		"Этот PDF повреждён или неполон. Скачайте его снова или попросите новую копию.",
 	"A drawing here can't be shown.":
 		"Здесь есть рисунок, который нельзя показать.",
 	"Couldn't save a copy. Try another folder, or free some space.":

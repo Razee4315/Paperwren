@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { boot, openFixture } from "./helpers";
+import { boot, longPdf, openFixture } from "./helpers";
 
 /** The buttons of the viewer's bars that are not whole on the screen, or
  * lie under the window's own buttons. */
@@ -94,6 +94,32 @@ test("find has room to type on a phone, and Back closes it first", async ({
 	await page.goBack();
 	await expect(page.getByTestId("find-input")).toHaveCount(0);
 	await expect(page.getByTestId("pdf-find")).toBeVisible();
+});
+
+test("find brings a word into view on a page zoomed in on a phone", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 375, height: 812 });
+	await boot(page);
+	await page.evaluate((text) => {
+		window.__paperwrenTestFile = new File([text], "long.pdf");
+	}, longPdf(3));
+	await page.getByTestId("open-file").click();
+	await expect(page.getByTestId("pdf-page")).toHaveText("1 / 3", {
+		timeout: 20_000,
+	});
+	for (let i = 0; i < 8; i++) await page.getByTestId("pdf-zoom-in").click();
+	await expect(page.getByTestId("pdf-scale")).toHaveText(/^[2-9]\d\d%$/);
+	await page.getByTestId("pdf-find").click();
+	await page.getByTestId("find-input").fill("page 2");
+	await expect(page.getByTestId("find-count")).toHaveText("1 of 1");
+	const word = page.locator(".textLayer .highlight.selected");
+	await expect
+		.poll(async () => {
+			const box = await word.boundingBox();
+			return !!box && box.x >= 0 && box.x + box.width <= 375;
+		})
+		.toBe(true);
 });
 
 test("find on a desktop covers nothing of the document", async ({ page }) => {

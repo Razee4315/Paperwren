@@ -80,6 +80,8 @@ const SlideChart = lazy(() =>
  * at a comfortable reading size instead of being stretched to fill it
  * (the same ceiling a PDF opens at). */
 const MAX_FIT = 1.25;
+/** Fitted smaller than this, a page made for paper is hard to read. */
+const SMALL_PRINT = 0.75;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 5;
 const ZOOM_LEVELS = [50, 75, 100, 125, 150, 200];
@@ -423,6 +425,8 @@ export default function DocxView({
 	const formatPercent = (ratio: number) =>
 		formatNumber(Math.round(ratio * 100) / 100, { style: "percent" });
 	const scale = fit * zoom;
+	// Fitted to the width, a page's usual 11 point text is under 11 px.
+	const small = fit < SMALL_PRINT;
 	// Restore synchronously right after a resize-driven scale commit so
 	// rotating between portrait and landscape never flashes back to page 1.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: re-runs right after a resize-driven scale commit
@@ -648,16 +652,30 @@ export default function DocxView({
 					: undefined
 			}
 			actions={
-				<IconButton
-					label={t("Find")}
-					shortcut={hintFor("find")}
-					onClick={() => find.start()}
-					active={find.open}
-					disabled={status !== "ready"}
-					data-testid="doc-find"
-				>
-					<Search size={20} />
-				</IconButton>
+				<>
+					{/* A page made for paper is small print on a phone. */}
+					{!isDesktop && (
+						<IconButton
+							label={t("Reading view")}
+							onClick={() => update("readingView", !reading)}
+							active={reading}
+							disabled={status !== "ready"}
+							data-testid="doc-reading-button"
+						>
+							<BookOpenText size={20} />
+						</IconButton>
+					)}
+					<IconButton
+						label={t("Find")}
+						shortcut={hintFor("find")}
+						onClick={() => find.start()}
+						active={find.open}
+						disabled={status !== "ready"}
+						data-testid="doc-find"
+					>
+						<Search size={20} />
+					</IconButton>
+				</>
 			}
 			find={
 				find.open ? (
@@ -716,9 +734,24 @@ export default function DocxView({
 		>
 			<div ref={scroller} className={s.scroller} data-testid="doc-scroll">
 				{status === "ready" && !reading && (
-					<p className={s.banner} data-testid="doc-layout-notice">
-						{t("Page breaks may differ from Word.")}
-					</p>
+					<div
+						className={`${s.banner} ${small ? s.bannerOffer : ""}`}
+						data-testid="doc-layout-notice"
+					>
+						<p>
+							{small && <strong>{t("Too small to read?")}</strong>}
+							{t("Page breaks may differ from Word.")}
+						</p>
+						{small && (
+							<Button
+								variant="secondary"
+								onClick={() => update("readingView", true)}
+								data-testid="doc-reading-offer"
+							>
+								{t("Reading view")}
+							</Button>
+						)}
+					</div>
 				)}
 				<div ref={stage} className={`${s.stage} ${reading ? s.reflow : ""}`}>
 					<div
