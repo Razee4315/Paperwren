@@ -141,17 +141,21 @@ export function useZoom(options: ZoomOptions): ZoomApi {
 			window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 		let settling = 0;
+		/** Put the pages back where they are laid out, at once. Only "none",
+		 * seen by a layout, ends a transition under way: taking the style
+		 * off lets it run to its end, and pdf.js cannot scroll meanwhile. */
+		const rest = (el: HTMLElement) => {
+			el.style.transition = "none";
+			el.style.transform = "";
+			el.getBoundingClientRect();
+			el.style.transition = "";
+		};
 		/** Stop a glide that is under way (a new gesture takes over). */
 		const unsettle = () => {
 			if (!settling || !layer) return;
 			window.clearTimeout(settling);
 			settling = 0;
-			// Only "none", seen by a layout, ends a transition under way:
-			// taking the style off lets it run to its end.
-			layer.style.transition = "none";
-			layer.style.transform = "";
-			layer.getBoundingClientRect();
-			layer.style.transition = "";
+			rest(layer);
 		};
 		/** Set the zoom so the content at (fx, fy) lands on (tx, ty). With
 		 * `glide`, what the scroll cannot reach (above the top of the
@@ -172,8 +176,7 @@ export function useZoom(options: ZoomOptions): ZoomApi {
 			const v = before.height ? (fy - before.top) / before.height : 0;
 			unsettle();
 			if (layer) {
-				layer.style.transition = "";
-				layer.style.transform = "";
+				rest(layer);
 				layer.style.transformOrigin = "";
 				layer.style.willChange = "";
 			}
@@ -329,9 +332,10 @@ export function useZoom(options: ZoomOptions): ZoomApi {
 			},
 			settle: () => {
 				finish();
-				// And the glide that ends it: pdf.js cannot scroll to a page
-				// while the pages are being moved.
+				// And the glide that ends it, to its last fraction of a pixel:
+				// pdf.js cannot scroll to a page while the pages are moving.
 				unsettle();
+				if (layer) rest(layer);
 			},
 		};
 
