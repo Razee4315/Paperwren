@@ -20,7 +20,13 @@ import {
 	NotebookPen,
 	Trash2,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import s from "./PdfView.module.css";
 import type { MarkStore } from "./useDocMarks";
 
@@ -143,6 +149,7 @@ export function MarksPanel({
 	savingCopy = false,
 	marksVisible = true,
 	onToggleMarksVisible,
+	inFile,
 }: {
 	store: MarkStore;
 	name: string;
@@ -156,6 +163,8 @@ export function MarksPanel({
 	marksVisible?: boolean;
 	/** Toggle visibility of highlights on the document pages. */
 	onToggleMarksVisible?: () => void;
+	/** The marks and notes saved in the file itself, if it has any. */
+	inFile?: ReactNode;
 }) {
 	const note = useDraft(store.note, store.setNote);
 	const marks = sortMarks(store.list);
@@ -278,6 +287,7 @@ export function MarksPanel({
 					</p>
 				</div>
 			)}
+			{inFile}
 			{drawn > 0 && (
 				<p className={s.marksFoot}>
 					{tn(

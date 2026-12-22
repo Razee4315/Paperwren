@@ -1384,3 +1384,20 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Visible change:** yes.
 - **Checked in the dev server** (headless Chrome with touch): 320 x 640, 375 x 812, 812 x 375, 768 x 1024, 1280 x 800 and a 412 px computer window, in English, Russian and Arabic; two fingers sent as touch events; frame times while drawing with the processor slowed four times.
 - **Confirm on:** a phone: two fingers in both tools, a stylus, the keyboard over a form's last field (no real keyboard was tried), the list of a small choice field opening on the first tap. The Windows release: Ctrl and the wheel in both tools.
+
+## After the second round of two readers (`fix/review-round-2`)
+
+- **A press beside a box, before:** it closed the box and threw away what had been typed or drawn. **Now:** a box with words or a drawing in it stays, and only the keyboard goes. Escape and Back keep a note, as Done does. Only Cancel throws it away. An empty box closes as before.
+- **Typing in a form on a phone:** the page comes closer only as far as leaves the field's label in sight, and goes back to the reader's own zoom when typing ends, unless they zoomed meanwhile.
+- **A new note** has the cursor in it. A tap on the blank of the page writes on from the end.
+- **Highlight, Underline, Strike out:** a tap marks nothing (it marked one letter before). A tap on a mark offers its colours and Remove.
+- **Fill & sign and Mark up from Tools:** after a save, the page says under what name, with its steps ticked. The button says "Fill & sign" or "Mark up", not "Open editor".
+- **Any tool:** changing a choice takes the last "Saved as" away.
+- **Remove hidden details** is found from the search on Home and in Tools, and asks for the file.
+- **Highlights and notes** also lists what is saved in the file itself.
+- **Compress** offers only sizes below the file's own.
+- **Read text:** a message comes up over the buttons, not over Back.
+- **Scan** on a phone on its side shows its buttons without scrolling.
+- **Visible change:** yes.
+- **Checked in the dev server** (headless Chrome with touch, 320 and 375 px; the notes and the signature box also as a computer window).
+- **Confirm on:** a phone: the Back button with a note half written, and moving between form fields with the keyboard's Next.

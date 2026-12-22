@@ -763,10 +763,8 @@ export const es: Table = {
 		"Elige un PDF y establece una contraseña para la nueva copia.",
 	"Choose a locked PDF and enter its current password to save an unlocked copy.":
 		"Elige un PDF protegido e introduce su contraseña actual para guardar una copia sin contraseña.",
-	"Your PDF is ready": "Tu PDF está listo",
 	"How it works": "Cómo funciona",
 	"Add text, dates or your signature": "Añade texto, fechas o tu firma",
-	"Open editor": "Abrir editor",
 	"Add at least two PDFs to continue.":
 		"Añade al menos dos PDF para continuar.",
 	"Selected files": "Archivos seleccionados",
@@ -1019,8 +1017,6 @@ export const es: Table = {
 	"You'll see each page being read, and its text will appear here to copy. Nothing leaves this device.":
 		"Verás cómo se lee cada página y su texto aparecerá aquí para copiarlo. Nada sale de este dispositivo.",
 	"Only page {n}": "Solo la página {n}",
-	"Clear print reads best. Handwriting, faint scans and Nastaliq Urdu can come out with mistakes.":
-		"La letra impresa clara se lee mejor. La escritura a mano, los escaneos tenues y el urdu nastaliq pueden salir con errores.",
 	"The words will appear here.": "Las palabras aparecerán aquí.",
 	"Its own text": "Su propio texto",
 	"No words on this page.": "No hay palabras en esta página.",
@@ -1726,4 +1722,8 @@ export const es: Table = {
 	"Keep pictures as they are": "Dejar las imágenes como están",
 	"This PDF is {size} now": "Este PDF ocupa ahora {size}",
 	"{n} of {total} pages": "{n} de {total} páginas",
+	"Clear print reads best. Handwriting and faint scans can come out with mistakes.":
+		"La letra impresa clara se lee mejor. La escritura a mano y los escaneos tenues pueden salir con errores.",
+	"author name hidden details metadata location private":
+		"autor nombre oculto detalles metadatos ubicación privado",
 };

@@ -1,4 +1,4 @@
-import { backend, formatBytes } from "@/lib/backend";
+import { type SavedFile, backend, formatBytes } from "@/lib/backend";
 import { contentKeyAsync, fileSample } from "@/lib/docMarks";
 import { unreadNote } from "@/lib/errors";
 import { copyName, splitName } from "@/lib/fileName";
@@ -15,6 +15,7 @@ import type {
 } from "@/lib/pdfTools";
 import { sniffFormat } from "@/lib/sniff";
 import type { OpenRequest } from "@/lib/types";
+import { useHiddenDetails } from "@/screens/files/FileActions";
 import { LeaveScope, askLeave, useLeaveGuard } from "@/state/leave";
 import { useBackClose, useNavActions } from "@/state/navigation";
 import { Button, IconButton, toast } from "@/ui";
@@ -53,6 +54,7 @@ import {
 	FilePicked,
 	Go,
 	PageThumb,
+	SavedCard,
 	SignedNote,
 	usePdf,
 	useRun,
@@ -213,8 +215,10 @@ export function ToolsScreen({
 	// With its file in, a tool no longer says what to choose: the room is
 	// for its settings and its button.
 	const [picked, setPicked] = useState(!!file);
+	const hidden = useHiddenDetails();
 	const pick = (id: string) => {
 		if (id === "notes") push({ kind: "notes" });
+		else if (id === "hidden") hidden.pick();
 		else if (id === "print")
 			backend
 				.pickFile()
@@ -283,6 +287,7 @@ export function ToolsScreen({
 
 	return (
 		<div className={s.screen} data-testid="tools">
+			{hidden.dialog}
 			<header className={s.screenBar} data-tauri-drag-region="deep">
 				<IconButton
 					label={t("Back")}
@@ -480,11 +485,16 @@ function useSigned(bytes: Uint8Array | undefined): boolean {
 	return signed;
 }
 
+/** The copy an editor saved, and the file it was made from. */
+type Saved = { file: SavedFile; size: number; of: number };
+
 function SignTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("pdf", file);
 	const doc = usePdf(kit.files[0]);
 	const [open, setOpen] = useState(false);
+	const [saved, setSaved] = useState<Saved | null>(null);
 	const picked = kit.files[0];
+	const done = !!saved && saved.of === picked?.key;
 	useEffect(() => {
 		void import("./FillSign");
 	}, []);
@@ -501,26 +511,29 @@ function SignTool({ file, onOpen }: ToolProps) {
 					</div>
 				)}
 				<div>
-					<h3>{picked ? t("Your PDF is ready") : t("How it works")}</h3>
+					<h3>{t("How it works")}</h3>
 					<ol className={s.steps}>
 						<li data-current={!picked || undefined}>
 							<span>{picked ? <Check size={13} /> : 1}</span>
 							{t("Choose a PDF")}
 						</li>
-						<li data-current={!!picked || undefined}>
-							<span>2</span>
+						<li data-current={(!!picked && !done) || undefined}>
+							<span>{done ? <Check size={13} /> : 2}</span>
 							{t("Add text, dates or your signature")}
 						</li>
 						<li>
-							<span>3</span>
+							<span>{done ? <Check size={13} /> : 3}</span>
 							{t("Save a copy")}
 						</li>
 					</ol>
 				</div>
 			</div>
+			{done && (
+				<SavedCard saved={saved.file} size={saved.size} onOpen={onOpen} />
+			)}
 			{picked && (
 				<Go
-					label={picked && !doc ? t("Opening…") : t("Open editor")}
+					label={picked && !doc ? t("Opening…") : t("Fill & sign")}
 					disabled={!doc}
 					running={false}
 					onClick={() => setOpen(true)}
@@ -536,7 +549,10 @@ function SignTool({ file, onOpen }: ToolProps) {
 						signed={signed}
 						protection={picked.protection}
 						onClose={() => setOpen(false)}
-						onSaved={(saved, size) => announceSaved(saved, onOpen, size)}
+						onSaved={(saved, size) => {
+							setSaved({ file: saved, size: size ?? 0, of: picked.key });
+							announceSaved(saved, onOpen, size);
+						}}
 					/>
 				</Suspense>
 			)}
@@ -563,7 +579,9 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("pdf", file);
 	const doc = usePdf(kit.files[0]);
 	const [open, setOpen] = useState(false);
+	const [saved, setSaved] = useState<Saved | null>(null);
 	const picked = kit.files[0];
+	const done = !!saved && saved.of === picked?.key;
 	useEffect(() => {
 		void import("./MarkUp");
 	}, []);
@@ -588,9 +606,12 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 	return (
 		<>
 			<OnePdf kit={kit} rewrites={false} />
+			{done && (
+				<SavedCard saved={saved.file} size={saved.size} onOpen={onOpen} />
+			)}
 			{picked && (
 				<Go
-					label={doc ? t("Open editor") : t("Opening…")}
+					label={doc ? t("Mark up") : t("Opening…")}
 					disabled={!doc}
 					running={false}
 					onClick={() => setOpen(true)}
@@ -606,7 +627,10 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 						signed={signed}
 						protection={picked.protection}
 						onClose={() => setOpen(false)}
-						onSaved={(saved, size) => announceSaved(saved, onOpen, size)}
+						onSaved={(saved, size) => {
+							setSaved({ file: saved, size: size ?? 0, of: picked.key });
+							announceSaved(saved, onOpen, size);
+						}}
 					/>
 				</Suspense>
 			)}
@@ -680,6 +704,8 @@ function CompressTool({ file, onOpen }: ToolProps) {
 		setOutcome("");
 		setProgress("");
 		setTooBig(null);
+		// A size chosen for another file may be above what this one has.
+		setWay((now) => (now in LIMITS ? "balanced" : now));
 	}, [picked?.key]);
 	const choose = (next: Squeeze) => {
 		setWay(next);
@@ -696,6 +722,16 @@ function CompressTool({ file, onOpen }: ToolProps) {
 	const limitText = limit
 		? limitLabel(limit.aim / (limitUnit === "kb" ? 1e3 : 1e6), limitUnit)
 		: "";
+	// Only sizes below the one it has: the others would make no copy.
+	const sizes = Object.entries(LIMITS)
+		.filter(([, [n, u]]) => {
+			const aim = sizeLimit(n, u)?.aim ?? 0;
+			return !picked || aim < picked.bytes.length;
+		})
+		.map(([id, [n, u]]): [Squeeze, string] => [
+			id as Squeeze,
+			limitLabel(n, u),
+		]);
 	const level = (way in SQUEEZE ? way : null) as keyof typeof SQUEEZE | null;
 
 	const compress = async () => {
@@ -861,11 +897,7 @@ function CompressTool({ file, onOpen }: ToolProps) {
 						}
 						value={way}
 						onChange={choose}
-						options={
-							Object.entries(LIMITS).map(
-								([id, [n, u]]) => [id as Squeeze, limitLabel(n, u)] as const,
-							) as Array<[Squeeze, string]>
-						}
+						options={sizes}
 						testId="compress-size"
 					/>
 					<div

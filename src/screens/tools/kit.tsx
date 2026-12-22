@@ -27,6 +27,7 @@ import {
 	type ReactNode,
 	type RefObject,
 	createContext,
+	forwardRef,
 	useCallback,
 	useContext,
 	useEffect,
@@ -489,17 +490,29 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 				behavior: scrollBehavior(),
 			});
 	}, [over]);
-	const request = result ? requestForSaved(result, result.size) : null;
+	// It was made with the choices as they were: change one, and it is no
+	// longer what the button would make.
+	useEffect(() => {
+		if (!result) return;
+		const changed = (e: Event) => {
+			const at = e.target as Element | null;
+			if (e.type === "change" || at?.closest?.("[role=radio],[role=switch]"))
+				setResult(null);
+		};
+		document.addEventListener("change", changed);
+		document.addEventListener("click", changed);
+		return () => {
+			document.removeEventListener("change", changed);
+			document.removeEventListener("click", changed);
+		};
+	}, [result]);
 	const feedback = result ? (
-		<output ref={outcome as RefObject<HTMLOutputElement>} className={s.result}>
-			<Check size={20} />
-			<span>{t("Saved as {name}", { name: result.name })}</span>
-			{request && onOpen && (
-				<Button variant="secondary" onClick={() => onOpen(request)}>
-					{t("Open")}
-				</Button>
-			)}
-		</output>
+		<SavedCard
+			ref={outcome as RefObject<HTMLOutputElement>}
+			saved={result}
+			size={result.size}
+			onOpen={onOpen}
+		/>
 	) : error ? (
 		<p
 			ref={outcome as RefObject<HTMLParagraphElement>}
@@ -511,6 +524,29 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 	) : null;
 	return { running, run, feedback };
 }
+
+/** A copy was saved, under this name: said where it stays. */
+export const SavedCard = forwardRef<
+	HTMLOutputElement,
+	{
+		saved: SavedFile;
+		size: number;
+		onOpen?: (request: OpenRequest) => void;
+	}
+>(function SavedCard({ saved, size, onOpen }, ref) {
+	const request = requestForSaved(saved, size);
+	return (
+		<output ref={ref} className={s.result} data-testid="tool-saved">
+			<Check size={20} />
+			<span>{t("Saved as {name}", { name: saved.name })}</span>
+			{request && onOpen && (
+				<Button variant="secondary" onClick={() => onOpen(request)}>
+					{t("Open")}
+				</Button>
+			)}
+		</output>
+	);
+});
 
 /** A PDF opened for drawing its pages, while it is in use. */
 export function usePdf(file: ToolFile | undefined) {
@@ -833,6 +869,7 @@ export function Choice<T extends string>({
 			<div
 				ref={box}
 				className={s.ways}
+				hidden={!options.length}
 				data-stacked={stacked || undefined}
 				role="radiogroup"
 				aria-label={label}

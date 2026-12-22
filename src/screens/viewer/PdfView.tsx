@@ -3124,6 +3124,7 @@ export default function PdfView({
 			allowNegativeOffset: true,
 		});
 		setExtra(null);
+		setMarksOpen(false);
 	};
 	// The file as it is on disk, for the signature check: read a piece at
 	// a time when it is streamed, else copied back from pdf.js's worker.
@@ -3232,6 +3233,7 @@ export default function PdfView({
 						savingCopy={marksSaving}
 						marksVisible={marksVisible}
 						onToggleMarksVisible={toggleMarksVisible}
+						inFile={doc && <InFile doc={doc} onPick={showComment} />}
 					/>
 				),
 			},
@@ -3843,6 +3845,7 @@ export default function PdfView({
 								savingCopy={marksSaving}
 								marksVisible={marksVisible}
 								onToggleMarksVisible={toggleMarksVisible}
+								inFile={doc && <InFile doc={doc} onPick={showComment} />}
 							/>
 						)}
 					</Sheet>
@@ -3931,6 +3934,25 @@ export default function PdfView({
 				</Shell>
 			</FindQueryContext.Provider>
 		</CurrentPageContext.Provider>
+	);
+}
+
+/** What was marked in the file itself, by a copy saved here or in another
+ * app: nothing at all when there is none. */
+function InFile({
+	doc,
+	onPick,
+}: {
+	doc: PDFDocumentProxy;
+	onPick: (item: Comment) => void;
+}) {
+	const { items, done } = useComments(doc, true);
+	if (!items.length) return null;
+	return (
+		<section aria-label={t("Comments")}>
+			<h3 className={s.inFile}>{t("Comments")}</h3>
+			<CommentList items={items} done={done} onPick={onPick} compact />
+		</section>
 	);
 }
 

@@ -94,6 +94,13 @@ export type MarkTool =
 	| "measure"
 	| "erase";
 type Item = DocMark;
+
+/** A mark in a few of its own words. */
+function quoteOf(mark: Item): string {
+	const words = "text" in mark ? (mark.text ?? "").trim() : "";
+	if (!words) return t("Mark");
+	return words.length > 60 ? `“${words.slice(0, 60)}…”` : `“${words}”`;
+}
 /** What is being drawn or dragged, not yet part of the page. */
 type Live =
 	| { kind: "ink"; page: number; points: Array<[number, number]> }
@@ -180,6 +187,9 @@ export function MarkUp({
 	const [penWidth, setPenWidth] = useState(1.6);
 	const [markerWidth, setMarkerWidth] = useState(14);
 	const [live, setLive] = useState<Live | null>(null);
+	/** A mark tapped with a tool that marks words: its colour is offered. */
+	const [chosen, setChosen] = useState<string | null>(null);
+	const cameDown = useRef<[number, number]>([0, 0]);
 	const [writing, setWriting] = useState<Writing | null>(null);
 	const [sizes, setSizes] = useState<Array<[number, number]>>([]);
 	const [width, setWidth] = useState(0);
@@ -412,13 +422,16 @@ export function MarkUp({
 		];
 	};
 
-	const eraseAt = (page: number, u: number, v: number) => {
+	const markUnder = (page: number, u: number, v: number) => {
 		const [pw, ph] = sizes[page] ?? [600, 800];
 		// A finger's width, whatever the zoom.
 		const reach = (10 * pw) / pageWidth;
-		const hit = [...items]
+		return [...items]
 			.reverse()
 			.find((item) => item.page === page && markHit(item, u, v, pw, ph, reach));
+	};
+	const eraseAt = (page: number, u: number, v: number) => {
+		const hit = markUnder(page, u, v);
 		if (hit) change(items.filter((item) => item.id !== hit.id));
 	};
 
@@ -464,6 +477,8 @@ export function MarkUp({
 			return;
 		}
 		activeRect.current = rect;
+		cameDown.current = [e.clientX, e.clientY];
+		setChosen(null);
 		if (tool === "erase") {
 			// The mark under a finger goes once it moves or lifts: a second
 			// finger may still come down to zoom.
@@ -584,6 +599,13 @@ export function MarkUp({
 		}
 		if (tool !== "highlight" && tool !== "underline" && tool !== "strike")
 			return;
+		// A tap marks nothing, or one letter would be. On a mark, it picks it.
+		const [x, y] = cameDown.current;
+		if (Math.hypot(e.clientX - x, e.clientY - y) < 8) {
+			const hit = markUnder(now.page, now.from[0], now.from[1]);
+			if (hit && "color" in hit) setChosen(hit.id);
+			return;
+		}
 		// A quick first drag can end before the page's text has been read.
 		let pageLines: TextLine[];
 		try {
@@ -626,6 +648,7 @@ export function MarkUp({
 		setWriting(null);
 		if (!text) return;
 		const was = items.find((item) => item.id === id);
+		if (was && "text" in was && was.text === text) return;
 		const base = {
 			id: id ?? newMarkId(),
 			createdAt: was?.createdAt ?? Date.now(),
@@ -783,9 +806,35 @@ export function MarkUp({
 		tool === "text" ||
 		tool === "measure";
 	const usesMarker = tool === "marker" || tool === "highlight";
-	const colors = usesPen ? PEN_COLORS : usesMarker ? MARKER_COLORS : null;
-	const color = usesPen ? penColor : markerColor;
-	const setColor = usesPen ? setPenColor : setMarkerColor;
+	// The mark tapped, while it is still there: its own colours, and its bin.
+	const inHand = items.find((item) => item.id === chosen && "color" in item);
+	const pale =
+		inHand &&
+		(inHand.kind === "highlight" || (inHand.kind === "ink" && inHand.marker));
+	const colors = inHand
+		? pale
+			? MARKER_COLORS
+			: PEN_COLORS
+		: usesPen
+			? PEN_COLORS
+			: usesMarker
+				? MARKER_COLORS
+				: null;
+	const color =
+		inHand && "color" in inHand
+			? inHand.color
+			: usesPen
+				? penColor
+				: markerColor;
+	const setColor = (next: string) => {
+		if (inHand)
+			change(
+				items.map((item) =>
+					item.id === inHand.id ? ({ ...item, color: next } as Item) : item,
+				),
+			);
+		else (usesPen ? setPenColor : setMarkerColor)(next);
+	};
 	const byPage = useMemo(() => {
 		const out = new Map<number, Item[]>();
 		for (const item of items) {
@@ -973,9 +1022,9 @@ export function MarkUp({
 			)}
 
 			<div className={s.markOptions} data-testid="mark-options">
-				{!(compact && colors && learnt.has(tool)) && (
+				{(inHand || !(compact && colors && learnt.has(tool))) && (
 					<p aria-live="polite" data-testid="mark-hint">
-						{hint}
+						{inHand ? quoteOf(inHand) : hint}
 					</p>
 				)}
 				{colors && (
@@ -999,6 +1048,17 @@ export function MarkUp({
 								<span style={{ background: c }} aria-hidden="true" />
 							</button>
 						))}
+						{inHand && (
+							<IconButton
+								label={t("Remove")}
+								onClick={() =>
+									change(items.filter((item) => item.id !== inHand.id))
+								}
+								data-testid="mark-remove"
+							>
+								<Trash2 size={18} />
+							</IconButton>
+						)}
 					</div>
 				)}
 				{tool === "measure" && (
@@ -1236,7 +1296,8 @@ export function MarkUp({
 								? t("Note")
 								: t("Add a note")
 					}
-					onClose={() => setWriting(null)}
+					// Only Cancel throws words away: Back and Escape keep them.
+					onClose={keepNote}
 					testId="mark-note"
 					actions={
 						<>
@@ -1270,6 +1331,7 @@ export function MarkUp({
 						value={writing.text}
 						onChange={(text) => setWriting({ ...writing, text })}
 						onSubmit={() => writing.text.trim() && keepNote()}
+						hint={writing.kind === "text" ? t("Type here") : undefined}
 						testId="mark-note-text"
 					/>
 				</Dialog>

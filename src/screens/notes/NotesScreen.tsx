@@ -701,6 +701,17 @@ function NoteEditor({
 	 * foot of a long note, or the one "Write by hand" is for. */
 	const toShow = useRef<"new" | "nearest" | null>(null);
 	const page = useRef<HTMLElement>(null);
+	const sheet = useRef<HTMLDivElement>(null);
+	// A new note is there to be written in: the cursor is waiting.
+	const blank = useRef(
+		!first.title && first.blocks.every((b) => b.kind === "text" && !b.text),
+	);
+	useEffect(() => {
+		if (blank.current)
+			page.current
+				?.querySelector<HTMLElement>('[data-testid="note-text"]')
+				?.focus();
+	}, []);
 	useLayoutEffect(() => {
 		const which = toShow.current;
 		if (!which) return;
@@ -1008,8 +1019,25 @@ function NoteEditor({
 					</>
 				)}
 			</div>
-			<main ref={page} className={s.scroll} data-drawing={drawing || undefined}>
-				<div className={s.page}>
+			{/* biome-ignore lint/a11y/useKeyWithClickEvents: the text itself takes the keyboard */}
+			<main
+				ref={page}
+				className={s.scroll}
+				data-drawing={drawing || undefined}
+				onClick={(e) => {
+					// The blank of the page is the page: write on from the end.
+					const at = e.target as HTMLElement;
+					if (drawing || (at !== page.current && at !== sheet.current)) return;
+					const last = [
+						...(page.current?.querySelectorAll<HTMLTextAreaElement>(
+							'[data-testid="note-text"]',
+						) ?? []),
+					].at(-1);
+					last?.focus();
+					last?.setSelectionRange(last.value.length, last.value.length);
+				}}
+			>
+				<div ref={sheet} className={s.page}>
 					{note.blocks.map((block, i) =>
 						block.kind === "text" ? (
 							<textarea

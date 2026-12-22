@@ -266,6 +266,11 @@
 		border: 1px solid ButtonText;
 	}
 }
+.inFile {
+	margin: 16px 4px 6px;
+	font-size: 13px;
+	color: var(--text-2);
+}
 /* A scan offers to be read. */
 .scanOffer {
 	position: absolute;
@@ -287,16 +292,19 @@
 	color: var(--text);
 	box-shadow: var(--shadow-2);
 	font-size: 14px;
-	white-space: nowrap;
+	line-height: 1.3;
 	animation: pw-fade-in var(--t-med) var(--ease);
+}
+.scanOffer > svg,
+.scanOffer > button {
+	white-space: nowrap;
 }
 .scanOffer > svg {
 	flex: none;
 	color: var(--accent);
 }
 .scanOffer > span {
-	overflow: hidden;
-	text-overflow: ellipsis;
+	min-width: 0;
 }
 .outline {
 	display: block;

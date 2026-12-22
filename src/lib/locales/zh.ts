@@ -702,10 +702,8 @@ export const zh: Table = {
 		"选择 PDF 并为新副本设置密码。",
 	"Choose a locked PDF and enter its current password to save an unlocked copy.":
 		"选择受保护的 PDF，输入当前密码，然后保存无需密码的副本。",
-	"Your PDF is ready": "您的 PDF 已准备就绪",
 	"How it works": "操作步骤",
 	"Add text, dates or your signature": "添加文字、日期或签名",
-	"Open editor": "打开编辑器",
 	"Add at least two PDFs to continue.": "请添加至少两个 PDF 以继续。",
 	"Selected files": "已选文件",
 	"Remove {name}": "移除 {name}",
@@ -926,8 +924,6 @@ export const zh: Table = {
 	"You'll see each page being read, and its text will appear here to copy. Nothing leaves this device.":
 		"你会看到每一页被读取，其文字会显示在这里供复制。任何内容都不会离开此设备。",
 	"Only page {n}": "仅第 {n} 页",
-	"Clear print reads best. Handwriting, faint scans and Nastaliq Urdu can come out with mistakes.":
-		"清晰的印刷文字识别效果最好。手写、模糊的扫描件和波斯体乌尔都语可能会出错。",
 	"The words will appear here.": "文字会显示在这里。",
 	"Its own text": "自带文字",
 	"No words on this page.": "此页没有文字。",
@@ -1577,4 +1573,8 @@ export const zh: Table = {
 	"Keep pictures as they are": "图片保持原样",
 	"This PDF is {size} now": "此 PDF 现在为 {size}",
 	"{n} of {total} pages": "{n} / {total} 页",
+	"Clear print reads best. Handwriting and faint scans can come out with mistakes.":
+		"清晰的印刷文字识别效果最好。手写和模糊的扫描件可能会出错。",
+	"author name hidden details metadata location private":
+		"作者 姓名 隐藏 信息 元数据 位置 隐私",
 };

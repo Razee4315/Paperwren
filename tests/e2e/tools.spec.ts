@@ -864,12 +864,13 @@ test.describe("fill & sign", () => {
 				name.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
 			)
 			.toBeGreaterThanOrEqual(15);
-		// Back to the whole page, to put things on it.
-		const out = page.getByTestId("fill-zoom-out");
-		await page.getByTestId("fill-tool-more").click();
-		while (await out.isEnabled()) await out.click();
-		await page.keyboard.press("Escape");
-		await expect(out).toHaveCount(0);
+		// Done typing: the page is whole again, to put things on it.
+		await name.blur();
+		await expect
+			.poll(() =>
+				name.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+			)
+			.toBeLessThan(12);
 		await editor.getByLabel("agree").click();
 		await editor.getByLabel("plan").selectOption("Yearly");
 		await editor.getByLabel("size").nth(1).click();

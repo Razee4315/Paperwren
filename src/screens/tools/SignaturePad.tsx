@@ -498,6 +498,7 @@ export function SignaturePad({
 				else onClose();
 			}}
 			fullScreen={fullScreen || surface}
+			holds={ready}
 			testId="signature-pad"
 			actions={
 				fullScreen ? (

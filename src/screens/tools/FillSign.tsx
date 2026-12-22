@@ -174,9 +174,31 @@ const FACE_NAMES: Record<Face, string> = {
 /** Typing on a phone is at least this size, in CSS pixels (a phone
  * also zooms in on a field any smaller). */
 const READABLE = 16;
-/** The part of a narrow screen kept for the words before a field that
- * is typed in. */
-const LABEL_ROOM = 0.44;
+/** Smaller than this, what is typed can't be read, label or not. */
+const LEAST_TYPED = 11;
+/** The part of a narrow screen kept, at most, for the words before a
+ * field that is typed in. */
+const LABEL_ROOM = 0.52;
+
+/** How far before a form field its label may begin: at the field before
+ * it on the same line, or at the page's margin. */
+function labelBefore(el: HTMLElement): { rtl: boolean; lead: number } {
+	const rtl = getComputedStyle(el).direction === "rtl";
+	const sheet = el.closest("[data-page]");
+	const field = el.getBoundingClientRect();
+	if (!sheet) return { rtl, lead: 0 };
+	const page = sheet.getBoundingClientRect();
+	const margin = page.width * 0.05;
+	let lead = (rtl ? page.right - field.right : field.left - page.left) - margin;
+	for (const other of sheet.querySelectorAll("[data-testid=fill-field]")) {
+		const r = other.getBoundingClientRect();
+		const mid = (r.top + r.bottom) / 2;
+		if (other === el || mid < field.top || mid > field.bottom) continue;
+		const gap = rtl ? r.left - field.right : field.left - r.right;
+		if (gap >= 0) lead = Math.min(lead, gap);
+	}
+	return { rtl, lead: Math.max(0, lead) };
+}
 
 let made = 0;
 const newId = () => `m${++made}`;
@@ -1414,6 +1436,10 @@ export function FillSign({
 	// gets room under it, so the last fields can come above the keyboard.
 	const typing = useRef<HTMLElement | null>(null);
 	const [typingRoom, setTypingRoom] = useState(false);
+	/** The zoom before a field came closer, and the one it came to. */
+	const cameCloser = useRef<{ from: number; to: number } | null>(null);
+	const zoomNow = useRef(zoom);
+	zoomNow.current = zoom;
 	/** The field typed in, brought to the upper part of what is seen: the
 	 * keyboard takes the lower. */
 	const showTyped = useCallback(() => {
@@ -1432,17 +1458,12 @@ export function FillSign({
 		const clear =
 			field.top >= view.top + 8 && field.bottom <= view.top + height * 0.45;
 		// What it asks for is written before it: that stays in sight too, or
-		// it is a box with no name. As much as there is on the page.
-		const rtl = getComputedStyle(el).direction === "rtl";
-		const sheet = (el.closest("[data-page]") ?? el).getBoundingClientRect();
-		const before = rtl ? sheet.right - field.right : field.left - sheet.left;
-		const room = Math.max(8, Math.min(view.width * LABEL_ROOM, before));
+		// it is a box with no name.
+		const { rtl, lead } = labelBefore(el);
+		const to = Math.max(8, Math.min(view.width * LABEL_ROOM, lead));
 		const at = rtl ? view.right - field.right : field.left - view.left;
 		const whole = field.left >= view.left && field.right <= view.right;
-		// Seen whole where it fits; else from where it is written.
-		const want = Math.max(8, Math.min(room, view.width - field.width - 8));
-		const to = field.width + 16 > view.width ? room : want;
-		const inside = whole && at >= to - 8;
+		const inside = at >= to - 8 && (whole || at <= to + 8);
 		if (clear && inside) return;
 		const left = inside ? 0 : rtl ? to - at : at - to;
 		box.scrollBy({
@@ -1461,17 +1482,35 @@ export function FillSign({
 			return;
 		}
 		const r = el.getBoundingClientRect();
-		zoomTo(
-			Math.min(MAX_ZOOM, (zoom * READABLE) / font),
-			[r.left, r.top + r.height / 2],
-			showTyped,
+		// No closer than leaves room for its label, but never so small that
+		// what is typed can't be read.
+		const view = scroller.current?.clientWidth ?? 0;
+		const { lead } = labelBefore(el);
+		const by = Math.max(
+			LEAST_TYPED / font,
+			Math.min(READABLE / font, (view * LABEL_ROOM) / Math.max(1, lead)),
 		);
+		const to = Math.min(MAX_ZOOM, zoom * by);
+		if (to < zoom * 1.05) {
+			requestAnimationFrame(showTyped);
+			return;
+		}
+		cameCloser.current = { from: cameCloser.current?.from ?? zoom, to };
+		zoomTo(to, [r.left, r.top + r.height / 2], showTyped);
 	};
 	const stopTyping = () => {
+		const el = typing.current;
 		typing.current = null;
 		// Not between one field and the next, which would move the page.
 		window.setTimeout(() => {
-			if (alive.current && !typing.current) setTypingRoom(false);
+			if (!alive.current || typing.current) return;
+			setTypingRoom(false);
+			// Back to the zoom the reader had, unless they chose another since.
+			const came = cameCloser.current;
+			cameCloser.current = null;
+			if (!came || !el || Math.abs(zoomNow.current - came.to) > 0.02) return;
+			const r = el.getBoundingClientRect();
+			zoomTo(came.from, [r.left, r.top + r.height / 2]);
 		}, 200);
 	};
 	// The keyboard came up, or another took its place.

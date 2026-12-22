@@ -741,10 +741,8 @@ export const hi: Table = {
 		"PDF चुनें और नई प्रति के लिए पासवर्ड तय करें।",
 	"Choose a locked PDF and enter its current password to save an unlocked copy.":
 		"लॉक की गई PDF चुनें और बिना पासवर्ड वाली प्रति सहेजने के लिए उसका मौजूदा पासवर्ड दर्ज करें।",
-	"Your PDF is ready": "आपकी PDF तैयार है",
 	"How it works": "यह कैसे काम करता है",
 	"Add text, dates or your signature": "टेक्स्ट, तारीख या अपने हस्ताक्षर जोड़ें",
-	"Open editor": "एडिटर खोलें",
 	"Add at least two PDFs to continue.": "आगे बढ़ने के लिए कम से कम दो PDF जोड़ें।",
 	"Selected files": "चुनी गई फ़ाइलें",
 	"Remove {name}": "{name} हटाएँ",
@@ -987,8 +985,6 @@ export const hi: Table = {
 	"You'll see each page being read, and its text will appear here to copy. Nothing leaves this device.":
 		"आप हर पृष्ठ को पढ़े जाते देखेंगे, और उसका टेक्स्ट कॉपी करने के लिए यहाँ दिखेगा। कुछ भी इस डिवाइस से बाहर नहीं जाता।",
 	"Only page {n}": "केवल पृष्ठ {n}",
-	"Clear print reads best. Handwriting, faint scans and Nastaliq Urdu can come out with mistakes.":
-		"साफ़ छपाई सबसे अच्छी पढ़ी जाती है। हाथ की लिखावट, धुंधले स्कैन और नस्तालीक़ उर्दू में ग़लतियाँ हो सकती हैं।",
 	"The words will appear here.": "शब्द यहाँ दिखाई देंगे।",
 	"Its own text": "इसका अपना टेक्स्ट",
 	"No words on this page.": "इस पृष्ठ पर कोई शब्द नहीं हैं।",
@@ -1674,4 +1670,8 @@ export const hi: Table = {
 	"Keep pictures as they are": "चित्र जैसे हैं वैसे ही रखें",
 	"This PDF is {size} now": "यह PDF अभी {size} है",
 	"{n} of {total} pages": "{total} में से {n} पृष्ठ",
+	"Clear print reads best. Handwriting and faint scans can come out with mistakes.":
+		"साफ़ छपाई सबसे अच्छी पढ़ी जाती है। हाथ की लिखावट और धुंधले स्कैन में ग़लतियाँ हो सकती हैं।",
+	"author name hidden details metadata location private":
+		"लेखक नाम छिपा विवरण मेटाडेटा स्थान निजी",
 };

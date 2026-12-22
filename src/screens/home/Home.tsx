@@ -20,6 +20,7 @@ import {
 	HandOffItems,
 	HiddenDetailsHost,
 	HiddenDetailsItem,
+	useHiddenDetails,
 } from "@/screens/files/FileActions";
 import type { Findable, ToolId } from "@/screens/tools/toolList";
 import { MAX_FOLDERS, useFolders } from "@/state/folders";
@@ -461,9 +462,11 @@ export function Home({
 					.findTools<Findable>([...toolList.TOOLS, ...toolList.ALSO], q, false)
 					.slice(0, MOST_FOUND)
 			: [];
+	const details = useHiddenDetails();
 	const openFound = (id: string) => {
 		setQuery("");
 		if (id === "print") onOpenFile();
+		else if (id === "hidden") details.pick();
 		else if (id === "notes") onNotes();
 		else onTools(id as ToolId);
 	};
@@ -977,6 +980,7 @@ export function Home({
 					/>
 				</Suspense>
 			)}
+			{details.dialog}
 			{cleanFor && (
 				<HiddenDetailsHost
 					file={refOf(cleanFor)}

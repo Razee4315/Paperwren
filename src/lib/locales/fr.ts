@@ -769,11 +769,9 @@ export const fr: Table = {
 		"Choisissez un PDF et définissez un mot de passe pour la nouvelle copie.",
 	"Choose a locked PDF and enter its current password to save an unlocked copy.":
 		"Choisissez un PDF protégé et saisissez son mot de passe actuel pour enregistrer une copie sans mot de passe.",
-	"Your PDF is ready": "Votre PDF est prêt",
 	"How it works": "Comment ça marche",
 	"Add text, dates or your signature":
 		"Ajoutez du texte, des dates ou votre signature",
-	"Open editor": "Ouvrir l’éditeur",
 	"Add at least two PDFs to continue.":
 		"Ajoutez au moins deux PDF pour continuer.",
 	"Selected files": "Fichiers sélectionnés",
@@ -1028,8 +1026,6 @@ export const fr: Table = {
 	"You'll see each page being read, and its text will appear here to copy. Nothing leaves this device.":
 		"Vous verrez chaque page se lire, et son texte apparaîtra ici pour être copié. Rien ne quitte cet appareil.",
 	"Only page {n}": "Seulement la page {n}",
-	"Clear print reads best. Handwriting, faint scans and Nastaliq Urdu can come out with mistakes.":
-		"Un texte imprimé net se lit le mieux. L'écriture manuscrite, les scans pâles et l'ourdou nastaliq peuvent comporter des erreurs.",
 	"The words will appear here.": "Les mots apparaîtront ici.",
 	"Its own text": "Son propre texte",
 	"No words on this page.": "Aucun mot sur cette page.",
@@ -1741,4 +1737,8 @@ export const fr: Table = {
 	"Keep pictures as they are": "Garder les images telles quelles",
 	"This PDF is {size} now": "Ce PDF fait actuellement {size}",
 	"{n} of {total} pages": "{n} pages sur {total}",
+	"Clear print reads best. Handwriting and faint scans can come out with mistakes.":
+		"Un texte imprimé net se lit le mieux. L'écriture manuscrite et les scans pâles peuvent comporter des erreurs.",
+	"author name hidden details metadata location private":
+		"auteur nom caché détails métadonnées lieu privé",
 };

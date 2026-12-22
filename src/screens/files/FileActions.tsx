@@ -2,6 +2,7 @@ import { type FileRef, backend, formatBytes } from "@/lib/backend";
 import { isTauri } from "@/lib/env";
 import {
 	extensionOf,
+	formatFromName,
 	formatLabel,
 	kindLabel,
 	kindOf,
@@ -67,6 +68,31 @@ export function HiddenDetailsHost(props: {
 			<HiddenDetails {...props} />
 		</Suspense>
 	);
+}
+
+/** The same, from a list of tools: choose the file, then the dialog. */
+export function useHiddenDetails() {
+	const [file, setFile] = useState<FileRef | null>(null);
+	const pick = () => {
+		backend
+			.pickFile()
+			.then(
+				(request) =>
+					request &&
+					setFile({
+						name: request.name,
+						format: formatFromName(request.name),
+						reopen: request.reopen,
+					}),
+			)
+			.catch(() => toast(t("Couldn't show your files. Please try again.")));
+	};
+	return {
+		pick,
+		dialog: file && (
+			<HiddenDetailsHost file={file} onClose={() => setFile(null)} />
+		),
+	};
 }
 
 /** Where the file lives, in words a person would use. */

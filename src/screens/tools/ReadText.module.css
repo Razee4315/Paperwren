@@ -449,6 +449,9 @@
 .actions > button {
 	flex: 0 1 auto;
 }
+.actions > button > svg {
+	flex: none;
+}
 /* On a phone, the choices side by side, so the words keep the screen.
  * A class rather than :has(), which older WebViews lack. */
 @media (max-width: 560px) {
@@ -458,14 +461,16 @@
 		gap: 6px;
 	}
 	.actions.withLink > button {
-		min-height: 40px;
+		min-height: 44px;
 		padding-inline: 8px;
+		line-height: 1.2;
+		white-space: normal;
 		font-size: 13px;
 		gap: 6px;
 	}
 	.actions.withLink > .link {
 		grid-column: 1 / -1;
-		min-height: 0;
+		min-height: 44px;
 		padding: 2px 0;
 		font-size: 12px;
 	}

@@ -628,6 +628,7 @@ export function Dialog({
 	alert = false,
 	fullScreen = false,
 	wide = false,
+	holds = false,
 }: {
 	open: boolean;
 	title: string;
@@ -645,6 +646,9 @@ export function Dialog({
 	fullScreen?: boolean;
 	/** Room for something to make (a signature, a stamp), not a question. */
 	wide?: boolean;
+	/** Something made in it would be lost: a press beside it leaves it open.
+	 * Words typed in it are held without this. */
+	holds?: boolean;
 }) {
 	const id = useId();
 	const close = useBackClose(`dialog${id}`, open, onClose);
@@ -659,6 +663,7 @@ export function Dialog({
 			art={art}
 			alert={alert}
 			fullScreen={fullScreen}
+			holds={holds}
 			wide={wide}
 		>
 			{children}
@@ -683,6 +688,7 @@ function DialogPanel({
 	alert,
 	fullScreen,
 	wide,
+	holds,
 }: {
 	title: string;
 	description?: ReactNode;
@@ -694,6 +700,7 @@ function DialogPanel({
 	alert: boolean;
 	fullScreen: boolean;
 	wide: boolean;
+	holds: boolean;
 }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const titleId = useId();
@@ -703,6 +710,23 @@ function DialogPanel({
 	useExitPresence(wrap);
 	const describeBody = !description && isSimpleDescription(children);
 	const describedBy = description || describeBody ? descriptionId : undefined;
+	/** A press beside it puts it away, but never with what was typed in
+	 * it: that is how a phone's keyboard is put away, so only that goes. */
+	const typed = useRef(false);
+	const beside = () => {
+		const kept =
+			holds ||
+			(typed.current &&
+				[
+					...(ref.current?.querySelectorAll<
+						HTMLInputElement | HTMLTextAreaElement
+					>(
+						"textarea, input:not([type=checkbox], [type=radio], [type=range])",
+					) ?? []),
+				].some((field) => field.value.trim()));
+		if (!kept) return onClose();
+		if (ref.current?.contains(document.activeElement)) ref.current.focus();
+	};
 	return (
 		<>
 			<Backdrop />
@@ -710,7 +734,7 @@ function DialogPanel({
 			<div
 				ref={wrap}
 				className={`${s.dialogWrap} ${fullScreen ? s.fullScreen : ""} ${wide ? s.wide : ""}`}
-				onClick={onClose}
+				onClick={beside}
 			>
 				{/* biome-ignore lint/a11y/useKeyWithClickEvents: only stops the click reaching the backdrop */}
 				<div
@@ -722,6 +746,9 @@ function DialogPanel({
 					aria-describedby={describedBy}
 					tabIndex={-1}
 					onClick={(e) => e.stopPropagation()}
+					onInput={() => {
+						typed.current = true;
+					}}
 					data-testid={testId}
 				>
 					{art && <div className={s.dialogArt}>{art}</div>}
@@ -875,7 +902,7 @@ export function ToastHost() {
 		<div className={s.toastRegion} role="status" aria-live="polite">
 			{showPending && (
 				<div className={s.pending}>
-					<Spinner label={t("Loading")} />
+					<Spinner label={t("Getting ready…")} />
 				</div>
 			)}
 			{current && (

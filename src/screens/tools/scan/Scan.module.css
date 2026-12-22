@@ -30,6 +30,16 @@
 	height: 92px;
 	color: var(--accent);
 }
+/* A phone on its side: the buttons before the picture. */
+@media (max-height: 480px) {
+	.start {
+		gap: 8px;
+		padding-block: 14px;
+	}
+	.startArt {
+		display: none;
+	}
+}
 .buttons {
 	display: flex;
 	flex-wrap: wrap;

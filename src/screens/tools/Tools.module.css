@@ -45,6 +45,14 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+/* Two lines where the words are long: "Заполнить и подписать". */
+:global(html:not(.desktop)) .fillTitle strong {
+	display: -webkit-box;
+	line-height: 1.2;
+	white-space: normal;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
 /* Under the title in Arabic and Urdu too, whatever the name reads. */
 .fillTitle span {
 	align-self: flex-start;
@@ -654,6 +662,9 @@
 	border-radius: var(--r-m);
 	background: var(--surface-2);
 }
+.ways[hidden] {
+	display: none;
+}
 .ways::before {
 	content: "";
 	position: absolute;
@@ -1004,6 +1015,8 @@
 	width: 24px;
 	height: 24px;
 	border-radius: 50%;
+	/* A black ink on a dark look still has an edge. */
+	outline: 1px solid var(--line-control);
 	color: var(--on-accent);
 }
 .inkDot[aria-pressed="true"] {
@@ -1384,7 +1397,7 @@
 	gap: 8px;
 }
 .preset {
-	min-height: 36px;
+	min-height: 44px;
 	padding: 0 14px;
 	border: 1px solid var(--line-control);
 	border-radius: 999px;
@@ -2753,7 +2766,8 @@
 }
 .fill[data-compact] .tool {
 	flex: 1 1 0;
-	min-width: 0;
+	/* As wide as its longest word, so large text never breaks one. */
+	min-width: min-content;
 	min-height: 46px;
 	flex-direction: column;
 	gap: 3px;
@@ -2765,7 +2779,7 @@
 	max-width: 100%;
 	line-height: 1.15;
 	text-align: center;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
 }
 /* Its buttons look like the tools they stand in for; the words between
  * them take the rest. */
