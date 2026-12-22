@@ -51,6 +51,7 @@ import {
 	SearchX,
 	Settings as SettingsIcon,
 	ShieldCheck,
+	Signature,
 	Trash2,
 } from "lucide-react";
 import {
@@ -655,7 +656,7 @@ export function Home({
 							<div className={s.toolGrid}>
 								{(
 									[
-										["sign", PencilLine, t("Fill & sign")],
+										["sign", Signature, t("Fill & sign")],
 										["markup", Highlighter, t("Mark up")],
 										["scan", ScanLine, t("Scan a document")],
 										["compress", FileDown, t("Compress PDF")],
