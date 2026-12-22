@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
-import { boot, openFixture } from "./helpers";
+import { boot, longPdf, openFixture } from "./helpers";
 
 test("empty Home explains what the app opens", async ({ page }) => {
 	await boot(page);
@@ -172,7 +172,8 @@ test("closing find gives the focus back to the Find button", async ({
 	]) {
 		await openFixture(page, fixture);
 		const button = page.getByTestId(id);
-		await expect(button).toBeVisible({ timeout: 20_000 });
+		// It shows, disabled, while the document is still being read.
+		await expect(button).toBeEnabled({ timeout: 20_000 });
 		// Esc closes the bar; the focus is not dropped on the page body.
 		await button.focus();
 		await page.keyboard.press("Enter");
@@ -625,5 +626,110 @@ test.describe("a file another app opened with Paperwren (#83)", () => {
 				)) ?? "[]",
 			),
 		).toEqual([]);
+	});
+});
+
+test.describe("where the reader stopped (#139)", () => {
+	/** Another app hands over a document; `lasting` when Android lets
+	 * Paperwren open it again later. */
+	const deliver = (page: Page, uri: string, text: string, lasting: boolean) =>
+		page.evaluate(
+			({ uri, text, lasting }) => {
+				const w = window as unknown as {
+					__paperwrenTestCopies: Record<string, Blob>;
+					__paperwrenOpenFile: (
+						path: string,
+						name: string,
+						size: number,
+						caller: string | null,
+						persisted?: boolean,
+					) => boolean;
+				};
+				w.__paperwrenTestCopies ??= {};
+				w.__paperwrenTestCopies[uri] = new Blob([text]);
+				w.__paperwrenOpenFile(uri, "long.pdf", 100, null, lasting);
+			},
+			{ uri, text, lasting },
+		);
+	const on = (page: Page, n: number, of = 40) =>
+		expect(page.getByTestId("pdf-page")).toHaveText(`${n} / ${of}`, {
+			timeout: 20_000,
+		});
+	const goTo = async (page: Page, n: number) => {
+		// The bars that come in with a document resize it. Until that has
+		// settled, a scroll no finger, wheel or key made is undone.
+		await page.waitForTimeout(700);
+		await page
+			.locator(`.pdfViewer .page[data-page-number="${n}"]`)
+			.evaluate((el) => el.scrollIntoView());
+	};
+	const leave = async (page: Page) => {
+		await page.evaluate(() => window.__paperwrenHandleBack?.());
+		await expect(page.locator(".pdfViewer")).toHaveCount(0);
+	};
+	const kept = (page: Page) =>
+		page.evaluate(() => localStorage.getItem("paperwren.places_v1"));
+
+	test("a file another app lent for one visit opens where it was left", async ({
+		page,
+	}) => {
+		await boot(page);
+		await deliver(page, "content://chat/1", longPdf(40), false);
+		await on(page, 1);
+		await goTo(page, 25);
+		await on(page, 25);
+		await page.waitForTimeout(600);
+		await leave(page);
+		await expect.poll(() => kept(page)).toContain('"page":25');
+		// Which file it was is not said, and it is not listed.
+		expect(await kept(page)).not.toMatch(/long|chat|content/);
+		await expect(page.getByTestId("recent")).toHaveCount(0);
+
+		// After a restart, and under another address.
+		await page.reload();
+		await expect(page.getByTestId("home")).toBeVisible();
+		await deliver(page, "content://files/2", longPdf(40), false);
+		await on(page, 25);
+		await leave(page);
+		// Another document at the address it had opens at its start.
+		await deliver(page, "content://files/2", longPdf(41), false);
+		await on(page, 1, 41);
+		await leave(page);
+
+		// It goes with the recent files, though none is listed.
+		await page.getByTestId("open-settings").click();
+		await page.getByTestId("clear-recents").click();
+		await expect.poll(() => kept(page)).toBe("{}");
+	});
+
+	test("a screen that changes size while a file opens does not lose the place", async ({
+		page,
+	}) => {
+		await boot(page);
+		await deliver(page, "content://files/3", longPdf(40), true);
+		await on(page, 1);
+		await goTo(page, 25);
+		await on(page, 25);
+		await page.waitForTimeout(600);
+		await leave(page);
+		const size = page.viewportSize() ?? { width: 412, height: 800 };
+		await deliver(page, "content://files/3", longPdf(40), true);
+		await page.locator(".pdfViewer").waitFor({ state: "attached" });
+		await page.setViewportSize({ ...size, height: size.height - 60 });
+		await on(page, 25);
+		// The resize settles a moment later: it must not turn back then.
+		await page.waitForTimeout(800);
+		await on(page, 25);
+	});
+
+	test("a file left at once after a scroll opens there", async ({ page }) => {
+		await boot(page);
+		await deliver(page, "content://files/4", longPdf(40), true);
+		await on(page, 1);
+		await goTo(page, 25);
+		await on(page, 25);
+		await leave(page);
+		await deliver(page, "content://files/4", longPdf(40), true);
+		await on(page, 25);
 	});
 });

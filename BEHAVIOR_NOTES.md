@@ -1105,6 +1105,31 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 - **Visible change:** yes: a slightly soft page for a moment, in place of a white one.
 - **Confirm on:** phone: scroll far and back in a long scan, on white and dark paper. Memory after ten minutes of it.
 
+## Where the reader stopped (#139, `fix/reading-position-and-print`)
+
+### A saved page is no longer lost as the file opens
+
+- **Before:** the bars that come in as a PDF opens change the height of the page area. If that happened before pdf.js had the first page, the resize guard held "page 1" as the reader's place and went back to it about 50 ms after the saved page was restored. Page 1 was then saved over the real place. The slower the file, the likelier: seen in the dev server in 1 of 6 openings of a 200-page file on a busy PC. It could happen on every platform.
+- **Now:** the guard holds no place until the pages are in. A place not yet handed on when the document closes (a scroll in the last 400 ms) is saved, not dropped. In a file whose pages differ in size, the saved place is gone back to once every page's size is known, unless the reader has touched anything; before, it ended half a page away in Chromium and up to 34 pages away where the engine does not hold the scroll. The viewer waits for the recent files list (one second at most) before it reads the place, so an app started by opening a file does not depend on which comes first.
+- **Visible change:** yes. A document opens where it was left.
+- **Confirm on:** Android CI APK and Windows release with a PDF of 50 MB or more (scroll, close, open again, several times; also start the app by opening the file), macOS and Linux with a PDF of mixed page sizes.
+
+### A file lent by another app for one visit keeps its place
+
+- **Before:** since 1.10.0 a file opened from another Android app is read where it is. Most apps lend it for that visit only, so it is not put in Recent files, and its place was not kept: it opened on page 1 every time.
+- **Now:** its place is kept in `places_v1` (`src/lib/places.ts`) under a code worked out from the file's size and its first and last 64 KiB (SHA-256, cut to 128 bits). No name, address or date of the file is stored. The 50 read last are kept. It is known again under any address. "Clear recent files" and turning Recent files off delete these too (with Undo), and none is kept while Recent files is off. The place is written before Back returns to the app the file came from.
+- **Visible change:** yes. The file is still not listed in Recent files. "Clear recent files" can be pressed when only such places are kept.
+- **Confirm on:** Android CI APK (open a large PDF from a file manager and from a chat, scroll, press Back, open it again; then again after a restart).
+
+## Printing one sheet a page (#136, `fix/reading-position-and-print`)
+
+- **Before:** a PDF or comic page was printed as wide as the sheet, whatever its height came to. An A4 page came out a hair taller than A4 paper and a good deal taller than Letter, so its last strip, with the footer, took a sheet of its own: a 4-page PDF printed on 8 sheets, half of them all but blank. Word pages did the same on Letter, and every kind did on paper turned on its side.
+- **Now:** a page is never taller than the sheet, whichever paper is chosen in the print dialog and whichever way round. A PDF or comic page is held by `max-height: 100%` of the print container. A Word page goes in a box of its own (`fitPages` in `src/lib/print.ts`), scaled by the stylesheet from the sheet's own size. A Word page up to 15% over-full goes on one sheet; one much longer (a document with no page breaks in it) runs over several as before.
+- **Not Chromium (macOS, Linux):** viewport units are not the sheet there, so a Word page is scaled to fit A4 and Letter upright. On paper turned on its side it can still run over.
+- **Checked in the dev server** (headless Chrome, `page.pdf()`): PDF, comic, Word, slides, sheet, text and picture fixtures on A4 and Letter, both ways round.
+- **Visible change:** yes, in every print of a PDF, comic or Word file.
+- **Confirm on:** Windows release (print dialog, A4 and Letter, portrait and landscape), macOS and Linux (that a PDF page fills the sheet and takes only one).
+
 ## Side lock in the PDF view (`feat/side-lock`)
 
 - **Before:** on a zoomed page down a scroll, nothing held the sideways place. A swipe that was not quite straight, a trackpad, Shift and the wheel, or the arrow keys moved the pages sideways, so a reader of a two-column paper on a phone kept drifting off the column. In the dev server at 375 px, at 4 steps of zoom on the right column (`scrollLeft` 204), a short sideways wheel scroll moved it to 4.

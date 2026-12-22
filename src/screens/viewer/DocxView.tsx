@@ -2,7 +2,7 @@ import { isDesktop } from "@/lib/env";
 import { explainFailure } from "@/lib/errors";
 import { fitWhenSettled } from "@/lib/fullscreen";
 import { formatNumber, t } from "@/lib/i18n";
-import { fitted } from "@/lib/print";
+import { fitPages } from "@/lib/print";
 import { hintFor } from "@/lib/shortcuts";
 import { useSetting, useUpdateSetting } from "@/state/settings";
 import {
@@ -629,16 +629,12 @@ export default function DocxView({
 								},
 								true,
 							);
-							let widest = 1;
-							for (const page of source.querySelectorAll<HTMLElement>(
-								"section.docx",
-							))
-								widest = Math.max(
-									widest,
-									page.offsetWidth,
-									Number.parseFloat(getComputedStyle(page).width) || 0,
-								);
-							root.appendChild(fitted(source, widest, s.docx));
+							await fitPages(
+								root,
+								Array.from(
+									source.querySelectorAll<HTMLElement>("section.docx"),
+								),
+							);
 						}
 					: undefined
 			}

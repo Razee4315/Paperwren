@@ -13,10 +13,12 @@ import {
 	canStream,
 	largePdfSource,
 } from "@/lib/pdfRange";
+import { placeKey } from "@/lib/places";
 import { isEncryptedPackage, sniffFormat } from "@/lib/sniff";
 import type { OpenRequest, Position } from "@/lib/types";
 import { holdScreen } from "@/lib/wake";
 import { LeaveScope, askLeave } from "@/state/leave";
+import { flushPlaces, loadPlaces, placeOf, setPlace } from "@/state/places";
 import { useIsRecent, useRecentsActions } from "@/state/recents";
 import { useSetting } from "@/state/settings";
 import { Button, Dialog, ErrorArt, OpeningView } from "@/ui";
@@ -241,6 +243,7 @@ function Viewer({
 		record,
 		setPosition,
 		positionOf,
+		whenRead,
 		flushPositions,
 		list,
 		markUnavailable,
@@ -262,6 +265,15 @@ function Viewer({
 	const [initialPosition, setInitialPosition] = useState<Position | undefined>(
 		() => request.position ?? positionOf(request.id),
 	);
+	// Where the reader has got to since it opened, for a reload.
+	const latest = useRef<Position>();
+	// A file lent by another app for this visit is not in Recent files;
+	// its place is kept by what is in it (lib/places.ts), as long as the
+	// reader lets Paperwren keep a list at all.
+	const keepRecents = useSetting("keepRecents");
+	const keepRef = useRef(keepRecents);
+	keepRef.current = keepRecents;
+	const place = useRef<string | null>(null);
 	// Counts the reads of the file: a reload reads it again.
 	const [reads, setReads] = useState(0);
 
@@ -283,6 +295,36 @@ function Viewer({
 	useEffect(() => {
 		if (openStream) return () => openStream.close?.();
 	}, [openStream]);
+
+	/** Find where the reader was in the file, before it shows. The list
+	 * may not be read yet when the app starts with a document: asked only
+	 * then, it opened on page 1, and that was kept over the real place. */
+	const findPosition = async (
+		size: number,
+		read: (offset: number, length: number) => Promise<Uint8Array> | Uint8Array,
+	) => {
+		let found: Position | undefined;
+		if (request.reopen.kind === "memory") return;
+		if (request.ephemeral) {
+			if (!keepRef.current) return;
+			try {
+				[place.current] = await Promise.all([
+					placeKey(size, read),
+					loadPlaces(),
+				]);
+				found = placeOf(place.current);
+			} catch {
+				// Not known again: it opens at its start, as a new file does.
+				place.current = null;
+			}
+		} else {
+			await whenRead();
+			found = positionOf(request.id);
+		}
+		// A reload goes on from where the reader is.
+		const at = latest.current ?? request.position ?? found;
+		if (at) setInitialPosition(at);
+	};
 
 	/** Show what the bytes turned out to be. `size` is the file's own
 	 * size, which for a protected file is not that of its contents. */
@@ -369,6 +411,11 @@ function Viewer({
 					return;
 				}
 				if (stream) {
+					await findPosition(stream.size, stream.readRange);
+					if (!alive) {
+						stream.close?.();
+						return;
+					}
 					present("pdf", stream.size, new ArrayBuffer(0), stream);
 					return;
 				}
@@ -382,6 +429,11 @@ function Viewer({
 			if (!alive) return;
 			if (data.byteLength === 0)
 				throw Object.assign(new Error("empty"), { failure: "empty" });
+			await findPosition(
+				data.byteLength,
+				(offset, length) => new Uint8Array(data, offset, length),
+			);
+			if (!alive) return;
 			if (isEncryptedPackage(data))
 				setLocked({ data, wrong: false, busy: false });
 			else show(data, data.byteLength);
@@ -411,7 +463,7 @@ function Viewer({
 	);
 	const reload = () => {
 		askLeave([scope], () => {
-			setInitialPosition((was) => positionOf(request.id) ?? was);
+			setInitialPosition((was) => latest.current ?? was);
 			setLoaded(null);
 			setReads((n) => n + 1);
 		});
@@ -422,15 +474,21 @@ function Viewer({
 
 	const onPosition = useCallback(
 		(p: Position) => {
-			if (!request.ephemeral && request.reopen.kind !== "memory")
-				setPosition(request.id, p);
+			latest.current = p;
+			if (request.reopen.kind === "memory") return;
+			if (!request.ephemeral) setPosition(request.id, p);
+			else if (place.current && keepRef.current) setPlace(place.current, p);
 		},
 		[request.id, request.ephemeral, request.reopen.kind, setPosition],
 	);
-	// Where the reader got to goes into Recent files as they leave the
-	// document: for another tab, Home, Settings, or closing it.
+	// Where the reader got to is written as they leave the document: for
+	// another tab, Home, Settings, or closing it.
 	useEffect(() => {
-		if (active) return flushPositions;
+		if (active)
+			return () => {
+				flushPositions();
+				if (place.current) flushPlaces();
+			};
 	}, [active, flushPositions]);
 
 	// The screen stays on only while this document is the one on show.
@@ -464,7 +522,7 @@ function Viewer({
 									name,
 									nameVerified: true,
 									reopen,
-									position: positionOf(id) ?? initialPosition,
+									position: latest.current ?? positionOf(id) ?? initialPosition,
 								}),
 				// Read when asked: a viewer may hand `data` on (to a worker),
 				// after which its own size is gone.

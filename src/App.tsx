@@ -14,7 +14,7 @@ import { idForReopen } from "@/lib/recents";
 import { chooseReopen, restartedAfterCrash } from "@/lib/reopenLast";
 import { NEW_WINDOW_KEYS, comboOf, matches, whoHas } from "@/lib/shortcuts";
 import { FIND_EVENT, SELECT_ALL_EVENT } from "@/lib/signals";
-import { onStoreFailed } from "@/lib/storedValue";
+import { flushAllStores, onStoreFailed } from "@/lib/storedValue";
 import type { OpenRequest, RecentEntry } from "@/lib/types";
 import { canOpenWindows, newWindow, windowFileOf } from "@/lib/windows";
 import type { Tab } from "@/screens/TabStrip";
@@ -884,6 +884,9 @@ function Root() {
 			onLeave((now) => {
 				const from = caller.current;
 				if (!from || !backToCaller(now, from.id)) return false;
+				// The app may end here without a word to the page: where the
+				// reader stopped goes out first.
+				void flushAllStores();
 				if (!window.__paperwrenAndroidExtras?.leaveToCaller?.(from.started))
 					return false;
 				caller.current = null;
