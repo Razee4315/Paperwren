@@ -108,14 +108,10 @@ export const zh: Table = {
 	"No documents in this folder.": "此文件夹中没有文档。",
 	"No files of this type here.": "这里没有这种类型的文件。",
 	"Showing the first {n} documents.": "显示前 {n} 个文档。",
-	Offline: "离线",
-	"No accounts": "无需账号",
-	"No ads": "无广告",
 	"Meet Paperwren": "认识 Paperwren",
 	"Opens everything": "什么都能打开",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF、Word、Excel、PowerPoint、OpenDocument、EPUB 电子书、漫画、图片和文本。连旧的 .doc 和 .ppt 文件也可以。",
-	"Private by design": "天生私密",
 	"Pick a look": "选择外观",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"纸、沙或墨，都很护眼。可随时在设置中更改。",
@@ -268,8 +264,6 @@ export const zh: Table = {
 	"Documents, books, pictures and text files": "文档、电子书、图片和文本文件",
 	"Open a document": "打开文档",
 	"Choose a folder to browse": "选择要浏览的文件夹",
-	"The small, quiet way to open every document on your device.":
-		"在设备上打开每一份文档的小巧、安静的方式。",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"不联网、无账号、无广告。你的文件永远不会离开设备。",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -1101,7 +1095,6 @@ export const zh: Table = {
 		"此手机的网页引擎（Android System WebView）版本过旧，无法显示此文件。请在应用商店中更新它（华为手机请在应用市场更新华为 WebView），然后重试。",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"此手机的网页引擎版本过旧。请更新 Android System WebView（华为手机请更新华为 WebView），然后重试。",
-	"Place another": "再放一个",
 	"File in use": "文件正在使用",
 	"Unavailable · click to locate": "不可用 · 点击以查找",
 	"Nothing to crop on these pages": "这些页面没有可裁剪的边距",
@@ -1505,4 +1498,12 @@ export const zh: Table = {
 	"print printer printing": "打印 打印机",
 	"note write memo list": "笔记 便签 备忘 记事 清单",
 	"In this document": "本文档中",
+	"Sign, scan and mark up": "签名、扫描、标注",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"填写表单并签名。用相机把纸张变成干净的 PDF。高亮文字，添加注释。",
+	Sign: "签名",
+	Change: "更换",
+	"Drag it into place, or tap where it should go.":
+		"拖到合适的位置，或点按要放的地方。",
+	"Drag to move, pull the corner to resize.": "拖动可移动，拖角可缩放。",
 };

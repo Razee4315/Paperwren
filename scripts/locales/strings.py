@@ -934,3 +934,7 @@ ROWS = [row for row in ROWS if row[0] not in HOME_AND_TOOLS_RETIRED] + HOME_AND_
 # The viewer's menu, in groups. Its row carries Turkish as a tenth column.
 from viewer_room import ROWS as VIEWER_ROOM_ROWS
 ROWS += VIEWER_ROOM_ROWS
+
+# The three-slide welcome, and signing with fewer steps.
+from welcome_and_signing import RETIRED as WELCOME_RETIRED, ROWS as WELCOME_AND_SIGNING_ROWS
+ROWS = [row for row in ROWS if row[0] not in WELCOME_RETIRED] + WELCOME_AND_SIGNING_ROWS

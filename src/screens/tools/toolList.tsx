@@ -11,10 +11,10 @@ import {
 	LockKeyhole,
 	LockKeyholeOpen,
 	NotebookPen,
-	PenLine,
 	Printer,
 	ScanLine,
 	Scissors,
+	Signature,
 	TextSearch,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -49,7 +49,7 @@ export interface Findable<Id extends string = string> {
 export const TOOLS: Findable<ToolId>[] = [
 	{
 		id: "sign",
-		icon: <PenLine size={22} />,
+		icon: <Signature size={22} />,
 		title: msg("Fill & sign"),
 		hint: msg("Fill in a form and sign it"),
 		words: msg("sign signature signing fill form initials date"),

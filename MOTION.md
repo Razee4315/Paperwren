@@ -83,8 +83,8 @@ The "Change" column is the rule. An empty cell means the current behaviour is th
 | Settings, Notes, Tools (phone) | open | slides 24 px from the side (transform only) | `--t-med` | `--ease` | |
 | Any screen (desktop) | open | fade in (Notes: none) | `--t-fast` | `--ease` | Notes gets the same fade as the others |
 | Read text screen | open | fade in | `--t-med` | `--ease` | |
-| Onboarding scene and copy | step change | fade in | `--t-slow` | `--ease` | |
-| Onboarding dots | step change | width and colour | `--t-med` | `--ease` | Layout property: see section 5 |
+| Onboarding scene and copy | step change | slides 28 px from the side the slide lies on (transform only) | `--t-slow` | `--ease` | |
+| Onboarding step marker | step change | one accent bar slides over equal bars (transform) | `--t-slow` | `--ease` | |
 | Body background | theme change | background colour | `--t-med` | `--ease` | |
 
 ### Home, Settings, tab strip
@@ -154,7 +154,7 @@ Each of these animated a layout property. Status after item 6.4 is in the last c
 | `ReadText.module.css:105`, `:118`, `:124` (OCR sweep and beam) | `height`, `top` | `transform: scaleY` on the swept area and `translateY` on the beam | Done (6.4): `scaleY` and `translateY` |
 | `Pane.module.css:47` (split divider) | `width`, `left` | `transform: scaleX` on the grip | Done (6.4): `scaleX` on the grip |
 | `Shell.module.css:806` (scrubber knob) | `width` | `transform: scaleX` | Done (6.4): `scaleX` |
-| `Onboarding.module.css:159` (dots) | `width` | `transform: scaleX`, or leave: three small elements, shown once | Done (6.4): `scaleX` |
+| `Onboarding.module.css:159` (dots) | `width` | `transform: scaleX`, or leave: three small elements, shown once | Done (6.4): `scaleX`. Since replaced by a bar that slides, because the scaled dot had stretched ends |
 | `global.css:595` (mark pulse) | `filter` | Opacity pulse on an outline | Done (6.4): a separate SVG outline pulses its opacity |
 | `ReadText.module.css:386` (placeholder lines) | `background` (infinite) | Opacity | Done (6.4): opacity |
 

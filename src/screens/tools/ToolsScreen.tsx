@@ -24,10 +24,10 @@ import {
 	Camera,
 	Check,
 	Images,
-	PenLine,
 	RotateCcw,
 	RotateCw,
 	ShieldCheck,
+	Signature,
 	Sparkles,
 	Trash2,
 } from "lucide-react";
@@ -272,7 +272,7 @@ export function ToolsScreen({
 				>
 					<span />
 					<span />
-					{x.id === "scan" ? <Camera size={26} /> : <PenLine size={28} />}
+					{x.id === "scan" ? <Camera size={26} /> : <Signature size={28} />}
 					{x.id === "scan" ? <Sparkles size={18} /> : <Check size={18} />}
 				</span>
 			) : (
@@ -486,6 +486,7 @@ function SignTool({ file, onOpen }: ToolProps) {
 		void import("./FillSign");
 	}, []);
 	const signed = useSigned(picked?.bytes);
+	useOpenOnPick(!!doc, picked?.key, setOpen);
 	return (
 		<>
 			<OnePdf kit={kit} rewrites={false} />
@@ -540,6 +541,21 @@ function SignTool({ file, onOpen }: ToolProps) {
 	);
 }
 
+/** A PDF chosen goes straight to its pages, once. Back from them, the
+ * button opens them again. */
+function useOpenOnPick(
+	ready: boolean,
+	key: number | undefined,
+	open: (on: boolean) => void,
+) {
+	const opened = useRef<number | undefined>(undefined);
+	useEffect(() => {
+		if (!ready || !key || opened.current === key) return;
+		opened.current = key;
+		open(true);
+	}, [ready, key, open]);
+}
+
 function MarkUpTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("pdf", file);
 	const doc = usePdf(kit.files[0]);
@@ -564,6 +580,7 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 		};
 	}, [picked]);
 	const signed = useSigned(picked?.bytes);
+	useOpenOnPick(!!doc, picked?.key, setOpen);
 	const store = useDocMarks(key, picked?.name ?? "", !picked?.password);
 	return (
 		<>

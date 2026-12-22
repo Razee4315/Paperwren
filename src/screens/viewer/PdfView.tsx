@@ -65,7 +65,6 @@ import {
 	MessageSquareText,
 	MoveVertical,
 	Paperclip,
-	PenLine,
 	RotateCcw,
 	RotateCw,
 	ScanText,
@@ -481,6 +480,7 @@ export default function PdfView({
 	// filling in its form.
 	const [rights, setRights] = useState({ mark: true, fill: true });
 	const [filling, setFilling] = useState(false);
+	const [signNow, setSignNow] = useState(false);
 	const [markingUp, setMarkingUp] = useState<MarkTool | null>(null);
 	const [viewOpen, setViewOpen] = useState(false);
 	// The password the reader opened it with, held for saving copies.
@@ -2469,12 +2469,18 @@ export default function PdfView({
 		savingPage.current = false;
 	};
 
+	/** Open Fill & sign at this page; `now` asks for the signature too. */
+	const fillAndSign = (now = false) => {
+		setFillFrom(page - 1);
+		setSignNow(now);
+		setFilling(true);
+	};
 	// The "more" menu. First what most people open it for, beside Print
 	// and Share; then what is in the document; then the rest.
 	const menuLead = (close: () => void) => (
 		<>
 			<SheetTile
-				icon={<PenLine size={20} />}
+				icon={<Signature size={20} />}
 				disabled={!rights.fill}
 				hint={
 					rights.fill
@@ -2483,8 +2489,7 @@ export default function PdfView({
 				}
 				onClick={() => {
 					close();
-					setFillFrom(page - 1);
-					setFilling(true);
+					fillAndSign();
 				}}
 				testId="pdf-fill-sign"
 			>
@@ -3147,8 +3152,28 @@ export default function PdfView({
 		...percentPresets(ZOOM_LEVELS, preset ? 0 : scale, (z) => zoomTo(z)),
 	];
 
+	// On a page with a place to sign, the button says so in words and
+	// starts there: nothing has to lie over the page to offer it.
+	const signHere = offer === "sign" && rights.mark;
 	const actions = (
 		<>
+			{rights.fill && (
+				<button
+					type="button"
+					className={s.signButton}
+					data-here={signHere || undefined}
+					aria-label={signHere ? t("Sign") : t("Fill & sign")}
+					title={
+						signHere ? t("This page has a place to sign.") : t("Fill & sign")
+					}
+					onClick={() => fillAndSign(signHere)}
+					disabled={status !== "ready"}
+					data-testid="pdf-sign"
+				>
+					<Signature size={20} aria-hidden="true" />
+					{signHere && <span>{t("Sign")}</span>}
+				</button>
+			)}
 			{rights.mark && (
 				<IconButton
 					label={t("Mark up")}
@@ -3156,7 +3181,7 @@ export default function PdfView({
 					disabled={status !== "ready"}
 					data-testid="pdf-mark-button"
 				>
-					<PenLine size={20} />
+					<Highlighter size={20} />
 				</IconButton>
 			)}
 			<IconButton
@@ -3321,38 +3346,24 @@ export default function PdfView({
 						</button>
 					)}
 
-					{offer &&
+					{offer === "scan" &&
 						!refused.includes(offer) &&
 						!findOpen &&
 						status === "ready" && (
-							<div className={s.scanOffer} data-testid={`${offer}-offer`}>
-								{offer === "scan" ? (
-									<ScanText size={18} aria-hidden="true" />
-								) : (
-									<Signature size={18} aria-hidden="true" />
-								)}
-								<span>
-									{offer === "scan"
-										? t("This page is a scan.")
-										: t("This page has a place to sign.")}
-								</span>
+							<div className={s.scanOffer} data-testid="scan-offer">
+								<ScanText size={18} aria-hidden="true" />
+								<span>{t("This page is a scan.")}</span>
 								<Button
 									variant="secondary"
-									onClick={() => {
-										if (offer === "scan") setReadingText(true);
-										else {
-											setFillFrom(page - 1);
-											setFilling(true);
-										}
-									}}
-									data-testid={`${offer}-offer-go`}
+									onClick={() => setReadingText(true)}
+									data-testid="scan-offer-go"
 								>
-									{offer === "scan" ? t("Read its text") : t("Fill & sign")}
+									{t("Read its text")}
 								</Button>
 								<IconButton
 									label={t("Close")}
 									onClick={() => setRefused((list) => [...list, offer])}
-									data-testid={`${offer}-offer-close`}
+									data-testid="scan-offer-close"
 								>
 									<X size={16} />
 								</IconButton>
@@ -3438,6 +3449,7 @@ export default function PdfView({
 								signed={signed}
 								protection={protection}
 								startPage={fillFrom}
+								signNow={signNow}
 								onClose={() => setFilling(false)}
 								onSaved={(saved, size) =>
 									announceSaved(saved, file?.openOver, size)

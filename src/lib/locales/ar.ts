@@ -108,14 +108,10 @@ export const ar: Table = {
 	"No documents in this folder.": "لا توجد مستندات في هذا المجلد.",
 	"No files of this type here.": "لا توجد ملفات من هذا النوع هنا.",
 	"Showing the first {n} documents.": "تُعرض أول {n} مستند.",
-	Offline: "دون اتصال",
-	"No accounts": "بلا حسابات",
-	"No ads": "بلا إعلانات",
 	"Meet Paperwren": "تعرّف على Paperwren",
 	"Opens everything": "يفتح كل شيء",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF و Word و Excel و PowerPoint و OpenDocument وكتب EPUB والقصص المصوّرة والصور والنصوص. حتى ملفات .doc و .ppt القديمة.",
-	"Private by design": "خاص بطبيعته",
 	"Pick a look": "اختر مظهرًا",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"ورق أو رمل أو حبر، وكلها مريحة للعين. غيّره متى شئت من الإعدادات.",
@@ -286,8 +282,6 @@ export const ar: Table = {
 		"المستندات والكتب والصور والملفات النصية",
 	"Open a document": "فتح مستند",
 	"Choose a folder to browse": "اختر مجلدًا لتصفحه",
-	"The small, quiet way to open every document on your device.":
-		"الطريقة الصغيرة الهادئة لفتح كل مستند على جهازك.",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"لا إنترنت ولا حسابات ولا إعلانات. ملفاتك لا تغادر جهازك أبدًا.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -1231,7 +1225,6 @@ export const ar: Table = {
 		"محرّك الويب في هذا الهاتف (Android System WebView) قديم، لذا تعذّر عرض هذا الملف. حدّثه من متجر التطبيقات (على هواتف Huawei حدّث Huawei WebView من AppGallery)، ثم حاول مجددًا.",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"محرّك الويب في هذا الهاتف قديم. حدّث Android System WebView (أو Huawei WebView على هواتف Huawei)، ثم حاول مجددًا.",
-	"Place another": "ضع واحدًا آخر",
 	"File in use": "الملف قيد الاستخدام",
 	"Unavailable · click to locate": "غير متاح · انقر لتحديد موقعه",
 	"Nothing to crop on these pages": "لا شيء لقصّه في هذه الصفحات",
@@ -1661,4 +1654,12 @@ export const ar: Table = {
 	"print printer printing": "طباعة طابعة اطبع",
 	"note write memo list": "ملاحظة اكتب كتابة مذكرة قائمة",
 	"In this document": "في هذا المستند",
+	"Sign, scan and mark up": "وقّع وامسح ضوئيًا وضع علامات",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"املأ نموذجًا ووقّعه. حوّل الورق إلى ملف PDF نظيف بالكاميرا. ميّز الكلمات وأضف ملاحظات.",
+	Sign: "توقيع",
+	Change: "تغيير",
+	"Drag it into place, or tap where it should go.":
+		"اسحبه إلى مكانه، أو انقر حيث تريده.",
+	"Drag to move, pull the corner to resize.": "اسحب للنقل، والزاوية للحجم.",
 };

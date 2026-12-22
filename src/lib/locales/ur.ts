@@ -109,14 +109,10 @@ export const ur: Table = {
 	"No documents in this folder.": "اس فولڈر میں کوئی دستاویز نہیں۔",
 	"No files of this type here.": "یہاں اس قسم کی کوئی فائل نہیں۔",
 	"Showing the first {n} documents.": "پہلی {n} دستاویزات دکھائی جا رہی ہیں۔",
-	Offline: "آف لائن",
-	"No accounts": "کوئی اکاؤنٹ نہیں",
-	"No ads": "کوئی اشتہار نہیں",
 	"Meet Paperwren": "Paperwren سے ملیے",
 	"Opens everything": "سب کچھ کھولتا ہے",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF، Word، Excel، PowerPoint، OpenDocument، EPUB کتابیں، کامکس، تصاویر اور متن۔ پرانی .doc اور .ppt فائلیں بھی۔",
-	"Private by design": "بنیاد ہی سے نجی",
 	"Pick a look": "اپنا انداز چنیں",
 	"Paper, Sand or Ink, all easy on the eyes. Change it any time in Settings.":
 		"کاغذ، ریت یا سیاہی، سب آنکھوں کے لیے آرام دہ۔ ترتیبات میں کبھی بھی بدلیں۔",
@@ -282,8 +278,6 @@ export const ur: Table = {
 		"دستاویزات، کتابیں، تصاویر اور متنی فائلیں",
 	"Open a document": "دستاویز کھولیں",
 	"Choose a folder to browse": "دیکھنے کے لیے فولڈر منتخب کریں",
-	"The small, quiet way to open every document on your device.":
-		"اپنے ڈیوائس پر ہر دستاویز کھولنے کا چھوٹا اور پرسکون طریقہ۔",
 	"No internet, no accounts, no ads. Your files never leave your device.":
 		"نہ انٹرنیٹ، نہ اکاؤنٹ، نہ اشتہار۔ آپ کی فائلیں کبھی آپ کے ڈیوائس سے باہر نہیں جاتیں۔",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
@@ -1191,7 +1185,6 @@ export const ur: Table = {
 		"اس فون کا ویب انجن (Android System WebView) پرانا ہے، اس لیے یہ فائل نہیں دکھائی جا سکی۔ اسے اپنے ایپ اسٹور سے اپ ڈیٹ کریں (Huawei فونز پر AppGallery سے Huawei WebView اپ ڈیٹ کریں)، پھر دوبارہ کوشش کریں۔",
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"اس فون کا ویب انجن پرانا ہے۔ Android System WebView اپ ڈیٹ کریں (Huawei فونز پر Huawei WebView)، پھر دوبارہ کوشش کریں۔",
-	"Place another": "ایک اور لگائیں",
 	"File in use": "فائل استعمال میں ہے",
 	"Unavailable · click to locate": "دستیاب نہیں · تلاش کرنے کے لیے کلک کریں",
 	"Nothing to crop on these pages": "ان صفحات پر کاٹنے کو کچھ نہیں",
@@ -1616,4 +1609,13 @@ export const ur: Table = {
 	"print printer printing": "پرنٹ پرنٹر چھاپیں",
 	"note write memo list": "نوٹ لکھیں یادداشت فہرست",
 	"In this document": "اس دستاویز میں",
+	"Sign, scan and mark up": "دستخط، اسکین اور نشان",
+	"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.":
+		"فارم بھریں اور دستخط کریں۔ کیمرے سے کاغذ کو صاف PDF بنائیں۔ الفاظ نمایاں کریں اور نوٹ شامل کریں۔",
+	Sign: "دستخط کریں",
+	Change: "بدلیں",
+	"Drag it into place, or tap where it should go.":
+		"اسے کھینچ کر جگہ پر رکھیں، یا جہاں چاہیے وہاں ٹیپ کریں۔",
+	"Drag to move, pull the corner to resize.":
+		"جگہ بدلنے کو کھینچیں، سائز کو کونا۔",
 };

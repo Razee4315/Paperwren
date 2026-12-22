@@ -39,6 +39,28 @@ export interface MarkFont {
 	bytes: Uint8Array;
 	ascent: number;
 	descent: number;
+	/** The face's other file (Cyrillic), for the letters this one lacks. */
+	more?: MarkFont;
+	/** Whether this file has every letter of `text`; needed with `more`. */
+	writes?(text: string): boolean;
+}
+
+/** A line cut where its letters change file: each piece whole in one of
+ * them. A letter both have stays in the first file. */
+export function fontRuns(
+	text: string,
+	font?: MarkFont,
+): Array<[string, MarkFont | undefined]> {
+	const more = font?.more;
+	if (!font?.writes || !more) return [[text, font]];
+	const runs: Array<[string, MarkFont | undefined]> = [];
+	for (const ch of text) {
+		const file = font.writes(ch) ? font : more;
+		const last = runs[runs.length - 1];
+		if (last && last[1] === file) last[0] += ch;
+		else runs.push([ch, file]);
+	}
+	return runs;
 }
 
 /** What the reader put on a page: a picture (a signature, a tick) or a
@@ -189,7 +211,7 @@ export function standardText(text: string): boolean {
 async function drawMark(
 	doc: Doc,
 	mark: Mark,
-	font: (mark: Mark) => Promise<PDFFont>,
+	fontOf: (font?: MarkFont) => Promise<PDFFont>,
 ) {
 	const { degrees } = await lib();
 	const page = doc.getPage(mark.page);
@@ -206,7 +228,6 @@ async function drawMark(
 		page.drawImage(image, { x, y, width, height, rotate });
 		return;
 	}
-	const f = await font(mark);
 	// The box is the line's height: the size that fills it, nudged so the
 	// letters sit on its baseline rather than at its foot. On screen the
 	// line is 1.2 of the size with the letters centred by their ascent
@@ -217,15 +238,22 @@ async function drawMark(
 		? size * (0.6 + (mark.font.descent - mark.font.ascent) / 2)
 		: size * 0.25;
 	const turn = (box.turn * Math.PI) / 180;
-	page.drawText(mark.text, {
-		x: x - Math.sin(turn) * lift,
-		y: y + Math.cos(turn) * lift,
-		size,
-		font: f,
-		color: await rgbOf(mark.color),
-		rotate,
-		maxWidth: Math.max(width, f.widthOfTextAtSize(mark.text, size)),
-	});
+	const color = await rgbOf(mark.color);
+	let along = 0;
+	for (const [text, file] of fontRuns(mark.text, mark.font)) {
+		const f = await fontOf(file);
+		const wide = f.widthOfTextAtSize(text, size);
+		page.drawText(text, {
+			x: x - Math.sin(turn) * lift + Math.cos(turn) * along,
+			y: y + Math.cos(turn) * lift + Math.sin(turn) * along,
+			size,
+			font: f,
+			color,
+			rotate,
+			maxWidth: Math.max(width, wide),
+		});
+		along += wide;
+	}
 }
 
 /**
@@ -268,9 +296,9 @@ export async function fillAndSign(
 	// fontkit is loaded only when one is.
 	const faces = new Map<string, Promise<PDFFont>>();
 	let kit: Promise<void> | null = null;
-	const markFont = (mark: Mark): Promise<PDFFont> => {
-		if (mark.kind !== "text" || !mark.font) return font();
-		const { name, bytes } = mark.font;
+	const markFont = (face?: MarkFont): Promise<PDFFont> => {
+		if (!face) return font();
+		const { name, bytes } = face;
 		let embedded = faces.get(name);
 		if (!embedded) {
 			embedded = (async () => {

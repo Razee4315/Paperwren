@@ -143,6 +143,75 @@
 		background: var(--surface-2);
 	}
 }
+/* Fill & sign in the top bar: an icon like its neighbours, and "Sign" in
+ * words while the page on screen asks for a signature. */
+.signButton {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 44px;
+	height: 44px;
+	border-radius: var(--r-m);
+	color: var(--text);
+	font-size: 14px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+.signButton:disabled {
+	color: var(--text-3);
+}
+.signButton[data-here] {
+	height: 36px;
+	margin-inline: 4px;
+	padding: 0 12px;
+	background: var(--accent);
+	color: var(--on-accent);
+}
+/* A narrow bar has room for the word or for Mark up's pen, not both: the
+ * pen is in the menu too. */
+@media (max-width: 599px) {
+	.signButton[data-here] + button {
+		display: none;
+	}
+}
+/* The window's own buttons share a narrow bar: Mark up steps into the
+ * menu first, then signing. */
+@media (max-width: 479px) {
+	:global(html.desktop) .signButton + button {
+		display: none;
+	}
+}
+@media (max-width: 359px) {
+	:global(html.desktop) .signButton {
+		display: none;
+	}
+}
+@media (max-width: 899px) {
+	:global(html.desktop) .signButton > span {
+		display: none;
+	}
+}
+@media (max-width: 359px) {
+	.signButton > span {
+		display: none;
+	}
+}
+@media (hover: hover) {
+	.signButton:hover:not(:disabled, [data-here]) {
+		background: var(--surface-2);
+	}
+	.signButton[data-here]:hover {
+		background: var(--accent-hover);
+	}
+}
+@media (forced-colors: active) {
+	.signButton[data-here] {
+		forced-color-adjust: none;
+		border: 1px solid ButtonText;
+	}
+}
 /* A scan offers to be read. */
 .scanOffer {
 	position: absolute;
