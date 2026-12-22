@@ -229,6 +229,9 @@ describe("a place to sign", () => {
 			),
 		).toBe(false);
 		expect(asksForSignature("Designer")).toBe(false);
+		expect(asksForSignature("Signed copy")).toBe(false);
+		expect(asksForSignature("Signed: ________  Date: ____")).toBe(true);
+		expect(asksForSignature("Signed")).toBe(true);
 	});
 
 	it("looks through a page's lines", () => {

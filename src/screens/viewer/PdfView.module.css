@@ -419,6 +419,11 @@ button.extra > svg {
 button.extra[aria-pressed="false"] {
 	color: var(--text-3);
 }
+.ownMarks {
+	display: flex;
+	justify-content: center;
+	padding-bottom: 12px;
+}
 .extraBusy {
 	display: flex;
 	justify-content: center;

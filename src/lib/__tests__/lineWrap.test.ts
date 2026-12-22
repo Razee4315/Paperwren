@@ -25,6 +25,14 @@ describe("wrapLine", () => {
 });
 
 describe("placeText", () => {
+	it("takes the whole width before it runs off the foot", () => {
+		const long = Array(60).fill(LONG).join(" ");
+		const at = placeText(long, { x: 0.6, y: 0.8 }, 0.02, 0.06, measure);
+		expect(at.x).toBeCloseTo(0.02);
+		expect(at.h).toBeLessThanOrEqual(1);
+		expect(at.y + at.h).toBeLessThanOrEqual(1);
+		expect(at.lines.join(" ")).toBe(long);
+	});
 	it("keeps short text where it was put", () => {
 		const at = placeText("Anna", { x: 0.5, y: 0.5 }, 0.02, 0.06, measure);
 		expect(at).toEqual({ x: 0.5, y: 0.5, w: 0.06, h: 0.02, lines: ["Anna"] });

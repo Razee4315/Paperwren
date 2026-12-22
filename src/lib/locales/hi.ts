@@ -1676,7 +1676,7 @@ export const hi: Table = {
 		"हस्ताक्षर साइन दस्तखत फ़ॉर्म फॉर्म भरें तारीख मुहर",
 	"Placed on page {n}, on the line to sign":
 		"पृष्ठ {n} पर हस्ताक्षर की रेखा पर रखा गया",
-	"No comments came with this PDF. Yours are in another list.":
-		"इस PDF के साथ कोई टिप्पणी नहीं आई। आपकी टिप्पणियाँ दूसरी सूची में हैं।",
+	"No comments came with this PDF. Yours are here:":
+		"इस PDF के साथ कोई टिप्पणी नहीं आई। आपकी टिप्पणियाँ यहाँ हैं:",
 	Found: "मिला",
 };

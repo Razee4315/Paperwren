@@ -202,14 +202,16 @@ export function CommentList({
 			{done && !items.length && (
 				<p className={shellStyles.sideEmpty}>
 					{own
-						? t("No comments came with this PDF. Yours are in another list.")
+						? t("No comments came with this PDF. Yours are here:")
 						: t("This PDF has no comments")}
 				</p>
 			)}
 			{done && !items.length && own > 0 && onOwn && (
-				<Button variant="secondary" onClick={onOwn} data-testid="own-marks">
-					{`${t("Highlights and notes")} (${own})`}
-				</Button>
+				<div className={s.ownMarks}>
+					<Button variant="secondary" onClick={onOwn} data-testid="own-marks">
+						{`${t("Highlights and notes")} (${own})`}
+					</Button>
+				</div>
 			)}
 		</>
 	);

@@ -208,6 +208,12 @@ function labelBefore(el: HTMLElement): { rtl: boolean; lead: number } {
 	return { rtl, lead: Math.max(0, lead) };
 }
 
+/** A field narrowed to the screen while it was typed in (showTyped). */
+function wholeAgain(el: HTMLElement) {
+	el.style.maxWidth = "";
+	el.style.marginLeft = "";
+}
+
 /** The form's next box to fill in after this one, on any page. */
 function nextField(el: HTMLElement): HTMLElement | undefined {
 	const all = [
@@ -1635,6 +1641,14 @@ export function FillSign({
 		const at = rtl ? view.right - field.right : field.left - view.left;
 		const whole = field.left >= view.left && field.right <= view.right;
 		const inside = at >= to - 8 && (whole || at <= to + 8);
+		// Wider than what is left of the screen, it ends at the screen's edge
+		// while it is typed in: its words move in it. Or the browser moves
+		// the page to show the cursor, and its label is gone.
+		const room = view.width - (inside ? at : to) - 8;
+		if (field.width > room && room > 120) {
+			el.style.maxWidth = `${room}px`;
+			if (rtl) el.style.marginLeft = `${field.width - room}px`;
+		}
 		if (clear && inside) return;
 		const left = inside ? 0 : rtl ? to - at : at - to;
 		box.scrollBy({
@@ -1646,6 +1660,7 @@ export function FillSign({
 	/** The cursor is in a field too small to read: closer, until it reads. */
 	const startTyping = (el: HTMLElement, font: number) => {
 		if (!compact && !isTouch) return;
+		if (typing.current) wholeAgain(typing.current);
 		typing.current = el;
 		setTypingRoom(true);
 		if (font >= READABLE - 1) {
@@ -1672,6 +1687,7 @@ export function FillSign({
 	const stopTyping = () => {
 		const el = typing.current;
 		typing.current = null;
+		if (el) wholeAgain(el);
 		// Not between one field and the next, which would move the page.
 		window.setTimeout(() => {
 			if (!alive.current || typing.current) return;

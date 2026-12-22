@@ -806,7 +806,10 @@ export function Home({
 							)}
 							{pinned.length > 0 && (
 								<>
-									<div className={s.section}>
+									<div
+										className={s.section}
+										data-actions={actionsBelow || undefined}
+									>
 										<h2
 											style={{
 												display: "inline-flex",
@@ -829,7 +832,12 @@ export function Home({
 							)}
 							{recent.length > 0 && (
 								<>
-									<div className={s.section}>
+									<div
+										className={s.section}
+										data-actions={
+											(actionsBelow && pinned.length === 0) || undefined
+										}
+									>
 										<h2
 											style={{
 												display: "inline-flex",

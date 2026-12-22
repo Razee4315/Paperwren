@@ -1732,7 +1732,7 @@ export const pt: Table = {
 		"assinatura assinar preencher formulário iniciais rubrica data carimbo",
 	"Placed on page {n}, on the line to sign":
 		"Colocada na página {n}, na linha para assinar",
-	"No comments came with this PDF. Yours are in another list.":
-		"Este PDF não trouxe comentários. Os seus estão em outra lista.",
+	"No comments came with this PDF. Yours are here:":
+		"Este PDF não trouxe comentários. Os seus estão aqui:",
 	Found: "Encontrados",
 };

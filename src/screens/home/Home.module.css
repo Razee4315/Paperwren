@@ -261,7 +261,11 @@
 	.toolsHeading {
 		margin-block: -6px 0;
 	}
-	.filesArea[data-chips] > .section {
+	/* The one with Add folder and Sort stays: they are nowhere else. */
+	.filesArea[data-chips] > .section[data-actions] {
+		margin-block: -4px 0;
+	}
+	.filesArea[data-chips] > .section:not([data-actions]) {
 		position: absolute;
 		width: 1px;
 		height: 1px;
@@ -269,7 +273,7 @@
 		overflow: hidden;
 		clip-path: inset(50%);
 	}
-	.filesArea[data-chips] > .section + .list {
+	.filesArea[data-chips] > .section:not([data-actions]) + .list {
 		margin-top: 6px;
 	}
 	.tools {

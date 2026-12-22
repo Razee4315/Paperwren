@@ -1705,7 +1705,7 @@ export const tr: Table = {
 		"imza imzala doldur form paraf tarih damga kaşe",
 	"Placed on page {n}, on the line to sign":
 		"{n}. sayfadaki imza çizgisine yerleştirildi",
-	"No comments came with this PDF. Yours are in another list.":
-		"Bu PDF ile yorum gelmedi. Sizinkiler başka bir listede.",
+	"No comments came with this PDF. Yours are here:":
+		"Bu PDF ile yorum gelmedi. Sizinkiler burada:",
 	Found: "Bulundu",
 };

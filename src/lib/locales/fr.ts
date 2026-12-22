@@ -1744,7 +1744,7 @@ export const fr: Table = {
 		"signature signer remplir formulaire initiales paraphe date tampon",
 	"Placed on page {n}, on the line to sign":
 		"Placée page {n}, sur la ligne à signer",
-	"No comments came with this PDF. Yours are in another list.":
-		"Ce PDF ne contenait aucun commentaire. Les vôtres sont dans une autre liste.",
+	"No comments came with this PDF. Yours are here:":
+		"Ce PDF ne contenait aucun commentaire. Les vôtres sont ici :",
 	Found: "Trouvées",
 };

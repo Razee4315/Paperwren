@@ -1729,7 +1729,7 @@ export const es: Table = {
 		"firma firmar rellenar formulario iniciales fecha sello",
 	"Placed on page {n}, on the line to sign":
 		"Puesta en la página {n}, en la línea para firmar",
-	"No comments came with this PDF. Yours are in another list.":
-		"Este PDF no traía comentarios. Los tuyos están en otra lista.",
+	"No comments came with this PDF. Yours are here:":
+		"Este PDF no traía comentarios. Los tuyos están aquí:",
 	Found: "Encontrados",
 };

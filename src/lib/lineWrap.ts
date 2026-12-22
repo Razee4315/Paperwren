@@ -67,7 +67,13 @@ export function placeText(
 		if (1 - EDGE - x < wanted) x = Math.max(0, 1 - EDGE - wanted);
 	}
 	const room = full <= 1 - x ? 1 - x : 1 - EDGE - x;
-	const lines = wrapLine(text, room, measure);
+	let lines = wrapLine(text, room, measure);
+	// Too long for what is right of where it was begun: it takes the whole
+	// width before it runs off the foot.
+	if (tall * lines.length > 1 && x > EDGE) {
+		x = EDGE;
+		lines = wrapLine(text, 1 - 2 * EDGE, measure);
+	}
 	const w = Math.min(
 		1 - x,
 		Math.max(least, ...lines.map((line) => measure(line))),

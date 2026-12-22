@@ -1746,7 +1746,7 @@ export const ar: Table = {
 	"sign signature signing fill form initials date stamp":
 		"توقيع وقع إمضاء تعبئة نموذج استمارة تاريخ ختم",
 	"Placed on page {n}, on the line to sign": "وُضع في صفحة {n} على سطر التوقيع",
-	"No comments came with this PDF. Yours are in another list.":
-		"لم تأتِ تعليقات مع ملف PDF هذا. ملاحظاتك في قائمة أخرى.",
+	"No comments came with this PDF. Yours are here:":
+		"لم تأتِ تعليقات مع ملف PDF هذا. ملاحظاتك هنا:",
 	Found: "موجودة",
 };

@@ -21,6 +21,9 @@ const WORDS = new Set([
 const JOINED = ["sign here", "signed by", "firma aquí", "signé par"];
 /** Scripts written without spaces. */
 const PARTS = ["签名", "签字", "署名"];
+/** A label only where it is all that is said: "Signed: ____", and not
+ * "signed copy". */
+const ALONE = /^(sign|signed)\s*(:|$)/;
 /** What talks about signatures rather than asks for one. */
 const NOT = /digital|electronic|verified|invalid|certificate/i;
 /** A label is short. Longer, it is a sentence about signing. */
@@ -31,6 +34,7 @@ export function asksForSignature(line: string): boolean {
 	if (!text || NOT.test(text)) return false;
 	// The line to sign on is not words.
 	if (text.replace(/[_.…]{4,}/g, "").length > MOST_LETTERS) return false;
+	if (ALONE.test(text.replace(/[_.…]{4,}.*/, "").trim())) return true;
 	if (PARTS.some((part) => text.includes(part))) return true;
 	if (JOINED.some((part) => text.includes(part))) return true;
 	return text.split(/[^\p{L}\p{M}]+/u).some((word) => WORDS.has(word));

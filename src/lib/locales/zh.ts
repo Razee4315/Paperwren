@@ -1577,7 +1577,7 @@ export const zh: Table = {
 	"sign signature signing fill form initials date stamp":
 		"签名 签字 签署 填写 填表 表格 日期 印章 盖章",
 	"Placed on page {n}, on the line to sign": "已放在第 {n} 页的签名线上",
-	"No comments came with this PDF. Yours are in another list.":
-		"此 PDF 没有自带批注。您的标注在另一个列表中。",
+	"No comments came with this PDF. Yours are here:":
+		"此 PDF 没有自带批注。您的标注在这里：",
 	Found: "已发现",
 };

@@ -1768,7 +1768,7 @@ export const ru: Table = {
 		"подпись подписать роспись заполнить форма бланк анкета инициалы дата штамп",
 	"Placed on page {n}, on the line to sign":
 		"Поставлено на странице {n}, на линии для подписи",
-	"No comments came with this PDF. Yours are in another list.":
-		"В этом PDF не было комментариев. Ваши находятся в другом списке.",
+	"No comments came with this PDF. Yours are here:":
+		"В этом PDF не было комментариев. Ваши находятся здесь:",
 	Found: "Есть",
 };

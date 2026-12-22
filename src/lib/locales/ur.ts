@@ -1711,7 +1711,7 @@ export const ur: Table = {
 		"دستخط سائن فارم پُر پر بھریں تاریخ مہر",
 	"Placed on page {n}, on the line to sign":
 		"صفحہ {n} پر دستخط کی لکیر پر رکھ دیا",
-	"No comments came with this PDF. Yours are in another list.":
-		"اس PDF کے ساتھ کوئی تبصرہ نہیں آیا۔ آپ کے نوٹ الگ فہرست میں ہیں۔",
+	"No comments came with this PDF. Yours are here:":
+		"اس PDF کے ساتھ کوئی تبصرہ نہیں آیا۔ آپ کے نوٹ یہاں ہیں:",
 	Found: "موجود",
 };
