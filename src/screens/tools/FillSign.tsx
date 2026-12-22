@@ -171,6 +171,10 @@ interface Item extends Box {
 	/** A digital signature put in the form's own signature field: its
 	 * full name. */
 	field?: string;
+	/** The place a picture was first put in: another picked instead is
+	 * fitted into this, not into the last one, which would make it smaller
+	 * each time. Gone once the reader moves or sizes it. */
+	slot?: FieldBox;
 }
 
 /** The height of a line of text placed on a page, as a share of the
@@ -774,7 +778,9 @@ export function FillSign({
 
 	const update = (id: string, change: Partial<Item>) =>
 		setItems((list) =>
-			list.map((item) => (item.id === id ? { ...item, ...change } : item)),
+			list.map((item) =>
+				item.id === id ? { ...item, slot: undefined, ...change } : item,
+			),
 		);
 	// The list as it is now, for a callback that keeps one identity.
 	const itemsNow = useRef(items);
@@ -971,12 +977,14 @@ export function FillSign({
 		const [pw, ph] = sizes[page] ?? [600, 800];
 		const ratio = picture.w / picture.h;
 		// A stamp is about 5 cm across on A4; a tall one no taller than that.
-		const w =
+		// A tall signature is no taller than three lines of writing.
+		const [wide, tall] =
 			kind === "stamp"
-				? Math.min(0.26, (0.2 * ph * ratio) / pw)
+				? [0.26, 0.2]
 				: kind === "sign"
-					? 0.3
-					: 0.12;
+					? [0.3, 0.12]
+					: [0.12, 0.08];
+		const w = Math.min(wide, (tall * ph * ratio) / pw);
 		const h = (w * pw) / ratio / ph;
 		return {
 			page,
@@ -1079,17 +1087,22 @@ export function FillSign({
 		changing.current = null;
 		const old = swap && items.find((item) => item.id === swap);
 		if (old) {
-			// Another picture in the same place, as large as fits there.
-			// ...unless a wide one would be a speck where a tall one was.
-			const same = fitted(picture, old);
+			// Another picture in the same place, as large as fits there: but a
+			// wide one is not made a speck where a tall one was.
+			const slot = old.slot ?? { x: old.x, y: old.y, w: old.w, h: old.h };
+			const same = fitted(picture, { page: old.page, ...slot });
 			const [pw, ph] = sizes[old.page] ?? [600, 800];
-			const box =
-				Math.max(same.w * pw, same.h * ph) < 60
-					? sized(picture, kind, old.page, old.x + old.w / 2, old.y + old.h / 2)
-					: same;
+			let box = same;
+			if (Math.max(same.w * pw, same.h * ph) < 60) {
+				box = sized(picture, kind, old.page, slot.x + slot.w / 2, slot.y);
+				// On the line the first one stood on.
+				box.y = Math.min(1 - box.h, Math.max(0, slot.y + slot.h - box.h));
+			}
 			setItems((list) =>
 				list.map((item) =>
-					item.id === old.id ? { ...item, ...box, src: picture.src } : item,
+					item.id === old.id
+						? { ...item, ...box, slot, src: picture.src }
+						: item,
 				),
 			);
 			setSelected(old.id);
@@ -1144,7 +1157,15 @@ export function FillSign({
 				box.y + box.h * 2 <= 1
 			)
 				box.y += Math.max(0.04, box.h * 0.8);
-		const item: Item = { id: newId(), kind, src: picture.src, ...box };
+		// In a form's box, all of the box is its place.
+		const { x, y, w, h } = (elsewhere ? there : field) ?? box;
+		const item: Item = {
+			id: newId(),
+			kind,
+			src: picture.src,
+			...box,
+			slot: { x, y, w, h },
+		};
 		setItems((list) => [...list, item]);
 		setSelected(item.id);
 		setTool(null);

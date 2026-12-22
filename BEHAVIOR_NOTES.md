@@ -1434,6 +1434,8 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **An Arabic, Urdu or Hebrew form on a phone, before:** tapping a box showed its left end, with the label off the right of the screen. **Now:** the side the label is on is read from the page's words.
 - **Right-to-left text of several lines** is saved with its lines meeting at the right, as shown.
 - **A heading "Signatures"** is not taken for the place to sign where the page has lines to sign on.
+- **Change, on a placed signature, before:** each new picture was fitted inside the last, so after a tall one a wide one was a speck, and was saved so. **Now:** all are fitted into the place the first one had, until the reader moves or sizes it.
+- **Arabic letters on Windows** use Segoe UI and its bold by name. At the heaviest weight an Urdu page fell to a calligraphic face too small to read.
 - **Typed text opened again** has the cursor after its last letter. In a right-to-left language the box being typed in stays on the screen.
 - **Tapping where a signature should go** keeps its size, and puts it on the line there if there is one.
 - **A contents page** ("4. Signatures ..... 5") is not taken for a place to sign.
