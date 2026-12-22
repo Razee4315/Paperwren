@@ -2594,27 +2594,28 @@ test("kept signatures move to their own keys, each with its own name, and a fail
 test("a tall kept signature stands over its name, not on it", async ({
 	page,
 }) => {
+	const picture = (w: number, h: number) =>
+		`data:image/png;base64,${Buffer.from(solidPng(w, h)).toString("base64")}`;
+	// Two: one alone goes onto the page without a list.
 	await boot(page, {
-		signatures_v2: [{ id: "tall", w: 260, h: 520, name: "Bank", created: 1 }],
-	});
-	await page.evaluate(() => {
-		const canvas = document.createElement("canvas");
-		canvas.width = 260;
-		canvas.height = 520;
-		canvas.getContext("2d")?.fillRect(20, 20, 220, 480);
-		localStorage.setItem(
-			"paperwren.sig_tall",
-			JSON.stringify(canvas.toDataURL("image/png")),
-		);
+		signatures_v2: [
+			{ id: "tall", w: 260, h: 520, name: "Bank", created: 2 },
+			{ id: "wide", w: 600, h: 200, name: "Work", created: 1 },
+		],
+		sig_tall: picture(260, 520),
+		sig_wide: picture(600, 200),
 	});
 	await page.getByTestId("home-tool-sign").click();
 	await addFile(page, "features/form.pdf");
 	await page.getByTestId("fill-sign").getByTestId("fill-tool-sign").click();
-	const tile = page.getByTestId("signature-kept");
-	const picture = await tile.locator("img").boundingBox();
-	const name = await tile.locator("span[aria-hidden]").boundingBox();
-	if (!picture || !name) throw new Error("the tile is not on screen");
-	expect(picture.y + picture.height).toBeLessThanOrEqual(name.y);
+	const tiles = page.getByTestId("signature-kept");
+	await expect(tiles.locator("img")).toHaveCount(2);
+	for (const tile of await tiles.all()) {
+		const image = await tile.locator("img").boundingBox();
+		const name = await tile.locator("span[aria-hidden]").boundingBox();
+		if (!image || !name) throw new Error("the tile is not on screen");
+		expect(image.y + image.height).toBeLessThanOrEqual(name.y);
+	}
 });
 
 test("a full list of signatures says how to make room, and the chooser can be searched", async ({

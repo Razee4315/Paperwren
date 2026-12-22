@@ -1,7 +1,7 @@
 /**
  * Where a page's words are, so a highlight can follow them: the lines of
  * text pdf.js reads from a page, and the stretch of them between two
- * points. Letters are placed by their share of a run's width, which is
+ * points. Letters are placed by their widths in a common face, which is
  * close enough to end a highlight between two of them.
  */
 
@@ -123,6 +123,55 @@ function wholeWords(text: string, lo: number, hi: number): [number, number] {
 	return [from, to];
 }
 
+let measurer: CanvasRenderingContext2D | null | undefined;
+/** Where each letter of a run begins, as shares of its width, and 1. The
+ * file's own face is not at hand: a common one is nearer than taking an
+ * "i" to be as wide as an "m". */
+function letterEdges(text: string): number[] {
+	const count = text.length;
+	if (measurer === undefined) {
+		measurer =
+			typeof document === "undefined"
+				? null
+				: document.createElement("canvas").getContext("2d");
+		if (measurer) measurer.font = "20px Helvetica, Arial, sans-serif";
+	}
+	const all = measurer?.measureText(text).width ?? 0;
+	return Array.from({ length: count + 1 }, (_, i) =>
+		all && measurer
+			? measurer.measureText(text.slice(0, i)).width / all
+			: i / count,
+	);
+}
+/** A run is asked about at every move of a drag, and measured once. */
+const edgesOf = new WeakMap<TextRun, number[]>();
+function edges(run: TextRun): number[] {
+	let found = edgesOf.get(run);
+	if (!found) {
+		found = letterEdges(run.text);
+		edgesOf.set(run, found);
+	}
+	return found;
+}
+
+/** The letters of a run between two shares of its width, counted from
+ * where it starts to be read: those more than half inside, or, for a
+ * drag within one letter, the one it is in. */
+function lettersIn(run: TextRun, from: number, to: number): [number, number] {
+	const at = edges(run);
+	const count = run.text.length;
+	const middle = (i: number) => (at[i] + at[i + 1]) / 2;
+	let lo = 0;
+	while (lo < count && middle(lo) <= from) lo++;
+	let hi = count;
+	while (hi > lo && middle(hi - 1) >= to) hi--;
+	// Only a drag that begins and ends in this run is within one letter.
+	if (hi > lo || from < 0 || to > 1) return [lo, hi];
+	lo = 0;
+	while (lo < count - 1 && at[lo + 1] <= from) lo++;
+	return [lo, lo + 1];
+}
+
 /** The text between two points: one box to a line, and its words.
  * Null where neither is near any text. */
 export function textBetween(
@@ -150,19 +199,19 @@ export function textBetween(
 		let x1 = 0;
 		let text = "";
 		for (const run of line.runs) {
-			const count = run.text.length;
-			const first = Math.floor(((from_ - run.x) / run.w) * count);
-			const past = Math.ceil(((to_ - run.x) / run.w) * count);
-			const near = Math.max(0, first);
-			const far = Math.min(count, past);
+			const [u, v] = [(from_ - run.x) / run.w, (to_ - run.x) / run.w];
+			// Right to left, a run is read from its other end.
+			const [near, far] = run.rtl
+				? lettersIn(run, 1 - v, 1 - u)
+				: lettersIn(run, u, v);
 			if (far <= near) continue;
-			// Right to left, the letters are counted from the other end.
-			const [from, to] = run.rtl
-				? wholeWords(run.text, count - far, count - near)
-				: wholeWords(run.text, near, far);
-			const [lo, hi] = run.rtl ? [count - to, count - from] : [from, to];
-			x0 = Math.min(x0, run.x + (lo / count) * run.w);
-			x1 = Math.max(x1, run.x + (hi / count) * run.w);
+			const [from, to] = wholeWords(run.text, near, far);
+			const at = edges(run);
+			const [lo, hi] = run.rtl
+				? [1 - at[to], 1 - at[from]]
+				: [at[from], at[to]];
+			x0 = Math.min(x0, run.x + lo * run.w);
+			x1 = Math.max(x1, run.x + hi * run.w);
 			text += run.text.slice(from, to);
 		}
 		if (x1 <= x0) continue;

@@ -519,25 +519,38 @@ export default function PdfView({
 	/** The copy Fill & sign saved: opened once that has closed, as until
 	 * then it still holds its question about work not saved. */
 	const signedCopy = useRef<
-		[saved: SavedFile, size: number | undefined, page: number] | null
+		| [
+				saved: SavedFile,
+				size: number | undefined,
+				at: { page: number; top: number; foot: number },
+		  ]
+		| null
 	>(null);
 	useEffect(() => {
 		if (filling || !signedCopy.current) return;
 		const [saved, size, at] = signedCopy.current;
 		signedCopy.current = null;
-		// At the page signed, as large as the pages are now.
+		// At what was signed, as large as the pages are now.
 		const v = pdfViewer.current;
 		const scale = v?.currentScaleValue ?? "page-width";
-		const view = v?.getPageView(at) as
-			| { viewport?: { viewBox?: number[] } }
+		const view = v?.getPageView(at.page) as
+			| { viewport?: { viewBox?: number[]; height: number } }
 			| undefined;
+		const [, low = 0, , high = 842] = view?.viewport?.viewBox ?? [];
+		const tall = view?.viewport?.height ?? 0;
+		const room = v?.container.clientHeight ?? 0;
+		// From the page's top where that shows it, or with it in the middle.
+		const from =
+			!tall || v?.pagesRotation || at.foot * tall < room - 40
+				? 0
+				: Math.max(0, (at.top + at.foot) / 2 - (room * 0.45) / tall);
 		announce(saved, size, {
 			kind: "pdf",
-			page: at + 1,
+			page: at.page + 1,
 			scale: /^[\d.]+$/.test(scale)
 				? String(Math.round(Number(scale) * 100))
 				: scale,
-			top: view?.viewport?.viewBox?.[3] ?? 842,
+			top: high - from * (high - low),
 			left: 0,
 			rotation: v?.pagesRotation ?? 0,
 		});
@@ -3661,7 +3674,7 @@ export default function PdfView({
 								signNow={signNow}
 								startAt={fieldStart}
 								onClose={() => setFilling(false)}
-								onSaved={(saved, size, at = 0) => {
+								onSaved={(saved, size, at = { page: 0, top: 0, foot: 0 }) => {
 									signedCopy.current = [saved, size, at];
 								}}
 							/>

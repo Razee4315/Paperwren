@@ -52,6 +52,46 @@ describe("textLines", () => {
 describe("textBetween", () => {
 	const lines = textLines(page, view);
 
+	it("leaves the next word alone when the drag only touches it", () => {
+		// "Hello world" is 44 wide from 10: "world" begins at 34.
+		const found = textBetween(lines, [0.1, 0.17], [0.355, 0.17]);
+		expect(found?.text).toBe("Hello");
+	});
+
+	it("does not reach into the next run it only touches", () => {
+		const two = textLines(
+			[item("Hello", 10, 20, 20), item("world", 32, 20, 20)],
+			view,
+		);
+		const found = textBetween(two, [0.1, 0.17], [0.33, 0.17]);
+		expect(found?.text).toBe("Hello");
+	});
+
+	it("takes the word a very short drag is in", () => {
+		const found = textBetween(lines, [0.36, 0.17], [0.361, 0.17]);
+		expect(found?.text).toBe("world");
+	});
+
+	it("leaves the next word alone when the drag only touches it", () => {
+		// "Hello world" is 44 wide from 10: "world" begins at 34.
+		const found = textBetween(lines, [0.1, 0.17], [0.355, 0.17]);
+		expect(found?.text).toBe("Hello");
+	});
+
+	it("does not reach into the next run it only touches", () => {
+		const two = textLines(
+			[item("Hello", 10, 20, 20), item("world", 32, 20, 20)],
+			view,
+		);
+		const found = textBetween(two, [0.1, 0.17], [0.33, 0.17]);
+		expect(found?.text).toBe("Hello");
+	});
+
+	it("takes the word a very short drag is in", () => {
+		const found = textBetween(lines, [0.36, 0.17], [0.361, 0.17]);
+		expect(found?.text).toBe("world");
+	});
+
 	it("takes the letters between two points of a line", () => {
 		const found = textBetween(lines, [0.105, 0.17], [0.3, 0.17]);
 		expect(found?.text).toBe("Hello");

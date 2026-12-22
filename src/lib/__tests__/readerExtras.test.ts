@@ -230,6 +230,7 @@ describe("a place to sign", () => {
 		).toBe(false);
 		expect(asksForSignature("Designer")).toBe(false);
 		expect(asksForSignature("Signed copy")).toBe(false);
+		expect(asksForSignature("4. Signatures ............ 5")).toBe(false);
 		expect(asksForSignature("Signed: ________  Date: ____")).toBe(true);
 		expect(asksForSignature("Signed")).toBe(true);
 	});
@@ -243,6 +244,23 @@ describe("a place to sign", () => {
 });
 
 describe("the line a signature stands on", () => {
+	it("is not on a contents page", () => {
+		const piece = (str: string, x: number, width: number) => ({
+			str,
+			width,
+			transform: [11, 0, 0, 11, x, 500],
+		});
+		expect(
+			signatureLines(
+				[
+					piece("4. Signatures", 72, 70),
+					piece(" ................ ", 142, 300),
+					piece("5", 450, 6),
+				],
+				595,
+			),
+		).toEqual([]);
+	});
 	const at = (str: string, x: number, y: number, width: number) => ({
 		str,
 		width,

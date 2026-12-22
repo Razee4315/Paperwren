@@ -24,6 +24,8 @@ const PARTS = ["签名", "签字", "署名"];
 /** A label only where it is all that is said: "Signed: ____", and not
  * "signed copy". */
 const ALONE = /^(sign|signed)\s*(:|$)/;
+/** A line of a contents page: "4. Signatures ........ 5". */
+const LEADER = /[.…·]{4,}\s*\d{1,4}$/;
 /** What talks about signatures rather than asks for one. */
 const NOT = /digital|electronic|verified|invalid|certificate/i;
 /** A label is short. Longer, it is a sentence about signing. */
@@ -31,7 +33,7 @@ const MOST_LETTERS = 40;
 
 export function asksForSignature(line: string): boolean {
 	const text = line.trim().toLowerCase();
-	if (!text || NOT.test(text)) return false;
+	if (!text || NOT.test(text) || LEADER.test(text)) return false;
 	// The line to sign on is not words.
 	if (text.replace(/[_.…]{4,}/g, "").length > MOST_LETTERS) return false;
 	if (ALONE.test(text.replace(/[_.…]{4,}.*/, "").trim())) return true;
@@ -209,6 +211,14 @@ export function signatureLines(
 		const beside = level
 			.filter((p) => Math.abs(p.y - label.y) < 4 && p.x >= end - 2)
 			.sort((one, two) => one.x - two.x)[0];
+		// In pieces, a contents page's line says so only as a whole.
+		const row = level
+			.filter((p) => Math.abs(p.y - label.y) < 2 && p.x >= label.x)
+			.sort((one, two) => one.x - two.x)
+			.map((p) => p.str)
+			.join("")
+			.trim();
+		if (LEADER.test(row)) continue;
 		const over = level.find(
 			(p) =>
 				p.y > label.y &&

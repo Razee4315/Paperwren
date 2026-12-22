@@ -420,8 +420,13 @@ export function FillSign({
 	/** Opened at a form field: a point in it, as shares of the page. */
 	startAt?: [u: number, v: number];
 	onClose: () => void;
-	/** `page`: the one signed, from 0. */
-	onSaved?: (saved: SavedFile, size?: number, page?: number) => void;
+	/** `at`: what was signed: its page, from 0, and its top and foot as
+	 * shares of the page. */
+	onSaved?: (
+		saved: SavedFile,
+		size?: number,
+		at?: { page: number; top: number; foot: number },
+	) => void;
 }) {
 	const [form, setForm] = useState<Form | null>(null);
 	const fields = form?.fields ?? null;
@@ -1318,17 +1323,45 @@ export function FillSign({
 		// mistake; signing more pages is one tap on the tool again.
 		setTool(null);
 	};
+	/** A placed picture goes where the page was tapped, as large as it is:
+	 * onto the line to sign there, if there is one, or centred on the tap. */
+	const moveTo = async (item: Item, page: number, u: number, v: number) => {
+		if (item.kind === "sign") await readSignLines(page);
+		if (!alive.current) return;
+		const [pw, ph] = sizes[page] ?? [600, 800];
+		const [ow, oh] = sizes[item.page] ?? [pw, ph];
+		const w = Math.min(1, (item.w * ow) / pw);
+		const h = Math.min(1, (item.h * oh) / ph);
+		const line =
+			item.kind === "sign"
+				? signLines.current
+						.get(page)
+						?.find(
+							(one) =>
+								Math.abs(v - one.y) < 0.05 &&
+								u > one.x - 0.04 &&
+								u < one.x + Math.max(0.18, one.w),
+						)
+				: undefined;
+		const x = line ? line.x : u - w / 2;
+		const y = line ? line.y - h * 0.85 : v - h / 2;
+		update(item.id, {
+			page,
+			w,
+			h,
+			x: Math.min(1 - w, Math.max(0, x)),
+			y: Math.min(1 - h, Math.max(0, y)),
+		});
+	};
+
 	/** A tap on the page with no tool in hand: the mark waiting for its
 	 * place goes there; otherwise what is picked is let go of. */
 	const tapped = (page: number, u: number, v: number) => {
 		const item = items.find((other) => other.id === floating);
 		setFloating(null);
 		if (item?.src) {
-			const picture = lastUsed.current[item.kind as Kept];
-			if (picture) {
-				update(item.id, sized(picture, item.kind as Kept, page, u, v));
-				return;
-			}
+			void moveTo(item, page, u, v);
+			return;
 		}
 		setSelected(null);
 		setEditing(null);
@@ -1575,11 +1608,12 @@ export function FillSign({
 			// Signed: the ID is let go at once.
 			if (held) holdDigital(null);
 			setSaving(null);
-			onSaved?.(
-				{ ...saved, ofOriginal: true },
-				bytes.byteLength,
-				(items.find((i) => i.kind === "sign") ?? items[0])?.page ?? startPage,
-			);
+			const seen = items.find((i) => i.kind === "sign") ?? items[0];
+			onSaved?.({ ...saved, ofOriginal: true }, bytes.byteLength, {
+				page: seen?.page ?? startPage ?? 0,
+				top: seen?.y ?? 0,
+				foot: seen ? seen.y + seen.h : 0,
+			});
 			onClose();
 		} catch (err) {
 			if (!alive.current) return;
@@ -2878,7 +2912,11 @@ function PlacedItem({
 	const self = useRef<HTMLDivElement>(null);
 	const fixed = item.kind === "digital" && !!item.field;
 	useEffect(() => {
-		if (editing) input.current?.focus();
+		const el = input.current;
+		if (!editing || !el) return;
+		el.focus();
+		// After the words that are there, to go on with them.
+		el.setSelectionRange(el.value.length, el.value.length);
 	}, [editing]);
 	// Picked, it takes the keyboard, so the arrows move it at once.
 	useEffect(() => {
@@ -3054,7 +3092,8 @@ function PlacedItem({
 		el.style.marginInlineStart = "";
 		el.style.whiteSpace = "pre";
 		el.style.width = "0";
-		const words = el.scrollWidth + 4;
+		// The space at the end of the box is not counted.
+		const words = el.scrollWidth + 12;
 		el.style.whiteSpace = "";
 		const wide = Math.min(most, Math.max(item.w * pageWidth, words, 90));
 		el.style.width = `${wide}px`;

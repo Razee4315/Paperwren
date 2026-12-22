@@ -686,10 +686,12 @@ export function MarkUp({
 		if (kind === "text") {
 			const [pw, ph] = sizes[page] ?? [600, 800];
 			const box = was?.kind === "text" ? was : null;
-			const w = box?.w ?? Math.min(TEXT_WIDTH, 1 - x);
+			// Begun close to the edge it moves in, not down in single words.
+			const w = box?.w ?? TEXT_WIDTH;
 			const size = box?.size ?? textSize;
 			made = {
 				...base,
+				x: Math.max(0, Math.min(x, 1 - w - (box ? 0 : 0.02))),
 				kind: "text",
 				w,
 				h: textHeight(layoutText(text, size, w * pw), size) / ph,

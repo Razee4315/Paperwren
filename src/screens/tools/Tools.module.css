@@ -559,6 +559,9 @@
 /* What the reader put on a page. */
 .item {
 	position: absolute;
+	/* From the left, whatever the language: the page is. The words in it go
+	 * their own way (dir=auto). */
+	direction: ltr;
 	display: flex;
 	align-items: center;
 	cursor: grab;
