@@ -1248,10 +1248,10 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Tabs:** a document on show is a `tabpanel` named by its tab, and the tab points at it. A document open alone, with no row of tabs, is not.
 - **Settings:** a choice that would be cut at large text takes the next row; the moving highlight is gone, since it can't follow a second row. The eleven languages are behind one row that shows the current one.
 - **Home on a phone:** the tool tiles go to two in a row when their words need it. Their words are 12.5px, from 11.5px.
-- **Fill & sign on a computer:** between 1100 and 1200 px wide (1380 in French and Russian) the last tools were cut off. There they now have a row of their own.
+- **Fill & sign on a computer:** in a window from 1100 px wide the last tools were cut off, on Windows up to 1300 px in English and 1500 px in Russian. Until all of them fit beside the title they now have a row of their own (41 px of height).
 - **Details of a PDF:** its dates are in the reader's own time. The time zone in the file was ignored before.
 - **Visible change:** yes.
-- **Checked in the dev server:** text at 130% and 200% made larger by the test, not by Android; 320 and 375 px; Arabic, Urdu, Russian; a forced-colours theme; Tab through Home, the viewer, its menu, Fill & sign and Settings. The sign tools were measured in all ten languages from 900 to 1440 px.
+- **Checked in the dev server:** text at 130% and 200% made larger by the test, not by Android; 320 and 375 px; Arabic, Urdu, Russian; a forced-colours theme; Tab through Home, the viewer, its menu, Fill & sign and Settings. The sign tools were measured in all ten languages from 700 to 1600 px, with and without the window buttons Windows has.
 - **Confirm on:** a phone with the largest system text, TalkBack, and Narrator or NVDA on the Windows release.
 
 ## Messages say what to do next (`improve/everyone-and-small-features`)

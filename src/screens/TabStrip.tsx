@@ -310,6 +310,8 @@ export function TabStrip({
 								type="button"
 								role="tab"
 								id={docTabId(tab.key)}
+								// Its two parts would be read as "report .pdf".
+								aria-label={tab.request.name}
 								aria-selected={on}
 								// Only the documents on show have a panel in the page.
 								aria-controls={

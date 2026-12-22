@@ -470,11 +470,15 @@ test.describe("fill & sign", () => {
 		const pages = page.getByTestId("fill-pages");
 		const actions = page.getByTestId("fill-actions");
 		await expect(page.getByTestId("fill-sign-here")).toBeVisible();
-		for (const width of [1536, 1280, 1100, 1000, 700]) {
+		for (const width of [1536, 1340, 1280, 1100, 1000, 700]) {
 			await page.setViewportSize({ width, height: 824 });
 			await expect
 				.poll(async () => (await pages.boundingBox())?.y)
-				.toBeLessThan(width >= 1100 ? 80 : 120);
+				.toBeLessThan(width >= 1340 ? 80 : 120);
+			// The last tool is whole, not cut off at the end of its row.
+			await expect(page.getByTestId("fill-tool-digital")).toBeInViewport({
+				ratio: 1,
+			});
 			const pageBox = await pages.boundingBox();
 			if (!pageBox) throw new Error("No document area");
 			expect(pageBox.y + pageBox.height).toBe(824);
