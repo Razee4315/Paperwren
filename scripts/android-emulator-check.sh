@@ -144,8 +144,6 @@ else
 	echo "::warning::no renderer process found; the dead page was not checked"
 fi
 
-# Last: a new text size starts the screen again, and the WebView it leaves
-# behind makes one dead renderer count as several in the step above.
 echo "== A photographed page, and slides with large system text"
 # hand_over <file name> <type>: as another app does.
 hand_over() {
@@ -169,6 +167,26 @@ if hand_over sample.pptx application/vnd.openxmlformats-officedocument.presentat
 	if in_front; then pass "slides open with large system text"; else fail "slides with large system text closed the app"; fi
 else
 	echo "::warning::the slides were not opened"
+fi
+
+# The new text size made the screen again, and the WebView it left behind
+# reports the same dead renderer: one death must not count as two.
+echo "== A dead page after a new text size"
+sleep 50 # past the minute in which a second death closes the app
+BEFORE=$(app_pid)
+R=$(renderer)
+if [ -n "$R" ]; then
+	adb shell kill -9 "$R"
+	sleep 10
+	shot 10-dead-after-text-size
+	if in_front && [ "$BEFORE" = "$(app_pid)" ]; then
+		pass "one death after a new text size is not taken for two"
+	else
+		fail "one dead renderer closed the app after a new text size"
+	fi
+	if drawn; then pass "the page is drawn again"; else fail "the page stayed blank"; fi
+else
+	fail "no renderer process found after the text size changed"
 fi
 adb shell settings put system font_scale 1.0
 
