@@ -98,10 +98,10 @@ describe("failureCopy", () => {
 			"Paperwren no longer has access to this file. Choose it again to restore access.",
 		);
 		expect(failureCopy("not_found", "").message).toBe(
-			"This file has been moved or deleted. Choose it again to update this recent.",
+			"This file has been moved, renamed or deleted. If you know where it is now, choose it there.",
 		);
 		expect(failureCopy("empty", "").message).toBe(
-			"This file contains no data.",
+			"This file has nothing in it. Download it again, or ask whoever sent it to send it again.",
 		);
 	});
 });

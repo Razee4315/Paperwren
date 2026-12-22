@@ -40,20 +40,16 @@ export const ur: Table = {
 	Diagram: "خاکہ",
 	"Embedded object": "شامل شدہ شے",
 	Image: "تصویر",
-	"Couldn't open the file picker": "فائل چننے والا نہیں کھل سکا",
 	"File not found": "فائل نہیں ملی",
-	"Access expired": "رسائی ختم ہو گئی",
 	"Couldn't read the file": "فائل نہیں پڑھی جا سکی",
 	"Empty file": "خالی فائل",
 	"File is damaged": "فائل خراب ہے",
-	"Unsupported file": "غیر معاون فائل",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"Paperwren یہ فائلیں کھولتا ہے: PDF، Word، Excel، PowerPoint، OpenDocument، RTF، EPUB، CSV، Markdown، متن، کامک کتابیں، تصاویر اور سورس کوڈ۔",
 	"Can't unlock this file": "یہ فائل اَن لاک نہیں ہو سکتی",
 	"Couldn't show this file": "یہ فائل نہیں دکھائی جا سکی",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"“{name}” میں کچھ ایسا ہے جو Paperwren نہیں دکھا سکتا۔ اصل فائل جوں کی توں ہے۔",
-	"Locate file": "فائل ڈھونڈیں",
 	"This is a large file": "یہ ایک بڑی فائل ہے",
 	"Open anyway": "پھر بھی کھولیں",
 	"“{name}” is {size}. It may take a while to open, and a file this size can be more than this device has room for.":
@@ -65,10 +61,8 @@ export const ur: Table = {
 	"Good evening": "شام بخیر",
 	"Page {n}": "صفحہ {n}",
 	"Slide {n}": "سلائیڈ {n}",
-	"Couldn't open the folder picker": "فولڈر چننے والا نہیں کھل سکا",
 	Pinned: "پن شدہ",
 	"{n}% read": "{n}% پڑھا گیا",
-	"Unavailable · tap to locate": "دستیاب نہیں · ڈھونڈنے کے لیے تھپتھپائیں",
 	"More actions for {name}": "{name} کے لیے مزید اختیارات",
 	"Where to look": "کہاں دیکھیں",
 	Recent: "حالیہ",
@@ -89,7 +83,6 @@ export const ur: Table = {
 	"Pinned to the top": "اوپر پن کر دیا گیا",
 	Unpin: "پن ہٹائیں",
 	"Pin to top": "اوپر پن کریں",
-	"Couldn't share this file": "یہ فائل شیئر نہیں ہو سکی",
 	"Save a copy": "نقل محفوظ کریں",
 	"No other app can open this file": "کوئی اور ایپ یہ فائل نہیں کھول سکتی",
 	"Open in another app": "کسی اور ایپ میں کھولیں",
@@ -163,8 +156,6 @@ export const ur: Table = {
 	"Copy email address": "ای میل پتہ کاپی کریں",
 	"Open-source licenses": "اوپن سورس لائسنس",
 	"Delete stored copies?": "محفوظ نقلیں حذف کریں؟",
-	"Files you open are kept as private copies so they can be reopened after the app is closed. Deleting them frees space; those recents will ask you to locate the file again.":
-		"آپ کی کھولی ہوئی فائلیں نجی نقلوں کے طور پر رکھی جاتی ہیں تاکہ ایپ بند ہونے کے بعد دوبارہ کھل سکیں۔ انہیں حذف کرنے سے جگہ خالی ہوتی ہے؛ وہ حالیہ فائلیں آپ سے فائل دوبارہ ڈھونڈنے کو کہیں گی۔",
 	"Stored copies deleted": "محفوظ نقلیں حذف ہو گئیں",
 	"Page {page} of {pages}. Go to page": "صفحہ {page} از {pages}۔ صفحے پر جائیں",
 	"Go to page": "صفحے پر جائیں",
@@ -192,13 +183,10 @@ export const ur: Table = {
 	Size: "حجم",
 	Unknown: "نامعلوم",
 	Location: "مقام",
-	"Couldn't prepare this file for printing":
-		"یہ فائل پرنٹ کے لیے تیار نہیں ہو سکی",
 	"Text size": "متن کا سائز",
 	"Reset text size": "متن کا سائز بحال کریں",
 	Rotate: "گھمائیں",
 	Pages: "صفحات",
-	"This PDF has no outline": "اس PDF میں کوئی فہرست نہیں",
 	Contents: "فہرست",
 	"Preparing {n} pages for printing…": "{n} صفحات پرنٹ کے لیے تیار ہو رہے ہیں…",
 	"Switch between fit width and whole page":
@@ -236,7 +224,6 @@ export const ur: Table = {
 		"فائل خراب ہے یا درست اسپریڈشیٹ نہیں۔",
 	"This workbook has no sheets.": "اس ورک بک میں کوئی شیٹ نہیں۔",
 	Copied: "کاپی ہو گیا",
-	"Couldn't copy": "کاپی نہیں ہو سکا",
 	"Copied {rows} × {cols} cells": "{rows} × {cols} خانے کاپی ہو گئے",
 	"Select row {n}": "قطار {n} منتخب کریں",
 	"Select column {letter}": "کالم {letter} منتخب کریں",
@@ -358,8 +345,6 @@ export const ur: Table = {
 	Cut: "کاٹیں",
 	Paste: "چسپاں کریں",
 	Minimize: "چھوٹا کریں",
-	"Couldn't start printing": "پرنٹنگ شروع نہیں ہو سکی",
-	"Couldn't open that file": "وہ فائل نہیں کھل سکی",
 	"Go to slide": "سلائیڈ پر جائیں",
 	"Slide number, 1 to {pages}": "سلائیڈ نمبر، 1 سے {pages} تک",
 	"Slide {page} of {pages}. Go to slide":
@@ -394,8 +379,6 @@ export const ur: Table = {
 	"As written": "جیسا لکھا گیا",
 	Serif: "سیرف",
 	"Sans serif": "بغیر سیرف",
-	"Signatures forgotten": "دستخط بھلا دیے گئے",
-	"Forget kept signatures": "رکھے گئے دستخط بھول جائیں",
 	"{n} signatures and initials, kept only on this device": {
 		one: "{n} دستخط یا مخففات، صرف اسی آلے پر",
 		other: "{n} دستخط اور مخففات، صرف اسی آلے پر",
@@ -472,8 +455,6 @@ export const ur: Table = {
 		"اس PDF پر ہٹانے کے لیے کوئی پاس ورڈ نہیں ہے۔",
 	"Turn left": "بائیں گھمائیں",
 	"Turn right": "دائیں گھمائیں",
-	"Use Latin letters: a PDF's standard fonts have no others.":
-		"لاطینی حروف استعمال کریں: PDF کے معیاری فونٹس میں دوسرے حروف نہیں ہوتے۔",
 	Where: "کہاں",
 	"Working…": "کام ہو رہا ہے…",
 	locked: "مقفل",
@@ -502,7 +483,6 @@ export const ur: Table = {
 	"Black ink": "کالی سیاہی",
 	"Blue ink": "نیلی سیاہی",
 	Clear: "صاف کریں",
-	"Couldn't save a copy": "کاپی محفوظ نہیں ہو سکی",
 	Cross: "کراس",
 	Date: "تاریخ",
 	Discard: "ضائع کریں",
@@ -526,8 +506,6 @@ export const ur: Table = {
 	"No signature was found in that picture": "اس تصویر میں کوئی دستخط نہیں ملا",
 	"Your stamp": "آپ کی مہر",
 	"New stamp": "نئی مہر",
-	"Forget kept stamps": "رکھی گئی مہریں بھول جائیں",
-	"Stamps forgotten": "مہریں بھلا دی گئیں",
 	"Kept only on this device": "صرف اسی آلے پر رکھی گئی",
 	Make: "بنائیں",
 	"Stamp text": "مہر کی تحریر",
@@ -552,7 +530,6 @@ export const ur: Table = {
 	"Saving…": "محفوظ ہو رہی ہے…",
 	"Sign here": "یہاں دستخط کریں",
 	Signature: "دستخط",
-	"That picture couldn't be read": "یہ تصویر پڑھی نہیں جا سکی",
 	"This PDF's password is needed to save a copy":
 		"کاپی محفوظ کرنے کے لیے اس PDF کا پاس ورڈ درکار ہے",
 	Tick: "ٹک",
@@ -580,7 +557,6 @@ export const ur: Table = {
 	"Another file in that folder already has this name":
 		"اس فولڈر میں کسی اور فائل کا یہی نام ہے",
 	"The file is no longer where it was": "فائل اب وہاں نہیں ہے جہاں تھی",
-	"Couldn't rename this file": "اس فائل کا نام نہیں بدلا جا سکا",
 	"This file was changed by another app": "یہ فائل کسی اور ایپ نے بدل دی ہے",
 	Reload: "دوبارہ لوڈ کریں",
 	"Keep showing this version": "یہی ورژن دکھاتے رہیں",
@@ -680,7 +656,6 @@ export const ur: Table = {
 	"Reading speed {n}×": "پڑھنے کی رفتار {n}×",
 	"Reading speed": "پڑھنے کی رفتار",
 	"Stop reading": "پڑھنا بند کریں",
-	"Couldn't read this aloud": "اسے بلند آواز سے نہیں پڑھا جا سکا",
 	"Scroll by itself": "خود بخود سکرول",
 	Slower: "آہستہ",
 	Faster: "تیز",
@@ -723,7 +698,6 @@ export const ur: Table = {
 	"Save page as picture": "صفحہ تصویر کے طور پر محفوظ کریں",
 	"Save this picture": "یہ تصویر محفوظ کریں",
 	"Page {n}, as a picture of its own": "صفحہ {n}، الگ تصویر کے طور پر",
-	"Couldn't save the picture": "تصویر محفوظ نہیں ہو سکی",
 	"Open documents": "کھلی دستاویزات",
 	"Close {name}": "{name} بند کریں",
 	"Open another file": "دوسری فائل کھولیں",
@@ -740,14 +714,12 @@ export const ur: Table = {
 	"Downloading the update: {percent}%": "اپ ڈیٹ ڈاؤن لوڈ ہو رہی ہے: {percent}%",
 	"A new version of Paperwren is ready to install.":
 		"Paperwren کا نیا ورژن انسٹال کرنے کے لیے تیار ہے۔",
-	"Couldn't install the update": "اپ ڈیٹ انسٹال نہیں ہو سکی",
 	"Check for updates automatically": "اپ ڈیٹس خود بخود چیک کریں",
 	"When it starts, Paperwren asks GitHub for a new version.":
 		"شروع ہوتے وقت Paperwren گٹ ہب سے نیا ورژن پوچھتی ہے۔",
 	"Check for updates": "اپ ڈیٹس چیک کریں",
 	"Checking for updates": "اپ ڈیٹس چیک ہو رہی ہیں",
 	"You have the latest version": "آپ کے پاس تازہ ترین ورژن ہے",
-	"Couldn't check for updates": "اپ ڈیٹس چیک نہیں ہو سکیں",
 	"Paperwren goes online only to check for updates, and only if you allow it. It has no ads, no accounts and no analytics, and it asks for no permissions.":
 		"Paperwren صرف اپ ڈیٹس چیک کرنے کے لیے انٹرنیٹ سے جڑتی ہے، اور وہ بھی صرف آپ کی اجازت سے۔ اس میں نہ اشتہارات ہیں، نہ اکاؤنٹس، نہ تجزیات، اور یہ کوئی اجازت نہیں مانگتی۔",
 	"Paperwren had to restart": "Paperwren کو دوبارہ شروع ہونا پڑا",
@@ -883,8 +855,6 @@ export const ur: Table = {
 		"کونے ایک دوسرے کو کاٹ رہے ہیں۔ انہیں واپس صفحے کی شکل میں لائیں۔",
 	"Pick the look you like. Turn the page if it is on its side.":
 		"اپنی پسند کا انداز چنیں۔ اگر صفحہ ترچھا ہے تو اسے گھمائیں۔",
-	"This photo couldn't be opened.": "یہ تصویر نہیں کھل سکی۔",
-	"Something went wrong with this photo.": "اس تصویر میں کچھ گڑبڑ ہو گئی۔",
 	"Mark up": "نشان لگائیں",
 	"Write on a PDF, highlight words, add notes":
 		"PDF پر لکھیں، الفاظ نمایاں کریں، نوٹ شامل کریں",
@@ -920,9 +890,7 @@ export const ur: Table = {
 	"Tap or drag over a mark to remove it.":
 		"کسی نشان کو ہٹانے کے لیے اس پر ٹیپ کریں یا ڈریگ کریں۔",
 	Notes: "نوٹس",
-	"Couldn't open this note": "یہ نوٹ نہیں کھل سکا",
 	"This isn't a Paperwren notes backup": "یہ Paperwren نوٹس کا بیک اپ نہیں ہے",
-	"Couldn't read this file": "یہ فائل نہیں پڑھی جا سکی",
 	"Search your notes": "اپنے نوٹس تلاش کریں",
 	"Nothing here yet": "ابھی یہاں کچھ نہیں",
 	"Type or write by hand. Notes stay on this device and save themselves.":
@@ -1006,7 +974,6 @@ export const ur: Table = {
 	"Everything measured on this page will use this scale.":
 		"اس صفحے پر ناپی جانے والی ہر چیز اسی پیمانے کے مطابق ہوگی۔",
 	Show: "دکھائیں",
-	"Couldn't mark that selection": "اس انتخاب پر نشان نہیں لگ سکا",
 	"Kept on this device. Find it under Highlights.":
 		"اسی آلے پر رکھا گیا ہے۔ اسے «نمایاں» میں دیکھیں۔",
 	"Mark removed": "نشان ہٹا دیا گیا",
@@ -1186,7 +1153,6 @@ export const ur: Table = {
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"اس فون کا ویب انجن پرانا ہے۔ Android System WebView اپ ڈیٹ کریں (Huawei فونز پر Huawei WebView)، پھر دوبارہ کوشش کریں۔",
 	"File in use": "فائل استعمال میں ہے",
-	"Unavailable · click to locate": "دستیاب نہیں · تلاش کرنے کے لیے کلک کریں",
 	"Nothing to crop on these pages": "ان صفحات پر کاٹنے کو کچھ نہیں",
 	"Crop by hand": "خود کاٹیں",
 	"Crop pages": "صفحات کاٹیں",
@@ -1234,7 +1200,6 @@ export const ur: Table = {
 	"Even as pictures, the smallest this PDF can be is {size}, so no copy was made.":
 		"تصویروں کی صورت میں بھی یہ PDF کم از کم {size} کی ہے، اس لیے کوئی نقل نہیں بنی۔",
 	"Or keep every picture as it is": "یا ہر تصویر کو ویسا ہی رہنے دیں",
-	"Keep quality (lossless)": "معیار برقرار رکھیں (بغیر نقصان)",
 	"No picture is changed: only what nothing uses is taken out, and the rest is packed tighter.":
 		"کوئی تصویر نہیں بدلتی: صرف وہ نکالا جاتا ہے جو کہیں استعمال نہیں ہوتا، اور باقی کو مزید سمیٹا جاتا ہے۔",
 	"No picture was changed.": "کوئی تصویر نہیں بدلی۔",
@@ -1369,7 +1334,6 @@ export const ur: Table = {
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
 		"اس PDF میں پڑھنے والے پر پابندیاں ہیں، جیسے متن کاپی کرنا۔ کاپی پر کوئی پابندی نہیں ہوگی۔",
 	"Couldn't delete this note": "یہ نوٹ حذف نہیں ہو سکا",
-	"Couldn't change saved data": "محفوظ ڈیٹا تبدیل نہیں ہو سکا",
 	"A print job is already in progress": "پرنٹ کا کام پہلے ہی جاری ہے",
 	"No results. Try different words or turn off search options.":
 		"کوئی نتیجہ نہیں ملا۔ دوسرے الفاظ آزمائیں یا تلاش کے اختیارات بند کریں۔",
@@ -1378,10 +1342,6 @@ export const ur: Table = {
 	"Hide highlights": "نمایاں چھپائیں",
 	"Show highlights": "نمایاں دکھائیں",
 	"Page {n}, read": "صفحہ {n}، پڑھا جا چکا",
-	"“{name}” has been moved or deleted. Choose it again to update this recent.":
-		"“{name}” منتقل یا حذف ہو چکی ہے۔ اس اندراج کو تازہ کرنے کے لیے اسے دوبارہ چنیں۔",
-	"This file has been moved or deleted. Choose it again to update this recent.":
-		"یہ فائل منتقل یا حذف ہو چکی ہے۔ اس اندراج کو تازہ کرنے کے لیے اسے دوبارہ چنیں۔",
 	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
 		"Paperwren کو اب “{name}” تک رسائی نہیں رہی۔ رسائی بحال کرنے کے لیے اسے دوبارہ چنیں۔",
 	"Paperwren no longer has access to this file. Choose it again to restore access.":
@@ -1390,22 +1350,10 @@ export const ur: Table = {
 		"“{name}” کسی اور ایپ میں کھلی ہے جو اسے بانٹنے نہیں دیتی۔ اسے وہاں بند کریں، پھر دوبارہ کوشش کریں۔",
 	"This file is open in another app that won't share it. Close it there, then try again.":
 		"یہ فائل کسی اور ایپ میں کھلی ہے جو اسے بانٹنے نہیں دیتی۔ اسے وہاں بند کریں، پھر دوبارہ کوشش کریں۔",
-	"“{name}” could not be read.": "“{name}” نہیں پڑھی جا سکی۔",
-	"This file could not be read.": "یہ فائل نہیں پڑھی جا سکی۔",
-	"“{name}” could not be read. The app that provided it may be unavailable.":
-		"“{name}” نہیں پڑھی جا سکی۔ ممکن ہے اسے فراہم کرنے والی ایپ دستیاب نہ ہو۔",
-	"This file could not be read. The app that provided it may be unavailable.":
-		"یہ فائل نہیں پڑھی جا سکی۔ ممکن ہے اسے فراہم کرنے والی ایپ دستیاب نہ ہو۔",
-	"“{name}” contains no data.": "“{name}” میں کوئی ڈیٹا نہیں۔",
-	"This file contains no data.": "اس فائل میں کوئی ڈیٹا نہیں۔",
 	"“{name}” looks damaged or incomplete. Try downloading it again.":
 		"“{name}” خراب یا نامکمل لگتی ہے۔ اسے دوبارہ ڈاؤن لوڈ کر کے دیکھیں۔",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"یہ فائل خراب یا نامکمل لگتی ہے۔ اسے دوبارہ ڈاؤن لوڈ کر کے دیکھیں۔",
-	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"“{name}” ایسے طریقے سے محفوظ ہے جسے Paperwren نہیں کھول سکتا (سرٹیفکیٹ یا حقوق کا انتظام، پاس ورڈ نہیں)۔",
-	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"یہ فائل ایسے طریقے سے محفوظ ہے جسے Paperwren نہیں کھول سکتا (سرٹیفکیٹ یا حقوق کا انتظام، پاس ورڈ نہیں)۔",
 	"No bookmarks yet. Add one from the menu, or with {key}.":
 		"ابھی کوئی بُک مارک نہیں۔ مینو سے یا {key} سے شامل کریں۔",
 	"Show bars": "بارز دکھائیں",
@@ -1472,16 +1420,6 @@ export const ur: Table = {
 	"Signature {n}": "دستخط {n}",
 	"Initials {n}": "مخففات {n}",
 	"Stamp {n}": "مہر {n}",
-	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
-		"{n} دستخط محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
-	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
-		"{n} مخففات محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
-	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
-		"{n} مہریں محفوظ ہیں، جو زیادہ سے زیادہ حد ہے۔ ایک اور رکھنے کے لیے فہرست میں سے ایک بھلا دیں۔",
-	"Signature forgotten": "دستخط بھلا دیا گیا",
-	"Initials forgotten": "مخففات بھلا دیے گئے",
-	"Stamp forgotten": "مہر بھلا دی گئی",
-	"Forget {name}": "{name} بھول جائیں",
 	"Search your signatures": "اپنے دستخط تلاش کریں",
 	"Search your initials": "اپنے مخففات تلاش کریں",
 	"Search your stamps": "اپنی مہریں تلاش کریں",
@@ -1618,4 +1556,118 @@ export const ur: Table = {
 		"اسے کھینچ کر جگہ پر رکھیں، یا جہاں چاہیے وہاں ٹیپ کریں۔",
 	"Drag to move, pull the corner to resize.":
 		"جگہ بدلنے کو کھینچیں، سائز کو کونا۔",
+	"Couldn't save a copy. Try another folder, or free some space.":
+		"نقل محفوظ نہیں ہو سکی۔ کوئی اور فولڈر آزمائیں، یا کچھ جگہ خالی کریں۔",
+	"Couldn't save the picture. Try another folder, or free some space.":
+		"تصویر محفوظ نہیں ہو سکی۔ کوئی اور فولڈر آزمائیں، یا کچھ جگہ خالی کریں۔",
+	"Couldn't share this file. Save a copy and send that instead.":
+		"یہ فائل شیئر نہیں ہو سکی۔ ایک نقل محفوظ کریں اور وہ بھیج دیں۔",
+	"Couldn't get this file ready to print. Close it, open it again, then try once more.":
+		"یہ فائل چھپائی کے لیے تیار نہیں ہو سکی۔ اسے بند کر کے دوبارہ کھولیں، پھر کوشش کریں۔",
+	"Couldn't start printing. Check that a printer is set up, then try again.":
+		"چھپائی شروع نہیں ہو سکی۔ دیکھیں کہ پرنٹر لگا ہوا ہے، پھر دوبارہ کوشش کریں۔",
+	"Couldn't rename this file. Close it in other apps, then try again.":
+		"اس فائل کا نام نہیں بدلا جا سکا۔ اسے دوسری ایپس میں بند کریں، پھر کوشش کریں۔",
+	"Couldn't open that file. Try choosing it again.":
+		"وہ فائل نہیں کھل سکی۔ اسے دوبارہ منتخب کریں۔",
+	"Couldn't show your files. Please try again.":
+		"آپ کی فائلیں نہیں دکھائی جا سکیں۔ دوبارہ کوشش کریں۔",
+	"Couldn't show your folders. Please try again.":
+		"آپ کے فولڈر نہیں دکھائے جا سکے۔ دوبارہ کوشش کریں۔",
+	"That picture couldn't be read. Try a JPEG or PNG picture.":
+		"وہ تصویر نہیں پڑھی جا سکی۔ JPEG یا PNG تصویر آزمائیں۔",
+	"Couldn't copy. Please try again.": "کاپی نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
+	"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"“{name}” نہیں پڑھی جا سکی۔ اگر یہ USB ڈرائیو یا نیٹ ورک فولڈر پر ہے تو دیکھیں کہ وہ جڑا ہوا ہے، پھر کوشش کریں۔",
+	"This file could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"یہ فائل نہیں پڑھی جا سکی۔ اگر یہ USB ڈرائیو یا نیٹ ورک فولڈر پر ہے تو دیکھیں کہ وہ جڑا ہوا ہے، پھر کوشش کریں۔",
+	"“{name}” could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"“{name}” نہیں پڑھی جا سکی۔ اگر یہ ای میل یا آن لائن ڈرائیو میں ہے تو پہلے اسے اس آلے پر ڈاؤن لوڈ کریں، پھر کھولیں۔",
+	"This file could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"یہ فائل نہیں پڑھی جا سکی۔ اگر یہ ای میل یا آن لائن ڈرائیو میں ہے تو پہلے اسے اس آلے پر ڈاؤن لوڈ کریں، پھر کھولیں۔",
+	"“{name}” has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"“{name}” خالی ہے۔ اسے دوبارہ ڈاؤن لوڈ کریں، یا بھیجنے والے سے دوبارہ بھیجنے کو کہیں۔",
+	"This file has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"یہ فائل خالی ہے۔ اسے دوبارہ ڈاؤن لوڈ کریں، یا بھیجنے والے سے دوبارہ بھیجنے کو کہیں۔",
+	"Paperwren can't open this kind of file":
+		"Paperwren اس قسم کی فائل نہیں کھول سکتا",
+	"“{name}” is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"“{name}” پاس ورڈ سے نہیں بلکہ کچھ لوگوں یا دفتری اکاؤنٹ کے لیے مقفل ہے، اس لیے Paperwren اسے نہیں کھول سکتا۔ بھیجنے والے سے بغیر قفل کی نقل مانگیں۔",
+	"This file is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"یہ فائل پاس ورڈ سے نہیں بلکہ کچھ لوگوں یا دفتری اکاؤنٹ کے لیے مقفل ہے، اس لیے Paperwren اسے نہیں کھول سکتا۔ بھیجنے والے سے بغیر قفل کی نقل مانگیں۔",
+	"Paperwren can't reach this file any more":
+		"Paperwren اب اس فائل تک نہیں پہنچ سکتا",
+	"“{name}” has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"“{name}” کی جگہ یا نام بدل گیا ہے، یا اسے حذف کر دیا گیا ہے۔ اگر آپ جانتے ہیں کہ وہ اب کہاں ہے تو اسے وہاں سے منتخب کریں۔",
+	"This file has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"اس فائل کی جگہ یا نام بدل گیا ہے، یا اسے حذف کر دیا گیا ہے۔ اگر آپ جانتے ہیں کہ وہ اب کہاں ہے تو اسے وہاں سے منتخب کریں۔",
+	"Choose the file again": "فائل دوبارہ منتخب کریں",
+	"Not found · tap to choose it again":
+		"نہیں ملی · دوبارہ منتخب کرنے کے لیے ٹیپ کریں",
+	"Not found · click to choose it again":
+		"نہیں ملی · دوبارہ منتخب کرنے کے لیے کلک کریں",
+	"This PDF has no contents list": "اس PDF میں فہرستِ مضامین نہیں ہے",
+	"Delete saved signatures": "محفوظ دستخط حذف کریں",
+	"Delete saved stamps": "محفوظ مہریں حذف کریں",
+	"Signatures deleted": "دستخط حذف ہو گئے",
+	"Stamps deleted": "مہریں حذف ہو گئیں",
+	"Signature deleted": "دستخط حذف ہو گیا",
+	"Initials deleted": "مخففات حذف ہو گئے",
+	"Stamp deleted": "مہر حذف ہو گئی",
+	"Delete {name}": "{name} حذف کریں",
+	"{n} signatures are saved, the most there can be. Delete one in the list to save another.":
+		"{n} دستخط محفوظ ہیں، اس سے زیادہ نہیں ہو سکتے۔ نیا محفوظ کرنے کے لیے فہرست سے ایک حذف کریں۔",
+	"{n} initials are saved, the most there can be. Delete one in the list to save another.":
+		"{n} مخففات محفوظ ہیں، اس سے زیادہ نہیں ہو سکتے۔ نیا محفوظ کرنے کے لیے فہرست سے ایک حذف کریں۔",
+	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
+		"{n} مہریں محفوظ ہیں، اس سے زیادہ نہیں ہو سکتیں۔ نئی محفوظ کرنے کے لیے فہرست سے ایک حذف کریں۔",
+	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
+		"Paperwren آپ کی کھولی ہوئی فائلوں کی اپنی نقل رکھتا ہے تاکہ انہیں بعد میں دوبارہ کھول سکے۔ نقلیں حذف کرنے سے جگہ خالی ہوتی ہے اور آپ کی اپنی فائلیں ویسی ہی رہتی ہیں۔ ہو سکتا ہے کچھ فائلیں دوبارہ منتخب کرنی پڑیں۔",
+	"Keep full quality": "پورا معیار برقرار رکھیں",
+	"Couldn't check for updates. See that you're online, then try again.":
+		"اپ ڈیٹس نہیں دیکھی جا سکیں۔ دیکھیں کہ انٹرنیٹ چل رہا ہے، پھر کوشش کریں۔",
+	"Couldn't install the update. Try again later from Settings.":
+		"اپ ڈیٹ انسٹال نہیں ہو سکی۔ بعد میں ترتیبات سے دوبارہ کوشش کریں۔",
+	"Couldn't save that change on this device":
+		"وہ تبدیلی اس آلے پر محفوظ نہیں ہو سکی",
+	"Couldn't open this note. Tap it again to try once more.":
+		"یہ نوٹ نہیں کھل سکا۔ دوبارہ کوشش کے لیے اسے پھر ٹیپ کریں۔",
+	"Couldn't read this aloud. This device may have no voice for its language: you can add one in the device's settings.":
+		"یہ پڑھ کر نہیں سنایا جا سکا۔ ہو سکتا ہے اس آلے میں اس زبان کی آواز نہ ہو: آپ آلے کی ترتیبات میں شامل کر سکتے ہیں۔",
+	"Something went wrong with this photo. Take it again, or choose another.":
+		"اس تصویر میں کچھ گڑبڑ ہوئی۔ دوبارہ تصویر لیں، یا کوئی اور منتخب کریں۔",
+	"This photo couldn't be opened. Take it again, or choose another.":
+		"یہ تصویر نہیں کھل سکی۔ دوبارہ تصویر لیں، یا کوئی اور منتخب کریں۔",
+	"Couldn't mark those words. Select them again, then pick a colour.":
+		"ان الفاظ پر نشان نہیں لگ سکا۔ انہیں دوبارہ منتخب کریں، پھر رنگ چنیں۔",
+	"Only the letters A to Z, numbers and common signs work here.":
+		"یہاں صرف A سے Z تک کے حروف، ہندسے اور عام علامتیں چلتی ہیں۔",
+	"For books, text and Reading view. PDFs keep their own.":
+		"کتابوں، متن اور مطالعہ منظر کے لیے۔ PDF اپنا فونٹ رکھتی ہے۔",
+	"Remove hidden details": "پوشیدہ تفصیلات ہٹائیں",
+	"Save a copy without names, places and dates":
+		"ناموں، جگہوں اور تاریخوں کے بغیر نقل محفوظ کریں",
+	"Whoever gets this file can also read this in it:":
+		"جسے یہ فائل ملے وہ اس میں یہ بھی پڑھ سکتا ہے:",
+	"The copy won't have any of it. Your own file stays as it is.":
+		"نقل میں اس میں سے کچھ نہیں ہوگا۔ آپ کی اپنی فائل ویسی ہی رہے گی۔",
+	"No hidden details were found in this file.":
+		"اس فائل میں کوئی پوشیدہ تفصیل نہیں ملی۔",
+	"Not in the copy: {list}": "نقل میں نہیں: {list}",
+	"Still in the copy: {list}": "نقل میں اب بھی ہے: {list}",
+	"Still in it: {list}": "اس میں اب بھی ہے: {list}",
+	"no details": "بغیر تفصیلات",
+	"Details inside its pictures": "اس کی تصویروں کے اندر کی تفصیلات",
+	"Other details": "دیگر تفصیلات",
+	"Comments and marked changes, with the names on them":
+		"تبصرے اور نشان زدہ تبدیلیاں، ان پر لکھے ناموں سمیت",
+	"Files kept inside it": "اس کے اندر رکھی فائلیں",
+	"Details in a picture that couldn't be read":
+		"ایک تصویر کی تفصیلات جو پڑھی نہیں جا سکی",
+	"This file has a digital signature, and any change would break it. So no copy was made.":
+		"اس فائل پر ڈیجیٹل دستخط ہے، اور کوئی بھی تبدیلی اسے توڑ دے گی۔ اس لیے نقل نہیں بنائی گئی۔",
+	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":
+		"یہ فائل پاس ورڈ سے مقفل ہے۔ پہلے بغیر پاس ورڈ کی نقل محفوظ کریں، پھر اس نقل کے ساتھ کوشش کریں۔",
+	"Paperwren can't read the hidden details of this file, so no copy was made.":
+		"Paperwren اس فائل کی پوشیدہ تفصیلات نہیں پڑھ سکتا، اس لیے نقل نہیں بنائی گئی۔",
 };

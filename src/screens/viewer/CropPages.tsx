@@ -330,7 +330,10 @@ export function CropPages({
 				onSaved(saved);
 			}
 		} catch {
-			if (alive.current) toast(t("Couldn't save a copy"));
+			if (alive.current)
+				toast(
+					t("Couldn't save a copy. Try another folder, or free some space."),
+				);
 		} finally {
 			savingRef.current = false;
 			if (alive.current) setSaving(false);

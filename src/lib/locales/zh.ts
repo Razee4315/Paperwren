@@ -39,20 +39,16 @@ export const zh: Table = {
 	Diagram: "图示",
 	"Embedded object": "嵌入对象",
 	Image: "图片",
-	"Couldn't open the file picker": "无法打开文件选择器",
 	"File not found": "找不到文件",
-	"Access expired": "访问权限已过期",
 	"Couldn't read the file": "无法读取文件",
 	"Empty file": "空文件",
 	"File is damaged": "文件已损坏",
-	"Unsupported file": "不支持的文件",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"Paperwren 可打开 PDF、Word、Excel、PowerPoint、OpenDocument、RTF、EPUB、CSV、Markdown、文本文件、漫画、图片和源代码。",
 	"Can't unlock this file": "无法解锁此文件",
 	"Couldn't show this file": "无法显示此文件",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"“{name}”包含 Paperwren 无法绘制的内容。文件本身未被改动。",
-	"Locate file": "查找文件",
 	"This is a large file": "这是一个大文件",
 	"Open anyway": "仍然打开",
 	"“{name}” is {size}. It may take a while to open, and a file this size can be more than this device has room for.":
@@ -64,10 +60,8 @@ export const zh: Table = {
 	"Good evening": "晚上好",
 	"Page {n}": "第 {n} 页",
 	"Slide {n}": "第 {n} 张幻灯片",
-	"Couldn't open the folder picker": "无法打开文件夹选择器",
 	Pinned: "已置顶",
 	"{n}% read": "已读 {n}%",
-	"Unavailable · tap to locate": "不可用 · 点按以查找",
 	"More actions for {name}": "{name} 的更多操作",
 	"Where to look": "查看位置",
 	Recent: "最近",
@@ -88,7 +82,6 @@ export const zh: Table = {
 	"Pinned to the top": "已置顶",
 	Unpin: "取消置顶",
 	"Pin to top": "置顶",
-	"Couldn't share this file": "无法分享此文件",
 	"Save a copy": "保存副本",
 	"No other app can open this file": "没有其他应用可以打开此文件",
 	"Open in another app": "用其他应用打开",
@@ -158,8 +151,6 @@ export const zh: Table = {
 	"Copy email address": "复制邮箱地址",
 	"Open-source licenses": "开源许可",
 	"Delete stored copies?": "删除已存储的副本？",
-	"Files you open are kept as private copies so they can be reopened after the app is closed. Deleting them frees space; those recents will ask you to locate the file again.":
-		"你打开的文件会保留为私有副本，以便关闭应用后可以重新打开。删除它们可释放空间；这些最近记录会要求你重新查找文件。",
 	"Stored copies deleted": "已删除存储的副本",
 	"Page {page} of {pages}. Go to page": "第 {page} 页，共 {pages} 页。前往页面",
 	"Go to page": "前往页面",
@@ -186,12 +177,10 @@ export const zh: Table = {
 	Size: "大小",
 	Unknown: "未知",
 	Location: "位置",
-	"Couldn't prepare this file for printing": "无法准备打印此文件",
 	"Text size": "文字大小",
 	"Reset text size": "重置文字大小",
 	Rotate: "旋转",
 	Pages: "页面",
-	"This PDF has no outline": "此 PDF 没有目录",
 	Contents: "目录",
 	"Preparing {n} pages for printing…": "正在准备打印 {n} 页…",
 	"Switch between fit width and whole page": "在适合宽度和整页之间切换",
@@ -224,7 +213,6 @@ export const zh: Table = {
 		"文件已损坏或不是有效的电子表格。",
 	"This workbook has no sheets.": "此工作簿没有工作表。",
 	Copied: "已复制",
-	"Couldn't copy": "无法复制",
 	"Copied {rows} × {cols} cells": "已复制 {rows} × {cols} 个单元格",
 	"Select row {n}": "选择第 {n} 行",
 	"Select column {letter}": "选择 {letter} 列",
@@ -341,8 +329,6 @@ export const zh: Table = {
 	Cut: "剪切",
 	Paste: "粘贴",
 	Minimize: "最小化",
-	"Couldn't start printing": "无法开始打印",
-	"Couldn't open that file": "无法打开该文件",
 	"Go to slide": "前往幻灯片",
 	"Slide number, 1 to {pages}": "幻灯片编号，1 到 {pages}",
 	"Slide {page} of {pages}. Go to slide":
@@ -369,8 +355,6 @@ export const zh: Table = {
 	"As written": "保持原样",
 	Serif: "衬线",
 	"Sans serif": "无衬线",
-	"Signatures forgotten": "已删除签名",
-	"Forget kept signatures": "删除已保存的签名",
 	"{n} signatures and initials, kept only on this device":
 		"{n} 个签名和缩写，仅保存在此设备上",
 	Tools: "工具",
@@ -442,8 +426,6 @@ export const zh: Table = {
 	"This PDF has no password to remove.": "此 PDF 没有可移除的密码。",
 	"Turn left": "向左旋转",
 	"Turn right": "向右旋转",
-	"Use Latin letters: a PDF's standard fonts have no others.":
-		"请使用拉丁字母：PDF 的标准字体不含其他文字。",
 	Where: "位置",
 	"Working…": "处理中…",
 	locked: "已加密",
@@ -466,7 +448,6 @@ export const zh: Table = {
 	"Black ink": "黑色墨水",
 	"Blue ink": "蓝色墨水",
 	Clear: "清除",
-	"Couldn't save a copy": "无法保存副本",
 	Cross: "叉号",
 	Date: "日期",
 	Discard: "放弃",
@@ -490,8 +471,6 @@ export const zh: Table = {
 	"No signature was found in that picture": "在这张图片中没有找到签名",
 	"Your stamp": "你的图章",
 	"New stamp": "新图章",
-	"Forget kept stamps": "删除已保存的图章",
-	"Stamps forgotten": "已删除图章",
 	"Kept only on this device": "仅保存在此设备上",
 	Make: "制作",
 	"Stamp text": "图章文字",
@@ -516,7 +495,6 @@ export const zh: Table = {
 	"Saving…": "正在保存…",
 	"Sign here": "在此签名",
 	Signature: "签名",
-	"That picture couldn't be read": "无法读取该图片",
 	"This PDF's password is needed to save a copy":
 		"需要此 PDF 的密码才能保存副本",
 	Tick: "勾号",
@@ -543,7 +521,6 @@ export const zh: Table = {
 	"That name can't be used": "无法使用该名称",
 	"Another file in that folder already has this name": "该文件夹中已有同名文件",
 	"The file is no longer where it was": "文件已不在原位置",
-	"Couldn't rename this file": "无法重命名此文件",
 	"This file was changed by another app": "此文件已被其他应用更改",
 	Reload: "重新载入",
 	"Keep showing this version": "继续显示此版本",
@@ -637,7 +614,6 @@ export const zh: Table = {
 	"Reading speed {n}×": "朗读速度 {n}×",
 	"Reading speed": "朗读速度",
 	"Stop reading": "停止朗读",
-	"Couldn't read this aloud": "无法朗读此内容",
 	"Scroll by itself": "自动滚动",
 	Slower: "更慢",
 	Faster: "更快",
@@ -674,7 +650,6 @@ export const zh: Table = {
 	"Save page as picture": "将页面保存为图片",
 	"Save this picture": "保存这张图片",
 	"Page {n}, as a picture of its own": "第 {n} 页，单独保存为图片",
-	"Couldn't save the picture": "无法保存图片",
 	"Open documents": "打开的文档",
 	"Close {name}": "关闭 {name}",
 	"Open another file": "打开其他文件",
@@ -691,14 +666,12 @@ export const zh: Table = {
 	"Downloading the update: {percent}%": "正在下载更新：{percent}%",
 	"A new version of Paperwren is ready to install.":
 		"Paperwren 新版本已可安装。",
-	"Couldn't install the update": "无法安装更新",
 	"Check for updates automatically": "自动检查更新",
 	"When it starts, Paperwren asks GitHub for a new version.":
 		"启动时，Paperwren 会向 GitHub 查询新版本。",
 	"Check for updates": "检查更新",
 	"Checking for updates": "正在检查更新",
 	"You have the latest version": "已是最新版本",
-	"Couldn't check for updates": "无法检查更新",
 	"Paperwren goes online only to check for updates, and only if you allow it. It has no ads, no accounts and no analytics, and it asks for no permissions.":
 		"Paperwren 仅在你允许时联网检查更新。没有广告、没有账户、没有分析，也不请求任何权限。",
 	"Paperwren had to restart": "Paperwren 已重新启动",
@@ -824,8 +797,6 @@ export const zh: Table = {
 		"四角交叉了。请把它们移回页面的形状。",
 	"Pick the look you like. Turn the page if it is on its side.":
 		"选择你喜欢的效果。如果页面是横着的，请旋转它。",
-	"This photo couldn't be opened.": "无法打开这张照片。",
-	"Something went wrong with this photo.": "这张照片处理出错了。",
 	"Mark up": "标注",
 	"Write on a PDF, highlight words, add notes":
 		"在 PDF 上书写、高亮文字、添加注释",
@@ -855,9 +826,7 @@ export const zh: Table = {
 	"Tap the page where the note belongs.": "轻点页面上要放置注释的位置。",
 	"Tap or drag over a mark to remove it.": "轻点或拖过标记即可将其移除。",
 	Notes: "笔记",
-	"Couldn't open this note": "无法打开此笔记",
 	"This isn't a Paperwren notes backup": "这不是 Paperwren 笔记备份",
-	"Couldn't read this file": "无法读取此文件",
 	"Search your notes": "搜索你的笔记",
 	"Nothing here yet": "这里还没有内容",
 	"Type or write by hand. Notes stay on this device and save themselves.":
@@ -933,7 +902,6 @@ export const zh: Table = {
 	"Everything measured on this page will use this scale.":
 		"此页面上测量的所有内容都将使用这个比例。",
 	Show: "显示",
-	"Couldn't mark that selection": "无法标记所选内容",
 	"Kept on this device. Find it under Highlights.":
 		"保存在此设备上。可在“高亮”中找到。",
 	"Mark removed": "已移除标记",
@@ -1096,7 +1064,6 @@ export const zh: Table = {
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"此手机的网页引擎版本过旧。请更新 Android System WebView（华为手机请更新华为 WebView），然后重试。",
 	"File in use": "文件正在使用",
-	"Unavailable · click to locate": "不可用 · 点击以查找",
 	"Nothing to crop on these pages": "这些页面没有可裁剪的边距",
 	"Crop by hand": "手动裁剪",
 	"Crop pages": "裁剪页面",
@@ -1144,7 +1111,6 @@ export const zh: Table = {
 	"Even as pictures, the smallest this PDF can be is {size}, so no copy was made.":
 		"即使变成图片，此 PDF 最小也有 {size}，因此没有生成副本。",
 	"Or keep every picture as it is": "或保持每张图片不变",
-	"Keep quality (lossless)": "保持质量（无损）",
 	"No picture is changed: only what nothing uses is taken out, and the rest is packed tighter.":
 		"图片不会有任何改变：只移除未被使用的内容，其余部分打包得更紧凑。",
 	"No picture was changed.": "没有任何图片被改动。",
@@ -1276,7 +1242,6 @@ export const zh: Table = {
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
 		"此 PDF 限制阅读者的某些操作，例如复制。副本将没有这些限制。",
 	"Couldn't delete this note": "无法删除此笔记",
-	"Couldn't change saved data": "无法更改已保存的数据",
 	"A print job is already in progress": "已有打印任务正在进行",
 	"No results. Try different words or turn off search options.":
 		"没有结果。请尝试其他词语或关闭搜索选项。",
@@ -1285,10 +1250,6 @@ export const zh: Table = {
 	"Hide highlights": "隐藏高亮",
 	"Show highlights": "显示高亮",
 	"Page {n}, read": "第 {n} 页，已读取",
-	"“{name}” has been moved or deleted. Choose it again to update this recent.":
-		"“{name}”已被移动或删除。请重新选择它以更新这条记录。",
-	"This file has been moved or deleted. Choose it again to update this recent.":
-		"此文件已被移动或删除。请重新选择它以更新这条记录。",
 	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
 		"Paperwren 已无法访问“{name}”。请重新选择它以恢复访问。",
 	"Paperwren no longer has access to this file. Choose it again to restore access.":
@@ -1297,22 +1258,10 @@ export const zh: Table = {
 		"“{name}”已在另一个不允许共享的应用中打开。请在那里关闭它，然后重试。",
 	"This file is open in another app that won't share it. Close it there, then try again.":
 		"此文件已在另一个不允许共享的应用中打开。请在那里关闭它，然后重试。",
-	"“{name}” could not be read.": "无法读取“{name}”。",
-	"This file could not be read.": "无法读取此文件。",
-	"“{name}” could not be read. The app that provided it may be unavailable.":
-		"无法读取“{name}”。提供它的应用可能不可用。",
-	"This file could not be read. The app that provided it may be unavailable.":
-		"无法读取此文件。提供它的应用可能不可用。",
-	"“{name}” contains no data.": "“{name}”不包含任何数据。",
-	"This file contains no data.": "此文件不包含任何数据。",
 	"“{name}” looks damaged or incomplete. Try downloading it again.":
 		"“{name}”似乎已损坏或不完整。请尝试重新下载。",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"此文件似乎已损坏或不完整。请尝试重新下载。",
-	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"“{name}”的保护方式 Paperwren 无法打开（证书或权限管理，而非密码）。",
-	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"此文件的保护方式 Paperwren 无法打开（证书或权限管理，而非密码）。",
 	"No bookmarks yet. Add one from the menu, or with {key}.":
 		"还没有书签。可从菜单或按 {key} 添加。",
 	"Show bars": "显示工具栏",
@@ -1373,16 +1322,6 @@ export const zh: Table = {
 	"Signature {n}": "签名 {n}",
 	"Initials {n}": "姓名缩写 {n}",
 	"Stamp {n}": "图章 {n}",
-	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
-		"已保存 {n} 个签名，已达上限。请从列表中删除一个以保存新的签名。",
-	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
-		"已保存 {n} 个姓名缩写，已达上限。请从列表中删除一个以保存新的。",
-	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
-		"已保存 {n} 个图章，已达上限。请从列表中删除一个以保存新的图章。",
-	"Signature forgotten": "已删除签名",
-	"Initials forgotten": "已删除姓名缩写",
-	"Stamp forgotten": "已删除图章",
-	"Forget {name}": "删除 {name}",
 	"Search your signatures": "搜索你的签名",
 	"Search your initials": "搜索你的姓名缩写",
 	"Search your stamps": "搜索你的图章",
@@ -1506,4 +1445,110 @@ export const zh: Table = {
 	"Drag it into place, or tap where it should go.":
 		"拖到合适的位置，或点按要放的地方。",
 	"Drag to move, pull the corner to resize.": "拖动可移动，拖角可缩放。",
+	"Couldn't save a copy. Try another folder, or free some space.":
+		"无法保存副本。请换一个文件夹，或腾出一些空间。",
+	"Couldn't save the picture. Try another folder, or free some space.":
+		"无法保存图片。请换一个文件夹，或腾出一些空间。",
+	"Couldn't share this file. Save a copy and send that instead.":
+		"无法分享此文件。请保存一份副本，然后发送副本。",
+	"Couldn't get this file ready to print. Close it, open it again, then try once more.":
+		"无法准备打印此文件。请关闭并重新打开，然后再试一次。",
+	"Couldn't start printing. Check that a printer is set up, then try again.":
+		"无法开始打印。请确认已设置打印机，然后重试。",
+	"Couldn't rename this file. Close it in other apps, then try again.":
+		"无法重命名此文件。请在其他应用中关闭它，然后重试。",
+	"Couldn't open that file. Try choosing it again.":
+		"无法打开该文件。请重新选择一次。",
+	"Couldn't show your files. Please try again.": "无法显示你的文件。请重试。",
+	"Couldn't show your folders. Please try again.":
+		"无法显示你的文件夹。请重试。",
+	"That picture couldn't be read. Try a JPEG or PNG picture.":
+		"无法读取该图片。请换一张 JPEG 或 PNG 图片。",
+	"Couldn't copy. Please try again.": "无法复制。请重试。",
+	"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"无法读取“{name}”。如果它在 U 盘或网络文件夹中，请确认已连接，然后重试。",
+	"This file could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"无法读取此文件。如果它在 U 盘或网络文件夹中，请确认已连接，然后重试。",
+	"“{name}” could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"无法读取“{name}”。如果它在邮件或网盘中，请先下载到本设备，再打开。",
+	"This file could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"无法读取此文件。如果它在邮件或网盘中，请先下载到本设备，再打开。",
+	"“{name}” has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"“{name}”里没有内容。请重新下载，或请发送者再发一次。",
+	"This file has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"此文件里没有内容。请重新下载，或请发送者再发一次。",
+	"Paperwren can't open this kind of file": "Paperwren 无法打开这类文件",
+	"“{name}” is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"“{name}”只限特定的人或工作账号打开，而不是用密码锁定，因此 Paperwren 无法打开。请向发送者索要一份没有此限制的副本。",
+	"This file is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"此文件只限特定的人或工作账号打开，而不是用密码锁定，因此 Paperwren 无法打开。请向发送者索要一份没有此限制的副本。",
+	"Paperwren can't reach this file any more": "Paperwren 无法再访问此文件",
+	"“{name}” has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"“{name}”已被移动、重命名或删除。如果你知道它现在在哪里，请到那里选择它。",
+	"This file has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"此文件已被移动、重命名或删除。如果你知道它现在在哪里，请到那里选择它。",
+	"Choose the file again": "重新选择文件",
+	"Not found · tap to choose it again": "未找到 · 点按重新选择",
+	"Not found · click to choose it again": "未找到 · 点击重新选择",
+	"This PDF has no contents list": "此 PDF 没有目录",
+	"Delete saved signatures": "删除已保存的签名",
+	"Delete saved stamps": "删除已保存的印章",
+	"Signatures deleted": "签名已删除",
+	"Stamps deleted": "印章已删除",
+	"Signature deleted": "已删除该签名",
+	"Initials deleted": "已删除该缩写",
+	"Stamp deleted": "已删除该印章",
+	"Delete {name}": "删除 {name}",
+	"{n} signatures are saved, the most there can be. Delete one in the list to save another.":
+		"已保存 {n} 个签名，达到上限。请从列表中删除一个，再保存新的。",
+	"{n} initials are saved, the most there can be. Delete one in the list to save another.":
+		"已保存 {n} 个缩写，达到上限。请从列表中删除一个，再保存新的。",
+	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
+		"已保存 {n} 个印章，达到上限。请从列表中删除一个，再保存新的。",
+	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
+		"Paperwren 会为你打开的文件保留自己的副本，以便以后再次打开。删除这些副本可以腾出空间，不会动你自己的文件。有些文件可能需要重新选择。",
+	"Keep full quality": "保持完整质量",
+	"Couldn't check for updates. See that you're online, then try again.":
+		"无法检查更新。请确认已联网，然后重试。",
+	"Couldn't install the update. Try again later from Settings.":
+		"无法安装更新。请稍后在“设置”中重试。",
+	"Couldn't save that change on this device": "无法在此设备上保存这项更改",
+	"Couldn't open this note. Tap it again to try once more.":
+		"无法打开此笔记。请再点一次重试。",
+	"Couldn't read this aloud. This device may have no voice for its language: you can add one in the device's settings.":
+		"无法朗读。本设备可能没有这种语言的语音，你可以在设备设置中添加。",
+	"Something went wrong with this photo. Take it again, or choose another.":
+		"这张照片出了点问题。请重新拍摄，或选择另一张。",
+	"This photo couldn't be opened. Take it again, or choose another.":
+		"无法打开这张照片。请重新拍摄，或选择另一张。",
+	"Couldn't mark those words. Select them again, then pick a colour.":
+		"无法标记这些文字。请重新选中，再选一种颜色。",
+	"Only the letters A to Z, numbers and common signs work here.":
+		"这里只能使用字母 A 到 Z、数字和常用符号。",
+	"For books, text and Reading view. PDFs keep their own.":
+		"用于图书、文本和阅读视图。PDF 保持自己的字体。",
+	"Remove hidden details": "移除隐藏信息",
+	"Save a copy without names, places and dates":
+		"保存一份不含姓名、地点和日期的副本",
+	"Whoever gets this file can also read this in it:":
+		"拿到此文件的人还能从中看到：",
+	"The copy won't have any of it. Your own file stays as it is.":
+		"副本中不会有这些内容。你自己的文件保持不变。",
+	"No hidden details were found in this file.": "此文件中没有发现隐藏信息。",
+	"Not in the copy: {list}": "副本中已没有：{list}",
+	"Still in the copy: {list}": "副本中仍有：{list}",
+	"Still in it: {list}": "其中仍有：{list}",
+	"no details": "无隐藏信息",
+	"Details inside its pictures": "其中图片里的信息",
+	"Other details": "其他信息",
+	"Comments and marked changes, with the names on them":
+		"批注和修订，以及上面的姓名",
+	"Files kept inside it": "其中附带的文件",
+	"Details in a picture that couldn't be read": "一张无法读取的图片中的信息",
+	"This file has a digital signature, and any change would break it. So no copy was made.":
+		"此文件带有数字签名，任何改动都会使签名失效，因此没有生成副本。",
+	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":
+		"此文件用密码锁定。请先保存一份没有密码的副本，再用该副本重试。",
+	"Paperwren can't read the hidden details of this file, so no copy was made.":
+		"Paperwren 无法读取此文件的隐藏信息，因此没有生成副本。",
 };

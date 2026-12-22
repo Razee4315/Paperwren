@@ -5,12 +5,12 @@ import { MAX_KEPT } from "../signatures";
 describe("words for kept signatures", () => {
 	it("says a full kind is full and how to make room", () => {
 		expect(fullWords("signature")).toBe(
-			`${MAX_KEPT} signatures are kept, the most there can be. Forget one in the list to keep another.`,
+			`${MAX_KEPT} signatures are saved, the most there can be. Delete one in the list to save another.`,
 		);
 		expect(fullWords("initials")).toContain(`${MAX_KEPT} initials are kept`);
 		expect(fullWords("stamp")).toContain(`${MAX_KEPT} stamps are kept`);
 		for (const kind of ["signature", "initials", "stamp"] as const)
-			expect(fullWords(kind)).toContain("Forget one in the list");
+			expect(fullWords(kind)).toContain("Delete one in the list");
 	});
 
 	it("labels each by its name, or by its kind and place", () => {
