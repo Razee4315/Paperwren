@@ -1556,6 +1556,8 @@ export const ur: Table = {
 		"اسے کھینچ کر جگہ پر رکھیں، یا جہاں چاہیے وہاں ٹیپ کریں۔",
 	"Drag to move, pull the corner to resize.":
 		"جگہ بدلنے کو کھینچیں، سائز کو کونا۔",
+	"A drawing here can't be shown.":
+		"یہاں ایک ڈرائنگ ہے جو دکھائی نہیں جا سکتی۔",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"نقل محفوظ نہیں ہو سکی۔ کوئی اور فولڈر آزمائیں، یا کچھ جگہ خالی کریں۔",
 	"Couldn't save the picture. Try another folder, or free some space.":

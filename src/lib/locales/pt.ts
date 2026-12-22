@@ -1579,6 +1579,8 @@ export const pt: Table = {
 		"Arraste até o lugar ou toque onde deve ficar.",
 	"Drag to move, pull the corner to resize.":
 		"Arraste para mover; o canto muda o tamanho.",
+	"A drawing here can't be shown.":
+		"Há aqui um desenho que não pode ser mostrado.",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"Não foi possível salvar uma cópia. Tente outra pasta ou libere espaço.",
 	"Couldn't save the picture. Try another folder, or free some space.":

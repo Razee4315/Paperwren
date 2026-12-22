@@ -1589,6 +1589,8 @@ export const fr: Table = {
 		"Faites-le glisser à sa place ou touchez l'endroit voulu.",
 	"Drag to move, pull the corner to resize.":
 		"Glissez pour déplacer, tirez le coin pour la taille.",
+	"A drawing here can't be shown.":
+		"Un dessin placé ici ne peut pas être affiché.",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"Impossible d'enregistrer une copie. Essayez un autre dossier ou libérez de l'espace.",
 	"Couldn't save the picture. Try another folder, or free some space.":

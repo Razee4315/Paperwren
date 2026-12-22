@@ -1601,6 +1601,7 @@ export const ar: Table = {
 	"Drag it into place, or tap where it should go.":
 		"اسحبه إلى مكانه، أو انقر حيث تريده.",
 	"Drag to move, pull the corner to resize.": "اسحب للنقل، والزاوية للحجم.",
+	"A drawing here can't be shown.": "يوجد هنا رسم لا يمكن عرضه.",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"تعذّر حفظ نسخة. جرّب مجلدًا آخر، أو أفرغ بعض المساحة.",
 	"Couldn't save the picture. Try another folder, or free some space.":

@@ -1561,6 +1561,7 @@ export const tr: Table = {
 		"Yerine sürükleyin veya olması gereken yere dokunun.",
 	"Drag to move, pull the corner to resize.":
 		"Taşımak için sürükleyin, boyut için köşeyi çekin.",
+	"A drawing here can't be shown.": "Buradaki bir çizim gösterilemiyor.",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"Kopya kaydedilemedi. Başka bir klasör deneyin veya biraz yer açın.",
 	"Couldn't save the picture. Try another folder, or free some space.":

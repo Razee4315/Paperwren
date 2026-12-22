@@ -1615,6 +1615,8 @@ export const ru: Table = {
 		"Перетащите на место или коснитесь нужного места.",
 	"Drag to move, pull the corner to resize.":
 		"Тяните, чтобы двигать; за угол, чтобы менять размер.",
+	"A drawing here can't be shown.":
+		"Здесь есть рисунок, который нельзя показать.",
 	"Couldn't save a copy. Try another folder, or free some space.":
 		"Не удалось сохранить копию. Выберите другую папку или освободите место.",
 	"Couldn't save the picture. Try another folder, or free some space.":
