@@ -112,6 +112,13 @@
 		display: none;
 	}
 }
+/* A computer's name stays on one line: its few letters are the name's,
+ * not the extension's. */
+@media (max-width: 374px) {
+	:global(html.desktop) .ext {
+		display: none;
+	}
+}
 /* A phone held upright has few letters to a line beside the buttons:
  * the name takes two, and the extension follows it while there is room. */
 @media (max-width: 480px) {
