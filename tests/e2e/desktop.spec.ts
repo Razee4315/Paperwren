@@ -1111,6 +1111,24 @@ test.describe("on a phone", () => {
 		).toBeCloseTo(before, 0);
 	});
 
+	test("small print in a Word file offers the reading view", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 375, height: 812 });
+		await boot(page);
+		await openFixture(page, "viewer-regressions/multipage.docx");
+		const offer = page.getByTestId("doc-reading-offer");
+		await expect(offer).toBeVisible({ timeout: 20_000 });
+		await offer.click();
+		await expect(page.getByTestId("doc-page")).toHaveCount(0);
+		await expect(offer).toHaveCount(0);
+		// The same button in the bar goes back.
+		const button = page.getByTestId("doc-reading-button");
+		await expect(button).toHaveAttribute("aria-pressed", "true");
+		await button.click();
+		await expect(page.getByTestId("doc-page")).toHaveText("1 / 3");
+	});
+
 	test("text can keep its long lines, and number them", async ({ page }) => {
 		await boot(page);
 		await openFixture(page, "sample.txt");
