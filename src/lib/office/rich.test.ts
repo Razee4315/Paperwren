@@ -212,6 +212,18 @@ describe("legacy PowerPoint (.ppt) as slides", () => {
 		);
 	});
 
+	it("hangs a bullet in the margin its text leaves for it", () => {
+		const body = parsePpt(lookup("sample.ppt")).slides[1].elements.find((e) =>
+			shapeText(e).includes("Churn down"),
+		);
+		if (body?.kind !== "shape" || !body.text) throw new Error("no body");
+		// 216 and 468 master units in; the bullet at 0 and at 288.
+		expect(body.text.paras.map((p) => [p.indent, p.hanging])).toEqual([
+			[36, -36],
+			[78, -30],
+		]);
+	});
+
 	it("says when a deck is locked", () => {
 		expect(() =>
 			parsePpt(lookup("legacy/Password_Protected-hello.ppt")),

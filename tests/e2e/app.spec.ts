@@ -876,9 +876,6 @@ test.describe("where the reader stopped (#139)", () => {
 		await boot(page);
 		await deliver(page, "content://files/4", longPdf(40), true);
 		await on(page, 1);
-		// The bars that come in with a document resize it first; a scroll
-		// inside that moment is not taken for the reader's.
-		await page.waitForTimeout(600);
 		await goTo(page, 25);
 		await on(page, 25);
 		await leave(page);
