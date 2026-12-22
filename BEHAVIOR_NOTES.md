@@ -1432,6 +1432,7 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Highlighting** takes whole words, except in scripts written without spaces.
 - **Mark up** opens at the reader's zoom and place.
 - **A form:** Enter goes to the next box. Ticking a box after typing keeps the page as close as it was.
+- **A kept signature in the list, before:** one taller than about a third of its width ran over its own name and bin. **Now:** it is made to fit over them. Initials and stamps use the same list.
 - **Typing in a field wider than the screen:** the field ends at the screen's edge while it is typed in. Before, the browser moved the page to show the cursor, and the field's label went off the screen.
 - **Comments** in a file with none, when the reader has marks of their own, shows the way to them.
 - **Visible change:** yes.

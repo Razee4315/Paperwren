@@ -1267,11 +1267,15 @@
 .keptPick:active {
 	transform: scale(0.98);
 }
-/* The picture on paper, as it goes on the page. */
+/* The picture on paper, as it goes on the page. Its row is the box's
+ * height: a tall signature is made smaller, not laid over its name. */
 .keptPicture {
 	display: grid;
 	place-items: center;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	height: 84px;
+	flex-shrink: 0;
+	overflow: hidden;
 	padding: 8px;
 	background: #fff;
 }

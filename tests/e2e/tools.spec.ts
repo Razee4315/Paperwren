@@ -2591,6 +2591,32 @@ test("kept signatures move to their own keys, each with its own name, and a fail
 	await expect(kept).toHaveCount(6);
 });
 
+test("a tall kept signature stands over its name, not on it", async ({
+	page,
+}) => {
+	await boot(page, {
+		signatures_v2: [{ id: "tall", w: 260, h: 520, name: "Bank", created: 1 }],
+	});
+	await page.evaluate(() => {
+		const canvas = document.createElement("canvas");
+		canvas.width = 260;
+		canvas.height = 520;
+		canvas.getContext("2d")?.fillRect(20, 20, 220, 480);
+		localStorage.setItem(
+			"paperwren.sig_tall",
+			JSON.stringify(canvas.toDataURL("image/png")),
+		);
+	});
+	await page.getByTestId("home-tool-sign").click();
+	await addFile(page, "features/form.pdf");
+	await page.getByTestId("fill-sign").getByTestId("fill-tool-sign").click();
+	const tile = page.getByTestId("signature-kept");
+	const picture = await tile.locator("img").boundingBox();
+	const name = await tile.locator("span[aria-hidden]").boundingBox();
+	if (!picture || !name) throw new Error("the tile is not on screen");
+	expect(picture.y + picture.height).toBeLessThanOrEqual(name.y);
+});
+
 test("a full list of signatures says how to make room, and the chooser can be searched", async ({
 	page,
 }) => {
