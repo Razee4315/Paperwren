@@ -2610,12 +2610,17 @@ test("a tall kept signature stands over its name, not on it", async ({
 	await page.getByTestId("fill-sign").getByTestId("fill-tool-sign").click();
 	const tiles = page.getByTestId("signature-kept");
 	await expect(tiles.locator("img")).toHaveCount(2);
-	for (const tile of await tiles.all()) {
-		const image = await tile.locator("img").boundingBox();
-		const name = await tile.locator("span[aria-hidden]").boundingBox();
-		if (!image || !name) throw new Error("the tile is not on screen");
-		expect(image.y + image.height).toBeLessThanOrEqual(name.y);
-	}
+	// Both measured at once: the sheet may still be sliding up.
+	const gaps = await tiles.evaluateAll((all) =>
+		all.map((tile) => {
+			const image = tile.querySelector("img")?.getBoundingClientRect();
+			const name = tile
+				.querySelector("span[aria-hidden]")
+				?.getBoundingClientRect();
+			return image && name ? name.top - image.bottom : -1;
+		}),
+	);
+	expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
 });
 
 test("a full list of signatures says how to make room, and the chooser can be searched", async ({
