@@ -938,3 +938,7 @@ ROWS += VIEWER_ROOM_ROWS
 # The three-slide welcome, and signing with fewer steps.
 from welcome_and_signing import RETIRED as WELCOME_RETIRED, ROWS as WELCOME_AND_SIGNING_ROWS
 ROWS = [row for row in ROWS if row[0] not in WELCOME_RETIRED] + WELCOME_AND_SIGNING_ROWS
+
+# Drawings in a Word document. Its row carries Turkish as a tenth column.
+from documents_right import ROWS as DOCUMENTS_RIGHT_ROWS
+ROWS += DOCUMENTS_RIGHT_ROWS

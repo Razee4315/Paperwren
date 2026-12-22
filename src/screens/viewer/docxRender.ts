@@ -1,7 +1,13 @@
 /**
- * docx-preview, with two things it gets wrong put right between its
- * reading of the file and its drawing of it.
+ * docx-preview, with what it gets wrong put right between its reading
+ * of the file and its drawing of it.
  *
+ * - What its reader drops (captions' numbers, controls in tables, moved
+ *   text) is rewritten in the file's XML first (lib/office/docxRepair.ts).
+ * - Text boxes, shapes, charts and diagrams, which it does not draw, are
+ *   boxes of their own (lib/office/docxShapes.ts).
+ * - A header or footer showed the page number the file was saved with on
+ *   every page; footnotes counted from 1 again on each.
  * - A table's indent (w:tblInd) is looked for under names Word never
  *   writes ("left", "start"; Word writes "w"), so it is lost. Forms
  *   often pull a wide table into the left margin; without the indent it
@@ -12,33 +18,78 @@
  *   none) shows as a small box around its text. Word gives it its
  *   default page, and so does this.
  */
+import { t } from "@/lib/i18n";
+import { PAGES_TOKEN, PAGE_TOKEN, W, repairXml } from "@/lib/office/docxRepair";
+import {
+	type Leaf,
+	type Shape,
+	type Theme,
+	diagramLeaves,
+	knowsPages,
+	markShapes,
+	shapeMark,
+} from "@/lib/office/docxShapes";
 import { emfPicture } from "@/lib/office/emf";
+import type { Chart } from "@/lib/pptx/chart";
+import { listNumber } from "@/lib/pptx/numbering";
 import { validateZip } from "@/lib/safeZip";
 import type { Options } from "docx-preview";
 
-const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const SAFE_HREF = /^(?:https?:|mailto:|tel:|#)/i;
 const WRAPPER_PREFIX = /^\.docx-wrapper(?=$|[\s>.:[])/;
 const FORBIDDEN_DOCX_ELEMENTS =
-	"iframe, frame, object, embed, script, meta, base, form, input, textarea, select, button, link, audio, video, source, track, svg, math, area, map";
+	"iframe, frame, object, embed, script, meta, base, form, input, textarea, select, button, link, audio, video, source, track, svg, area, map";
+/** The parts of a formula docx-preview draws. One with anything else in
+ * it is not from there, and goes. */
+const MATH = "http://www.w3.org/1998/Math/MathML";
+const MATH_PARTS = new Set(
+	"math mfrac mrow mtable mtr mtd msup msub msubsup munder mover munderover msqrt mroot mn mo ms".split(
+		" ",
+	),
+);
 const MAX_CSS_DEPTH = 16;
 
 interface Parsed {
 	type?: string;
+	className?: string;
 	cssStyle?: Record<string, string>;
 	children?: Parsed[];
+	id?: string;
+	text?: string;
+	src?: string;
+	verticalAlign?: string;
+	/** A mark left by docxShapes.ts, on a parsed VML element. */
+	cssStyleText?: string;
+	sectionProps?: PageProps;
 }
 
 interface PageProps {
+	pageNumber?: { start?: number; format?: string };
 	pageSize?: { width?: string; height?: string; orientation?: string };
 	pageMargins?: Record<string, string | undefined>;
 }
 
+/** One part of the file: the body, a header, its notes. */
+interface Part {
+	body?: Parsed;
+	rootElement?: Parsed;
+	notes?: Parsed[];
+	rels?: Array<{ id: string; type: string; target: string }>;
+	path?: string;
+	_xmlDocument?: Document;
+	parseXml?: (root: Element) => void;
+}
+
 interface ParsedDocument {
-	documentPart?: {
-		body?: Parsed & { props?: PageProps };
-		_xmlDocument?: Document;
+	documentPart?: Part & { body?: Parsed & { props?: PageProps } };
+	parts?: Part[];
+	themePart?: { theme?: { colorScheme?: { colors?: Theme } } };
+	numberingPart?: Part & {
+		domNumberings?: Array<{ id: string; level: number; format?: string }>;
 	};
+	_parser?: { parseBodyElements(el: Element): Parsed[] };
+	_package?: { load(path: string): Promise<string | null> };
+	getPathById?: (part: Part, id: string) => string | null;
 	blobToURL?: (blob: Blob | null, path?: string) => unknown;
 }
 
@@ -86,7 +137,9 @@ const LETTER = /-(US|CA|MX|PH|CL|CO|VE|GT|CR|PA|DO|PR|SV|NI|HN|BO)$/i;
 
 /** Word's own page for a document that names none: Letter or A4, as
  * the reader's region prints, with inch margins. In points. */
-export function defaultPage(locale: string): Required<PageProps> {
+export function defaultPage(
+	locale: string,
+): Required<Pick<PageProps, "pageSize" | "pageMargins">> {
 	const letter = LETTER.test(locale);
 	return {
 		pageSize: {
@@ -369,6 +422,18 @@ export function sanitizeDocx(root: ParentNode): void {
 	for (const el of root.querySelectorAll(FORBIDDEN_DOCX_ELEMENTS)) {
 		el.remove();
 	}
+	for (const math of root.querySelectorAll("math"))
+		if (
+			[math, ...math.querySelectorAll("*")].some(
+				(el) =>
+					el.namespaceURI !== MATH ||
+					!MATH_PARTS.has(el.localName) ||
+					Array.from(el.attributes).some(
+						(a) => !/^(xmlns|class|style|lang)$/.test(a.name),
+					),
+			)
+		)
+			math.remove();
 	for (const el of root.querySelectorAll("*")) {
 		for (const attr of Array.from(el.attributes)) {
 			const name = attr.name.toLowerCase();
@@ -394,32 +459,473 @@ export function sanitizeDocx(root: ParentNode): void {
 	}
 }
 
+// ---------- What the reader dropped, and what the drawing miscounts ----------
+
+/** Every node of a parsed part, in the order it is read. */
+function* nodes(node: Parsed | undefined): Generator<Parsed> {
+	if (!node) return;
+	yield node;
+	for (const c of node.children ?? []) yield* nodes(c);
+}
+
+const rootsOf = (part: Part): Parsed[] => [
+	...(part.body ? [part.body] : []),
+	...(part.rootElement ? [part.rootElement] : []),
+	...(part.notes ?? []),
+];
+
+/** A chart to be drawn into its box once the page is up. */
+export interface DocxChart {
+	host: HTMLElement;
+	chart: Chart;
+	w: number;
+	h: number;
+}
+
+const pct = (n: number) => `${Math.round(n * 10_000) / 100}%`;
+const pt = (n: number) => `${Math.round(n * 100) / 100}pt`;
+
+/** The parsed run a shape is drawn as: a box, and what is in it. */
+function shapeRun(
+	shape: Shape,
+	paper: boolean,
+	read: (el: Element) => Parsed[],
+	charts: Array<{ xml?: string; w: number; h: number }>,
+	chartXml: Map<Leaf, string>,
+): Parsed {
+	const alone = shape.leaves.length === 1;
+	const leafRun = (leaf: Leaf): Parsed => {
+		const css: Record<string, string> = {
+			display: "block",
+			"box-sizing": "border-box",
+		};
+		if (leaf.watermark) {
+			// Across the page, behind the words, as large as its box.
+			const size = Math.min(
+				shape.h || 120,
+				((shape.w || 400) / Math.max(3, leaf.watermark.length)) * 1.6,
+			);
+			return {
+				type: "run",
+				className: "pw-watermark",
+				cssStyle: {
+					position: "absolute",
+					left: "50%",
+					top: "50%",
+					"z-index": "-1",
+					"white-space": "nowrap",
+					"font-size": pt(size),
+					color: leaf.ink ?? "silver",
+					opacity: "0.5",
+					transform: `translate(-50%, -50%) rotate(${leaf.turned ?? 0}deg)`,
+				},
+				children: [{ type: "text", text: leaf.watermark }],
+			};
+		}
+		if (alone) {
+			// Grows with its words: this may set them wider than Word did.
+			if (shape.h && paper) css["min-height"] = pt(shape.h);
+		} else if (paper) {
+			css.position = "absolute";
+			css.left = pct(leaf.x);
+			css.top = pct(leaf.y);
+			css.width = pct(leaf.w);
+			css[leaf.text || leaf.lines ? "min-height" : "height"] = pct(leaf.h);
+		}
+		if (leaf.round === "line") {
+			css[leaf.w >= leaf.h ? "border-top" : "border-left"] = leaf.line ?? "";
+			return { type: "run", className: "pw-shape-line", cssStyle: css };
+		}
+		if (leaf.fill) css["background-color"] = leaf.fill;
+		if (leaf.line) css.border = leaf.line;
+		if (leaf.round) css["border-radius"] = leaf.round;
+		if (leaf.ink) css.color = leaf.ink;
+		if (leaf.padding) css.padding = leaf.padding;
+		if (leaf.vertical) css["writing-mode"] = "vertical-rl";
+		if (leaf.middle) {
+			css.display = "flex";
+			css["flex-direction"] = "column";
+			css["justify-content"] = leaf.middle;
+		}
+		if (leaf.turned && paper) css.transform = `rotate(${leaf.turned}deg)`;
+		const children: Parsed[] = [];
+		if (leaf.image)
+			children.push({
+				type: "image",
+				src: leaf.image,
+				cssStyle: {
+					width: "100%",
+					height: paper && (!alone || !!shape.h) ? "100%" : "auto",
+					"max-width": "100%",
+				},
+			});
+		if (leaf.image && alone && shape.h && paper) css.height = pt(shape.h);
+		if (leaf.text) children.push(...read(leaf.text));
+		for (const line of leaf.lines ?? [])
+			children.push({
+				type: "paragraph",
+				cssStyle: {
+					"text-align": line.align ?? "center",
+					...(line.size ? { "font-size": pt(line.size) } : {}),
+				},
+				children: [
+					{ type: "run", children: [{ type: "text", text: line.text }] },
+				],
+			});
+		let className = "pw-shape-part";
+		if (leaf.chart || leaf.unknown || leaf.diagram) {
+			className = `pw-chart pw-chart-${charts.length}`;
+			charts.push({
+				xml: chartXml.get(leaf),
+				w: (shape.w * leaf.w) / 0.75,
+				h: (shape.h * leaf.h) / 0.75,
+			});
+		}
+		return { type: "run", className, cssStyle: css, children };
+	};
+	const words = shape.leaves.some((l) => l.text || l.lines);
+	return {
+		type: "run",
+		className: "pw-shape",
+		cssStyle: {
+			display: "inline-block",
+			"box-sizing": "border-box",
+			"max-width": "100%",
+			// What a box holds starts afresh from the paragraph it is in.
+			"text-align": "start",
+			"text-indent": "0",
+			...(words ? { "vertical-align": "top" } : {}),
+			...(shape.w ? { width: pt(shape.w) } : {}),
+			...(!alone && paper && shape.h
+				? { height: pt(shape.h), position: "relative" }
+				: {}),
+			...shape.place,
+		},
+		children: shape.leaves.map(leafRun),
+	};
+}
+
+const REL_CHART_DRAWING = /\/diagramDrawing$/;
+
+/** Reads again every part that needed a repair, and turns the marks
+ * docxShapes.ts left into boxes. Returns the charts to draw later. */
+async function restoreLost(doc: ParsedDocument, paper: boolean) {
+	const theme = doc.themePart?.theme?.colorScheme?.colors ?? {};
+	const charts: Array<{ xml?: string; w: number; h: number }> = [];
+	for (const part of doc.parts ?? []) {
+		const root = part._xmlDocument?.documentElement;
+		if (!root || root.namespaceURI !== W || !part.parseXml) continue;
+		if (!/^(document|hdr|ftr|footnotes|endnotes)$/.test(root.localName))
+			continue;
+		const shapes: Shape[] = [];
+		const pagesKnown = root.localName !== "document" || knowsPages(root);
+		let marked = 0;
+		try {
+			const repaired = repairXml(root);
+			marked = markShapes(root, shapes, theme, { paper, pagesKnown });
+			if (!repaired && !marked) continue;
+			part.parseXml(root);
+		} catch {
+			// The part as the library first read it is still there: a repair
+			// that fails must not keep a document from opening.
+			continue;
+		}
+		if (!marked) continue;
+
+		// The parts a chart or a diagram is kept in.
+		const xmlOf = async (id: string | undefined) => {
+			const path = id && doc.getPathById?.(part, id);
+			return path ? ((await doc._package?.load(path)) ?? undefined) : undefined;
+		};
+		const chartXml = new Map<Leaf, string>();
+		const drawings = (part.rels ?? []).filter((r) =>
+			REL_CHART_DRAWING.test(r.type),
+		);
+		for (const shape of shapes) {
+			for (const leaf of shape.leaves) {
+				const xml = await xmlOf(leaf.chart).catch(() => undefined);
+				if (xml) chartXml.set(leaf, xml);
+			}
+			const [diagram] = shape.leaves;
+			if (!diagram?.diagram) continue;
+			const data = await xmlOf(diagram.diagram).catch(() => undefined);
+			// The data names the drawing Word last made of it.
+			const named = /dataModelExt\b[^>]*\brelId="([^"]+)"/.exec(
+				data ?? "",
+			)?.[1];
+			const drawn = await xmlOf(
+				named ?? (drawings.length === 1 ? drawings[0].id : undefined),
+			).catch(() => undefined);
+			if (!drawn) continue;
+			const leaves = diagramLeaves(
+				new DOMParser().parseFromString(drawn, "application/xml")
+					.documentElement,
+				shape.w,
+				shape.h,
+				theme,
+			);
+			if (leaves.length) shape.leaves = leaves;
+		}
+
+		const read = (el: Element): Parsed[] => {
+			const inside = doc._parser?.parseBodyElements(el) ?? [];
+			for (const node of inside) place(node);
+			return inside;
+		};
+		const place = (node: Parsed, depth = 0) => {
+			node.children?.forEach((child, i) => {
+				const at =
+					child.type === "vmlPicture"
+						? shapeMark(child.children?.[0]?.cssStyleText)
+						: -1;
+				if (at >= 0 && shapes[at] && node.children)
+					node.children[i] = shapeRun(
+						shapes[at],
+						paper,
+						read,
+						charts,
+						chartXml,
+					);
+				else if (depth < 200) place(child, depth + 1);
+			});
+		};
+		for (const top of rootsOf(part)) place(top);
+	}
+	return charts;
+}
+
+/** Each note's mark in the text is put in a run of its own, so it can be
+ * numbered once drawn; and drawn once: the library draws what a raised
+ * run holds twice, and counted a note in one twice. */
+function wrapNotes(doc: ParsedDocument) {
+	// (All of them first: the runs made here must not be walked into.)
+	for (const node of [...nodes(doc.documentPart?.body)]) {
+		const marks = node.children?.filter((c) =>
+			/^(foot|end)noteReference$/.test(c.type ?? ""),
+		);
+		if (!marks?.length || !node.children) continue;
+		node.verticalAlign = undefined;
+		node.children = node.children.map((c) =>
+			marks.includes(c)
+				? {
+						type: "run",
+						className: c.type === "footnoteReference" ? "pw-foot" : "pw-end",
+						children: [c],
+					}
+				: c,
+		);
+	}
+}
+
+const LIST_FORMAT: Record<string, string> = {
+	lowerRoman: "romanLcPlain",
+	upperRoman: "romanUcPlain",
+	lowerLetter: "alphaLcPlain",
+	upperLetter: "alphaUcPlain",
+};
+/** A page's or a note's number as Word writes it. */
+export const wordNumber = (n: number, format: string | undefined) =>
+	format && LIST_FORMAT[format] && n > 0
+		? listNumber(n, LIST_FORMAT[format])
+		: String(n);
+
+/** Notes numbered through the document, as Word does, not from 1 on
+ * each page; endnotes in small roman numerals. */
+function numberNotes(root: ParentNode) {
+	let feet = 0;
+	let ends = 0;
+	for (const page of root.querySelectorAll("section.docx")) {
+		const own = page.querySelectorAll<HTMLElement>(".pw-foot > sup");
+		const before = feet;
+		for (const mark of own) mark.textContent = String(++feet);
+		for (const mark of page.querySelectorAll<HTMLElement>(".pw-end > sup"))
+			mark.textContent = wordNumber(++ends, "lowerRoman");
+		const lists = [...page.querySelectorAll<HTMLOListElement>(":scope > ol")];
+		if (own.length && lists[0]) lists[0].start = before + 1;
+		const last = lists[own.length ? 1 : 0];
+		if (last) last.style.listStyleType = "lower-roman";
+	}
+}
+
+/** The page's number, and how many there are, where the file asks for
+ * them: each page its own, from where its section starts counting. */
+function numberPages(root: ParentNode, props: Array<PageProps | undefined>) {
+	const pages = [...root.querySelectorAll<HTMLElement>("section.docx")];
+	let n = 0;
+	pages.forEach((page, i) => {
+		const here = props[i]?.pageNumber;
+		n =
+			props[i] !== props[i - 1] && Number.isFinite(here?.start)
+				? (here?.start as number)
+				: n + 1;
+		const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+		for (let at = walker.nextNode(); at; at = walker.nextNode())
+			if (at.nodeValue?.includes(PAGE_TOKEN[0]))
+				at.nodeValue = at.nodeValue
+					.replaceAll(PAGE_TOKEN, wordNumber(n, here?.format))
+					.replaceAll(PAGES_TOKEN, String(pages.length));
+	});
+}
+
+/** "1.a)" and "Section I.2": each number in a list's label is written in
+ * its own level's way. The library wrote them all in the last one's. */
+export function levelFormats(
+	css: string,
+	levels: Array<{ id: string; level: number; format?: string }>,
+	written: (format: string) => string | undefined,
+): string {
+	const formats = new Map(
+		levels.map((l) => [`${l.id}-${l.level}`, l.format ?? "decimal"]),
+	);
+	return css.replace(
+		/counter\(docx-num-([\w-]+?)-(\d+), [\w-]+\)/g,
+		(whole, id: string, level: string) => {
+			const format = formats.get(`${id}-${level}`);
+			const name = format && written(format);
+			return name ? `counter(docx-num-${id}-${level}, ${name})` : whole;
+		},
+	);
+}
+const CSS_FORMAT: Record<string, string> = {
+	decimal: "decimal",
+	decimalZero: "decimal-leading-zero",
+	lowerLetter: "lower-alpha",
+	upperLetter: "upper-alpha",
+	lowerRoman: "lower-roman",
+	upperRoman: "upper-roman",
+};
+
+/** Charts read from their own parts, to be drawn in the boxes left for
+ * them. One that cannot be says so in its place. */
+async function readCharts(
+	root: ParentNode,
+	found: Array<{ xml?: string; w: number; h: number }>,
+	theme: Theme,
+): Promise<DocxChart[]> {
+	if (!found.length) return [];
+	const [{ readChart }, { dmlColor }] = await Promise.all([
+		import("@/lib/pptx/chart"),
+		import("@/lib/office/docxShapes"),
+	]);
+	const accents = ["4f81bd", "c0504d", "9bbb59", "8064a2", "4bacc6", "f79646"];
+	const out: DocxChart[] = [];
+	found.forEach(({ xml, w, h }, i) => {
+		const host = root.querySelector<HTMLElement>(`.pw-chart-${i}`);
+		if (!host) return;
+		let chart: Chart | null = null;
+		try {
+			chart = xml
+				? readChart(new DOMParser().parseFromString(xml, "application/xml"), {
+						resolve: (holder) =>
+							dmlColor(holder, theme) ??
+							dmlColor(
+								holder?.getElementsByTagNameNS("*", "solidFill")[0],
+								theme,
+							),
+						accent: (n) => `#${theme[`accent${n}`] ?? accents[(n - 1) % 6]}`,
+					})
+				: null;
+		} catch {
+			chart = null;
+		}
+		if (chart && w > 0 && h > 0) out.push({ host, chart, w, h });
+		else {
+			host.classList.add("pw-unavailable");
+			host.textContent = xml
+				? t("Chart preview unavailable")
+				: t("A drawing here can't be shown.");
+		}
+	});
+	return out;
+}
+
 /** docx-preview's renderAsync, with the repairs above. `paper` is false
  * in Reading view, where widths are ignored and an indent would push a
- * table off the screen. */
+ * table off the screen. Returns the charts for the caller to draw. */
 export async function renderDocx(
 	data: ArrayBuffer,
 	into: HTMLElement,
 	options: Partial<Options>,
 	paper: boolean,
-): Promise<void> {
+): Promise<DocxChart[]> {
 	validateZip(new Uint8Array(data));
 	const docx = await import("docx-preview");
+	// Which section each page is of, for its page number: the library
+	// looks up the section's paper as it makes the page.
+	const pageProps: Array<PageProps | undefined> = [];
+	let looked: PageProps | undefined;
+	const styledMath = "style" in document.createElementNS(MATH, "mi");
+	const make = (docx.defaultOptions as { h?: (el: unknown) => Node }).h;
 	const settings = {
 		...options,
 		keepOrigin: true,
 		renderAltChunks: false,
+		...(make
+			? {
+					h: (el: { tagName?: string; ns?: string } | string) => {
+						if (typeof el === "string") return make(el);
+						if (el.tagName === "section") pageProps.push(looked);
+						// An engine without MathML (Android WebView before 109) has
+						// no styles on it; giving it some stopped the document.
+						return make(
+							el.ns === MATH && !styledMath ? { ...el, style: undefined } : el,
+						);
+					},
+				}
+			: {}),
 	} as Partial<Options>;
 	const doc = (await docx.parseAsync(data, settings)) as ParsedDocument;
+	const charts = await restoreLost(doc, paper);
+	wrapNotes(doc);
 	if (paper) {
 		indentTables(doc);
 		fillPage(doc, navigator.language || "en");
 	}
+	const body = doc.documentPart?.body;
+	for (const props of [
+		body?.props,
+		...(body?.children ?? []).map((p) => p.sectionProps),
+	]) {
+		if (!props) continue;
+		const size = props.pageSize;
+		Object.defineProperty(props, "pageSize", {
+			configurable: true,
+			enumerable: true,
+			get: () => {
+				looked = props;
+				return size;
+			},
+		});
+	}
 	showEmf(doc);
-	const nodes = await docx.renderDocument(doc, settings);
+	const drawn = await docx.renderDocument(doc, settings);
 	const fragment = document.createDocumentFragment();
-	for (const node of nodes) fragment.appendChild(node);
+	for (const node of drawn) fragment.appendChild(node);
+	const levels = doc.numberingPart?.domNumberings;
+	if (levels?.length)
+		for (const style of fragment.querySelectorAll("style"))
+			if (style.textContent?.includes("counter(docx-num-"))
+				style.textContent = levelFormats(
+					style.textContent,
+					levels,
+					(format) => CSS_FORMAT[format],
+				);
 	sanitizeDocx(fragment);
+	numberNotes(fragment);
+	numberPages(fragment, pageProps);
+	for (const page of fragment.querySelectorAll<HTMLElement>("section.docx")) {
+		// Where a drawing fixed to the margins is measured from.
+		const { paddingLeft, paddingRight, paddingTop } = page.style;
+		if (paddingLeft) page.style.setProperty("--pw-left", paddingLeft);
+		if (paddingRight) page.style.setProperty("--pw-right", paddingRight);
+		if (paddingTop) page.style.setProperty("--pw-top", paddingTop);
+	}
+	const waiting = await readCharts(
+		fragment,
+		charts,
+		doc.themePart?.theme?.colorScheme?.colors ?? {},
+	);
 	into.innerHTML = "";
 	into.appendChild(fragment);
+	return waiting;
 }

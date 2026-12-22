@@ -89,6 +89,19 @@
 	 * when last drawn). */
 	content-visibility: auto;
 	contain-intrinsic-size: auto 816px auto 1056px;
+	/* What lies behind the text (a DRAFT mark, a side bar) stays in front
+	 * of the page, in print too. */
+	isolation: isolate;
+}
+/* Said in place of a drawing that cannot be drawn. */
+.docx :global(.pw-unavailable) {
+	color: #595959;
+	font-style: italic;
+}
+.docx :global(.pw-chart > svg) {
+	display: block;
+	max-width: 100%;
+	height: auto;
 }
 
 /* Selected text on paper. The app's own selection colour is made for its

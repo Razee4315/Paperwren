@@ -1230,3 +1230,21 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Measured** (dev server, page's share of the screen while a mark is picked): 375x812 from 85% (with a hint lying on the page) to 87%; 812x375 from 33% to 87%. Taps from an open PDF to a saved copy, drawing not counted: 7 to 3 on a page that asks for a signature, and 2 with one kept. On other pages 4, or 3 with one kept; one more to put it elsewhere than the middle.
 - **Checked in the dev server** (headless Chrome): the whole way in English, Russian, French, Hindi and Arabic at 320x568, 375x812, 568x320, 812x375, 800x1200, 720x700 and 1280x800, light and dark, with a script that compares the boxes of the controls; drag, resize, arrow keys, +, Delete, initials, text, date, tick, the stamp maker, the digital ID's file picker, saving.
 - **Confirm on:** a phone (the feel of the line and of a drag, scrolling with a finger past a mark, the keyboard over the Type tab), a stylus with pressure, and the Windows release (the narrow window's bar, the save picker with no dialog before it).
+
+## Office documents look right (`improve/speed-and-documents`)
+
+### Bold and italic with the real fonts installed
+
+- **Before:** every face of Calibri, Cambria, Arial, Times New Roman and Courier New asked for the installed regular face, `local("Arial")`. On a computer that has these fonts (Windows, Mac) bold and italic text in Office documents was drawn plain. A phone uses the bundled fonts and was right.
+- **Now:** each face asks for its own installed face, by its full name and its PostScript name.
+- **Visible change:** yes, on computers: bold and italic show, and lines with them break where Word breaks them.
+- **Confirm on:** the Windows and Mac releases: a Word file with bold and italic in Calibri and Arial.
+
+### Word files keep what was dropped
+
+- **Before:** these were missing with nothing said: text boxes and shapes, equations, charts, SmartArt, a DRAFT mark, older pictures (VML), a caption's number and other simple fields, moved text, rows and cells inside content controls, the hyphen that does not break, the answers of older form fields. Each page's number was the one the file was saved with. Footnotes counted from 1 again on each page, and a note from Google Docs was listed twice. A list label such as "1.a)" was written "a.a)".
+- **Now:** the file's XML is put into words docx-preview reads before it is read (`src/lib/office/docxRepair.ts`), and drawings are boxes of their own (`src/lib/office/docxShapes.ts`). A box beside the text floats to the side it is nearer; one fixed to the page is placed there. In Reading view a box stands on its own line before its paragraph. A chart is drawn as in a deck. One that can't be drawn says "Chart preview unavailable", and any other drawing "A drawing here can't be shown." A shape with no words that is not a plain box or line (an arrow, a callout) is still left out.
+- **If a repair fails**, the part is shown as the library first read it.
+- **Visible change:** yes.
+- **Checked in the dev server** (headless Chrome): two made files with all of these, on paper and in Reading view at 390 px.
+- **Confirm on:** a phone (an engine before Android WebView 109 has no equations layout: the letters show in a row), and printing a file with a text box and a DRAFT mark.

@@ -1506,4 +1506,5 @@ export const zh: Table = {
 	"Drag it into place, or tap where it should go.":
 		"拖到合适的位置，或点按要放的地方。",
 	"Drag to move, pull the corner to resize.": "拖动可移动，拖角可缩放。",
+	"A drawing here can't be shown.": "此处有一个图形无法显示。",
 };

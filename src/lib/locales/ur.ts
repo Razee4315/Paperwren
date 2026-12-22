@@ -1618,4 +1618,6 @@ export const ur: Table = {
 		"اسے کھینچ کر جگہ پر رکھیں، یا جہاں چاہیے وہاں ٹیپ کریں۔",
 	"Drag to move, pull the corner to resize.":
 		"جگہ بدلنے کو کھینچیں، سائز کو کونا۔",
+	"A drawing here can't be shown.":
+		"یہاں ایک ڈرائنگ ہے جو دکھائی نہیں جا سکتی۔",
 };

@@ -1592,4 +1592,5 @@ export const hi: Table = {
 	"Drag it into place, or tap where it should go.":
 		"इसे खींचकर जगह पर रखें, या जहाँ चाहिए वहाँ टैप करें।",
 	"Drag to move, pull the corner to resize.": "जगह बदलने को खींचें, आकार को कोना।",
+	"A drawing here can't be shown.": "यहाँ एक चित्र है जिसे दिखाया नहीं जा सकता।",
 };

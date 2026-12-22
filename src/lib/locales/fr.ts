@@ -1655,4 +1655,6 @@ export const fr: Table = {
 		"Faites-le glisser à sa place ou touchez l'endroit voulu.",
 	"Drag to move, pull the corner to resize.":
 		"Glissez pour déplacer, tirez le coin pour la taille.",
+	"A drawing here can't be shown.":
+		"Un dessin placé ici ne peut pas être affiché.",
 };
