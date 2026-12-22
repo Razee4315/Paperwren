@@ -1,5 +1,28 @@
 # What's new
 
+## 1.13.0
+
+- Signing takes 3 taps from an open PDF to a saved copy, down from 7. The PDF bar has a button for it, and the signature goes onto the page at once.
+- The signature goes to the line drawn for it, on the page that asks for one, and the signed copy opens when it is saved. Text typed on a page breaks at its edge; the end of a long line used to be missing from the saved copy.
+- Forms on a phone: a field you tap comes close enough to read, with its label in sight. Two fingers zoom and move the page in Fill & sign and Mark up.
+- Nothing covers the document or another button: Find, the reading pen, messages and handles all have their own place, and the page gets more room, most of all on a phone held sideways.
+- The file menu starts with Fill & sign, Mark up, Print, Share, Rename and Details. Home's search finds tools by everyday words. Mark up has a word on every tool.
+- New: Remove hidden details saves a copy without the names, places and dates a file carries. A reading pen whose ink fades. A side lock that keeps the column you zoomed to.
+- PDFs open where you left them, also those another app hands over on Android (#139). A long book and its bookmarks come back to the same words; they could land many chapters away.
+- Printing fits each page to one sheet; a 4-page file could take 8 (#136).
+- Slides place text, shapes and tables much closer to PowerPoint (#137). Scanned PDFs draw sooner and use less memory (#130, #131).
+- Word: bold and italic show again on computers with the document's fonts, and text boxes, shapes, charts, equations and form answers are no longer left out. Merged cells, book lists and formulas, and text files in older encodings are fixed too.
+- Arabic, Urdu and Hebrew forms: the label stays in sight while its box is filled in on a phone, and text of several lines is saved as it is shown.
+- A highlight made in Mark up ends where the drag did, on whole words.
+- A form filled in in Arabic, Urdu, Russian, Chinese, Hindi or another script is saved so that every PDF reader shows the answers. Made part of the page, they used to turn into question marks.
+- Changing a placed signature for another no longer makes it smaller each time.
+- Urdu headings and buttons are readable on Windows.
+- A tall saved signature, set of initials or stamp no longer lies over its name in the list.
+- A tap beside a note or signature box no longer throws away what was typed or drawn in it.
+- A shorter welcome, and about 50 messages that now say what to do next, in all ten languages.
+- Android: when the page behind the app stops, it is built again instead of the app closing, and the reason for a close can be shared from the next start.
+- Large system text and screen readers are better served on Home, in Settings, in the tools and in documents.
+
 ## 1.12.0
 
 - Sign a PDF with a digital ID (.pfx or .p12) in Fill & sign, and check a signed PDF's signatures on the device: whether it changed after signing, who signed and when. Nothing goes online (#28, #91).

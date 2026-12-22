@@ -25,16 +25,16 @@ pictures. No command or path access is added.
 
 | Before in `capabilities/desktop.json` | After | Use (file:line) |
 | --- | --- | --- |
-| `core:default` | `core:event:allow-listen`, `core:event:allow-unlisten` | `src/lib/backend.ts:1306` open-file handoff; `src/lib/backend.ts:1194` native drop listeners; `src/lib/windowState.ts:121-122` resize/move subscriptions; `src/lib/fullscreen.ts:341` fullscreen follow; `src/ui/WindowControls.tsx:53` resize subscription; `src/screens/viewer/FileChanged.tsx:27` focus-change listener; `src/lib/closeGuard.ts:21` `onCloseRequested` unsaved-work guard. SDK event helpers use these commands for subscription and cleanup. |
+| `core:default` | `core:event:allow-listen`, `core:event:allow-unlisten` | `src/lib/backend.ts:1309` open-file handoff; `src/lib/backend.ts:1197` native drop listeners; `src/lib/windowState.ts:121-122` resize/move subscriptions; `src/lib/fullscreen.ts:341` fullscreen follow; `src/ui/WindowControls.tsx:53` resize subscription; `src/screens/viewer/FileChanged.tsx:27` focus-change listener; `src/lib/closeGuard.ts:21` `onCloseRequested` unsaved-work guard. SDK event helpers use these commands for subscription and cleanup. |
 | `core:default` | `core:window:allow-inner-size`, `core:window:allow-outer-position` | `src/lib/windowState.ts:65` and `:66`, persist normal window bounds. |
 | `core:default` | `core:window:allow-is-fullscreen`, `core:window:allow-is-minimized`, `core:window:allow-is-maximized` | `src/lib/windowState.ts:93`, `:92`, `:96`; `src/lib/fullscreen.ts:61`, `:64`, `:70`, `:330`; `src/ui/WindowControls.tsx:46`. |
-| `core:default` | `core:window:allow-internal-toggle-maximize` | Double-click a `data-tauri-drag-region`, e.g. `src/screens/home/Home.tsx:455`, `src/screens/TabStrip.tsx:256`, `src/screens/viewer/Shell.tsx:1044`. Injected Tauri 2.12 `src/window/scripts/drag.js:103,124` uses this distinct command. |
+| `core:default` | `core:window:allow-internal-toggle-maximize` | Double-click a `data-tauri-drag-region`, e.g. `src/screens/home/Home.tsx:543`, `src/screens/TabStrip.tsx:257`, `src/screens/viewer/Shell.tsx:1091`. Injected Tauri 2.12 `src/window/scripts/drag.js:103,124` uses this distinct command. |
 | `core:default` | `core:menu:allow-new` | `src/lib/macMenu.ts:60` predefined items, `:63` menu items, `:72` submenus, `:135` menu. SDK constructors use `plugin:menu\|new`, including inline item arrays; they do not call append/insert. |
 | `core:default` | `core:menu:allow-set-enabled` | `src/lib/macMenu.ts:145`, document-dependent menu state. |
 | `core:default` | `core:menu:allow-set-as-app-menu` | `src/lib/macMenu.ts:156`. |
 | `core:default` | `core:menu:allow-set-as-windows-menu-for-nsapp` | `src/lib/macMenu.ts:157`. |
 | `core:default` | `core:resources:allow-close` | `src/lib/macMenu.ts:155,161`, menu replacement/obsolete menu cleanup through SDK `Resource.close()`. |
-| `core:window:allow-set-title` | unchanged | `src/lib/backend.ts:1154`, document title. |
+| `core:window:allow-set-title` | unchanged | `src/lib/backend.ts:1157`, document title. |
 | `core:window:allow-minimize` | unchanged | `src/ui/WindowControls.tsx:77` via dispatcher at `:20`. |
 | `core:window:allow-toggle-maximize` | unchanged | `src/ui/WindowControls.tsx:86` via dispatcher at `:20`; maximize AND restore button. |
 | `core:window:allow-close` | unchanged | `src/ui/WindowControls.tsx:100`; `src/lib/macMenu.ts:50` closes window when Cmd+W has no document to close. |
@@ -43,14 +43,14 @@ pictures. No command or path access is added.
 | `core:window:allow-maximize`, `core:window:allow-set-size`, `core:window:allow-set-position` | removed | Restoration now directly calls Rust window methods in `src-tauri/src/placement.rs:131`. No frontend maximize/unmaximize/setSize/setPosition calls remain. Native menu Zoom is a predefined native action, not window IPC. |
 | `core:window:allow-set-fullscreen` | unchanged | `src/lib/fullscreen.ts:61,64`, reading and slideshow fullscreen. |
 | `core:window:allow-set-background-color` | unchanged | `src/lib/windowBackground.ts:67`, Windows theme changes. |
-| `core:webview:allow-print` | unchanged | `src/lib/print.ts:145`, `window.print()`; Tauri's macOS `src/webview/scripts/print.js:6` invokes the command. |
-| `dialog:allow-open` | unchanged | `src/lib/backend.ts:1162,1177,1234`, document/picture/multiple-file/folder picker. |
+| `core:webview:allow-print` | unchanged | `src/lib/print.ts:231`, `window.print()`; Tauri's macOS `src/webview/scripts/print.js:6` invokes the command. |
+| `dialog:allow-open` | unchanged | `src/lib/backend.ts:1165,1180,1237`, document/picture/multiple-file/folder picker. |
 | `updater:default` | `updater:allow-check`, `updater:allow-download-and-install` | `src/lib/updates.ts:51,103`. SDK `downloadAndInstall` invokes the combined command directly; separate download/install are unused. |
 | `process:allow-restart` | unchanged | `src/lib/updates.ts:81`, relaunch after installing. |
-| scoped `fs:default` | scoped `fs:allow-read-file` with identical explicit allow paths | `src/lib/backend.ts:1069`, document bytes, only where the app's `read_document` refuses a path by its own rules (see "Desktop reads since #107"). Removes mkdir and unused read/open/seek/watch/etc. commands plus implicit grants to app directories. |
+| scoped `fs:default` | scoped `fs:allow-read-file` with identical explicit allow paths | `src/lib/backend.ts:1072`, document bytes, only where the app's `read_document` refuses a path by its own rules (see "Desktop reads since #107"). Removes mkdir and unused read/open/seek/watch/etc. commands plus implicit grants to app directories. |
 | `fs:default` nested deny rules | `fs:deny-webview-data-linux`, `fs:deny-webview-data-windows`, scoped `fs:scope` deny (`$APPDATA/store`, `$APPDATA/store/**`) | Security invariants: protect Linux WebKit data, Windows EBWebView data, and the app's private JSON store (`$APPDATA/store/**`). These are scope-only denies, not command grants. |
-| scoped `fs:allow-stat` | unchanged, same paths | `src/lib/backend.ts:1055`, modification date for the changed-file notice, only where the app's `document_info` refuses a path by its own rules (on Windows a path given as `\\server\share`). Never for a size: `requestForPath` asks `document_info` only, since `stat` runs on the main thread. |
-| scoped `fs:allow-read-dir` | unchanged, same paths | `src/lib/backend.ts:1341`, adjacent-picture navigation, only where the app's `files_beside` refuses a path by its own rules. Folder browsing uses the custom `list_folder` command. |
+| scoped `fs:allow-stat` | unchanged, same paths | `src/lib/backend.ts:1058`, modification date for the changed-file notice, only where the app's `document_info` refuses a path by its own rules (on Windows a path given as `\\server\share`). Never for a size: `requestForPath` asks `document_info` only, since `stat` runs on the main thread. |
+| scoped `fs:allow-read-dir` | unchanged, same paths | `src/lib/backend.ts:1344`, adjacent-picture navigation, only where the app's `files_beside` refuses a path by its own rules. Folder browsing uses the custom `list_folder` command. |
 
 All other command grants inherited through `core:default` are removed, including
 path, app, image, tray and unused window/webview/menu/event commands. Neither
@@ -63,9 +63,9 @@ handler and require no added capability.
 
 | Before in `capabilities/mobile.json` | After | Use (file:line) |
 | --- | --- | --- |
-| `core:default` | `core:event:allow-listen`, `core:event:allow-unlisten` | `src/lib/backend.ts:1306,1309,1321` non-Android fallback handoff and cleanup; native drop helper at `:1194`. Kept conservatively: Android normally takes the intent bridge and skips the open-file listener, but the same capability covers iOS and fallback branches. |
-| `dialog:allow-open` | unchanged | `src/lib/backend.ts:1162,1177,1234`, fallback system pickers when the Android bridge is unavailable, also iOS. |
-| scoped `fs:default` | scoped `fs:allow-read-file` | `src/lib/backend.ts:1574`; explicit paths are `content://**`, `$APPDATA/imports/**`, `$APPDATA/imports/*`, `$APPDATA/files/imports/**`, `$APPDATA/files/imports/*`. Implicit default access to other app directories and mkdir/read helpers is removed. See "Android managed copies" below for the `files/` paths. |
+| `core:default` | `core:event:allow-listen`, `core:event:allow-unlisten` | `src/lib/backend.ts:1309,1312,1324` non-Android fallback handoff and cleanup; native drop helper at `:1197`. Kept conservatively: Android normally takes the intent bridge and skips the open-file listener, but the same capability covers iOS and fallback branches. |
+| `dialog:allow-open` | unchanged | `src/lib/backend.ts:1165,1180,1237`, fallback system pickers when the Android bridge is unavailable, also iOS. |
+| scoped `fs:default` | scoped `fs:allow-read-file` | `src/lib/backend.ts:1577`; explicit paths are `content://**`, `$APPDATA/imports/**`, `$APPDATA/imports/*`, `$APPDATA/files/imports/**`, `$APPDATA/files/imports/*`. Implicit default access to other app directories and mkdir/read helpers is removed. See "Android managed copies" below for the `files/` paths. |
 | `fs:default` nested deny rules | `fs:deny-webview-data-linux`, `fs:deny-webview-data-windows` | Preserve inherited denies exactly; platform restrictions make them inert on Android/iOS. |
 
 ### Android managed copies
@@ -82,13 +82,13 @@ with" and older picks would fail to open. `$APPDATA/files/imports/**` and
 `$APPDATA/files/imports/*` are added. `$APPDATA/imports/**` stays for older
 layouts and iOS. No other app-private folder is readable.
 
-The read is `readFile` at `src/lib/backend.ts:1574`. Check on a phone with a
+The read is `readFile` at `src/lib/backend.ts:1577`. Check on a phone with a
 CI build: open a PDF from another app (WhatsApp, Gmail), close the app,
 reopen it from Recent files, and check logcat for a denied fs scope.
 
 Since this change, a file picked with "Open file" is opened where it is, as a
 `content://` document, when Android lets the app keep access to it
-(`keepDocument`, `src/lib/backend.ts:923`). That read uses the existing
+(`keepDocument`, `src/lib/backend.ts:926`). That read uses the existing
 `content://**` scope. No permission is added.
 
 All other inherited core grants are removed. No updater/process plugins are
@@ -105,19 +105,19 @@ keeps all app handlers when no app manifest exists. No build.rs change is needed
 
 | Registered command | Frontend call |
 | --- | --- |
-| `store_get`, `store_set` | `src/lib/backend.ts:1672,1673` |
-| `imports_stats`, `imports_clear`, `imports_remove`, `imports_prune` | `src/lib/backend.ts:1674,1675,1677,1680` |
-| `list_folder` | `src/lib/backend.ts:1011` |
+| `store_get`, `store_set` | `src/lib/backend.ts:1675,1676` |
+| `imports_stats`, `imports_clear`, `imports_remove`, `imports_prune` | `src/lib/backend.ts:1677,1678,1680,1683` |
+| `list_folder` | `src/lib/backend.ts:1014` |
 | `read_file_range`, `file_size`, `close_file_range` | `src/lib/pdfRange.ts:103,95,124` |
-| `read_document`, `document_info`, `files_beside` | `src/lib/backend.ts:1109,1100,1411` (desktop only; #107) |
-| `launch_files` | `src/lib/backend.ts:1358` (answers `{ files, refused }`) |
-| `open_external`, `reveal_in_folder` | `src/lib/backend.ts:1491,1494` |
-| `rename_file`, `save_as` | `src/lib/backend.ts:1581,1566` |
+| `read_document`, `document_info`, `files_beside` | `src/lib/backend.ts:1112,1103,1414` (desktop only; #107) |
+| `launch_files` | `src/lib/backend.ts:1361` (answers `{ files, refused }`) |
+| `open_external`, `reveal_in_folder` | `src/lib/backend.ts:1494,1497` |
+| `rename_file`, `save_as` | `src/lib/backend.ts:1584,1569` |
 | `trace_enabled`, `trace_mark` | `src/lib/trace.ts:22,40` |
 | `new_window`, `window_count` | `src/lib/windows.ts:58,74` (desktop only; #109) |
 
 Rust registers dialog/fs, the navigation guard, and (on desktop)
-single-instance/updater/process at `src-tauri/src/lib.rs:1166-1176`.
+single-instance/updater/process at `src-tauri/src/lib.rs:1199-1209`.
 Single-instance and `navigation-guard` have no frontend commands.
 `save_as` uses `app.dialog().file().set_parent(&window)` and
 `blocking_save_file()` (`lib.rs:1089`), so frontend `dialog:allow-save` is
@@ -147,9 +147,9 @@ already answers for `**`. The folder names on the way do not matter.
 
 | App command | Frontend call | Replaces on a computer |
 | --- | --- | --- |
-| `read_document` (raw bytes, at most 250 MiB) | `src/lib/backend.ts:1068` | `fs:allow-read-file` at `:1069` |
-| `document_info` (size, modified) | `src/lib/backend.ts:1059` | `fs:allow-stat` at `:1055` |
-| `files_beside` (one folder, no deeper, the types asked for) | `src/lib/backend.ts:1335` | `fs:allow-read-dir` at `:1341` |
+| `read_document` (raw bytes, at most 250 MiB) | `src/lib/backend.ts:1071` | `fs:allow-read-file` at `:1072` |
+| `document_info` (size, modified) | `src/lib/backend.ts:1062` | `fs:allow-stat` at `:1058` |
+| `files_beside` (one folder, no deeper, the types asked for) | `src/lib/backend.ts:1338` | `fs:allow-read-dir` at `:1344` |
 
 Where a command refuses a path by its own rules (`kind: "path"`: a type the app
 does not open, or on Windows a path given as `\\server\share`, which `open.rs`
@@ -158,7 +158,7 @@ plugin as before (`src/lib/shellFiles.ts`). The fs grants
 therefore stay, with the same scope. `requireLiteralLeadingDot` stays at its
 default: turning it off would let the page read `~/.ssh` and `~/.gnupg`.
 Android is unchanged: it still reads `content://` documents and managed copies
-through `fs:allow-read-file` (`src/lib/backend.ts:1574`).
+through `fs:allow-read-file` (`src/lib/backend.ts:1577`).
 
 Check in a CI build on Linux: open a PDF under 8 MiB, a DOCX and a picture from
 `~/.cache/x/`, step to the next picture, reopen them from Recent files after a
@@ -170,7 +170,7 @@ restart, and change one on disk to see the changed-file notice.
 so the next piece of a large PDF does not open the file again. They were closed
 only when another PDF was read, so on Windows the folder of a closed PDF could
 not be renamed and a USB drive stayed "in use". The app command
-`close_file_range` (registered at `src-tauri/src/lib.rs:1267`) closes the file
+`close_file_range` (registered at `src-tauri/src/lib.rs:1304`) closes the file
 of one path; `file_size` and `close_file_range` also close files idle for 30 s.
 The page calls it from `src/lib/pdfRange.ts:124` when the last reader of a path
 closes: when the document closes, when it is read again, or when it turned out
@@ -241,8 +241,8 @@ permissions both capability files already grant, so no capability changes.
 
 | Permission | Call (file:line) | Scope it relies on |
 | --- | --- | --- |
-| `dialog:allow-open` | `src/lib/backend.ts:1180`, `pickDigitalId`: the system picker for a `.pfx` or `.p12` file. | None (the dialog has no scope). |
-| `fs:allow-read-file` | `src/lib/backend.ts:1199`, `pickDigitalId`: reads the picked ID into memory once. It is not copied to imports and not added to Recent files. | Desktop: the existing `**` allow paths. Android: `content://**`, which the picker returns. |
+| `dialog:allow-open` | `src/lib/backend.ts:1183`, `pickDigitalId`: the system picker for a `.pfx` or `.p12` file. | None (the dialog has no scope). |
+| `fs:allow-read-file` | `src/lib/backend.ts:1202`, `pickDigitalId`: reads the picked ID into memory once. It is not copied to imports and not added to Recent files. | Desktop: the existing `**` allow paths. Android: `content://**`, which the picker returns. |
 
 A picked ID outside those scopes fails only in a packaged build. Check on a
 CI build: on Windows, macOS and Linux pick an ID from Documents and from a
