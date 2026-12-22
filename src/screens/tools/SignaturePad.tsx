@@ -915,14 +915,13 @@ export function SignaturePad({
 							keep && (
 								// Its label in the list, and what a screen reader says.
 								<label className={s.keepName} htmlFor={nameId}>
-									<span>{t("Name (optional)")}</span>
+									<span>{t("A name to find it by (optional)")}</span>
 									<input
 										id={nameId}
 										type="text"
 										value={name}
 										maxLength={MAX_NAME}
-										// Shown only when the label is hidden: a phone on its side.
-										placeholder={t("Name")}
+										placeholder={t("A name to find it by (optional)")}
 										spellCheck={false}
 										autoComplete="off"
 										data-no-focus=""

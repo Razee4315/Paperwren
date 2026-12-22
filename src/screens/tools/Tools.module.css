@@ -199,6 +199,27 @@
 	width: 14px;
 	height: 14px;
 }
+/* A finger's size on a tablet. The row grows by a few pixels for it. */
+:global(html:not(.desktop)) .signFill:not([data-compact]) .fillHint {
+	min-height: 48px;
+	padding-block: 2px;
+}
+:global(html:not(.desktop)) .signFill:not([data-compact]) .fillInk {
+	gap: 0;
+	margin-block: 0;
+}
+:global(html:not(.desktop)) .signFill:not([data-compact]) .fillInk > button {
+	width: 44px;
+	height: 44px;
+}
+:global(html:not(.desktop))
+	.signFill:not([data-compact])
+	.fillInk
+	> button
+	> span {
+	width: 22px;
+	height: 22px;
+}
 /* The face of typed text: four names, each in its own face. */
 .fillFaces {
 	display: flex;
@@ -234,6 +255,17 @@
 		outline: 2px solid Highlight;
 		outline-offset: -2px;
 	}
+}
+:global(html:not(.desktop)) .signFill:not([data-compact]) .fillFaces {
+	margin-block: 0;
+	padding: 0;
+}
+:global(html:not(.desktop)) .signFill:not([data-compact]) .fillFaces > button {
+	min-height: 44px;
+}
+:global(html:not(.desktop)) .fill:not([data-compact]) .tool,
+:global(html:not(.desktop)) .cancelTool {
+	min-height: 44px;
 }
 /* "Aa" in a face, as an icon in a phone's More. */
 .faceSample {
@@ -275,13 +307,23 @@
 	min-width: 0;
 	min-height: 0;
 	flex: 1;
+	padding: 20px 12px 32px;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+/* The pages, in a layer of their own that two fingers scale while they
+ * move (usePageZoom). It is as wide as the pages: zoomed, both their
+ * edges can be reached. */
+.fillPages[data-typing] .pageStage {
+	padding-bottom: 60vh;
+}
+.pageStage {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
 	gap: 16px;
-	padding: 20px 12px 32px;
-	overflow: auto;
-	overscroll-behavior: contain;
+	width: max-content;
+	min-width: 100%;
 }
 .fillPages[data-tool] .fillPage {
 	cursor: crosshair;
@@ -478,6 +520,11 @@
 .fieldRadio {
 	border-radius: 50%;
 }
+/* What answers a finger around a small field (fieldReach.ts). */
+.fieldReach {
+	position: absolute;
+	touch-action: pan-x pan-y;
+}
 /* A page with locked fields is drawn with all its fields in the picture:
  * the ones filled in here cover the file's own. */
 .fillPage[data-ghosts] .fieldText,
@@ -518,6 +565,8 @@
 	cursor: grabbing;
 }
 .item[data-selected] {
+	/* Its handle over the next page, not under it. */
+	z-index: 1;
 	/* Being resized it is scaled whole (--scale): its edge is not. */
 	outline: calc(1.5px / var(--scale, 1)) dashed var(--accent);
 	outline-offset: 2px;
@@ -563,23 +612,12 @@
 	background: #fff;
 	box-shadow: 0 0 0 2px var(--accent), 0 6px 18px rgba(0, 0, 0, 0.2);
 }
-.itemRemove {
-	position: absolute;
-	top: -34px;
-	inset-inline-end: -10px;
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 28px;
-	border: 1px solid var(--surface);
-	border-radius: 50%;
-	background: var(--danger);
-	color: var(--on-accent);
-}
 .itemSize {
 	position: absolute;
-	right: -11px;
-	bottom: -11px;
+	/* Clear of the corner (--out sideways, always below), whatever the
+	 * size it is dragged to (--scale). */
+	right: calc(var(--out, 11px) / var(--scale, 1) * -1 - 11px);
+	bottom: calc(-15px / var(--scale, 1) - 11px);
 	width: 22px;
 	height: 22px;
 	border: 3px solid var(--surface);
@@ -590,18 +628,13 @@
 	touch-action: none;
 	transform: scale(calc(1 / var(--scale, 1)));
 }
-/* A finger needs about 44px: more of it away from the mark than on it,
- * so a small mark can still be held to move it. */
+/* A finger needs about 44px: none of it on the mark, so a small one can
+ * still be held to move it. */
 @media (pointer: coarse) {
 	.itemSize::after {
 		content: "";
 		position: absolute;
-		inset: -6px -20px -20px -6px;
-	}
-	.itemRemove::after {
-		content: "";
-		position: absolute;
-		inset: -14px -12px -4px;
+		inset: -4px -18px -22px;
 	}
 	.item[data-selected]::before {
 		content: "";
@@ -750,6 +783,15 @@
 	position: absolute;
 	inset: -5px 0;
 }
+/* Where there is height to spare they are drawn as large as they are. */
+@media (min-height: 600px) {
+	:global(html:not(.desktop)) .drawSheet .way {
+		height: 44px;
+	}
+	:global(html:not(.desktop)) .drawSheet .way::after {
+		inset: 0;
+	}
+}
 .drawSheet .padBox {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
@@ -823,14 +865,13 @@
 		margin: 0;
 		font-size: 13px;
 	}
-	/* The name shares the keep row, so the pad keeps its height; its
-	 * label is read out but shown as the field's placeholder. */
+	/* The name shares the keep row, so the pad keeps its height. */
 	.drawSheet .keepRow .keep {
-		flex: 1 1 0;
+		flex: 3 1 180px;
 	}
 	.drawSheet .keepName,
 	.drawSheet .keepFull {
-		flex: 0 1 112px;
+		flex: 2 1 130px;
 		min-width: 0;
 		margin: 0;
 		font-size: 12px;
@@ -840,15 +881,7 @@
 		height: 32px;
 	}
 	.drawSheet .keepName input::placeholder {
-		color: var(--text-3);
-	}
-	.drawSheet .keepName > span {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
+		font-size: 12.5px;
 	}
 	.drawSheet .hint {
 		display: none;
@@ -1134,6 +1167,18 @@
 	margin-top: 1px;
 	accent-color: var(--accent);
 }
+/* A finger's height for the whole line, not only the words. */
+:global(html:not(.desktop)) .keep {
+	align-items: center;
+	min-height: 44px;
+	margin-top: 4px;
+}
+:global(html:not(.desktop)) .keepRow .keep {
+	margin-top: 0;
+}
+:global(html:not(.desktop)) .keepName input {
+	height: 44px;
+}
 /* ---------- Kept signatures and stamps: a grid to pick from ---------- */
 .keptPicker {
 	padding: 4px 8px 8px;
@@ -1271,9 +1316,19 @@
 	color: var(--text);
 	font: inherit;
 }
-/* The label above says it; the placeholder is for a phone on its side. */
+/* What the name is for is written in the box itself: beside it, a long
+ * language left the box no room. Its label is read out. */
+.keepName > span {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
 .keepName input::placeholder {
-	color: transparent;
+	color: var(--text-3);
+	text-overflow: ellipsis;
 }
 @media (forced-colors: active) {
 	.keptPick {
@@ -1528,6 +1583,14 @@
 	font-weight: 700;
 	color: var(--text-2);
 }
+/* A choice's label, and across from it what to compare the choices with. */
+.choiceHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0 12px;
+}
 .go {
 	display: flex;
 	justify-content: flex-end;
@@ -1591,6 +1654,12 @@
 	padding: 6px var(--panel-pad);
 	background: var(--surface);
 }
+/* Its word starts where the words around the row do. */
+.actions > [data-select] {
+	min-width: 0;
+	padding-inline: 12px;
+	margin-inline-start: -12px;
+}
 @media (max-width: 520px), (max-height: 480px) {
 	.actions {
 		gap: 0;
@@ -1601,12 +1670,18 @@
 		padding-inline: 6px;
 		font-size: 14px;
 	}
+	.actions > [data-select] {
+		padding-inline: calc(var(--panel-pad) - 8px);
+		margin-inline-start: 0;
+	}
 	/* Its words take two lines before the last picture takes a new row. */
 	.actions > button:first-child {
 		flex: 1 1 66px;
 		max-width: 140px;
 		min-width: 66px;
+		justify-content: flex-start;
 		line-height: 1.15;
+		text-align: start;
 		white-space: normal;
 	}
 	.actions > button[data-icon] {
@@ -2198,6 +2273,11 @@
 .fillPages[data-draws] .fillPage {
 	touch-action: none;
 }
+/* Marking along the words: a finger that goes up or down scrolls. */
+.fillPages[data-draws="words"],
+.fillPages[data-draws="words"] .fillPage {
+	touch-action: pan-y;
+}
 .markOptions {
 	grid-area: hint;
 	display: flex;
@@ -2208,55 +2288,17 @@
 	flex-shrink: 0;
 	/* As tall for every tool, so the page stays under the finger when the
 	 * tool changes. */
-	min-height: 96px;
-	padding: 8px 16px;
+	min-height: 52px;
+	padding: 4px 16px;
 	font-size: 13px;
 	background: var(--accent-soft);
 	color: var(--accent);
-}
-@media (min-width: 700px) {
-	.markOptions {
-		min-height: 52px;
-	}
 }
 .markOptions p {
 	margin: 0;
 	text-align: center;
 }
-/* On a phone every tool shows at once, as an icon, and the bars leave the
- * page most of the screen. The labels stay for screen readers. */
 @media (max-width: 520px) {
-	.markTools {
-		gap: 0;
-		padding: 4px 6px;
-	}
-	.markTools .tool {
-		flex: 1 1 0;
-		min-width: 0;
-		min-height: 44px;
-		padding: 0;
-	}
-	.markTools .tool span,
-	.markOptions.withSlider p {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-	}
-	.markOptions {
-		flex-wrap: nowrap;
-		min-height: 52px;
-		padding: 4px 12px;
-		font-size: 12px;
-		line-height: 1.3;
-	}
-	.markWidth {
-		flex: 1;
-		width: auto;
-		min-width: 0;
-	}
 	.fillActions {
 		padding-block: 6px calc(6px + var(--safe-bottom));
 	}
@@ -2302,8 +2344,11 @@
 	.featured .toolText {
 		gap: 2px;
 	}
-	.toolCard {
+	.toolCard,
+	.toolGroup:first-of-type .toolCard {
 		gap: 12px;
+	}
+	.toolCard {
 		min-height: 0;
 		padding: 10px 12px;
 	}
@@ -2321,129 +2366,55 @@
 		line-height: 1.3;
 	}
 }
-/* The save button comes first on the narrowest phones. Pages still zoom
- * with two fingers. */
-@media (max-width: 380px) {
-	.markZoom > span {
-		display: none;
-	}
-}
-@media (max-width: 340px) {
-	.markZoom > :nth-child(n + 3) {
-		display: none;
-	}
-}
-/* Mark up on a phone (MarkUp.tsx, compact). */
-.markFill[data-compact] {
-	grid-template-areas: "title" "tools" "hint" "pages";
-	grid-template-rows: auto auto auto minmax(0, 1fr);
-}
-.markFill[data-compact] .fillBar {
-	gap: 0;
-	min-height: calc(52px + var(--safe-top));
-	padding: calc(4px + var(--safe-top)) calc(8px + var(--safe-right)) 4px
-		calc(4px + var(--safe-left));
-	border-bottom: 0;
-}
-.markBar {
+/* Mark up on a phone (MarkUp.tsx, compact): laid out as Fill & sign,
+ * further down. What the tool in hand needs is a row over the tools. */
+.markSteps {
 	display: flex;
 	flex: 1;
 	align-items: center;
 	min-width: 0;
 }
-.markBar > button:last-child {
-	min-height: 44px;
-	margin-inline-start: auto;
-	padding-inline: 14px;
+.markFill[data-compact] .markOptions {
+	gap: 4px 8px;
+	min-height: 40px;
+	padding: 2px calc(8px + var(--safe-right)) 2px calc(8px + var(--safe-left));
+	border-top: 1px solid var(--line);
+	font-size: 12.5px;
+	line-height: 1.25;
+}
+.markFill[data-compact] .markOptions p {
+	text-wrap: balance;
+}
+/* Its choices under the words, all of them in one row. */
+.markFill[data-compact] .markOptions p:not(:only-child) {
+	flex-basis: 100%;
+	padding-top: 4px;
+}
+.markFill[data-compact] .markWidth {
+	flex-basis: 90px;
+}
+.markFill[data-compact] .measureRow {
+	gap: 4px;
+}
+.markFill[data-compact] .measureRow > button {
+	padding-inline: 8px;
 	font-size: 14px;
 }
-.markFill[data-compact] .fillPages {
-	padding-bottom: calc(24px + var(--safe-bottom));
+/* Done beside Save, not adrift between it and the zoom. */
+.markFill .fillActions > button:first-of-type {
+	margin-inline-start: auto;
 }
-/* Ten tools at a finger's size: two rows of five on a narrow phone. */
-@media (max-width: 480px) {
-	.markFill[data-compact] .markTools {
-		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-		padding: 0 6px 4px;
-	}
-}
-/* On its side, tools and choices each keep to one low row. */
-@media (min-width: 521px) {
-	.markFill[data-compact] .markTools {
-		gap: 0;
-		padding: 0 calc(8px + var(--safe-right)) 4px calc(8px + var(--safe-left));
-	}
-	.markFill[data-compact] .markTools .tool {
-		flex: 1 1 0;
-		min-width: 0;
-		min-height: 44px;
-		padding: 0;
-	}
-	.markFill[data-compact] .markTools .tool span {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-	}
-	.markFill[data-compact] .markOptions {
-		flex-wrap: nowrap;
-		min-height: 48px;
-		padding: 2px 16px;
-	}
-	.markFill[data-compact] .fillPages {
-		padding-top: 8px;
-	}
-}
-/* Wide enough for the bar and the tools on one line. */
-@media (min-width: 760px) {
-	.markFill[data-compact] {
-		grid-template-columns: auto minmax(0, 1fr);
-		grid-template-areas: "title tools" "hint hint" "pages pages";
-		grid-template-rows: auto auto minmax(0, 1fr);
-	}
-	.markFill[data-compact] .fillBar,
-	.markFill[data-compact] .markTools {
-		align-items: center;
-		border-bottom: 1px solid var(--line);
-	}
-	.markFill[data-compact] .markTools {
-		padding-top: calc(4px + var(--safe-top));
-	}
-	.markBar > button:last-child {
-		margin-inline-start: 6px;
-	}
+/* A longer name takes more of the row, so none is broken. */
+.markFill[data-compact] .markTools .tool {
+	flex: 1 1 auto;
+	min-width: 44px;
 }
 .swatches {
 	display: flex;
 	gap: 8px;
 }
-/* A tablet or a middling window: ten tools with their names do not fit on
- * one line, and the last ones were past the edge. Two lines of five. */
-@media (min-width: 521px) and (max-width: 1199px) {
-	.markFill:not([data-compact]) .markTools {
-		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-		gap: 2px 6px;
-	}
-	.markFill:not([data-compact]) .markTools .tool {
-		justify-content: center;
-		min-width: 0;
-		padding-inline: 6px;
-	}
-	:global(html:not(.desktop)) .markFill .markTools .tool {
-		min-height: 44px;
-	}
-}
-/* A finger's 44px to each ink, side by side and not over each other. */
-:global(html:not(.desktop)) .markFill .swatches {
-	gap: 16px;
-	padding-inline: 8px;
-}
-:global(html:not(.desktop)) .markFill .swatch::after {
-	inset: -10px;
+:global(html:not(.desktop)) .swatches {
+	gap: 0;
 }
 :global(html:not(.desktop)) .markFill .segment button {
 	min-width: 44px;
@@ -2452,27 +2423,34 @@
 :global(html:not(.desktop)) .markFill .measureRow > button {
 	min-height: 44px;
 }
+/* An ink: a finger's 44px, with the colour drawn smaller in it. */
 .swatch {
-	position: relative;
-	width: 28px;
-	height: 28px;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+}
+.swatch > span {
+	width: 26px;
+	height: 26px;
 	border: 2px solid var(--surface);
 	border-radius: 50%;
 	outline: 1px solid var(--line-control);
 }
-.swatch::after {
-	content: "";
-	position: absolute;
-	inset: -8px;
+:global(html.desktop) .swatch {
+	width: 28px;
+	height: 28px;
 }
-:global(html.desktop) .swatch::after {
-	inset: 0;
+.swatch[aria-checked="true"] > span {
+	outline: 2.5px solid var(--accent);
 }
-.swatch[aria-checked="true"] {
-	outline: 2px solid var(--accent);
-}
+/* As tall as a finger needs, though the line is thin. */
 .markWidth {
-	width: 120px;
+	flex: 0 1 140px;
+	min-width: 60px;
+	height: 44px;
+	margin: 0;
 	accent-color: var(--accent);
 }
 .markUnder,
@@ -2619,42 +2597,6 @@
 	}
 }
 
-/* On a phone the foot of Mark up keeps Save a copy and Done on screen:
- * two fingers zoom there, so its zoom buttons can go. A tool with choices
- * has its hint on a line of its own, above them. */
-@media (max-width: 520px) {
-	.markFill .fillActions {
-		gap: 6px;
-		padding-inline: 8px;
-	}
-	/* A narrow window: long words take two lines rather than run past the
-	 * edge. */
-	.markFill .fillActions > button {
-		min-width: 0;
-		margin-inline-start: 0;
-		padding: 2px 12px;
-		line-height: 1.15;
-		white-space: normal;
-	}
-	.markFill .fillActions > button:first-of-type {
-		margin-inline-start: auto;
-	}
-	.markFill .markZoom > :nth-child(n + 3) {
-		display: none;
-	}
-	.markFill .markOptions.withSegment {
-		flex-wrap: wrap;
-		padding-block: 6px;
-	}
-	.markFill .markOptions.withSegment p {
-		flex-basis: 100%;
-	}
-	.measureRow > button {
-		min-height: 36px;
-		padding-inline: 10px;
-	}
-}
-
 /* Desktop: the bar is the window's own row; its title and buttons line
  * up with the window's buttons. */
 :global(html.desktop) .screenBar {
@@ -2771,30 +2713,34 @@
  * the tools at the foot, within a thumb's reach (four, and More for the
  * rest, the ink and the zoom). What the tool in hand or the mark picked
  * needs takes the tools' place, so nothing ever lies over the page. */
-.signFill[data-compact] {
+.fill[data-compact] {
 	grid-template-areas: "title" "pages" "hint" "tools";
 	grid-template-rows: auto minmax(0, 1fr) auto auto;
 }
 /* A message sits above the tools, not on them. */
-:global(body):has(.signFill[data-compact]) {
+:global(body):has(.fill[data-compact]) {
 	--toast-bottom: calc(72px + var(--safe-bottom));
 }
-.signFill[data-compact] .fillBar {
+/* Nor on the row of the tool in hand. */
+:global(body):has(.markFill[data-compact]) {
+	--toast-bottom: calc(138px + var(--safe-bottom));
+}
+.fill[data-compact] .fillBar {
 	gap: 6px;
 	min-height: 0;
 	padding-block: calc(4px + var(--safe-top)) 4px;
 	padding-inline-end: calc(10px + var(--safe-right) + var(--win-controls));
 }
-:global(html[dir="rtl"]) .signFill[data-compact] .fillBar {
+:global(html[dir="rtl"]) .fill[data-compact] .fillBar {
 	padding-inline-end: calc(10px + var(--safe-left) + var(--win-lights));
 }
-.signFill[data-compact] .fillBar > button:last-child {
+.fill[data-compact] .fillBar > button:last-child {
 	flex-shrink: 0;
 	min-height: 44px;
 	padding-inline: 14px;
 	font-size: 14px;
 }
-.signFill[data-compact] .toolbar {
+.fill[data-compact] .toolbar {
 	align-items: center;
 	gap: 2px;
 	min-height: calc(56px + var(--safe-bottom));
@@ -2804,7 +2750,7 @@
 	border-top: 1px solid var(--line);
 	border-bottom: 0;
 }
-.signFill[data-compact] .tool {
+.fill[data-compact] .tool {
 	flex: 1 1 0;
 	min-width: 0;
 	min-height: 46px;
@@ -2814,7 +2760,7 @@
 	font-size: 11.5px;
 }
 /* A long word takes a second line rather than being cut short. */
-.signFill[data-compact] .tool span {
+.fill[data-compact] .tool span {
 	max-width: 100%;
 	line-height: 1.15;
 	text-align: center;
@@ -2822,7 +2768,7 @@
 }
 /* Its buttons look like the tools they stand in for; the words between
  * them take the rest. */
-.signFill[data-compact] .markBar .tool {
+.fill[data-compact] .markBar .tool {
 	flex: 0 0 auto;
 	min-width: 56px;
 	max-width: 88px;
@@ -2841,12 +2787,12 @@
 .markBar > p:first-child {
 	padding-inline-start: 10px;
 }
-.signFill[data-compact] .fillHint {
+.fill[data-compact] .fillHint {
 	justify-content: space-between;
 	padding-block: 4px;
 	border-top: 1px solid var(--line);
 }
-.signFill[data-compact] .cancelTool {
+.fill[data-compact] .cancelTool {
 	flex-shrink: 0;
 	min-height: 44px;
 	padding: 0 12px;
@@ -2855,54 +2801,61 @@
 	color: var(--accent);
 	text-decoration: none;
 }
-.signFill[data-compact] .fillPages {
+.fill[data-compact] .fillPages {
 	padding: 8px 8px 16px;
 }
 /* A phone on its side has width to spare and no height: Close, the name,
  * the tools and Save share one row, and the page has the rest. */
 @media (max-height: 500px) and (min-width: 540px) {
-	.signFill[data-compact] {
+	.fill[data-compact] {
 		grid-template-areas: "close title tools save" "hint hint hint hint" "pages pages pages pages";
 		grid-template-columns: auto minmax(0, 1fr) auto auto;
 		grid-template-rows: auto auto minmax(0, 1fr);
 		padding-top: var(--safe-top);
 		background: var(--surface);
 	}
-	:global(body):has(.signFill[data-compact]) {
+	:global(body):has(.fill[data-compact]),
+	:global(body):has(.markFill[data-compact]) {
 		--toast-bottom: calc(16px + var(--safe-bottom));
 	}
-	.signFill[data-compact] .fillBar {
+	.fill[data-compact] .fillBar {
 		display: contents;
 	}
-	.signFill[data-compact] .fillBar > button:first-child {
+	.fill[data-compact] .fillBar > button:first-child {
 		grid-area: close;
 		align-self: center;
 		margin-inline-start: calc(4px + var(--safe-left));
 	}
-	.signFill[data-compact] .fillTitle {
+	.fill[data-compact] .fillTitle,
+	.markFill[data-compact] .markSteps {
 		grid-area: title;
 		align-self: center;
 	}
+	/* Beside the colours, not over them: there is width to spare. */
+	.markFill[data-compact] .markOptions p:not(:only-child) {
+		flex-basis: auto;
+		padding-top: 0;
+	}
 	/* The file's name is enough beside its tools; the editor's own is
 	 * still read out. */
-	.signFill[data-compact] .fillTitle strong {
+	.fill[data-compact] .fillTitle strong {
 		display: none;
 	}
-	.signFill[data-compact] .fillTitle span {
+	.fill[data-compact] .fillTitle span {
 		font-size: 13px;
 	}
-	.signFill[data-compact] .fillBar > button:last-child {
+	.fill[data-compact] .fillBar > button:last-child {
 		grid-area: save;
 		align-self: center;
-		min-height: 40px;
+		min-height: 44px;
 		margin-inline: 8px calc(8px + var(--safe-right));
 	}
-	.signFill[data-compact] .toolbar {
+	.fill[data-compact] .toolbar {
 		min-height: 48px;
 		padding: 0 4px;
 		border: 0;
 	}
-	.signFill[data-compact] .tool {
+	.fill[data-compact] .tool {
 		flex: 0 1 auto;
 		min-width: 52px;
 		max-width: 84px;
@@ -2911,13 +2864,13 @@
 		padding: 2px 6px;
 		font-size: 11px;
 	}
-	.signFill[data-compact] .markBar {
+	.fill[data-compact] .markBar {
 		max-width: min(520px, 62vw);
 	}
-	.signFill[data-compact] .markBar .tool {
+	.fill[data-compact] .markBar .tool {
 		min-width: 52px;
 	}
-	.signFill[data-compact] .fillPages {
+	.fill[data-compact] .fillPages {
 		border-top: 1px solid var(--line);
 		background: var(--canvas);
 	}
@@ -3169,14 +3122,14 @@
 		color: HighlightText;
 		border-color: Highlight;
 	}
-	.swatch {
+	.swatch > span {
 		forced-color-adjust: none;
 		border-color: Canvas;
 		outline: 1px solid ButtonText;
 	}
-	.swatch[aria-checked="true"] {
-		outline: 2px solid Highlight;
-		outline-offset: 2px;
+	.swatch[aria-checked="true"] > span {
+		outline: 3px solid Highlight;
+		outline-offset: 1px;
 	}
 	.fillInk > button,
 	.fillInk > button > span,

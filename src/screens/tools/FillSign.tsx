@@ -1,5 +1,5 @@
 import { type SavedFile, backend } from "@/lib/backend";
-import { isDesktop } from "@/lib/env";
+import { isDesktop, isTouch } from "@/lib/env";
 import { copyName } from "@/lib/fileName";
 import { fitWhenSettled } from "@/lib/fullscreen";
 import {
@@ -15,6 +15,7 @@ import {
 } from "@/lib/handwriting";
 import { formatDate, msg, t } from "@/lib/i18n";
 import { INKS, type Ink } from "@/lib/inks";
+import { scrollBehavior } from "@/lib/motion";
 import {
 	type FieldValue,
 	type Mark,
@@ -84,7 +85,6 @@ import {
 	useMemo,
 	useRef,
 	useState,
-	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { whole } from "../viewer/pdfCrop";
@@ -101,7 +101,11 @@ import { SignaturePad } from "./SignaturePad";
 import { StampPad } from "./StampPad";
 import s from "./Tools.module.css";
 import { blockerMessage, signatureCaption } from "./certificate";
+import { type FieldBox, fieldReach } from "./fieldReach";
 import { fullWords } from "./keptWords";
+import { useRoomy } from "./roomy";
+import { usePageZoom } from "./usePageZoom";
+import { MAX_ZOOM, MIN_ZOOM } from "./zoomSteps";
 
 export { FillPage, isTap, type Press };
 
@@ -167,20 +171,9 @@ const FACE_NAMES: Record<Face, string> = {
 	cursive: msg("Cursive"),
 	quick: msg("Quick note"),
 };
-const ZOOMS = [1, 1.5, 2, 3];
 /** Typing on a phone is at least this size, in CSS pixels (a phone
  * also zooms in on a field any smaller). */
 const READABLE = 16;
-
-/** A screen wide enough for every tool in one row, and tall enough to
- * spare the rows: a phone on its side is not. */
-const ROOMY = "(min-width: 700px) and (min-height: 501px)";
-function onRoomyChange(then: () => void) {
-	const query = window.matchMedia?.(ROOMY);
-	query?.addEventListener("change", then);
-	return () => query?.removeEventListener("change", then);
-}
-const roomyScreen = () => !!window.matchMedia?.(ROOMY).matches;
 
 let made = 0;
 const newId = () => `m${++made}`;
@@ -421,12 +414,22 @@ export function FillSign({
 	const [face, setFace] = useState<Face>("plain");
 	const [moreOpen, setMoreOpen] = useState(false);
 	// A phone's narrow screen: Save on top, four tools at the foot.
-	const roomy = useSyncExternalStore(onRoomyChange, roomyScreen);
-	const compact = !roomy;
-	const [zoom, setZoom] = useState(0);
+	const compact = !useRoomy();
 	const [width, setWidth] = useState(0);
 	const [sizes, setSizes] = useState<Array<[number, number]>>([]);
 	const scroller = useRef<HTMLDivElement>(null);
+	const stage = useRef<HTMLDivElement>(null);
+	// Two quick taps zoom where nothing else is done with a tap.
+	const { zoom, zoomTo, zoomIn, zoomOut } = usePageZoom(
+		scroller,
+		stage,
+		(x, y) =>
+			!tool &&
+			!floating &&
+			!document
+				.elementFromPoint(x, y)
+				?.closest('label, select, textarea, [data-testid="fill-item"]'),
+	);
 	const editor = useRef<HTMLDivElement>(null);
 	const alive = useRef(true);
 	const savingRef = useRef(false);
@@ -611,6 +614,18 @@ export function FillSign({
 		}
 		return map;
 	}, [items]);
+
+	const pageWidth = Math.max(200, width) * zoom;
+	/** The area around each small field that answers a finger. */
+	const reachByPage = useMemo(() => {
+		const map = new Map<number, ReturnType<typeof fieldReach>>();
+		if (!isTouch) return map;
+		for (const [page, list] of fieldsByPage) {
+			const [pw, ph] = sizes[page] ?? [600, 800];
+			map.set(page, fieldReach(list, pageWidth, (pageWidth * ph) / pw));
+		}
+		return map;
+	}, [fieldsByPage, sizes, pageWidth]);
 
 	const value = (f: Field) => values[f.name] ?? f.initial;
 	const changedFields = useMemo<FieldValue[]>(() => {
@@ -1338,7 +1353,7 @@ export function FillSign({
 			// Signed: the ID is let go at once.
 			if (held) holdDigital(null);
 			setSaving(null);
-			onSaved?.(saved, bytes.byteLength);
+			onSaved?.({ ...saved, ofOriginal: true }, bytes.byteLength);
 			onClose();
 		} catch (err) {
 			if (!alive.current) return;
@@ -1368,6 +1383,75 @@ export function FillSign({
 		}
 	};
 
+	// Typing in one of the form's own fields. On a small screen the page
+	// gets room under it, so the last fields can come above the keyboard.
+	const typing = useRef<HTMLElement | null>(null);
+	const [typingRoom, setTypingRoom] = useState(false);
+	/** The field typed in, brought to the upper part of what is seen: the
+	 * keyboard takes the lower. */
+	const showTyped = useCallback(() => {
+		const el = typing.current;
+		const box = scroller.current;
+		if (!el || !box) return;
+		const view = box.getBoundingClientRect();
+		const field = el.getBoundingClientRect();
+		const seen = window.visualViewport;
+		const foot = Math.min(
+			view.bottom,
+			seen ? seen.offsetTop + seen.height : view.bottom,
+		);
+		const height = foot - view.top;
+		// Where it already reads and is clear of the keyboard, it stays.
+		const clear =
+			field.top >= view.top + 8 && field.bottom <= view.top + height * 0.45;
+		const inside = field.left >= view.left && field.right <= view.right;
+		if (clear && inside) return;
+		const rtl = getComputedStyle(el).direction === "rtl";
+		const left =
+			field.width > view.width - 16
+				? // Too wide to be seen whole: from where it is written.
+					rtl
+					? field.right - view.right + 8
+					: field.left - view.left - 8
+				: inside
+					? 0
+					: field.left - view.left - (view.width - field.width) / 2;
+		box.scrollBy({
+			left,
+			top: clear ? 0 : field.top - view.top - Math.min(96, height * 0.2),
+			behavior: scrollBehavior(),
+		});
+	}, []);
+	/** The cursor is in a field too small to read: closer, until it reads. */
+	const startTyping = (el: HTMLElement, font: number) => {
+		if (!compact && !isTouch) return;
+		typing.current = el;
+		setTypingRoom(true);
+		if (font >= READABLE - 1) {
+			requestAnimationFrame(showTyped);
+			return;
+		}
+		const r = el.getBoundingClientRect();
+		zoomTo(
+			Math.min(MAX_ZOOM, (zoom * READABLE) / font),
+			[r.left, r.top + r.height / 2],
+			showTyped,
+		);
+	};
+	const stopTyping = () => {
+		typing.current = null;
+		// Not between one field and the next, which would move the page.
+		window.setTimeout(() => {
+			if (alive.current && !typing.current) setTypingRoom(false);
+		}, 200);
+	};
+	// The keyboard came up, or another took its place.
+	useEffect(() => {
+		const seen = window.visualViewport;
+		seen?.addEventListener("resize", showTyped);
+		return () => seen?.removeEventListener("resize", showTyped);
+	}, [showTyped]);
+
 	const shownKind = chooser ?? padFor;
 	const keptForChooser =
 		chooser === "stamp"
@@ -1387,7 +1471,6 @@ export function FillSign({
 	const atHand = compact
 		? tools.filter(([kind]) => !rare.includes(kind))
 		: tools;
-	const pageWidth = Math.max(200, width) * ZOOMS[zoom];
 	const keysHint = useId();
 	const picked = items.find((item) => item.id === selected);
 	const changeable =
@@ -1397,21 +1480,61 @@ export function FillSign({
 			picked.kind === "initials" ||
 			picked.kind === "stamp");
 	const placingHint = t("Drag it into place, or tap where it should go.");
-	const changeButton = changeable && !compact && (
-		<button
-			type="button"
-			className={s.cancelTool}
-			onClick={() => change(picked)}
-			data-testid="fill-change"
-		>
-			{t("Change")}
-		</button>
+	// In the bar on any screen: over the page it would cover words, or
+	// slide under the bar.
+	const pickedButtons = picked && !tool && !compact && (
+		<>
+			{changeable && (
+				<button
+					type="button"
+					className={s.cancelTool}
+					onClick={() => change(picked)}
+					data-testid="fill-change"
+				>
+					{t("Change")}
+				</button>
+			)}
+			<button
+				type="button"
+				className={s.cancelTool}
+				onClick={() => remove(picked.id)}
+				data-testid="fill-item-remove"
+			>
+				{t("Remove")}
+			</button>
+		</>
 	);
 	/** Put down the tool in hand. */
 	const cancelTool = () => {
 		// A digital signature that shows is not wanted without its place.
 		if (tool === "digital" && !digitalItem) holdDigital(null);
 		setTool(null);
+	};
+	/** What a tap does with the tool in hand. */
+	const whereHint = (kind: Tool) => {
+		if (kind === "date")
+			return isTouch
+				? t("Tap the page where the date goes.")
+				: t("Click the page where the date goes.");
+		if (kind === "text")
+			return isTouch
+				? t("Tap the page where the text goes.")
+				: t("Click the page where the text goes.");
+		if (kind === "check")
+			return isTouch
+				? t("Tap the page where the tick goes.")
+				: t("Click the page where the tick goes.");
+		if (kind === "cross")
+			return isTouch
+				? t("Tap the page where the cross goes.")
+				: t("Click the page where the cross goes.");
+		if (kind === "sign" || kind === "digital")
+			return isTouch
+				? t("Tap the page where the signature goes.")
+				: t("Click the page where the signature goes.");
+		return isTouch
+			? t("Tap the page where it goes.")
+			: t("Click the page where it goes.");
 	};
 	const toolName = (kind: Tool) =>
 		kind === "digital"
@@ -1439,9 +1562,7 @@ export function FillSign({
 			)}
 			<p aria-live="polite" data-testid="fill-hint">
 				{tool
-					? t("{tool}: select a spot on the page to place it.", {
-							tool: toolName(tool),
-						})
+					? whereHint(tool)
 					: picked?.id === floating
 						? placingHint
 						: picked && !picked.field && editing !== picked.id
@@ -1593,16 +1714,16 @@ export function FillSign({
 					<div className={s.zoom}>
 						<IconButton
 							label={t("Zoom out")}
-							disabled={zoom === 0}
-							onClick={() => setZoom((z) => Math.max(0, z - 1))}
+							disabled={zoom <= MIN_ZOOM}
+							onClick={zoomOut}
 						>
 							<Minus size={18} />
 						</IconButton>
-						<span>{Math.round(ZOOMS[zoom] * 100)}%</span>
+						<span>{Math.round(zoom * 100)}%</span>
 						<IconButton
 							label={t("Zoom in")}
-							disabled={zoom === ZOOMS.length - 1}
-							onClick={() => setZoom((z) => Math.min(ZOOMS.length - 1, z + 1))}
+							disabled={zoom >= MAX_ZOOM}
+							onClick={zoomIn}
 						>
 							<Plus size={18} />
 						</IconButton>
@@ -1636,9 +1757,7 @@ export function FillSign({
 											"Move it with the arrow keys, change its size with + and −, or remove it with Delete.",
 										)
 									: tool
-										? t("{tool}: select a spot on the page to place it.", {
-												tool: toolName(tool),
-											})
+										? whereHint(tool)
 										: digital && !digital.visible
 											? t("Your digital signature will be added when you save.")
 											: fields?.length
@@ -1646,9 +1765,13 @@ export function FillSign({
 														"Type into the form's fields, or add to the page from the tools",
 													)
 												: canMark
-													? t(
-															"Choose Text or Signature above, then select a spot on the page.",
-														)
+													? isTouch
+														? t(
+																"Choose what to add above, then tap the page where it goes.",
+															)
+														: t(
+																"Choose what to add above, then click the page where it goes.",
+															)
 													: t("Type into the form's fields")}
 					</p>
 					{/* Here rather than in the tool bar: the ink for everything
@@ -1702,7 +1825,7 @@ export function FillSign({
 							))}
 						</div>
 					)}
-					{changeButton}
+					{pickedButtons}
 					{tool && (
 						<button type="button" className={s.cancelTool} onClick={cancelTool}>
 							{t("Cancel")}
@@ -1744,153 +1867,164 @@ export function FillSign({
 			<div
 				ref={scroller}
 				className={s.fillPages}
+				data-scroller=""
+				data-typing={typingRoom || undefined}
 				data-tool={tool ?? undefined}
 				data-testid="fill-pages"
 			>
-				{!sizes.length && <Spinner label={t("Opening")} />}
-				{sizes.map(([pw, ph], page) => {
-					const pageFields = fieldsByPage.get(page);
-					const pageItems = itemsByPage.get(page) ?? [];
-					const pageHeight = (pageWidth * ph) / pw;
-					const orderedSlots: Array<
-						| { kind: "field"; f: Field; i: number }
-						| {
-								kind: "radiogroup";
-								name: string;
-								group: Array<{ f: Field; i: number }>;
-						  }
-					> = [];
-					const radioGroups = new Map<string, Array<{ f: Field; i: number }>>();
-					if (pageFields) {
-						for (let i = 0; i < pageFields.length; i++) {
-							const f = pageFields[i];
-							if (f.kind === "radio") {
-								const existing = radioGroups.get(f.name);
-								if (existing) existing.push({ f, i });
-								else {
-									const group = [{ f, i }];
-									radioGroups.set(f.name, group);
-									orderedSlots.push({
-										kind: "radiogroup",
-										name: f.name,
-										group,
-									});
+				<div ref={stage} className={s.pageStage}>
+					{!sizes.length && <Spinner label={t("Opening")} />}
+					{sizes.map(([pw, ph], page) => {
+						const pageFields = fieldsByPage.get(page);
+						const pageItems = itemsByPage.get(page) ?? [];
+						// With a tool in hand a tap puts it down, by a field too.
+						const reach = tool ? undefined : reachByPage.get(page);
+						const pageHeight = (pageWidth * ph) / pw;
+						const orderedSlots: Array<
+							| { kind: "field"; f: Field; i: number }
+							| {
+									kind: "radiogroup";
+									name: string;
+									group: Array<{ f: Field; i: number }>;
+							  }
+						> = [];
+						const radioGroups = new Map<
+							string,
+							Array<{ f: Field; i: number }>
+						>();
+						if (pageFields) {
+							for (let i = 0; i < pageFields.length; i++) {
+								const f = pageFields[i];
+								if (f.kind === "radio") {
+									const existing = radioGroups.get(f.name);
+									if (existing) existing.push({ f, i });
+									else {
+										const group = [{ f, i }];
+										radioGroups.set(f.name, group);
+										orderedSlots.push({
+											kind: "radiogroup",
+											name: f.name,
+											group,
+										});
+									}
+								} else {
+									orderedSlots.push({ kind: "field", f, i });
 								}
-							} else {
-								orderedSlots.push({ kind: "field", f, i });
 							}
 						}
-					}
-					return (
-						<FillPage
-							key={page}
-							doc={doc}
-							page={page}
-							width={pageWidth}
-							height={pageHeight}
-							placing={!!tool}
-							forms={form?.scanned.has(page) ? !form.locked.has(page) : null}
-							label={t("Page {n}: place it here", { n: page + 1 })}
-							onTap={(u, v) => (tool ? place : tapped)(page, u, v)}
-						>
-							{orderedSlots.map((slot) =>
-								slot.kind === "field" ? (
-									<FieldInput
-										key={`${slot.f.name}-${slot.i}`}
-										onSign={
-											canMark &&
-											!signedIn(slot.f, pageItems) &&
-											(!onlyDigital || tool === "digital")
-												? () => signInto(slot.f)
+						return (
+							<FillPage
+								key={page}
+								doc={doc}
+								page={page}
+								width={pageWidth}
+								height={pageHeight}
+								placing={!!tool}
+								forms={form?.scanned.has(page) ? !form.locked.has(page) : null}
+								label={t("Page {n}: place it here", { n: page + 1 })}
+								onTap={(u, v) => (tool ? place : tapped)(page, u, v)}
+							>
+								{orderedSlots.map((slot) =>
+									slot.kind === "field" ? (
+										<FieldInput
+											key={`${slot.f.name}-${slot.i}`}
+											onSign={
+												canMark &&
+												!signedIn(slot.f, pageItems) &&
+												(!onlyDigital || tool === "digital")
+													? () => signInto(slot.f)
+													: undefined
+											}
+											locked={onlyDigital}
+											field={slot.f}
+											value={value(slot.f)}
+											reach={reach?.[slot.i]}
+											onTyping={startTyping}
+											onTyped={stopTyping}
+											pageHeight={pageHeight}
+											onChange={(v) =>
+												setValues((all) => ({ ...all, [slot.f.name]: v }))
+											}
+										/>
+									) : (
+										<div
+											key={`radio-${slot.name}`}
+											role="radiogroup"
+											data-radio-group={slot.name}
+											style={{ display: "contents" }}
+										>
+											{slot.group.map(({ f, i }) => (
+												<FieldInput
+													key={`${f.name}-${i}`}
+													locked={onlyDigital}
+													field={f}
+													value={value(f)}
+													reach={reach?.[i]}
+													pageHeight={pageHeight}
+													onChange={(v) =>
+														setValues((all) => ({ ...all, [f.name]: v }))
+													}
+												/>
+											))}
+										</div>
+									),
+								)}
+								{pageItems.map((item) => (
+									<PlacedItem
+										key={item.id}
+										item={item}
+										pageWidth={pageWidth}
+										pageHeight={pageHeight}
+										ink={INKS[ink]}
+										family={familyFor(face, item.text ?? "")}
+										label={
+											item.kind === "text"
+												? item.text || t("Text")
+												: toolName(item.kind)
+										}
+										caption={
+											item.kind === "digital" && digital
+												? signatureCaption(digital.id.summary.name, new Date())
 												: undefined
 										}
-										locked={onlyDigital}
-										field={slot.f}
-										value={value(slot.f)}
-										pageHeight={pageHeight}
-										onChange={(v) =>
-											setValues((all) => ({ ...all, [slot.f.name]: v }))
-										}
-									/>
-								) : (
-									<div
-										key={`radio-${slot.name}`}
-										role="radiogroup"
-										data-radio-group={slot.name}
-										style={{ display: "contents" }}
-									>
-										{slot.group.map(({ f, i }) => (
-											<FieldInput
-												key={`${f.name}-${i}`}
-												locked={onlyDigital}
-												field={f}
-												value={value(f)}
-												pageHeight={pageHeight}
-												onChange={(v) =>
-													setValues((all) => ({ ...all, [f.name]: v }))
-												}
-											/>
-										))}
-									</div>
-								),
-							)}
-							{pageItems.map((item) => (
-								<PlacedItem
-									key={item.id}
-									item={item}
-									pageWidth={pageWidth}
-									pageHeight={pageHeight}
-									ink={INKS[ink]}
-									family={familyFor(face, item.text ?? "")}
-									label={
-										item.kind === "text"
-											? item.text || t("Text")
-											: toolName(item.kind)
-									}
-									caption={
-										item.kind === "digital" && digital
-											? signatureCaption(digital.id.summary.name, new Date())
-											: undefined
-									}
-									describedBy={keysHint}
-									selected={selected === item.id}
-									editing={editing === item.id}
-									readable={compact}
-									onSelect={() => {
-										setSelected(item.id);
-										if (editing !== item.id) setEditing(null);
-									}}
-									onEdit={() => setEditing(item.id)}
-									onEdited={() => setEditing(null)}
-									bare={compact}
-									onChange={(change) => {
-										setFloating(null);
-										update(item.id, change);
-									}}
-									onText={(text) =>
-										update(item.id, {
-											text,
-											w: Math.min(
-												1 - item.x,
-												Math.max(
-													0.06,
-													textWidth(
-														text,
-														item.h,
-														pw,
-														ph,
-														familyFor(face, text),
+										describedBy={keysHint}
+										selected={selected === item.id}
+										editing={editing === item.id}
+										readable={compact}
+										onSelect={() => {
+											setSelected(item.id);
+											if (editing !== item.id) setEditing(null);
+										}}
+										onEdit={() => setEditing(item.id)}
+										onEdited={() => setEditing(null)}
+										onChange={(change) => {
+											setFloating(null);
+											update(item.id, change);
+										}}
+										onText={(text) =>
+											update(item.id, {
+												text,
+												w: Math.min(
+													1 - item.x,
+													Math.max(
+														0.06,
+														textWidth(
+															text,
+															item.h,
+															pw,
+															ph,
+															familyFor(face, text),
+														),
 													),
 												),
-											),
-										})
-									}
-									onRemove={() => remove(item.id)}
-								/>
-							))}
-						</FillPage>
-					);
-				})}
+											})
+										}
+									/>
+								))}
+							</FillPage>
+						);
+					})}
+				</div>
 			</div>
 
 			<Sheet
@@ -1997,17 +2131,17 @@ export function FillSign({
 						<SheetDivider />
 						<SheetItem
 							icon={<Plus size={20} />}
-							hint={`${Math.round(ZOOMS[zoom] * 100)}%`}
-							disabled={zoom === ZOOMS.length - 1}
-							onClick={() => setZoom((z) => Math.min(ZOOMS.length - 1, z + 1))}
+							hint={`${Math.round(zoom * 100)}%`}
+							disabled={zoom >= MAX_ZOOM}
+							onClick={zoomIn}
 							testId="fill-zoom-in"
 						>
 							{t("Zoom in")}
 						</SheetItem>
 						<SheetItem
 							icon={<Minus size={20} />}
-							disabled={zoom === 0}
-							onClick={() => setZoom((z) => Math.max(0, z - 1))}
+							disabled={zoom <= MIN_ZOOM}
+							onClick={zoomOut}
 							testId="fill-zoom-out"
 						>
 							{t("Zoom out")}
@@ -2267,7 +2401,7 @@ function textWidth(
 	return (measureCtx.measureText(text || "M").width + size * 0.4) / pw;
 }
 
-const at = (b: Box): CSSProperties => ({
+const at = (b: FieldBox): CSSProperties => ({
 	left: `${b.x * 100}%`,
 	top: `${b.y * 100}%`,
 	width: `${b.w * 100}%`,
@@ -2281,6 +2415,9 @@ function FieldInput({
 	onChange,
 	onSign,
 	locked = false,
+	reach,
+	onTyping,
+	onTyped,
 }: {
 	field: Field;
 	value: string | boolean;
@@ -2290,8 +2427,36 @@ function FieldInput({
 	/** Not to be changed now (a signed PDF takes the digital signature
 	 * alone). */
 	locked?: boolean;
+	/** What of the page around it answers a finger, too. */
+	reach?: FieldBox | null;
+	/** The cursor came to it, its words this large; and left it. */
+	onTyping?: (el: HTMLElement, font: number) => void;
+	onTyped?: () => void;
 }) {
+	const id = useId();
 	const px = field.h * pageHeight;
+	// A label is what a tap beside the field goes through: the browser
+	// itself then ticks it, or puts the cursor in it.
+	const around = reach && !locked && (
+		// biome-ignore lint/a11y/noLabelWithoutControl: the field has its own name; this is only its size for a finger
+		// biome-ignore lint/a11y/useKeyWithClickEvents: the field itself has the keys
+		<label
+			htmlFor={id}
+			className={s.fieldReach}
+			style={at(reach)}
+			aria-hidden="true"
+			onClick={(e) => {
+				if (field.kind !== "choice") return;
+				// A label only puts the focus on a list; a tap should open it.
+				const list = e.currentTarget.nextElementSibling;
+				try {
+					(list as HTMLSelectElement | null)?.showPicker?.();
+				} catch {
+					// The focus is on it: another tap opens it.
+				}
+			}}
+		/>
+	);
 	if (field.kind === "signature")
 		return onSign ? (
 			<button
@@ -2307,14 +2472,12 @@ function FieldInput({
 			</button>
 		) : null;
 	// As large as the file asks, or as fits the box, at any zoom.
-	const font = Math.max(
-		8,
-		field.size
-			? field.size * pageHeight
-			: field.multiline
-				? Math.min(px * 0.62, pageHeight * 0.016)
-				: px * 0.62,
-	);
+	const written = field.size
+		? field.size * pageHeight
+		: field.multiline
+			? Math.min(px * 0.62, pageHeight * 0.016)
+			: px * 0.62;
+	const font = Math.max(8, written);
 	const label = field.name;
 	if (field.kind === "check" || field.kind === "radio") {
 		const on =
@@ -2322,62 +2485,78 @@ function FieldInput({
 				? value === true
 				: value === field.on && !!field.on;
 		return (
-			<button
-				type="button"
-				role={field.kind === "check" ? "checkbox" : "radio"}
-				aria-checked={on}
-				aria-label={label}
-				className={`${s.fieldBox} ${field.kind === "radio" ? s.fieldRadio : ""}`}
-				style={at(field)}
-				disabled={locked}
-				onClick={() =>
-					onChange(field.kind === "check" ? !on : on ? "" : (field.on ?? ""))
-				}
-				data-testid="fill-field"
-			>
-				{on && (
-					<Check
-						size={Math.max(8, Math.min(px, field.w * pageHeight) * 0.8)}
-						strokeWidth={3}
-					/>
-				)}
-			</button>
+			<>
+				{around}
+				<button
+					id={id}
+					type="button"
+					role={field.kind === "check" ? "checkbox" : "radio"}
+					aria-checked={on}
+					aria-label={label}
+					className={`${s.fieldBox} ${field.kind === "radio" ? s.fieldRadio : ""}`}
+					style={at(field)}
+					disabled={locked}
+					onClick={() =>
+						onChange(field.kind === "check" ? !on : on ? "" : (field.on ?? ""))
+					}
+					data-testid="fill-field"
+				>
+					{on && (
+						<Check
+							size={Math.max(8, Math.min(px, field.w * pageHeight) * 0.8)}
+							strokeWidth={3}
+						/>
+					)}
+				</button>
+			</>
 		);
 	}
 	if (field.kind === "choice")
 		return (
-			<select
-				className={s.fieldText}
-				style={{ ...at(field), fontSize: font }}
-				value={String(value)}
-				aria-label={label}
-				disabled={locked}
-				onChange={(e) => onChange(e.target.value)}
-				data-testid="fill-field"
-			>
-				<option value="" />
-				{field.options?.map(([v, text]) => (
-					<option key={v} value={v}>
-						{text}
-					</option>
-				))}
-			</select>
+			<>
+				{around}
+				<select
+					id={id}
+					className={s.fieldText}
+					style={{ ...at(field), fontSize: font }}
+					value={String(value)}
+					aria-label={label}
+					disabled={locked}
+					onChange={(e) => onChange(e.target.value)}
+					data-testid="fill-field"
+				>
+					<option value="" />
+					{field.options?.map(([v, text]) => (
+						<option key={v} value={v}>
+							{text}
+						</option>
+					))}
+				</select>
+			</>
 		);
 	const Tag = field.multiline ? "textarea" : "input";
 	return (
-		<Tag
-			className={s.fieldText}
-			style={{ ...at(field), fontSize: font }}
-			value={String(value)}
-			maxLength={field.maxLength}
-			aria-label={label}
-			readOnly={locked}
-			dir="auto"
-			onChange={(
-				e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
-			) => onChange(e.target.value)}
-			data-testid="fill-field"
-		/>
+		<>
+			{around}
+			<Tag
+				id={id}
+				className={s.fieldText}
+				onFocus={(
+					e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>,
+				) => !locked && onTyping?.(e.currentTarget, written)}
+				onBlur={onTyped}
+				style={{ ...at(field), fontSize: font }}
+				value={String(value)}
+				maxLength={field.maxLength}
+				aria-label={label}
+				readOnly={locked}
+				dir="auto"
+				onChange={(
+					e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+				) => onChange(e.target.value)}
+				data-testid="fill-field"
+			/>
+		</>
 	);
 }
 
@@ -2394,13 +2573,11 @@ function PlacedItem({
 	selected,
 	editing,
 	readable = false,
-	bare = false,
 	onSelect,
 	onEdit,
 	onEdited,
 	onChange,
 	onText,
-	onRemove,
 }: {
 	item: Item;
 	/** What it is, said aloud ("Signature", the words typed). */
@@ -2420,15 +2597,12 @@ function PlacedItem({
 	/** Typed at a size that reads (a phone): the mark itself may be
 	 * smaller than that on the screen. */
 	readable?: boolean;
-	/** Its remove button is in the bar, not on the page (a phone). */
-	bare?: boolean;
 	onSelect: () => void;
 	onEdit: () => void;
 	/** Typing is over (Enter or Esc in the text). */
 	onEdited: () => void;
 	onChange: (change: Partial<Item>) => void;
 	onText: (text: string) => void;
-	onRemove: () => void;
 }) {
 	const drag = useRef<{
 		mode: "move" | "size";
@@ -2521,6 +2695,23 @@ function PlacedItem({
 		};
 		onSelect();
 	};
+	// Two fingers zoom the page: what the first had begun to move goes
+	// back to where it was.
+	useEffect(() => {
+		if (!selected) return;
+		const second = (e: TouchEvent) => {
+			if (e.touches.length < 2 || !drag.current) return;
+			drag.current = null;
+			show("", 1);
+		};
+		document.addEventListener("touchstart", second, {
+			capture: true,
+			passive: true,
+		});
+		return () =>
+			document.removeEventListener("touchstart", second, { capture: true });
+	}, [selected]);
+
 	/** While it is dragged only this element moves, by its transform: the
 	 * pages and their fields are not drawn again until it is let go. */
 	const show = (transform: string, scale: number) => {
@@ -2701,31 +2892,22 @@ function PlacedItem({
 					{item.text || t("Type here")}
 				</span>
 			)}
-			{selected && (
-				<>
-					{!bare && (
-						<button
-							type="button"
-							className={s.itemRemove}
-							aria-label={t("Remove")}
-							onPointerDown={(e) => e.stopPropagation()}
-							onClick={onRemove}
-							data-testid="fill-item-remove"
-						>
-							<Trash2 size={14} />
-						</button>
-					)}
-					{!fixed && (
-						<span
-							className={s.itemSize}
-							onPointerDown={start("size")}
-							onPointerMove={move}
-							onPointerUp={end}
-							aria-hidden="true"
-							data-testid="fill-item-size"
-						/>
-					)}
-				</>
+			{selected && !fixed && (
+				<span
+					className={s.itemSize}
+					// Off the mark's corner, so it hides nothing of it; at the
+					// page's edge it stays under the mark.
+					style={
+						{
+							"--out": `${Math.min(11, (1 - item.x - item.w) * pageWidth - 9)}px`,
+						} as CSSProperties
+					}
+					onPointerDown={start("size")}
+					onPointerMove={move}
+					onPointerUp={end}
+					aria-hidden="true"
+					data-testid="fill-item-size"
+				/>
 			)}
 		</div>
 	);

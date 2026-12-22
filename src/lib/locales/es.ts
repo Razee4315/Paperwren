@@ -184,7 +184,6 @@ export const es: Table = {
 	"Provided by another app": "Proporcionado por otra aplicación",
 	"This browser": "Este navegador",
 	Name: "Nombre",
-	Type: "Tipo",
 	Size: "Tamaño",
 	Unknown: "Desconocido",
 	Location: "Ubicación",
@@ -778,10 +777,6 @@ export const es: Table = {
 	"Start with your pictures": "Empieza con tus imágenes",
 	"Choose a file from your device to get started.":
 		"Elige un archivo de tu dispositivo para empezar.",
-	"{tool}: select a spot on the page to place it.":
-		"{tool}: elige un lugar en la página para colocarlo.",
-	"Choose Text or Signature above, then select a spot on the page.":
-		"Elige Texto o Firma arriba y selecciona un lugar en la página.",
 	"Changes ready to save": "Cambios listos para guardar",
 	"Add your details to get started": "Añade tus datos para empezar",
 	"All tools": "Todas las herramientas",
@@ -888,18 +883,12 @@ export const es: Table = {
 	Colour: "Color",
 	"Colour {n}": "Color {n}",
 	Thickness: "Grosor",
-	"Write with a finger, stylus or mouse. Two fingers scroll.":
-		"Escribe con el dedo, un lápiz óptico o el ratón. Dos dedos para desplazar.",
-	"Colour over anything on the page. Two fingers scroll.":
-		"Pinta sobre cualquier parte de la página. Dos dedos para desplazar.",
 	"Drag across the words to highlight them.":
 		"Arrastra sobre las palabras para resaltarlas.",
 	"Drag across the words to underline them.":
 		"Arrastra sobre las palabras para subrayarlas.",
 	"Drag across the words to strike them out.":
 		"Arrastra sobre las palabras para tacharlas.",
-	"Tap the page where the note belongs.":
-		"Toca la página donde quieras poner la nota.",
 	"Tap or drag over a mark to remove it.":
 		"Toca o arrastra sobre una marca para quitarla.",
 	Notes: "Notas",
@@ -969,8 +958,6 @@ export const es: Table = {
 	Darker: "Más oscuro",
 	"Enter a length above zero.": "Introduce una longitud mayor que cero.",
 	Measure: "Medir",
-	"Scroll and zoom the pages. Tap a note or a text box to change it.":
-		"Desplaza las páginas y haz zoom. Toca una nota o un cuadro de texto para cambiarlo.",
 	"Tap the page where the text goes.":
 		"Toca la página donde quieras poner el texto.",
 	"Drag along something whose real length you know.":
@@ -1439,7 +1426,6 @@ export const es: Table = {
 	"Search your signatures": "Busca en tus firmas",
 	"Search your initials": "Busca en tus iniciales",
 	"Search your stamps": "Busca en tus sellos",
-	"Name (optional)": "Nombre (opcional)",
 	Handwriting: "Letra",
 	Plain: "Normal",
 	"Neat print": "Letra clara",
@@ -1641,7 +1627,6 @@ export const es: Table = {
 		"Hay {n} sellos guardados, el máximo posible. Elimina uno de la lista para guardar otro.",
 	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
 		"Paperwren guarda su propia copia de los archivos que abres para poder abrirlos más tarde. Eliminar las copias libera espacio y no toca tus archivos. Puede que tengas que elegir algunos otra vez.",
-	"Keep full quality": "Mantener toda la calidad",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"No se pudo buscar actualizaciones. Comprueba la conexión a internet e inténtalo de nuevo.",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1690,4 +1675,51 @@ export const es: Table = {
 		"Este archivo está protegido con contraseña. Guarda primero una copia sin contraseña y prueba con ella.",
 	"Paperwren can't read the hidden details of this file, so no copy was made.":
 		"Paperwren no puede leer los datos ocultos de este archivo, así que no se hizo ninguna copia.",
+	Type: "Escribir",
+	"File type": "Tipo de archivo",
+	"A name to find it by (optional)": "Un nombre para encontrarla (opcional)",
+	"Tap the page where the date goes.":
+		"Toca la página donde quieras poner la fecha.",
+	"Click the page where the date goes.":
+		"Haz clic en la página donde quieras poner la fecha.",
+	"Click the page where the text goes.":
+		"Haz clic en la página donde quieras poner el texto.",
+	"Tap the page where the tick goes.":
+		"Toca la página donde quieras poner la marca.",
+	"Click the page where the tick goes.":
+		"Haz clic en la página donde quieras poner la marca.",
+	"Tap the page where the cross goes.":
+		"Toca la página donde quieras poner el aspa.",
+	"Click the page where the cross goes.":
+		"Haz clic en la página donde quieras poner el aspa.",
+	"Tap the page where the signature goes.":
+		"Toca la página donde quieras poner la firma.",
+	"Click the page where the signature goes.":
+		"Haz clic en la página donde quieras poner la firma.",
+	"Tap the page where the note goes.":
+		"Toca la página donde quieras poner la nota.",
+	"Click the page where the note goes.":
+		"Haz clic en la página donde quieras poner la nota.",
+	"Tap the page where it goes.": "Toca el lugar de la página donde va.",
+	"Click the page where it goes.":
+		"Haz clic en el lugar de la página donde va.",
+	"Choose what to add above, then tap the page where it goes.":
+		"Elige arriba qué añadir y toca el lugar de la página donde va.",
+	"Choose what to add above, then click the page where it goes.":
+		"Elige arriba qué añadir y haz clic en el lugar de la página donde va.",
+	"Choose a tool, or tap a note to change it.":
+		"Elige una herramienta o toca una nota para cambiarla.",
+	"Choose a tool, or click a note to change it.":
+		"Elige una herramienta o haz clic en una nota para cambiarla.",
+	"One finger draws, two fingers zoom.": "Un dedo dibuja, dos amplían.",
+	"Draw on the page with the mouse.": "Dibuja en la página con el ratón.",
+	"Colour over anything on the page.":
+		"Pinta sobre cualquier parte de la página.",
+	"Saved as {name}. The original is unchanged.":
+		"Guardado como {name}. El original no ha cambiado.",
+	"Your changes are lost unless you save a copy.":
+		"Tus cambios se pierden si no guardas una copia.",
+	"Keep pictures as they are": "Dejar las imágenes como están",
+	"This PDF is {size} now": "Este PDF ocupa ahora {size}",
+	"{n} of {total} pages": "{n} de {total} páginas",
 };

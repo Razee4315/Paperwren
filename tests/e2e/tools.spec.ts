@@ -506,7 +506,9 @@ test.describe("fill & sign", () => {
 		}
 		await page.setViewportSize({ width: 1536, height: 824 });
 		await page.getByTestId("fill-tool-text").click();
-		await expect(page.getByTestId("fill-hint")).toContainText("Text:");
+		await expect(page.getByTestId("fill-hint")).toContainText(
+			"where the text goes",
+		);
 		await page
 			.getByTestId("fill-guidance")
 			.getByRole("button", { name: "Cancel", exact: true })
@@ -1141,7 +1143,9 @@ test.describe("fill & sign by touch", () => {
 		// No hint until there is a next step.
 		await expect(page.getByTestId("fill-guidance")).toHaveCount(0);
 		await page.getByTestId("fill-tool-text").click();
-		await expect(page.getByTestId("fill-hint")).toContainText("Text:");
+		await expect(page.getByTestId("fill-hint")).toContainText(
+			"where the text goes",
+		);
 		await page
 			.getByTestId("fill-guidance")
 			.getByRole("button", { name: "Cancel", exact: true })
@@ -2102,6 +2106,7 @@ test.describe("PDF tools", () => {
 		await expect(sheet.locator("canvas[data-drawn]")).toHaveCount(1, {
 			timeout: 20_000,
 		});
+		await page.getByTestId("mark-tool-pen").click();
 		const box = await sheet.boundingBox();
 		if (!box) throw new Error("no page");
 		await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6);
@@ -3182,7 +3187,9 @@ test.describe("sign with a digital ID", () => {
 		await expect(page.getByTestId("signature-pad")).toBeVisible();
 		await sign(page);
 		await page.getByTestId("signature-done").click();
-		await expect(page.getByTestId("fill-hint")).toContainText("Digital ID:");
+		await expect(page.getByTestId("fill-hint")).toContainText(
+			"where the signature goes",
+		);
 		await editor.getByTestId("fill-sign-here").click();
 		const item = editor.locator(
 			'[data-testid="fill-item"][data-kind="digital"]',

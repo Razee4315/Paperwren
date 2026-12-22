@@ -100,6 +100,9 @@ export interface SavedFile {
 	reopen?: Reopen;
 	/** True when Android could not persist read access across restarts. */
 	ephemeral?: boolean;
+	/** A changed copy of a file that stays as it was, which is said with
+	 * its name (Fill & sign, Mark up). */
+	ofOriginal?: boolean;
 }
 
 /** Bounds for a folder scan, matched on the native side. */
