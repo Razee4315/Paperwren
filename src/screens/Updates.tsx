@@ -59,7 +59,7 @@ export function UpdateHost({
 
 	useEffect(() => {
 		if (status.phase !== "install-failed") return;
-		toast(t("Couldn't install the update"));
+		toast(t("Couldn't install the update. Try again later from Settings."));
 		dismissUpdate();
 	}, [status.phase]);
 

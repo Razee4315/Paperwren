@@ -40,20 +40,16 @@ export const tr: Table = {
 	Diagram: "Diyagram",
 	"Embedded object": "Gömülü nesne",
 	Image: "Görsel",
-	"Couldn't open the file picker": "Dosya seçici açılamadı",
 	"File not found": "Dosya bulunamadı",
-	"Access expired": "Erişim süresi doldu",
 	"Couldn't read the file": "Dosya okunamadı",
 	"Empty file": "Boş dosya",
 	"File is damaged": "Dosya bozuk",
-	"Unsupported file": "Desteklenmeyen dosya",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"Paperwren; PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown ve metin dosyalarını, çizgi romanları, resimleri ve kaynak kodlarını açar.",
 	"Can't unlock this file": "Bu dosyanın kilidi açılamıyor",
 	"Couldn't show this file": "Bu dosya gösterilemedi",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"“{name}”, Paperwren'in çizemediği bir içerik barındırıyor. Dosyanın kendisine dokunulmadı.",
-	"Locate file": "Dosyayı bul",
 	"This is a large file": "Bu büyük bir dosya",
 	"Open anyway": "Yine de aç",
 	"“{name}” is {size}. It may take a while to open, and a file this size can be more than this device has room for.":
@@ -65,10 +61,8 @@ export const tr: Table = {
 	"Good evening": "İyi akşamlar",
 	"Page {n}": "Sayfa {n}",
 	"Slide {n}": "Slayt {n}",
-	"Couldn't open the folder picker": "Klasör seçici açılamadı",
 	Pinned: "Sabitlenenler",
 	"{n}% read": "%{n} okundu",
-	"Unavailable · tap to locate": "Kullanılamıyor · bulmak için dokunun",
 	"More actions for {name}": "{name} için diğer işlemler",
 	"Where to look": "Aranacak yerler",
 	Recent: "Son kullanılanlar",
@@ -89,7 +83,6 @@ export const tr: Table = {
 	"Pinned to the top": "En üste sabitlendi",
 	Unpin: "Sabitlemeyi kaldır",
 	"Pin to top": "En üste sabitle",
-	"Couldn't share this file": "Bu dosya paylaşılamadı",
 	"Save a copy": "Kopyayı kaydet",
 	"No other app can open this file":
 		"Bu dosyayı açabilecek başka bir uygulama yok",
@@ -164,8 +157,6 @@ export const tr: Table = {
 	"Copy email address": "E-posta adresini kopyala",
 	"Open-source licenses": "Açık kaynak lisansları",
 	"Delete stored copies?": "Saklanan kopyalar silinsin mi?",
-	"Files you open are kept as private copies so they can be reopened after the app is closed. Deleting them frees space; those recents will ask you to locate the file again.":
-		"Açtığınız dosyalar, uygulama kapandıktan sonra yeniden açılabilmeleri için özel kopyalar olarak tutulur. Bunları silmek yer açar; son kullanılanlar o dosyayı yeniden seçmenizi ister.",
 	"Stored copies deleted": "Saklanan kopyalar silindi",
 	"Page {page} of {pages}. Go to page": "Sayfa {page} / {pages}. Sayfaya git",
 	"Go to page": "Sayfaya git",
@@ -194,13 +185,10 @@ export const tr: Table = {
 	Size: "Boyut",
 	Unknown: "Bilinmiyor",
 	Location: "Konum",
-	"Couldn't prepare this file for printing":
-		"Bu dosya yazdırmaya hazırlanamadı",
 	"Text size": "Metin boyutu",
 	"Reset text size": "Metin boyutunu sıfırla",
 	Rotate: "Döndür",
 	Pages: "Sayfalar",
-	"This PDF has no outline": "Bu PDF'de içindekiler yok",
 	Contents: "İçindekiler",
 	"Preparing {n} pages for printing…": "{n} sayfa yazdırmaya hazırlanıyor…",
 	"Switch between fit width and whole page":
@@ -240,7 +228,6 @@ export const tr: Table = {
 		"Dosya bozuk veya geçerli bir elektronik tablo değil.",
 	"This workbook has no sheets.": "Bu çalışma kitabında sayfa yok.",
 	Copied: "Kopyalandı",
-	"Couldn't copy": "Kopyalanamadı",
 	"Copied {rows} × {cols} cells": "{rows} × {cols} hücre kopyalandı",
 	"Select row {n}": "{n}. satırı seç",
 	"Select column {letter}": "{letter} sütununu seç",
@@ -361,8 +348,6 @@ export const tr: Table = {
 	Cut: "Kes",
 	Paste: "Yapıştır",
 	Minimize: "Simge durumuna küçült",
-	"Couldn't start printing": "Yazdırma başlatılamadı",
-	"Couldn't open that file": "Bu dosya açılamadı",
 	"Go to slide": "Slayta git",
 	"Slide number, 1 to {pages}": "Slayt numarası, 1 - {pages}",
 	"Slide {page} of {pages}. Go to slide": "Slayt {page} / {pages}. Slayta git",
@@ -395,8 +380,6 @@ export const tr: Table = {
 	"As written": "Yazıldığı gibi",
 	Serif: "Tırnaklı (Serif)",
 	"Sans serif": "Tırnaksız (Sans)",
-	"Signatures forgotten": "İmzalar unutuldu",
-	"Forget kept signatures": "Kayıtlı imzaları unut",
 	"{n} signatures and initials, kept only on this device": {
 		one: "Yalnızca bu cihazda tutulan {n} imza veya paraf",
 		other: "Yalnızca bu cihazda tutulan {n} imza ve paraf",
@@ -472,8 +455,6 @@ export const tr: Table = {
 	"This PDF has no password to remove.": "Bu PDF'de kaldırılacak parola yok.",
 	"Turn left": "Sola döndür",
 	"Turn right": "Sağa döndür",
-	"Use Latin letters: a PDF's standard fonts have no others.":
-		"Latin harfleri kullanın: PDF'nin standart yazı tipleri diğerlerini içermez.",
 	Where: "Konum",
 	"Working…": "İşleniyor…",
 	locked: "kilitli",
@@ -502,7 +483,6 @@ export const tr: Table = {
 	"Black ink": "Siyah mürekkep",
 	"Blue ink": "Mavi mürekkep",
 	Clear: "Temizle",
-	"Couldn't save a copy": "Kopya kaydedilemedi",
 	Cross: "Çarpı",
 	Date: "Tarih",
 	Discard: "Değişiklikleri at",
@@ -526,8 +506,6 @@ export const tr: Table = {
 	"No signature was found in that picture": "Bu resimde imza bulunamadı",
 	"Your stamp": "Damganız",
 	"New stamp": "Yeni damga",
-	"Forget kept stamps": "Kayıtlı damgaları unut",
-	"Stamps forgotten": "Damgalar unutuldu",
 	"Kept only on this device": "Yalnızca bu cihazda tutulur",
 	Make: "Oluştur",
 	"Stamp text": "Damga metni",
@@ -552,7 +530,6 @@ export const tr: Table = {
 	"Saving…": "Kaydediliyor…",
 	"Sign here": "Buraya imza atın",
 	Signature: "İmza",
-	"That picture couldn't be read": "Bu resim okunamadı",
 	"This PDF's password is needed to save a copy":
 		"Kopya kaydetmek için bu PDF'nin parolası gerekiyor",
 	Tick: "Onay işareti",
@@ -580,7 +557,6 @@ export const tr: Table = {
 	"Another file in that folder already has this name":
 		"O klasördeki başka bir dosya zaten bu ada sahip",
 	"The file is no longer where it was": "Dosya artık eski yerinde değil",
-	"Couldn't rename this file": "Bu dosya yeniden adlandırılamadı",
 	"This file was changed by another app":
 		"Bu dosya başka bir uygulama tarafından değiştirildi",
 	Reload: "Yeniden yükle",
@@ -681,7 +657,6 @@ export const tr: Table = {
 	"Reading speed {n}×": "Okuma hızı {n}×",
 	"Reading speed": "Okuma hızı",
 	"Stop reading": "Okumayı durdur",
-	"Couldn't read this aloud": "Bu sesli okunamadı",
 	"Scroll by itself": "Otomatik kaydır",
 	Slower: "Daha yavaş",
 	Faster: "Daha hızlı",
@@ -725,7 +700,6 @@ export const tr: Table = {
 	"Save page as picture": "Sayfayı resim olarak kaydet",
 	"Save this picture": "Bu resmi kaydet",
 	"Page {n}, as a picture of its own": "{n}. sayfa, ayrı bir resim olarak",
-	"Couldn't save the picture": "Resim kaydedilemedi",
 	"Open documents": "Açık belgeler",
 	"Close {name}": "{name} belgesini kapat",
 	"Open another file": "Başka bir dosya aç",
@@ -742,14 +716,12 @@ export const tr: Table = {
 	"Downloading the update: {percent}%": "Güncelleme indiriliyor: %{percent}",
 	"A new version of Paperwren is ready to install.":
 		"Paperwren'in yeni bir sürümü yüklenmeye hazır.",
-	"Couldn't install the update": "Güncelleme yüklenemedi",
 	"Check for updates automatically": "Güncellemeleri otomatik denetle",
 	"When it starts, Paperwren asks GitHub for a new version.":
 		"Paperwren başlatıldığında GitHub'dan yeni sürüm olup olmadığını sorar.",
 	"Check for updates": "Güncellemeleri denetle",
 	"Checking for updates": "Güncellemeler denetleniyor",
 	"You have the latest version": "En güncel sürüme sahipsiniz",
-	"Couldn't check for updates": "Güncellemeler denetlenemedi",
 	"Paperwren goes online only to check for updates, and only if you allow it. It has no ads, no accounts and no analytics, and it asks for no permissions.":
 		"Paperwren yalnızca güncellemeleri denetlemek için ve sadece izin verirseniz internete bağlanır. Reklam, hesap ve analiz içermez; hiçbir izin istemez.",
 	"Paperwren had to restart": "Paperwren yeniden başlatılmak zorunda kaldı",
@@ -884,9 +856,6 @@ export const tr: Table = {
 		"Köşeler kesişiyor. Sayfa şekline geri taşıyın.",
 	"Pick the look you like. Turn the page if it is on its side.":
 		"Beğendiğiniz görünümü seçin. Yan duruyorsa sayfayı döndürün.",
-	"This photo couldn't be opened.": "Bu fotoğraf açılamadı.",
-	"Something went wrong with this photo.":
-		"Bu fotoğrafla ilgili bir sorun oluştu.",
 	"Mark up": "İşaretle",
 	"Write on a PDF, highlight words, add notes":
 		"PDF'ye yazın, vurgulayın, not ekleyin",
@@ -922,9 +891,7 @@ export const tr: Table = {
 	"Tap or drag over a mark to remove it.":
 		"Kaldırmak için bir işaretin üzerine dokunun veya sürükleyin.",
 	Notes: "Notlar",
-	"Couldn't open this note": "Bu not açılamadı",
 	"This isn't a Paperwren notes backup": "Bu bir Paperwren not yedeği değil",
-	"Couldn't read this file": "Bu dosya okunamadı",
 	"Search your notes": "Notlarınızda arayın",
 	"Nothing here yet": "Burada henüz bir şey yok",
 	"Type or write by hand. Notes stay on this device and save themselves.":
@@ -1007,7 +974,6 @@ export const tr: Table = {
 	"Everything measured on this page will use this scale.":
 		"Bu sayfada ölçülen her şey bu ölçeği kullanacak.",
 	Show: "Göster",
-	"Couldn't mark that selection": "Bu seçim işaretlenemedi",
 	"Kept on this device. Find it under Highlights.":
 		"Bu cihazda saklanır. Vurgular altında bulabilirsiniz.",
 	"Mark removed": "İşaret kaldırıldı",
@@ -1187,7 +1153,6 @@ export const tr: Table = {
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"Bu telefonun web motoru güncel değil. Android System WebView'ı (Huawei telefonlarda Huawei WebView'ı) güncelleyin ve yeniden deneyin.",
 	"File in use": "Dosya kullanımda",
-	"Unavailable · click to locate": "Kullanılamıyor · bulmak için tıklayın",
 	"Nothing to crop on these pages": "Bu sayfalarda kırpılacak bir şey yok",
 	"Crop by hand": "Elle kırp",
 	"Crop pages": "Sayfaları kırp",
@@ -1236,7 +1201,6 @@ export const tr: Table = {
 	"Even as pictures, the smallest this PDF can be is {size}, so no copy was made.":
 		"Resim olarak bile bu PDF'nin ulaşabileceği en küçük boyut {size}, bu yüzden kopya oluşturulmadı.",
 	"Or keep every picture as it is": "Veya her resmi olduğu gibi bırak",
-	"Keep quality (lossless)": "Kaliteyi koru (kayıpsız)",
 	"No picture is changed: only what nothing uses is taken out, and the rest is packed tighter.":
 		"Hiçbir resim değiştirilmez: yalnızca kullanılmayan veriler çıkarılır ve geri kalan daha sıkı paketlenir.",
 	"No picture was changed.": "Hiçbir resim değiştirilmedi.",
@@ -1372,7 +1336,6 @@ export const tr: Table = {
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
 		"Bu PDF kopyalama gibi okuyucu işlemlerini sınırlar. Kopyada hiçbir sınır olmayacak.",
 	"Couldn't delete this note": "Bu not silinemedi",
-	"Couldn't change saved data": "Kayıtlı veriler değiştirilemedi",
 	"A print job is already in progress": "Zaten bir yazdırma işi sürüyor",
 	"No results. Try different words or turn off search options.":
 		"Sonuç yok. Farklı sözcükler deneyin veya arama seçeneklerini kapatın.",
@@ -1381,10 +1344,6 @@ export const tr: Table = {
 	"Hide highlights": "Vurguları gizle",
 	"Show highlights": "Vurguları göster",
 	"Page {n}, read": "Sayfa {n}, okundu",
-	"“{name}” has been moved or deleted. Choose it again to update this recent.":
-		"“{name}” taşınmış veya silinmiş. Bu son kullanılanı güncellemek için dosyayı yeniden seçin.",
-	"This file has been moved or deleted. Choose it again to update this recent.":
-		"Bu dosya taşınmış veya silinmiş. Bu son kullanılanı güncellemek için dosyayı yeniden seçin.",
 	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
 		"Paperwren artık “{name}” dosyasına erişemiyor. Erişimi geri yüklemek için dosyayı yeniden seçin.",
 	"Paperwren no longer has access to this file. Choose it again to restore access.":
@@ -1393,22 +1352,10 @@ export const tr: Table = {
 		"“{name}” paylaşmayan başka bir uygulamada açık. Orada kapatıp yeniden deneyin.",
 	"This file is open in another app that won't share it. Close it there, then try again.":
 		"Bu dosya paylaşmayan başka bir uygulamada açık. Orada kapatıp yeniden deneyin.",
-	"“{name}” could not be read.": "“{name}” okunamadı.",
-	"This file could not be read.": "Bu dosya okunamadı.",
-	"“{name}” could not be read. The app that provided it may be unavailable.":
-		"“{name}” okunamadı. Dosyayı sağlayan uygulama kullanılamıyor olabilir.",
-	"This file could not be read. The app that provided it may be unavailable.":
-		"Bu dosya okunamadı. Dosyayı sağlayan uygulama kullanılamıyor olabilir.",
-	"“{name}” contains no data.": "“{name}” veri içermiyor.",
-	"This file contains no data.": "Bu dosya veri içermiyor.",
 	"“{name}” looks damaged or incomplete. Try downloading it again.":
 		"“{name}” bozuk veya eksik görünüyor. Yeniden indirmeyi deneyin.",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"Bu dosya bozuk veya eksik görünüyor. Yeniden indirmeyi deneyin.",
-	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"“{name}”, Paperwren'in açamayacağı bir yöntemle korunuyor (parola değil, sertifika veya hak yönetimi).",
-	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"Bu dosya, Paperwren'in açamayacağı bir yöntemle korunuyor (parola değil, sertifika veya hak yönetimi).",
 	"No bookmarks yet. Add one from the menu, or with {key}.":
 		"Henüz yer imi yok. Menüden veya {key} ile bir tane ekleyin.",
 	"Show bars": "Çubukları göster",
@@ -1475,16 +1422,6 @@ export const tr: Table = {
 	"Signature {n}": "İmza {n}",
 	"Initials {n}": "Paraf {n}",
 	"Stamp {n}": "Damga {n}",
-	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
-		"En fazla {n} imza saklanabilir. Başka bir tane eklemek için listeden birini unutun.",
-	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
-		"En fazla {n} paraf saklanabilir. Başka bir tane eklemek için listeden birini unutun.",
-	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
-		"En fazla {n} damga saklanabilir. Başka bir tane eklemek için listeden birini unutun.",
-	"Signature forgotten": "İmza unutuldu",
-	"Initials forgotten": "Paraf unutuldu",
-	"Stamp forgotten": "Damga unutuldu",
-	"Forget {name}": "{name} öğesini unut",
 	"Search your signatures": "İmzalarınızda arayın",
 	"Search your initials": "Paraflarınızda arayın",
 	"Search your stamps": "Damgalarınızda arayın",
@@ -1624,4 +1561,120 @@ export const tr: Table = {
 		"Yerine sürükleyin veya olması gereken yere dokunun.",
 	"Drag to move, pull the corner to resize.":
 		"Taşımak için sürükleyin, boyut için köşeyi çekin.",
+	"Couldn't save a copy. Try another folder, or free some space.":
+		"Kopya kaydedilemedi. Başka bir klasör deneyin veya biraz yer açın.",
+	"Couldn't save the picture. Try another folder, or free some space.":
+		"Resim kaydedilemedi. Başka bir klasör deneyin veya biraz yer açın.",
+	"Couldn't share this file. Save a copy and send that instead.":
+		"Bu dosya paylaşılamadı. Bir kopya kaydedip onu gönderin.",
+	"Couldn't get this file ready to print. Close it, open it again, then try once more.":
+		"Bu dosya yazdırmaya hazırlanamadı. Kapatıp yeniden açın, sonra tekrar deneyin.",
+	"Couldn't start printing. Check that a printer is set up, then try again.":
+		"Yazdırma başlatılamadı. Bir yazıcının kurulu olduğunu kontrol edip yeniden deneyin.",
+	"Couldn't rename this file. Close it in other apps, then try again.":
+		"Bu dosya yeniden adlandırılamadı. Diğer uygulamalarda kapatıp yeniden deneyin.",
+	"Couldn't open that file. Try choosing it again.":
+		"O dosya açılamadı. Yeniden seçmeyi deneyin.",
+	"Couldn't show your files. Please try again.":
+		"Dosyalarınız gösterilemedi. Lütfen yeniden deneyin.",
+	"Couldn't show your folders. Please try again.":
+		"Klasörleriniz gösterilemedi. Lütfen yeniden deneyin.",
+	"That picture couldn't be read. Try a JPEG or PNG picture.":
+		"O resim okunamadı. JPEG veya PNG bir resim deneyin.",
+	"Couldn't copy. Please try again.": "Kopyalanamadı. Lütfen yeniden deneyin.",
+	"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"“{name}” okunamadı. USB bellekte veya ağ klasöründeyse bağlı olduğunu kontrol edip yeniden deneyin.",
+	"This file could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"Bu dosya okunamadı. USB bellekte veya ağ klasöründeyse bağlı olduğunu kontrol edip yeniden deneyin.",
+	"“{name}” could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"“{name}” okunamadı. E-postada veya çevrimiçi bir sürücüdeyse önce bu cihaza indirin, sonra açın.",
+	"This file could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"Bu dosya okunamadı. E-postada veya çevrimiçi bir sürücüdeyse önce bu cihaza indirin, sonra açın.",
+	"“{name}” has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"“{name}” boş. Yeniden indirin veya gönderenden tekrar göndermesini isteyin.",
+	"This file has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"Bu dosya boş. Yeniden indirin veya gönderenden tekrar göndermesini isteyin.",
+	"Paperwren can't open this kind of file":
+		"Paperwren bu tür dosyaları açamıyor",
+	"“{name}” is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"“{name}” parolayla değil, belirli kişilere veya bir iş hesabına kilitli; Paperwren bu yüzden açamıyor. Gönderenden bu kilidi olmayan bir kopya isteyin.",
+	"This file is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"Bu dosya parolayla değil, belirli kişilere veya bir iş hesabına kilitli; Paperwren bu yüzden açamıyor. Gönderenden bu kilidi olmayan bir kopya isteyin.",
+	"Paperwren can't reach this file any more":
+		"Paperwren artık bu dosyaya erişemiyor",
+	"“{name}” has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"“{name}” taşınmış, yeniden adlandırılmış veya silinmiş. Şimdi nerede olduğunu biliyorsanız oradan seçin.",
+	"This file has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"Bu dosya taşınmış, yeniden adlandırılmış veya silinmiş. Şimdi nerede olduğunu biliyorsanız oradan seçin.",
+	"Choose the file again": "Dosyayı yeniden seç",
+	"Not found · tap to choose it again":
+		"Bulunamadı · yeniden seçmek için dokunun",
+	"Not found · click to choose it again":
+		"Bulunamadı · yeniden seçmek için tıklayın",
+	"This PDF has no contents list": "Bu PDF'de içindekiler listesi yok",
+	"Delete saved signatures": "Kayıtlı imzaları sil",
+	"Delete saved stamps": "Kayıtlı damgaları sil",
+	"Signatures deleted": "İmzalar silindi",
+	"Stamps deleted": "Damgalar silindi",
+	"Signature deleted": "İmza silindi",
+	"Initials deleted": "Paraf silindi",
+	"Stamp deleted": "Damga silindi",
+	"Delete {name}": "{name} öğesini sil",
+	"{n} signatures are saved, the most there can be. Delete one in the list to save another.":
+		"{n} imza kayıtlı; daha fazlası olamaz. Yenisini kaydetmek için listeden birini silin.",
+	"{n} initials are saved, the most there can be. Delete one in the list to save another.":
+		"{n} paraf kayıtlı; daha fazlası olamaz. Yenisini kaydetmek için listeden birini silin.",
+	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
+		"{n} damga kayıtlı; daha fazlası olamaz. Yenisini kaydetmek için listeden birini silin.",
+	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
+		"Paperwren, açtığınız dosyaları sonra yeniden açabilmek için kendi kopyasını saklar. Kopyaları silmek yer açar ve kendi dosyalarınıza dokunmaz. Bazı dosyaları yeniden seçmeniz gerekebilir.",
+	"Keep full quality": "Tam kaliteyi koru",
+	"Couldn't check for updates. See that you're online, then try again.":
+		"Güncellemeler denetlenemedi. İnternete bağlı olduğunuzu kontrol edip yeniden deneyin.",
+	"Couldn't install the update. Try again later from Settings.":
+		"Güncelleme yüklenemedi. Daha sonra Ayarlar'dan yeniden deneyin.",
+	"Couldn't save that change on this device":
+		"Bu değişiklik cihaza kaydedilemedi",
+	"Couldn't open this note. Tap it again to try once more.":
+		"Bu not açılamadı. Yeniden denemek için tekrar dokunun.",
+	"Couldn't read this aloud. This device may have no voice for its language: you can add one in the device's settings.":
+		"Sesli okunamadı. Bu cihazda bu dil için ses olmayabilir: cihazın ayarlarından ekleyebilirsiniz.",
+	"Something went wrong with this photo. Take it again, or choose another.":
+		"Bu fotoğrafta bir sorun oldu. Yeniden çekin veya başka birini seçin.",
+	"This photo couldn't be opened. Take it again, or choose another.":
+		"Bu fotoğraf açılamadı. Yeniden çekin veya başka birini seçin.",
+	"Couldn't mark those words. Select them again, then pick a colour.":
+		"Bu kelimeler işaretlenemedi. Yeniden seçin, sonra bir renk seçin.",
+	"Only the letters A to Z, numbers and common signs work here.":
+		"Burada yalnızca A'dan Z'ye harfler, rakamlar ve yaygın işaretler kullanılabilir.",
+	"For books, text and Reading view. PDFs keep their own.":
+		"Kitaplar, metinler ve okuma görünümü için. PDF'ler kendi yazı tipini korur.",
+	"Remove hidden details": "Gizli bilgileri kaldır",
+	"Save a copy without names, places and dates":
+		"Ad, yer ve tarih içermeyen bir kopya kaydet",
+	"Whoever gets this file can also read this in it:":
+		"Bu dosyayı alan kişi içinde şunları da okuyabilir:",
+	"The copy won't have any of it. Your own file stays as it is.":
+		"Kopyada bunların hiçbiri olmaz. Kendi dosyanız olduğu gibi kalır.",
+	"No hidden details were found in this file.":
+		"Bu dosyada gizli bilgi bulunamadı.",
+	"Not in the copy: {list}": "Kopyada yok: {list}",
+	"Still in the copy: {list}": "Kopyada hâlâ var: {list}",
+	"Still in it: {list}": "İçinde hâlâ var: {list}",
+	"no details": "bilgisiz",
+	"Details inside its pictures": "İçindeki resimlerin bilgileri",
+	"Other details": "Diğer bilgiler",
+	"Comments and marked changes, with the names on them":
+		"yorumlar ve işaretli değişiklikler, üzerlerindeki adlarla",
+	"Files kept inside it": "içinde saklanan dosyalar",
+	"Details in a picture that couldn't be read":
+		"okunamayan bir resimdeki bilgiler",
+	"Links to other files, with their folders":
+		"başka dosyalara bağlantılar, klasörleriyle birlikte",
+	"This file has a digital signature, and any change would break it. So no copy was made.":
+		"Bu dosyada dijital imza var ve herhangi bir değişiklik onu bozar. Bu yüzden kopya oluşturulmadı.",
+	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":
+		"Bu dosya parolayla kilitli. Önce parolasız bir kopya kaydedin, sonra o kopyayla yeniden deneyin.",
+	"Paperwren can't read the hidden details of this file, so no copy was made.":
+		"Paperwren bu dosyanın gizli bilgilerini okuyamıyor, bu yüzden kopya oluşturulmadı.",
 };

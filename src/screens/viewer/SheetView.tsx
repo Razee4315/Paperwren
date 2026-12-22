@@ -408,7 +408,7 @@ export default function SheetView({
 		navigator.clipboard
 			?.writeText(value)
 			.then(() => toast(what))
-			.catch(() => toast(t("Couldn't copy")));
+			.catch(() => toast(t("Couldn't copy. Please try again.")));
 	}, []);
 	const copySelection = useCallback(() => {
 		if (!sheet || !range) return;
@@ -1985,7 +1985,7 @@ const SheetGrid = memo(function SheetGrid({
 								{chart ? (
 									<SlideChart chart={chart} w={w} h={object.h} />
 								) : src ? (
-									<img src={src} alt="" draggable={false} />
+									<img src={src} alt={object.alt ?? ""} draggable={false} />
 								) : (
 									<div className={s.unavailable}>
 										{object.chartXml

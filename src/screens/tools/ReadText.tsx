@@ -349,7 +349,7 @@ export function ReadText({
 			await navigator.clipboard.writeText(allText(reads, numbered));
 			toast(t("Copied"));
 		} catch {
-			toast(t("Couldn't copy"));
+			toast(t("Couldn't copy. Please try again."));
 		}
 	};
 	const saveText = async () => {
@@ -365,7 +365,10 @@ export function ReadText({
 			);
 			if (saved && alive.current) onSaved?.(saved, data.byteLength);
 		} catch {
-			if (alive.current) toast(t("Couldn't save a copy"));
+			if (alive.current)
+				toast(
+					t("Couldn't save a copy. Try another folder, or free some space."),
+				);
 		} finally {
 			savingTextRef.current = false;
 			if (alive.current) setSavingText(false);
@@ -384,7 +387,13 @@ export function ReadText({
 		];
 		await saveNote(made)
 			.then(() => alive.current && toast(t("Added to Notes")))
-			.catch(() => alive.current && toast(t("Couldn't save a copy")))
+			.catch(
+				() =>
+					alive.current &&
+					toast(
+						t("Couldn't save a copy. Try another folder, or free some space."),
+					),
+			)
 			.finally(() => {
 				addingNote.current = false;
 				if (alive.current) setNoteBusy(false);
@@ -425,7 +434,10 @@ export function ReadText({
 			);
 			if (saved && alive.current) onSaved?.(saved, bytes.byteLength);
 		} catch {
-			if (alive.current) toast(t("Couldn't save a copy"));
+			if (alive.current)
+				toast(
+					t("Couldn't save a copy. Try another folder, or free some space."),
+				);
 		} finally {
 			savingPdfRef.current = false;
 			if (alive.current) setSaving(false);

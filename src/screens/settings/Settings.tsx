@@ -60,7 +60,7 @@ import {
 	RefreshCw,
 	ShieldCheck,
 } from "lucide-react";
-import type { CSSProperties, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import s from "./Settings.module.css";
 
@@ -177,17 +177,7 @@ function Segmented<T extends string | number>({
 				className={s.segmented}
 				role="radiogroup"
 				aria-labelledby={`${testId}-label`}
-				style={
-					{
-						"--n": options.length,
-						"--i": Math.max(
-							0,
-							options.findIndex(([v]) => v === value),
-						),
-					} as CSSProperties
-				}
 			>
-				<span className={s.thumb} aria-hidden="true" />
 				{options.map(([v, text]) => (
 					<button
 						type="button"
@@ -445,6 +435,11 @@ export function SettingsScreen() {
 		};
 	}, []);
 	const [showLicenses, setShowLicenses] = useState(false);
+	const [languagesOpen, setLanguagesOpen] = useState(false);
+	const languages: Array<[LanguageSetting, string]> = [
+		["system", t("Same as the device")],
+		...LANGUAGES,
+	];
 	const [keysOpen, setKeysOpen] = useState(false);
 	const updateStatus = useUpdateState();
 	const scroller = useRef<HTMLElement>(null);
@@ -503,7 +498,7 @@ export function SettingsScreen() {
 		try {
 			await action();
 		} catch {
-			toast(t("Couldn't change saved data"));
+			toast(t("Couldn't save that change on this device"));
 		} finally {
 			clearing.current = false;
 			if (alive.current) setClearBusy(false);
@@ -566,17 +561,40 @@ export function SettingsScreen() {
 										"The language of Paperwren's own buttons and messages. Your documents are shown as they are.",
 									)}
 								</span>
+								{/* One row until it is wanted: ten languages filled a phone's
+								 * screen before the first setting for reading. */}
+								<button
+									type="button"
+									className={s.choice}
+									onClick={() => setLanguagesOpen((open) => !open)}
+									aria-expanded={languagesOpen}
+									aria-labelledby="language-label language-now"
+									data-testid="language-open"
+								>
+									<span
+										id="language-now"
+										lang={
+											settings.language === "system"
+												? undefined
+												: settings.language
+										}
+										dir="auto"
+									>
+										{languages.find(([v]) => v === settings.language)?.[1]}
+									</span>
+									{languagesOpen ? (
+										<ChevronUp size={18} />
+									) : (
+										<ChevronDown size={18} />
+									)}
+								</button>
 								<div
 									className={s.choices}
 									role="radiogroup"
 									aria-labelledby="language-label"
+									hidden={!languagesOpen}
 								>
-									{(
-										[
-											["system", t("Same as the device")],
-											...LANGUAGES,
-										] as Array<[LanguageSetting, string]>
-									).map(([value, name]) => (
+									{languages.map(([value, name]) => (
 										<button
 											type="button"
 											key={value}
@@ -645,6 +663,9 @@ export function SettingsScreen() {
 							/>
 							<Segmented<ReadingFont>
 								label={t("Reading font")}
+								hint={t(
+									"For books, text and Reading view. PDFs keep their own.",
+								)}
 								value={settings.readingFont}
 								onChange={(v) => update("readingFont", v)}
 								options={[
@@ -864,7 +885,7 @@ export function SettingsScreen() {
 									savedAction(async () => {
 										const kept = await forgetAllSignatures();
 										if (alive.current) setSignatureCount(0);
-										toast(t("Signatures forgotten"), {
+										toast(t("Signatures deleted"), {
 											label: t("Undo"),
 											run: () =>
 												savedAction(async () => {
@@ -879,7 +900,7 @@ export function SettingsScreen() {
 								data-testid="clear-signatures"
 							>
 								<span className={s.actionText}>
-									{t("Forget kept signatures")}
+									{t("Delete saved signatures")}
 									<span className={s.hint}>
 										{tn(
 											signatureCount,
@@ -898,7 +919,7 @@ export function SettingsScreen() {
 									savedAction(async () => {
 										const kept = await forgetAllStamps();
 										if (alive.current) setStampCount(0);
-										toast(t("Stamps forgotten"), {
+										toast(t("Stamps deleted"), {
 											label: t("Undo"),
 											run: () =>
 												savedAction(async () => {
@@ -912,7 +933,7 @@ export function SettingsScreen() {
 								data-testid="clear-stamps"
 							>
 								<span className={s.actionText}>
-									{t("Forget kept stamps")}
+									{t("Delete saved stamps")}
 									<span className={s.hint}>
 										{t("Kept only on this device")}
 									</span>
@@ -1012,7 +1033,9 @@ export function SettingsScreen() {
 													: updateStatus.phase === "latest"
 														? t("You have the latest version")
 														: updateStatus.phase === "failed"
-															? t("Couldn't check for updates")
+															? t(
+																	"Couldn't check for updates. See that you're online, then try again.",
+																)
 															: `v${VERSION}`}
 											</span>
 										</span>
@@ -1160,7 +1183,7 @@ export function SettingsScreen() {
 			>
 				{confirmCopies &&
 					t(
-						"Files you open are kept as private copies so they can be reopened after the app is closed. Deleting them frees space; those recents will ask you to locate the file again.",
+						"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.",
 					)}
 			</Dialog>
 			{newsOpen && (

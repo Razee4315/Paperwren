@@ -8,7 +8,16 @@
 import { createContext } from "react";
 import type { Tab } from "../TabStrip";
 
+/** The ids that tie a document's tab to the document it shows, so a
+ * screen reader can go from one to the other. */
+export const docTabId = (key: number) => `pw-tab-${key}`;
+export const docPanelId = (key: number) => `pw-doc-${key}`;
+
 export interface Pane {
+	/** The key of the document's tab. */
+	docKey: number;
+	/** Whether the row of tabs is there: not for a document open alone. */
+	inStrip: boolean;
 	/** Shown: alone, or in a half beside another document. */
 	visible: boolean;
 	/** The half it fills, or null alone. */

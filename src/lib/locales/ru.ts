@@ -40,20 +40,16 @@ export const ru: Table = {
 	Diagram: "Схема",
 	"Embedded object": "Встроенный объект",
 	Image: "Изображение",
-	"Couldn't open the file picker": "Не удалось открыть выбор файла",
 	"File not found": "Файл не найден",
-	"Access expired": "Доступ истёк",
 	"Couldn't read the file": "Не удалось прочитать файл",
 	"Empty file": "Пустой файл",
 	"File is damaged": "Файл повреждён",
-	"Unsupported file": "Неподдерживаемый файл",
 	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
 		"Paperwren открывает файлы PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown и текстовые файлы, а также комиксы, изображения и исходный код.",
 	"Can't unlock this file": "Не удаётся разблокировать этот файл",
 	"Couldn't show this file": "Не удалось показать этот файл",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
 		"«{name}» содержит то, что Paperwren не может отобразить. Сам файл не изменён.",
-	"Locate file": "Найти файл",
 	"This is a large file": "Это большой файл",
 	"Open anyway": "Всё равно открыть",
 	"“{name}” is {size}. It may take a while to open, and a file this size can be more than this device has room for.":
@@ -65,10 +61,8 @@ export const ru: Table = {
 	"Good evening": "Добрый вечер",
 	"Page {n}": "Страница {n}",
 	"Slide {n}": "Слайд {n}",
-	"Couldn't open the folder picker": "Не удалось открыть выбор папки",
 	Pinned: "Закреплённые",
 	"{n}% read": "Прочитано {n}%",
-	"Unavailable · tap to locate": "Недоступен · нажмите, чтобы найти",
 	"More actions for {name}": "Другие действия для {name}",
 	"Where to look": "Где искать",
 	Recent: "Недавние",
@@ -90,7 +84,6 @@ export const ru: Table = {
 	"Pinned to the top": "Закреплено вверху",
 	Unpin: "Открепить",
 	"Pin to top": "Закрепить вверху",
-	"Couldn't share this file": "Не удалось поделиться этим файлом",
 	"Save a copy": "Сохранить копию",
 	"No other app can open this file":
 		"Ни одно другое приложение не может открыть этот файл",
@@ -167,8 +160,6 @@ export const ru: Table = {
 	"Copy email address": "Копировать адрес электронной почты",
 	"Open-source licenses": "Лицензии открытого ПО",
 	"Delete stored copies?": "Удалить сохранённые копии?",
-	"Files you open are kept as private copies so they can be reopened after the app is closed. Deleting them frees space; those recents will ask you to locate the file again.":
-		"Открытые вами файлы хранятся как закрытые копии, чтобы их можно было открыть снова после закрытия приложения. Удаление копий освобождает место; для таких недавних файлов потребуется снова найти файл.",
 	"Stored copies deleted": "Сохранённые копии удалены",
 	"Page {page} of {pages}. Go to page":
 		"Страница {page} из {pages}. Перейти к странице",
@@ -197,13 +188,10 @@ export const ru: Table = {
 	Size: "Размер",
 	Unknown: "Неизвестно",
 	Location: "Расположение",
-	"Couldn't prepare this file for printing":
-		"Не удалось подготовить этот файл к печати",
 	"Text size": "Размер текста",
 	"Reset text size": "Сбросить размер текста",
 	Rotate: "Повернуть",
 	Pages: "Страницы",
-	"This PDF has no outline": "В этом PDF нет оглавления",
 	Contents: "Содержание",
 	"Preparing {n} pages for printing…": "Подготовка страниц к печати: {n}…",
 	"Switch between fit width and whole page":
@@ -245,7 +233,6 @@ export const ru: Table = {
 		"Файл повреждён или не является допустимой таблицей.",
 	"This workbook has no sheets.": "В этой книге нет листов.",
 	Copied: "Скопировано",
-	"Couldn't copy": "Не удалось скопировать",
 	"Copied {rows} × {cols} cells": "Скопировано ячеек: {rows} × {cols}",
 	"Select row {n}": "Выбрать строку {n}",
 	"Select column {letter}": "Выбрать столбец {letter}",
@@ -365,8 +352,6 @@ export const ru: Table = {
 	Cut: "Вырезать",
 	Paste: "Вставить",
 	Minimize: "Свернуть",
-	"Couldn't start printing": "Не удалось начать печать",
-	"Couldn't open that file": "Не удалось открыть этот файл",
 	"Go to slide": "Перейти к слайду",
 	"Slide number, 1 to {pages}": "Номер слайда, от 1 до {pages}",
 	"Slide {page} of {pages}. Go to slide":
@@ -405,8 +390,6 @@ export const ru: Table = {
 	"As written": "Как в оригинале",
 	Serif: "С засечками",
 	"Sans serif": "Без засечек",
-	"Signatures forgotten": "Подписи забыты",
-	"Forget kept signatures": "Забыть сохранённые подписи",
 	"{n} signatures and initials, kept only on this device": {
 		one: "{n} подпись или инициалы, хранятся только на этом устройстве",
 		few: "{n} подписи и инициалы, хранятся только на этом устройстве",
@@ -486,8 +469,6 @@ export const ru: Table = {
 		"У этого PDF нет пароля, который можно убрать.",
 	"Turn left": "Повернуть влево",
 	"Turn right": "Повернуть вправо",
-	"Use Latin letters: a PDF's standard fonts have no others.":
-		"Используйте латинские буквы: в стандартных шрифтах PDF других нет.",
 	Where: "Где",
 	"Working…": "Обработка…",
 	locked: "защищено",
@@ -520,7 +501,6 @@ export const ru: Table = {
 	"Black ink": "Чёрные чернила",
 	"Blue ink": "Синие чернила",
 	Clear: "Очистить",
-	"Couldn't save a copy": "Не удалось сохранить копию",
 	Cross: "Крестик",
 	Date: "Дата",
 	Discard: "Отбросить",
@@ -546,8 +526,6 @@ export const ru: Table = {
 		"На этом изображении подпись не найдена",
 	"Your stamp": "Ваш штамп",
 	"New stamp": "Новый штамп",
-	"Forget kept stamps": "Забыть сохранённые штампы",
-	"Stamps forgotten": "Штампы забыты",
 	"Kept only on this device": "Хранится только на этом устройстве",
 	Make: "Создать",
 	"Stamp text": "Текст штампа",
@@ -572,7 +550,6 @@ export const ru: Table = {
 	"Saving…": "Сохранение…",
 	"Sign here": "Подпишите здесь",
 	Signature: "Подпись",
-	"That picture couldn't be read": "Не удалось прочитать это изображение",
 	"This PDF's password is needed to save a copy":
 		"Чтобы сохранить копию, нужен пароль от этого PDF",
 	Tick: "Галочка",
@@ -600,7 +577,6 @@ export const ru: Table = {
 	"Another file in that folder already has this name":
 		"Другой файл в этой папке уже называется так",
 	"The file is no longer where it was": "Файла больше нет на прежнем месте",
-	"Couldn't rename this file": "Не удалось переименовать этот файл",
 	"This file was changed by another app":
 		"Этот файл изменило другое приложение",
 	Reload: "Перезагрузить",
@@ -703,7 +679,6 @@ export const ru: Table = {
 	"Reading speed {n}×": "Скорость чтения {n}×",
 	"Reading speed": "Скорость чтения",
 	"Stop reading": "Остановить чтение",
-	"Couldn't read this aloud": "Не удалось прочитать это вслух",
 	"Scroll by itself": "Автопрокрутка",
 	Slower: "Медленнее",
 	Faster: "Быстрее",
@@ -751,7 +726,6 @@ export const ru: Table = {
 	"Save page as picture": "Сохранить страницу как изображение",
 	"Save this picture": "Сохранить это изображение",
 	"Page {n}, as a picture of its own": "Страница {n} отдельным изображением",
-	"Couldn't save the picture": "Не удалось сохранить изображение",
 	"Open documents": "Открытые документы",
 	"Close {name}": "Закрыть {name}",
 	"Open another file": "Открыть другой файл",
@@ -768,14 +742,12 @@ export const ru: Table = {
 	"Downloading the update: {percent}%": "Загрузка обновления: {percent}%",
 	"A new version of Paperwren is ready to install.":
 		"Новая версия Paperwren готова к установке.",
-	"Couldn't install the update": "Не удалось установить обновление",
 	"Check for updates automatically": "Проверять обновления автоматически",
 	"When it starts, Paperwren asks GitHub for a new version.":
 		"При запуске Paperwren спрашивает у GitHub о новой версии.",
 	"Check for updates": "Проверить обновления",
 	"Checking for updates": "Проверка обновлений",
 	"You have the latest version": "У вас последняя версия",
-	"Couldn't check for updates": "Не удалось проверить обновления",
 	"Paperwren goes online only to check for updates, and only if you allow it. It has no ads, no accounts and no analytics, and it asks for no permissions.":
 		"Paperwren выходит в сеть только для проверки обновлений и только с вашего разрешения. Нет рекламы, учётных записей и аналитики, и приложение не запрашивает разрешений.",
 	"Paperwren had to restart": "Paperwren пришлось перезапустить",
@@ -914,8 +886,6 @@ export const ru: Table = {
 		"Углы пересекаются. Верните их так, чтобы получилась форма страницы.",
 	"Pick the look you like. Turn the page if it is on its side.":
 		"Выберите подходящий вид. Поверните страницу, если она лежит на боку.",
-	"This photo couldn't be opened.": "Не удалось открыть это фото.",
-	"Something went wrong with this photo.": "С этим фото что-то пошло не так.",
 	"Mark up": "Сделать пометки",
 	"Write on a PDF, highlight words, add notes":
 		"Пишите на PDF, выделяйте слова, добавляйте заметки",
@@ -951,10 +921,8 @@ export const ru: Table = {
 	"Tap or drag over a mark to remove it.":
 		"Нажмите или проведите по пометке, чтобы убрать её.",
 	Notes: "Заметки",
-	"Couldn't open this note": "Не удалось открыть эту заметку",
 	"This isn't a Paperwren notes backup":
 		"Это не резервная копия заметок Paperwren",
-	"Couldn't read this file": "Не удалось прочитать этот файл",
 	"Search your notes": "Поиск по заметкам",
 	"Nothing here yet": "Здесь пока ничего нет",
 	"Type or write by hand. Notes stay on this device and save themselves.":
@@ -1043,7 +1011,6 @@ export const ru: Table = {
 	"Everything measured on this page will use this scale.":
 		"Всё, что вы измерите на этой странице, будет использовать этот масштаб.",
 	Show: "Показать",
-	"Couldn't mark that selection": "Не удалось отметить это выделение",
 	"Kept on this device. Find it under Highlights.":
 		"Хранится на этом устройстве. Найдите это в разделе «Выделения».",
 	"Mark removed": "Пометка убрана",
@@ -1231,7 +1198,6 @@ export const ru: Table = {
 	"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.":
 		"Веб-движок этого телефона устарел. Обновите Android System WebView (Huawei WebView на телефонах Huawei) и попробуйте снова.",
 	"File in use": "Файл занят",
-	"Unavailable · click to locate": "Недоступен · нажмите, чтобы найти",
 	"Nothing to crop on these pages": "На этих страницах нечего обрезать",
 	"Crop by hand": "Обрезать вручную",
 	"Crop pages": "Обрезка страниц",
@@ -1280,7 +1246,6 @@ export const ru: Table = {
 	"Even as pictures, the smallest this PDF can be is {size}, so no copy was made.":
 		"Даже в виде изображений этот PDF не меньше {size}, поэтому копия не создана.",
 	"Or keep every picture as it is": "Или оставьте все изображения как есть",
-	"Keep quality (lossless)": "Сохранить качество (без потерь)",
 	"No picture is changed: only what nothing uses is taken out, and the rest is packed tighter.":
 		"Изображения не меняются: удаляется только то, что нигде не используется, а остальное упаковывается плотнее.",
 	"No picture was changed.": "Изображения не изменены.",
@@ -1417,7 +1382,6 @@ export const ru: Table = {
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
 		"Этот PDF ограничивает действия читателя, например копирование. У копии ограничений не будет.",
 	"Couldn't delete this note": "Не удалось удалить эту заметку",
-	"Couldn't change saved data": "Не удалось изменить сохранённые данные",
 	"A print job is already in progress": "Печать уже выполняется",
 	"No results. Try different words or turn off search options.":
 		"Нет результатов. Попробуйте другие слова или отключите параметры поиска.",
@@ -1426,10 +1390,6 @@ export const ru: Table = {
 	"Hide highlights": "Скрыть выделения",
 	"Show highlights": "Показать выделения",
 	"Page {n}, read": "Страница {n}, прочитана",
-	"“{name}” has been moved or deleted. Choose it again to update this recent.":
-		"«{name}» перемещён или удалён. Выберите его снова, чтобы обновить эту запись в недавних.",
-	"This file has been moved or deleted. Choose it again to update this recent.":
-		"Этот файл перемещён или удалён. Выберите его снова, чтобы обновить эту запись в недавних.",
 	"Paperwren no longer has access to “{name}”. Choose it again to restore access.":
 		"У Paperwren больше нет доступа к «{name}». Выберите файл снова, чтобы восстановить доступ.",
 	"Paperwren no longer has access to this file. Choose it again to restore access.":
@@ -1438,22 +1398,10 @@ export const ru: Table = {
 		"«{name}» открыт в другом приложении, которое не даёт к нему доступа. Закройте его там и попробуйте снова.",
 	"This file is open in another app that won't share it. Close it there, then try again.":
 		"Этот файл открыт в другом приложении, которое не даёт к нему доступа. Закройте его там и попробуйте снова.",
-	"“{name}” could not be read.": "Не удалось прочитать «{name}».",
-	"This file could not be read.": "Не удалось прочитать этот файл.",
-	"“{name}” could not be read. The app that provided it may be unavailable.":
-		"Не удалось прочитать «{name}». Возможно, приложение, предоставившее файл, недоступно.",
-	"This file could not be read. The app that provided it may be unavailable.":
-		"Не удалось прочитать этот файл. Возможно, приложение, предоставившее файл, недоступно.",
-	"“{name}” contains no data.": "«{name}» не содержит данных.",
-	"This file contains no data.": "Этот файл не содержит данных.",
 	"“{name}” looks damaged or incomplete. Try downloading it again.":
 		"Похоже, «{name}» повреждён или неполон. Попробуйте скачать его снова.",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"Похоже, этот файл повреждён или неполон. Попробуйте скачать его снова.",
-	"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"«{name}» защищён способом, который Paperwren не может открыть (сертификатом или управлением правами, а не паролем).",
-	"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).":
-		"Этот файл защищён способом, который Paperwren не может открыть (сертификатом или управлением правами, а не паролем).",
 	"No bookmarks yet. Add one from the menu, or with {key}.":
 		"Закладок пока нет. Добавьте её через меню или нажмите {key}.",
 	"Show bars": "Показать панели",
@@ -1526,16 +1474,6 @@ export const ru: Table = {
 	"Signature {n}": "Подпись {n}",
 	"Initials {n}": "Инициалы {n}",
 	"Stamp {n}": "Штамп {n}",
-	"{n} signatures are kept, the most there can be. Forget one in the list to keep another.":
-		"Сохранено {n} подписей — это максимум. Забудьте одну из списка, чтобы сохранить другую.",
-	"{n} initials are kept, the most there can be. Forget one in the list to keep another.":
-		"Сохранено {n} инициалов — это максимум. Забудьте одни из списка, чтобы сохранить другие.",
-	"{n} stamps are kept, the most there can be. Forget one in the list to keep another.":
-		"Сохранено {n} штампов — это максимум. Забудьте один из списка, чтобы сохранить другой.",
-	"Signature forgotten": "Подпись забыта",
-	"Initials forgotten": "Инициалы забыты",
-	"Stamp forgotten": "Штамп забыт",
-	"Forget {name}": "Забыть: {name}",
 	"Search your signatures": "Поиск по подписям",
 	"Search your initials": "Поиск по инициалам",
 	"Search your stamps": "Поиск по штампам",
@@ -1677,4 +1615,121 @@ export const ru: Table = {
 		"Перетащите на место или коснитесь нужного места.",
 	"Drag to move, pull the corner to resize.":
 		"Тяните, чтобы двигать; за угол, чтобы менять размер.",
+	"Couldn't save a copy. Try another folder, or free some space.":
+		"Не удалось сохранить копию. Выберите другую папку или освободите место.",
+	"Couldn't save the picture. Try another folder, or free some space.":
+		"Не удалось сохранить изображение. Выберите другую папку или освободите место.",
+	"Couldn't share this file. Save a copy and send that instead.":
+		"Не удалось поделиться файлом. Сохраните копию и отправьте её.",
+	"Couldn't get this file ready to print. Close it, open it again, then try once more.":
+		"Не удалось подготовить файл к печати. Закройте его, откройте снова и повторите.",
+	"Couldn't start printing. Check that a printer is set up, then try again.":
+		"Не удалось начать печать. Проверьте, что принтер настроен, и повторите.",
+	"Couldn't rename this file. Close it in other apps, then try again.":
+		"Не удалось переименовать файл. Закройте его в других приложениях и повторите.",
+	"Couldn't open that file. Try choosing it again.":
+		"Не удалось открыть этот файл. Попробуйте выбрать его ещё раз.",
+	"Couldn't show your files. Please try again.":
+		"Не удалось показать ваши файлы. Попробуйте ещё раз.",
+	"Couldn't show your folders. Please try again.":
+		"Не удалось показать ваши папки. Попробуйте ещё раз.",
+	"That picture couldn't be read. Try a JPEG or PNG picture.":
+		"Не удалось прочитать это изображение. Попробуйте JPEG или PNG.",
+	"Couldn't copy. Please try again.":
+		"Не удалось скопировать. Попробуйте ещё раз.",
+	"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"Не удалось прочитать «{name}». Если файл на USB-накопителе или в сетевой папке, проверьте подключение и повторите.",
+	"This file could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.":
+		"Не удалось прочитать файл. Если он на USB-накопителе или в сетевой папке, проверьте подключение и повторите.",
+	"“{name}” could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"Не удалось прочитать «{name}». Если файл в письме или в облаке, сначала скачайте его на это устройство, затем откройте.",
+	"This file could not be read. If it is in an email or an online drive, download it to this device first, then open it.":
+		"Не удалось прочитать файл. Если он в письме или в облаке, сначала скачайте его на это устройство, затем откройте.",
+	"“{name}” has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"«{name}» — пустой файл. Скачайте его ещё раз или попросите прислать снова.",
+	"This file has nothing in it. Download it again, or ask whoever sent it to send it again.":
+		"Этот файл пуст. Скачайте его ещё раз или попросите прислать снова.",
+	"Paperwren can't open this kind of file":
+		"Paperwren не открывает файлы этого типа",
+	"“{name}” is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"«{name}» открывается только для определённых людей или рабочей учётной записи, а не по паролю, поэтому Paperwren не может его открыть. Попросите прислать копию без этой защиты.",
+	"This file is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.":
+		"Файл открывается только для определённых людей или рабочей учётной записи, а не по паролю, поэтому Paperwren не может его открыть. Попросите прислать копию без этой защиты.",
+	"Paperwren can't reach this file any more":
+		"У Paperwren больше нет доступа к этому файлу",
+	"“{name}” has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"«{name}» перемещён, переименован или удалён. Если вы знаете, где он сейчас, выберите его там.",
+	"This file has been moved, renamed or deleted. If you know where it is now, choose it there.":
+		"Файл перемещён, переименован или удалён. Если вы знаете, где он сейчас, выберите его там.",
+	"Choose the file again": "Выбрать файл снова",
+	"Not found · tap to choose it again":
+		"Не найден · нажмите, чтобы выбрать снова",
+	"Not found · click to choose it again":
+		"Не найден · щёлкните, чтобы выбрать снова",
+	"This PDF has no contents list": "В этом PDF нет оглавления",
+	"Delete saved signatures": "Удалить сохранённые подписи",
+	"Delete saved stamps": "Удалить сохранённые штампы",
+	"Signatures deleted": "Подписи удалены",
+	"Stamps deleted": "Штампы удалены",
+	"Signature deleted": "Подпись удалена",
+	"Initials deleted": "Инициалы удалены",
+	"Stamp deleted": "Штамп удалён",
+	"Delete {name}": "Удалить {name}",
+	"{n} signatures are saved, the most there can be. Delete one in the list to save another.":
+		"Сохранено подписей: {n}, больше нельзя. Удалите одну из списка, чтобы сохранить новую.",
+	"{n} initials are saved, the most there can be. Delete one in the list to save another.":
+		"Сохранено инициалов: {n}, больше нельзя. Удалите одни из списка, чтобы сохранить новые.",
+	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
+		"Сохранено штампов: {n}, больше нельзя. Удалите один из списка, чтобы сохранить новый.",
+	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
+		"Paperwren хранит свои копии открытых файлов, чтобы открывать их позже. Удаление копий освобождает место и не затрагивает ваши файлы. Некоторые файлы, возможно, придётся выбрать снова.",
+	"Keep full quality": "Сохранить полное качество",
+	"Couldn't check for updates. See that you're online, then try again.":
+		"Не удалось проверить обновления. Проверьте подключение к интернету и повторите.",
+	"Couldn't install the update. Try again later from Settings.":
+		"Не удалось установить обновление. Повторите позже в настройках.",
+	"Couldn't save that change on this device":
+		"Не удалось сохранить это изменение на устройстве",
+	"Couldn't open this note. Tap it again to try once more.":
+		"Не удалось открыть заметку. Нажмите на неё ещё раз.",
+	"Couldn't read this aloud. This device may have no voice for its language: you can add one in the device's settings.":
+		"Не удалось прочитать вслух. Возможно, на устройстве нет голоса для этого языка: его можно добавить в настройках устройства.",
+	"Something went wrong with this photo. Take it again, or choose another.":
+		"С этим фото что-то не так. Снимите ещё раз или выберите другое.",
+	"This photo couldn't be opened. Take it again, or choose another.":
+		"Не удалось открыть это фото. Снимите ещё раз или выберите другое.",
+	"Couldn't mark those words. Select them again, then pick a colour.":
+		"Не удалось отметить эти слова. Выделите их снова и выберите цвет.",
+	"Only the letters A to Z, numbers and common signs work here.":
+		"Здесь работают только буквы от A до Z, цифры и обычные знаки.",
+	"For books, text and Reading view. PDFs keep their own.":
+		"Для книг, текста и режима чтения. В PDF остаётся свой шрифт.",
+	"Remove hidden details": "Убрать скрытые сведения",
+	"Save a copy without names, places and dates":
+		"Сохранить копию без имён, мест и дат",
+	"Whoever gets this file can also read this in it:":
+		"Тот, кто получит этот файл, сможет прочитать в нём и это:",
+	"The copy won't have any of it. Your own file stays as it is.":
+		"В копии этого не будет. Ваш файл останется прежним.",
+	"No hidden details were found in this file.":
+		"Скрытых сведений в этом файле не найдено.",
+	"Not in the copy: {list}": "В копии нет: {list}",
+	"Still in the copy: {list}": "В копии осталось: {list}",
+	"Still in it: {list}": "В нём есть: {list}",
+	"no details": "без сведений",
+	"Details inside its pictures": "Сведения внутри его изображений",
+	"Other details": "Прочие сведения",
+	"Comments and marked changes, with the names on them":
+		"комментарии и отмеченные правки с именами",
+	"Files kept inside it": "вложенные в него файлы",
+	"Details in a picture that couldn't be read":
+		"сведения в изображении, которое не удалось прочитать",
+	"Links to other files, with their folders":
+		"ссылки на другие файлы с их папками",
+	"This file has a digital signature, and any change would break it. So no copy was made.":
+		"У файла есть цифровая подпись, и любое изменение её нарушит. Поэтому копия не сделана.",
+	"This file is locked with a password. Save a copy without the password first, then try again with that copy.":
+		"Файл защищён паролем. Сначала сохраните копию без пароля, затем повторите с ней.",
+	"Paperwren can't read the hidden details of this file, so no copy was made.":
+		"Paperwren не может прочитать скрытые сведения этого файла, поэтому копия не сделана.",
 };

@@ -12,6 +12,11 @@
 	overflow-wrap: anywhere;
 	user-select: text;
 }
+.hidden {
+	display: grid;
+	gap: 14px;
+	text-align: start;
+}
 /* A desktop's details are a two-column table: label, then value. */
 :global(html.desktop) .details > div {
 	display: grid;

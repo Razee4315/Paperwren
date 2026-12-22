@@ -292,7 +292,11 @@ export function ScanEditor({
 			// The outline stays as it was: try again, or change it first.
 			if (!alive.current) return;
 			setPhase("edges");
-			toast(t("Something went wrong with this photo."));
+			toast(
+				t(
+					"Something went wrong with this photo. Take it again, or choose another.",
+				),
+			);
 		} finally {
 			lookingRef.current = false;
 		}
@@ -393,7 +397,11 @@ export function ScanEditor({
 				<div className={s.stage}>
 					<div className={s.failed} role="alert">
 						<TriangleAlert size={32} />
-						<p>{t("This photo couldn't be opened.")}</p>
+						<p>
+							{t(
+								"This photo couldn't be opened. Take it again, or choose another.",
+							)}
+						</p>
 						<Button variant="secondary" onClick={onCancel}>
 							{t("Close")}
 						</Button>
@@ -542,7 +550,9 @@ function Hint({
 									"We couldn't find the page by ourselves. Drag the circles onto its corners.",
 								)
 					: phase === "failed"
-						? t("Something went wrong with this photo.")
+						? t(
+								"Something went wrong with this photo. Take it again, or choose another.",
+							)
 						: t("Pick the look you like. Turn the page if it is on its side.");
 	return (
 		<p

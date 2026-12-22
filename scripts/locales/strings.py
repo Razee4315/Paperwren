@@ -938,3 +938,7 @@ ROWS += VIEWER_ROOM_ROWS
 # The three-slide welcome, and signing with fewer steps.
 from welcome_and_signing import RETIRED as WELCOME_RETIRED, ROWS as WELCOME_AND_SIGNING_ROWS
 ROWS = [row for row in ROWS if row[0] not in WELCOME_RETIRED] + WELCOME_AND_SIGNING_ROWS
+
+# Plainer words, messages that say what to do next, and hidden details.
+from plain_words import RETIRED as PLAIN_WORDS_RETIRED, ROWS as PLAIN_WORDS_ROWS
+ROWS = [row for row in ROWS if row[0] not in PLAIN_WORDS_RETIRED] + PLAIN_WORDS_ROWS

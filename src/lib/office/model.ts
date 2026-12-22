@@ -46,8 +46,9 @@ export interface RichRun {
 	script?: "super" | "sub";
 	/** http(s) or mailto link. */
 	href?: string;
-	/** Inline picture: index into the document's media, size in px. */
-	image?: { media: number; width: number; height: number };
+	/** Inline picture: index into the document's media, size in px, and
+	 * the words its author gave for it, where the file has them. */
+	image?: { media: number; width: number; height: number; alt?: string };
 }
 
 export interface RichPara {

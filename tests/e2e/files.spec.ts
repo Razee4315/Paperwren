@@ -1,4 +1,10 @@
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Page, expect, test } from "@playwright/test";
@@ -311,4 +317,39 @@ test("a folder's documents are listed, searched and opened", async ({
 	await page.getByTestId("folder-remove").click();
 	await expect(page.getByTestId("place-folder")).toHaveCount(0);
 	await expect(page.getByText("Its files are untouched")).toBeVisible();
+});
+
+// ---------- a copy without its hidden details ----------
+
+test("a copy leaves out the names and dates a file keeps, and says what stays", async ({
+	page,
+}) => {
+	await boot(page);
+	await openFixture(page, "features/extras.pdf");
+	await expect(page.locator(".pdfViewer canvas").first()).toBeVisible({
+		timeout: 20_000,
+	});
+	await page.getByTestId("file-more").click();
+	await page.getByTestId("file-hidden-details").click();
+	// What is in the file is shown before anything is saved.
+	const dialog = page.getByRole("dialog", { name: "Remove hidden details" });
+	await expect(dialog).toContainText("ReportLab PDF Library");
+	await expect(dialog).toContainText("Your own file stays as it is");
+	const saving = page.waitForEvent("download");
+	await page.getByTestId("hidden-save").click();
+	const copy = await saving;
+	expect(copy.suggestedFilename()).toBe("extras (no details).pdf");
+	await expect(page.getByTestId("hidden-removed")).toContainText("Author");
+	// The comment and the file kept inside are the document's: said, not
+	// taken out.
+	await expect(page.getByTestId("hidden-stays")).toContainText(
+		"Comments and marked changes",
+	);
+	const bytes = readFileSync(await copy.path());
+	expect(bytes.includes("ReportLab")).toBe(false);
+	expect(bytes.includes("/Producer")).toBe(false);
+	expect(bytes.includes("/CreationDate")).toBe(false);
+	await page.getByTestId("hidden-done").click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByTestId("file-more")).toBeFocused();
 });

@@ -279,9 +279,11 @@ describe("why a rename was refused", () => {
 				kind: "io",
 				message: "Read-only file system (os error 30)",
 			}),
-		).toBe("Couldn't rename this file");
+		).toBe(
+			"Couldn't rename this file. Close it in other apps, then try again.",
+		);
 		expect(renameRefusal(renameRefused("io"))).toBe(
-			"Couldn't rename this file",
+			"Couldn't rename this file. Close it in other apps, then try again.",
 		);
 	});
 });
