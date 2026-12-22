@@ -809,7 +809,12 @@ test.describe("where the reader stopped (#139)", () => {
 	const goTo = (page: Page, n: number) =>
 		page
 			.locator(`.pdfViewer .page[data-page-number="${n}"]`)
-			.evaluate((el) => el.scrollIntoView());
+			.evaluate((el) => {
+				// As a reader scrolls: the page's place is held while the bars
+				// come in, until a wheel or a finger moves it.
+				el.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+				el.scrollIntoView();
+			});
 	const leave = async (page: Page) => {
 		await page.evaluate(() => window.__paperwrenHandleBack?.());
 		await expect(page.locator(".pdfViewer")).toHaveCount(0);
