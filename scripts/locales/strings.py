@@ -925,3 +925,8 @@ ROWS += SIDE_LOCK_ROWS
 # Turkish as a tenth column.
 from reading_pen import ROWS as READING_PEN_ROWS
 ROWS += READING_PEN_ROWS
+
+# Home and Tools find a tool by the word a person has for it. Its rows
+# carry Turkish as a tenth column.
+from home_and_tools import RETIRED as HOME_AND_TOOLS_RETIRED, ROWS as HOME_AND_TOOLS_ROWS
+ROWS = [row for row in ROWS if row[0] not in HOME_AND_TOOLS_RETIRED] + HOME_AND_TOOLS_ROWS

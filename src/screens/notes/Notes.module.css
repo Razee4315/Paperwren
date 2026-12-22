@@ -170,6 +170,11 @@
 	background: var(--accent-soft);
 	color: var(--accent);
 }
+.inks {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
 .dot {
 	display: block;
 	border-radius: 50%;
@@ -180,6 +185,7 @@
 	flex-shrink: 0;
 	width: 28px;
 	height: 28px;
+	margin: 8px;
 	border: 2px solid var(--surface);
 	border-radius: 50%;
 	outline: 1px solid var(--line-control);
@@ -187,7 +193,7 @@
 .swatch::after {
 	content: "";
 	position: absolute;
-	inset: -8px;
+	inset: -10px; /* 44px, from inside the 2px border */
 }
 .swatch[aria-pressed="true"] {
 	outline: 2px solid var(--accent);
@@ -210,26 +216,29 @@
 		height: 44px;
 	}
 	.swatch {
-		width: 24px;
-		height: 24px;
+		width: 26px;
+		height: 26px;
+		margin: 9px;
 	}
 	.swatch::after {
-		inset: -10px;
+		inset: -11px;
 	}
-	.done {
-		width: 44px;
-		min-width: 44px;
-		height: 44px;
+	/* Drawing on a phone: pen, eraser, undo and Done on one line, the inks
+	 * and widths on the next. Nothing is past the edge. */
+	.tools[data-drawing] {
+		flex-wrap: wrap;
+		padding-block: 4px;
+		row-gap: 0;
+	}
+	.tools[data-drawing] .done {
+		order: 1;
 		min-height: 44px;
-		padding: 0;
 	}
-	.done span {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
+	.inks {
+		order: 2;
+		flex-basis: 100%;
+		justify-content: space-between;
+		gap: 0;
 	}
 }
 .page {
@@ -292,6 +301,9 @@
 :global(html.desktop) .tool {
 	width: 36px;
 	height: 36px;
+}
+:global(html.desktop) .swatch {
+	margin: 4px;
 }
 :global(html.desktop) .swatch::after {
 	inset: 0;

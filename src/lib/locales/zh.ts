@@ -79,8 +79,6 @@ export const zh: Table = {
 		"快速、私密、离线。你打开的所有文件都会显示在这里。",
 	"No ads · no accounts · no tracking": "无广告 · 无账号 · 无跟踪",
 	"Browse a folder": "浏览文件夹",
-	"Search your files": "搜索你的文件",
-	"Search recent files": "搜索最近的文件",
 	"Clear search": "清除搜索",
 	"Filter by type": "按类型筛选",
 	"Nothing matches “{query}”.": "没有与“{query}”匹配的内容。",
@@ -713,10 +711,7 @@ export const zh: Table = {
 	"Get started": "开始使用",
 	"Your original files stay unchanged.": "您的原始文件保持不变。",
 	"Reset pages": "重置页面",
-	"A little help with your paperwork": "轻松处理文档",
 	"What would you like to do?": "您想做什么？",
-	"Choose a tool below. We'll guide you through it.":
-		"选择下方工具，我们会引导您完成操作。",
 	"Private. On your device.": "私密处理，仅在您的设备上。",
 	"Forms made simple": "轻松填写表单",
 	"Arrange your pages": "整理页面",
@@ -1485,4 +1480,28 @@ export const zh: Table = {
 	"Keeps the column you zoomed to": "保持你放大的那一栏不动",
 	"Reading pen": "阅读笔",
 	"Ink fades and is never saved": "墨迹会淡去，不会被保存",
+	"Search files and tools": "搜索文件和工具",
+	"Print a file": "打印文件",
+	"Open the file, then choose Print in its menu":
+		"打开文件，然后在菜单中选择“打印”",
+	"sign signature signing fill form initials date":
+		"签名 签字 签署 填写 填表 表格 日期",
+	"scan scanner camera photo paper receipt": "扫描 扫描仪 相机 拍照 纸张 收据",
+	"highlight draw write annotate comment underline marker":
+		"高亮 画 写 批注 注释 评论 下划线 标记",
+	"shrink smaller reduce compress size email":
+		"缩小 更小 变小 减小 压缩 大小 邮件",
+	"copy text extract words recognize handwriting ocr":
+		"复制文字 提取文字 识别 文本",
+	"join combine merge put together one file add": "合并 组合 拼接 连接 合成",
+	"rotate turn reorder move delete remove pages": "旋转 排序 移动 删除 页面",
+	"split separate cut divide extract save pages":
+		"拆分 分割 分开 剪切 提取 页面",
+	"photo picture image jpg jpeg png convert": "照片 图片 图像 转换",
+	"number numbering count pages": "编号 页码 数字",
+	"stamp draft confidential logo": "印章 草稿 机密 标志",
+	"lock protect encrypt secure password": "锁定 加锁 保护 加密 密码",
+	"unlock decrypt password": "解锁 解密 密码",
+	"print printer printing": "打印 打印机",
+	"note write memo list": "笔记 便签 备忘 记事 清单",
 };

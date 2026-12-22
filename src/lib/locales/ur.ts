@@ -80,8 +80,6 @@ export const ur: Table = {
 		"تیز، نجی اور آف لائن۔ آپ جو کچھ کھولیں گے یہاں نظر آئے گا۔",
 	"No ads · no accounts · no tracking": "نہ اشتہار · نہ اکاؤنٹ · نہ ٹریکنگ",
 	"Browse a folder": "فولڈر دیکھیں",
-	"Search your files": "اپنی فائلیں تلاش کریں",
-	"Search recent files": "حالیہ فائلیں تلاش کریں",
 	"Clear search": "تلاش صاف کریں",
 	"Filter by type": "قسم کے لحاظ سے چھانٹیں",
 	"Nothing matches “{query}”.": "“{query}” سے کچھ نہیں ملا۔",
@@ -762,10 +760,7 @@ export const ur: Table = {
 	"Get started": "شروع کریں",
 	"Your original files stay unchanged.": "آپ کی اصل فائلیں تبدیل نہیں ہوتیں۔",
 	"Reset pages": "صفحات بحال کریں",
-	"A little help with your paperwork": "آپ کے کاغذی کام میں تھوڑی مدد",
 	"What would you like to do?": "آپ کیا کرنا چاہتے ہیں؟",
-	"Choose a tool below. We'll guide you through it.":
-		"نیچے سے ایک ٹول منتخب کریں۔ ہم آپ کی رہنمائی کریں گے۔",
 	"Private. On your device.": "نجی۔ آپ کے آلے پر۔",
 	"Forms made simple": "فارم بھرنا ہوا آسان",
 	"Arrange your pages": "اپنے صفحات ترتیب دیں",
@@ -1594,4 +1589,30 @@ export const ur: Table = {
 	"Keeps the column you zoomed to": "زوم کیا ہوا کالم اپنی جگہ رکھتا ہے",
 	"Reading pen": "پڑھنے کا قلم",
 	"Ink fades and is never saved": "سیاہی مٹ جاتی ہے اور کبھی محفوظ نہیں ہوتی",
+	"Search files and tools": "فائلیں اور اوزار تلاش کریں",
+	"Print a file": "فائل پرنٹ کریں",
+	"Open the file, then choose Print in its menu":
+		"فائل کھولیں، پھر اس کے مینو میں پرنٹ منتخب کریں",
+	"sign signature signing fill form initials date":
+		"دستخط سائن فارم پُر پر بھریں تاریخ",
+	"scan scanner camera photo paper receipt": "اسکین سکین کیمرہ تصویر کاغذ رسید",
+	"highlight draw write annotate comment underline marker":
+		"ہائی لائٹ نمایاں لکھیں ڈرا تبصرہ خط کشیدہ نشان",
+	"shrink smaller reduce compress size email":
+		"چھوٹا چھوٹی کم سائز کمپریس سکیڑیں ای میل",
+	"copy text extract words recognize handwriting ocr":
+		"متن نقل کاپی الفاظ پہچان",
+	"join combine merge put together one file add":
+		"جوڑیں ملائیں یکجا اکٹھا ایک فائل شامل",
+	"rotate turn reorder move delete remove pages":
+		"گھمائیں ترتیب منتقل حذف ہٹائیں صفحات",
+	"split separate cut divide extract save pages":
+		"تقسیم الگ کاٹیں نکالیں صفحات",
+	"photo picture image jpg jpeg png convert": "تصویر تصاویر فوٹو تبدیل",
+	"number numbering count pages": "نمبر شمار گنتی صفحات",
+	"stamp draft confidential logo": "مہر مسودہ خفیہ لوگو",
+	"lock protect encrypt secure password": "لاک تالا محفوظ خفیہ پاس ورڈ",
+	"unlock decrypt password": "ان لاک کھولیں پاس ورڈ",
+	"print printer printing": "پرنٹ پرنٹر چھاپیں",
+	"note write memo list": "نوٹ لکھیں یادداشت فہرست",
 };

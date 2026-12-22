@@ -81,8 +81,6 @@ export const ru: Table = {
 	"No ads · no accounts · no tracking":
 		"Без рекламы · без аккаунтов · без слежки",
 	"Browse a folder": "Просмотреть папку",
-	"Search your files": "Поиск по файлам",
-	"Search recent files": "Поиск в недавних файлах",
 	"Clear search": "Очистить поиск",
 	"Filter by type": "Фильтр по типу",
 	"Nothing matches “{query}”.": "Ничего не найдено по запросу «{query}».",
@@ -791,10 +789,7 @@ export const ru: Table = {
 	"Your original files stay unchanged.":
 		"Ваши исходные файлы остаются без изменений.",
 	"Reset pages": "Сбросить страницы",
-	"A little help with your paperwork": "Небольшая помощь с вашими бумагами",
 	"What would you like to do?": "Что вы хотите сделать?",
-	"Choose a tool below. We'll guide you through it.":
-		"Выберите инструмент ниже. Мы проведём вас по всем шагам.",
 	"Private. On your device.": "Конфиденциально. На вашем устройстве.",
 	"Forms made simple": "Формы без хлопот",
 	"Arrange your pages": "Упорядочите страницы",
@@ -1650,4 +1645,33 @@ export const ru: Table = {
 	"Keeps the column you zoomed to": "Удерживает увеличенную колонку на месте",
 	"Reading pen": "Ручка для чтения",
 	"Ink fades and is never saved": "Чернила исчезают и не сохраняются",
+	"Search files and tools": "Поиск файлов и инструментов",
+	"Print a file": "Напечатать файл",
+	"Open the file, then choose Print in its menu":
+		"Откройте файл и выберите «Печать» в его меню",
+	"sign signature signing fill form initials date":
+		"подпись подписать роспись заполнить форма бланк анкета инициалы дата",
+	"scan scanner camera photo paper receipt":
+		"скан сканер сканировать камера фото бумага чек",
+	"highlight draw write annotate comment underline marker":
+		"выделить подчеркнуть рисовать писать пометка комментарий маркер",
+	"shrink smaller reduce compress size email":
+		"уменьшить меньше сжать сжатие размер почта",
+	"copy text extract words recognize handwriting ocr":
+		"копировать текст извлечь слова распознать распознавание",
+	"join combine merge put together one file add":
+		"соединить склеить объединить слить вместе один файл добавить",
+	"rotate turn reorder move delete remove pages":
+		"повернуть переставить порядок переместить удалить страницы",
+	"split separate cut divide extract save pages":
+		"разделить разрезать отделить извлечь вырезать страницы",
+	"photo picture image jpg jpeg png convert":
+		"фото фотография картинка изображение конвертировать преобразовать",
+	"number numbering count pages": "номер нумерация пронумеровать",
+	"stamp draft confidential logo": "штамп черновик конфиденциально логотип",
+	"lock protect encrypt secure password":
+		"закрыть защитить зашифровать пароль замок",
+	"unlock decrypt password": "разблокировать снять расшифровать пароль",
+	"print printer printing": "печать печатать распечатать напечатать принтер",
+	"note write memo list": "заметка запись записать список",
 };

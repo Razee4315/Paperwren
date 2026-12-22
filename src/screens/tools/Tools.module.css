@@ -554,6 +554,29 @@
 		height: 44px;
 	}
 }
+.way > span {
+	white-space: nowrap;
+}
+@media (max-width: 520px) {
+	.way > span {
+		font-size: 13.5px;
+	}
+}
+/* Words too long to sit side by side (kit.tsx, Choice): one choice to a
+ * line, and the highlight slides up and down. */
+.ways[data-stacked] {
+	flex-direction: column;
+}
+.ways[data-stacked] .way {
+	flex: none;
+}
+.ways[data-stacked]::before,
+:global([dir="rtl"]) .ways[data-stacked]::before {
+	bottom: auto;
+	width: calc(100% - 8px);
+	height: calc((100% - 8px - (var(--n, 3) - 1) * 4px) / var(--n, 3));
+	transform: translateY(calc(var(--i, 0) * (100% + 4px)));
+}
 /* A row of which none is chosen: the choice is in another row. */
 .ways[data-none]::before {
 	opacity: 0;
@@ -1273,6 +1296,8 @@
 	flex: 1;
 	overflow-y: auto;
 	overscroll-behavior: contain;
+	/* A field reached with Tab clears the button at the foot. */
+	scroll-padding-bottom: 88px;
 }
 .column {
 	display: flex;
@@ -1282,12 +1307,6 @@
 	margin: 0 auto;
 	padding: 20px calc(24px + var(--safe-right, 0px))
 		calc(40px + var(--safe-bottom, 0px)) calc(24px + var(--safe-left, 0px));
-}
-.lead {
-	margin: 0 0 4px;
-	color: var(--text-2);
-	font-size: 14px;
-	line-height: 1.5;
 }
 .toolList {
 	display: grid;
@@ -1379,6 +1398,17 @@
 	padding-top: 20px;
 	border-top: 1px solid var(--line);
 }
+/* Once there is something to press it stays at the foot of the screen,
+ * on a bar of its own; the choices scroll above it. */
+.go[data-ready] {
+	position: sticky;
+	bottom: 0;
+	z-index: 3;
+	margin: 0 calc(-1 * var(--panel-pad)) calc(-1 * var(--panel-pad));
+	padding: 10px var(--panel-pad) calc(10px + var(--safe-bottom, 0px));
+	border-radius: 0 0 var(--r-xl) var(--r-xl);
+	background: var(--surface);
+}
 .result {
 	display: flex;
 	align-items: center;
@@ -1410,11 +1440,52 @@
 	color: var(--on-accent);
 	border-color: var(--accent);
 }
+/* What to do with the pages picked: it stays in view above them, however
+ * far down a long PDF they are. */
 .actions {
+	position: sticky;
+	top: 0;
+	z-index: 2;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 4px;
+	margin-inline: calc(-1 * var(--panel-pad));
+	padding: 6px var(--panel-pad);
+	background: var(--surface);
+}
+@media (max-width: 520px), (max-height: 480px) {
+	.actions {
+		gap: 0;
+		padding-inline: 8px;
+	}
+	.actions > button {
+		min-height: 44px;
+		padding-inline: 6px;
+		font-size: 14px;
+	}
+	/* Its words take two lines before the last picture takes a new row. */
+	.actions > button:first-child {
+		flex: 1 1 66px;
+		max-width: 140px;
+		min-width: 66px;
+		line-height: 1.15;
+		white-space: normal;
+	}
+	.actions > button[data-icon] {
+		flex: none;
+		width: 44px;
+		padding: 0;
+		background: none;
+	}
+	.actions > button[data-icon] > span {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
 }
 .grid {
 	display: grid;
@@ -1458,11 +1529,16 @@
 	justify-content: space-between;
 	gap: 24px;
 }
-.intro h2 {
-	font-size: clamp(25px, 3vw, 34px);
-	letter-spacing: -0.045em;
-	line-height: 1.2;
-	margin: 6px 0 10px;
+.toolSearch {
+	flex: 1;
+	min-width: 0;
+	max-width: 520px;
+}
+.nothing {
+	padding: 24px 0;
+	color: var(--text-2);
+	text-align: center;
+	overflow-wrap: anywhere;
 }
 .eyebrow {
 	color: var(--accent);
@@ -1637,7 +1713,8 @@
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	padding: 28px;
+	--panel-pad: 28px;
+	padding: var(--panel-pad);
 	border: 1px solid var(--line);
 	border-radius: var(--r-xl);
 	background: var(--surface);
@@ -1773,9 +1850,13 @@
 }
 @media (max-width: 760px) {
 	.intro {
-		align-items: flex-start;
+		align-items: stretch;
 		flex-direction: column;
 		gap: 10px;
+	}
+	.toolSearch {
+		flex: none;
+		max-width: none;
 	}
 	.toolGroup:first-of-type .toolList {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1830,18 +1911,51 @@
 		padding-inline-end: 0;
 	}
 	.taskPanel {
-		padding: 18px;
+		--panel-pad: 16px;
 	}
-	.taskIntro {
-		align-items: flex-start;
-		gap: 12px;
+	/* The bar names the tool: one line on what to do is enough here. */
+	.taskIntro h2,
+	.taskIntro > .toolIcon {
+		display: none;
 	}
-	.taskIntro h2 {
-		font-size: 20px;
+	.taskIntro p {
+		line-height: 1.5;
 	}
 	.fileRow {
 		flex-wrap: wrap;
 		gap: 6px;
+	}
+	/* One file: its name takes two lines at most, beside its Remove. */
+	.fileRow[data-one] {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		gap: 0 10px;
+		padding-block: 6px;
+		padding-inline: 10px 4px;
+	}
+	.fileRow[data-one] .fileName {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		font-size: 14px;
+		line-height: 1.3;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.fileRow[data-one] .fileMeta {
+		grid-area: 2 / 2;
+		margin: 0;
+		font-size: 12.5px;
+	}
+	.fileRow[data-one] .fileBadge {
+		grid-row: 1 / span 2;
+	}
+	.fileRow[data-one] > button {
+		grid-area: 1 / 3 / span 2;
+	}
+	.pickZone {
+		gap: 8px;
+		padding: 18px 14px;
 	}
 	.fileName {
 		flex-basis: calc(100% - 50px);
@@ -1876,6 +1990,67 @@
 		gap: 4px;
 		padding: 6px 10px;
 		font-size: 12px;
+	}
+}
+
+/* A phone on its side: the bar, the words and the button all have to
+ * share a third of the usual height. */
+@media (max-height: 480px) {
+	:global(html:not(.desktop)) .screenBar {
+		min-height: calc(52px + var(--safe-top, 0px));
+		padding-block: calc(4px + var(--safe-top, 0px)) 4px;
+	}
+	:global(html:not(.desktop)) .column {
+		gap: 10px;
+		padding-top: 4px;
+	}
+	:global(html:not(.desktop)) .taskPanel {
+		--panel-pad: 14px;
+	}
+	:global(html:not(.desktop)) .taskIntro h2,
+	:global(html:not(.desktop)) .taskIntro > .toolIcon,
+	:global(html:not(.desktop)) .pickIcon,
+	:global(html:not(.desktop)) .pickZone p {
+		display: none;
+	}
+	:global(html:not(.desktop)) .pickZone {
+		gap: 8px;
+		padding: 12px;
+	}
+	:global(html:not(.desktop)) .fileRow[data-one] {
+		padding-block: 4px;
+	}
+	/* The two main tools side by side, no taller than the rest. */
+	:global(html:not(.desktop)) .featuredRow {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	:global(html:not(.desktop)) .featured {
+		gap: 14px;
+		min-height: 0;
+		padding: 12px 16px;
+	}
+	:global(html:not(.desktop)) .featured > .toolIcon {
+		width: 44px;
+		height: 44px;
+	}
+	:global(html:not(.desktop)) .featured > .toolText {
+		padding-inline-end: 0;
+	}
+	:global(html:not(.desktop)) .featured .toolText strong {
+		font-size: 17px;
+		letter-spacing: normal;
+	}
+	:global(html:not(.desktop)) .featured .toolText > .eyebrow,
+	:global(html:not(.desktop)) .featured .featuredAction,
+	:global(html:not(.desktop)) .featured .paperArt {
+		display: none;
+	}
+	:global(html:not(.desktop)) .toolCard {
+		min-height: 0;
+		padding: 12px 16px;
+	}
+	:global(html:not(.desktop)) .go[data-ready] {
+		padding-block: 6px calc(6px + var(--safe-bottom, 0px));
 	}
 }
 
@@ -1955,15 +2130,7 @@
 	/* The list of tools: the first screen shows tools, not an introduction,
 	 * and the two main ones sit side by side. */
 	.intro {
-		gap: 4px;
-	}
-	.intro .eyebrow,
-	.intro .lead {
-		display: none;
-	}
-	.intro h2 {
-		margin: 0;
-		font-size: 21px;
+		gap: 8px;
 	}
 	.column {
 		gap: 14px;
@@ -1990,9 +2157,13 @@
 		font-size: 16px;
 		letter-spacing: normal;
 	}
-	.featured .toolText span,
+	.featured .toolText > .eyebrow,
+	.featured .featuredAction,
 	.featured .paperArt {
 		display: none;
+	}
+	.featured .toolText {
+		gap: 2px;
 	}
 	.toolCard {
 		gap: 12px;
@@ -2007,11 +2178,10 @@
 		flex: 1;
 		gap: 1px;
 	}
-	.toolCard .toolText span {
-		overflow: hidden;
-		font-size: 12px;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	.toolCard .toolText span,
+	.featured .toolText span {
+		font-size: 12.5px;
+		line-height: 1.3;
 	}
 }
 /* The save button comes first on the narrowest phones. Pages still zoom
@@ -2026,9 +2196,124 @@
 		display: none;
 	}
 }
+/* Mark up on a phone (MarkUp.tsx, compact). */
+.markFill[data-compact] {
+	grid-template-areas: "title" "tools" "hint" "pages";
+	grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+.markFill[data-compact] .fillBar {
+	gap: 0;
+	min-height: calc(52px + var(--safe-top));
+	padding: calc(4px + var(--safe-top)) calc(8px + var(--safe-right)) 4px
+		calc(4px + var(--safe-left));
+	border-bottom: 0;
+}
+.markBar {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-width: 0;
+}
+.markBar > button:last-child {
+	min-height: 44px;
+	margin-inline-start: auto;
+	padding-inline: 14px;
+	font-size: 14px;
+}
+.markFill[data-compact] .fillPages {
+	padding-bottom: calc(24px + var(--safe-bottom));
+}
+/* Ten tools at a finger's size: two rows of five on a narrow phone. */
+@media (max-width: 480px) {
+	.markFill[data-compact] .markTools {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		padding: 0 6px 4px;
+	}
+}
+/* On its side, tools and choices each keep to one low row. */
+@media (min-width: 521px) {
+	.markFill[data-compact] .markTools {
+		gap: 0;
+		padding: 0 calc(8px + var(--safe-right)) 4px calc(8px + var(--safe-left));
+	}
+	.markFill[data-compact] .markTools .tool {
+		flex: 1 1 0;
+		min-width: 0;
+		min-height: 44px;
+		padding: 0;
+	}
+	.markFill[data-compact] .markTools .tool span {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.markFill[data-compact] .markOptions {
+		flex-wrap: nowrap;
+		min-height: 48px;
+		padding: 2px 16px;
+	}
+	.markFill[data-compact] .fillPages {
+		padding-top: 8px;
+	}
+}
+/* Wide enough for the bar and the tools on one line. */
+@media (min-width: 760px) {
+	.markFill[data-compact] {
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-areas: "title tools" "hint hint" "pages pages";
+		grid-template-rows: auto auto minmax(0, 1fr);
+	}
+	.markFill[data-compact] .fillBar,
+	.markFill[data-compact] .markTools {
+		align-items: center;
+		border-bottom: 1px solid var(--line);
+	}
+	.markFill[data-compact] .markTools {
+		padding-top: calc(4px + var(--safe-top));
+	}
+	.markBar > button:last-child {
+		margin-inline-start: 6px;
+	}
+}
 .swatches {
 	display: flex;
 	gap: 8px;
+}
+/* A tablet or a middling window: ten tools with their names do not fit on
+ * one line, and the last ones were past the edge. Two lines of five. */
+@media (min-width: 521px) and (max-width: 1199px) {
+	.markFill:not([data-compact]) .markTools {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 2px 6px;
+	}
+	.markFill:not([data-compact]) .markTools .tool {
+		justify-content: center;
+		min-width: 0;
+		padding-inline: 6px;
+	}
+	:global(html:not(.desktop)) .markFill .markTools .tool {
+		min-height: 44px;
+	}
+}
+/* A finger's 44px to each ink, side by side and not over each other. */
+:global(html:not(.desktop)) .markFill .swatches {
+	gap: 16px;
+	padding-inline: 8px;
+}
+:global(html:not(.desktop)) .markFill .swatch::after {
+	inset: -10px;
+}
+:global(html:not(.desktop)) .markFill .segment button {
+	min-width: 44px;
+	min-height: 44px;
+}
+:global(html:not(.desktop)) .markFill .measureRow > button {
+	min-height: 44px;
 }
 .swatch {
 	position: relative;
@@ -2205,10 +2490,14 @@
 		gap: 6px;
 		padding-inline: 8px;
 	}
+	/* A narrow window: long words take two lines rather than run past the
+	 * edge. */
 	.markFill .fillActions > button {
+		min-width: 0;
 		margin-inline-start: 0;
-		padding-inline: 14px;
-		white-space: nowrap;
+		padding: 2px 12px;
+		line-height: 1.15;
+		white-space: normal;
 	}
 	.markFill .fillActions > button:first-of-type {
 		margin-inline-start: auto;
@@ -2255,14 +2544,6 @@
 	gap: 18px;
 	padding-top: 14px;
 }
-:global(html.desktop) .intro h2 {
-	font-size: 22px;
-	letter-spacing: -0.03em;
-	margin: 4px 0 6px;
-}
-:global(html.desktop) .lead {
-	font-size: 13px;
-}
 :global(html.desktop) .featuredRow,
 :global(html.desktop) .toolList {
 	gap: 8px;
@@ -2278,6 +2559,12 @@
 }
 :global(html.desktop) .featured > .toolText {
 	padding-inline-end: 96px;
+}
+/* A narrow window has no picture beside the words. */
+@media (max-width: 520px) {
+	:global(html.desktop) .featured > .toolText {
+		padding-inline-end: 0;
+	}
 }
 :global(html.desktop) .featured .toolText strong {
 	font-size: 19px;
@@ -2340,7 +2627,7 @@
 	font-size: 19px;
 }
 :global(html.desktop) .taskPanel {
-	padding: 20px;
+	--panel-pad: 20px;
 }
 
 /* Fill & sign on a phone: the page first. Save sits in the top bar,

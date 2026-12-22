@@ -14,8 +14,9 @@ import { loadThumb, watchThumb } from "@/lib/thumbs";
 import { relativeTime } from "@/lib/time";
 import { traceMark } from "@/lib/trace";
 import type { OpenRequest, RecentEntry } from "@/lib/types";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import { FileDetails, HandOffItems } from "@/screens/files/FileActions";
-import type { ToolId } from "@/screens/tools/ToolsScreen";
+import type { Findable, ToolId } from "@/screens/tools/toolList";
 import { MAX_FOLDERS, useFolders } from "@/state/folders";
 import { useRecents } from "@/state/recents";
 import {
@@ -35,11 +36,11 @@ import {
 	BookOpen,
 	Check,
 	Combine,
+	FileDown,
 	Folder as FolderIcon,
 	FolderPlus,
 	Highlighter,
 	Info,
-	LayoutGrid,
 	MoreVertical,
 	NotebookPen,
 	PencilLine,
@@ -69,6 +70,7 @@ import {
 	TypeChips,
 	countKinds,
 	filterInForce,
+	hasChoice,
 } from "./ListTools";
 
 // Off the first screen's code: a folder's list and the rename dialog
@@ -81,6 +83,17 @@ const loadRename = () => import("@/screens/files/RenameDialog");
 const RenameDialog = lazy(() =>
 	loadRename().then((m) => ({ default: m.RenameDialog })),
 );
+
+// The tools by the words people use for them: fetched at the first
+// letter typed, so the first screen does not pay for it.
+const loadToolList = () => import("@/screens/tools/toolList");
+/** The most tools a search on Home shows above the files. */
+const MOST_FOUND = 3;
+
+/** Room for "Open file" in the top bar. On a narrow, tall phone it has a
+ * bar of its own at the foot, within a thumb's reach: under the files,
+ * never over them. */
+const OPEN_IN_BAR = "(min-width: 600px), (max-height: 480px)";
 
 /** The formats listed on the empty state, each in its family colour. */
 const SUPPORTED: Array<[string, FormatKind]> = [
@@ -310,6 +323,11 @@ export function Home({
 	useEffect(() => traceMark("Home ready"), []);
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState<KindFilter>("all");
+	const [toolList, setToolList] = useState<Awaited<
+		ReturnType<typeof loadToolList>
+	> | null>(null);
+	const wide = useMediaQuery(OPEN_IN_BAR);
+	const openInBar = isDesktop || wide;
 	const [sort, setSort] = useState<Sort>("opened");
 	const [sortOpen, setSortOpen] = useState(false);
 	const [menuFor, setMenuFor] = useState<RecentEntry | null>(null);
@@ -417,8 +435,48 @@ export function Home({
 			recent: ordered.filter((e) => !e.pinned),
 		};
 	}, [entries, shown, q, sort]);
-	const sortButton = (
+	const seeking = !!q;
+	useEffect(() => {
+		if (!seeking || toolList) return;
+		let live = true;
+		loadToolList()
+			.then((list) => live && setToolList(list))
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [seeking, toolList]);
+	const found: Findable[] =
+		seeking && toolList
+			? toolList
+					.findTools<Findable>([...toolList.TOOLS, ...toolList.ALSO], q, false)
+					.slice(0, MOST_FOUND)
+			: [];
+	const openFound = (id: string) => {
+		setQuery("");
+		if (id === "print") onOpenFile();
+		else if (id === "notes") onNotes();
+		else onTools(id as ToolId);
+	};
+	/** What the list as a whole can do: beside the families, or at the end
+	 * of the first heading when there are none to choose from. */
+	const listActions = (
 		<span className={s.sectionActions}>
+			{canBrowse && !hasFolders && (
+				<button
+					type="button"
+					className={s.addFolder}
+					onClick={browse}
+					disabled={browsingFolder}
+					aria-busy={browsingFolder || undefined}
+					aria-label={t("Add folder")}
+					title={t("Add folder")}
+					data-testid="add-folder"
+				>
+					<FolderPlus size={18} />
+					<span>{t("Add folder")}</span>
+				</button>
+			)}
 			<IconButton
 				label={t("Sort")}
 				active={sort !== "opened"}
@@ -448,7 +506,22 @@ export function Home({
 	);
 
 	const hasAny = entries.length > 0;
+	// Nothing found: no families to choose between either.
+	const chips = hasChoice(counts) && !(seeking && !visible.length);
 	const emptyHome = !activeFolder && ready && !hasAny;
+	const openButton = (className: string, size: number) => (
+		<button
+			type="button"
+			className={className}
+			onClick={onOpenFile}
+			title={isDesktop ? `${t("Open file")} (${keys("Ctrl+O")})` : undefined}
+			aria-label={t("Open file")}
+			data-testid="open-file"
+		>
+			<Plus size={size} strokeWidth={2.5} />
+			<span>{t("Open file")}</span>
+		</button>
+	);
 
 	return (
 		<div
@@ -467,18 +540,7 @@ export function Home({
 						Paper<span className="brand-accent">wren</span>
 					</h1>
 				</div>
-				{isDesktop && (
-					<button
-						type="button"
-						className={s.open}
-						onClick={onOpenFile}
-						title={`${t("Open file")} (${keys("Ctrl+O")})`}
-						data-testid="open-file"
-					>
-						<Plus size={16} strokeWidth={2.5} />
-						{t("Open file")}
-					</button>
-				)}
+				{openInBar && openButton(s.open, isDesktop ? 16 : 20)}
 				{onNewWindow && (
 					<IconButton
 						label={t("New window")}
@@ -499,56 +561,12 @@ export function Home({
 			</header>
 
 			<main className={s.scroll}>
-				<div className={s.column}>
-					<section className={s.tools} aria-labelledby="home-tools-title">
-						<div className={s.toolsHeading}>
-							<h2 id="home-tools-title">{t("Tools")}</h2>
-							<button
-								type="button"
-								className={s.allTools}
-								onClick={() => onTools()}
-								data-testid="open-tools"
-							>
-								{t("All tools")} <ArrowRight size={16} />
-							</button>
-						</div>
-						<div className={s.toolGrid}>
-							{(
-								[
-									["scan", ScanLine, t("Scan a document")],
-									["sign", PencilLine, t("Fill & sign")],
-									["markup", Highlighter, t("Mark up")],
-									["merge", Combine, t("Merge PDFs")],
-									["organize", LayoutGrid, t("Organize pages")],
-								] as const
-							).map(([id, Icon, label]) => (
-								<button
-									key={id}
-									type="button"
-									className={s.toolShortcut}
-									onClick={() => onTools(id)}
-									data-testid={`home-tool-${id}`}
-								>
-									<span className={s.toolIcon}>
-										<Icon size={20} />
-									</span>
-									<span>{label}</span>
-								</button>
-							))}
-							<button
-								type="button"
-								className={s.toolShortcut}
-								onClick={onNotes}
-								data-testid="home-notes"
-							>
-								<span className={s.toolIcon}>
-									<NotebookPen size={20} />
-								</span>
-								<span>{t("Notes")}</span>
-							</button>
-						</div>
-					</section>
-					{canBrowse && (hasAny || folders.length > 0) && (
+				<div
+					className={s.column}
+					data-sides={!activeFolder || undefined}
+					data-alone={(seeking && !found.length) || undefined}
+				>
+					{canBrowse && hasFolders && (
 						<div
 							className={s.places}
 							role="toolbar"
@@ -589,7 +607,88 @@ export function Home({
 							</button>
 						</div>
 					)}
-
+					{!activeFolder && hasAny && (
+						<div className={s.searchArea}>
+							<SearchField
+								value={query}
+								onChange={setQuery}
+								placeholder={t("Search files and tools")}
+								label={t("Search files and tools")}
+								testId="search-input"
+							/>
+						</div>
+					)}
+					{found.length > 0 && !activeFolder && (
+						<section className={s.tools} aria-label={t("Tools")}>
+							<div className={s.list}>
+								{found.map((tool) => (
+									<button
+										key={tool.id}
+										type="button"
+										className={s.found}
+										onClick={() => openFound(tool.id)}
+										data-testid={`found-${tool.id}`}
+									>
+										<span className={s.toolIcon}>{tool.icon}</span>
+										<span className={s.rowText}>
+											<strong>{t(tool.title)}</strong>
+											<span>{t(tool.hint)}</span>
+										</span>
+									</button>
+								))}
+							</div>
+						</section>
+					)}
+					{!activeFolder && !seeking && (
+						<section className={s.tools} aria-labelledby="home-tools-title">
+							<div className={s.toolsHeading}>
+								<h2 id="home-tools-title">{t("Tools")}</h2>
+								<button
+									type="button"
+									className={s.allTools}
+									onClick={() => onTools()}
+									data-testid="open-tools"
+								>
+									{t("All tools")} <ArrowRight size={16} />
+								</button>
+							</div>
+							<div className={s.toolGrid}>
+								{(
+									[
+										["sign", PencilLine, t("Fill & sign")],
+										["markup", Highlighter, t("Mark up")],
+										["scan", ScanLine, t("Scan a document")],
+										["compress", FileDown, t("Compress PDF")],
+										["merge", Combine, t("Merge PDFs")],
+									] as const
+								).map(([id, Icon, label]) => (
+									<button
+										key={id}
+										type="button"
+										className={s.toolShortcut}
+										onClick={() => onTools(id)}
+										data-testid={`home-tool-${id}`}
+									>
+										<span className={s.toolIcon}>
+											<Icon size={20} />
+										</span>
+										<span>{label}</span>
+									</button>
+								))}
+								<button
+									type="button"
+									className={s.toolShortcut}
+									onClick={onNotes}
+									data-testid="home-notes"
+								>
+									<span className={s.toolIcon}>
+										<NotebookPen size={20} />
+									</span>
+									<span>{t("Notes")}</span>
+								</button>
+							</div>
+						</section>
+					)}
 					{activeFolder && (
 						<Suspense fallback={null}>
 							<FolderList
@@ -620,17 +719,7 @@ export function Home({
 							</p>
 							{/* With nothing to scroll past, a phone's button sits with
 							    the words it answers, not on top of them. */}
-							{!isDesktop && (
-								<button
-									type="button"
-									className={`${s.fab} ${s.fabInline}`}
-									onClick={onOpenFile}
-									data-testid="open-file"
-								>
-									<Plus size={22} strokeWidth={2.5} />
-									{t("Open file")}
-								</button>
-							)}
+							{!openInBar && openButton(s.openWide, 22)}
 							<button
 								type="button"
 								className={s.sample}
@@ -680,17 +769,19 @@ export function Home({
 					)}
 
 					{!activeFolder && hasAny && (
-						<>
-							<SearchField
-								value={query}
-								onChange={setQuery}
-								placeholder={t("Search your files")}
-								label={t("Search recent files")}
-								testId="search-input"
-							/>
-							<TypeChips counts={counts} value={shown} onChange={setFilter} />
+						<div className={s.filesArea} data-chips={chips || undefined}>
+							{chips && (
+								<div className={s.listBar}>
+									<TypeChips
+										counts={counts}
+										value={shown}
+										onChange={setFilter}
+									/>
+									{listActions}
+								</div>
+							)}
 
-							{visible.length === 0 && (
+							{visible.length === 0 && !found.length && (
 								<div className={s.noMatch} data-testid="no-match">
 									<SearchX size={36} strokeWidth={1.5} />
 									{q
@@ -716,7 +807,7 @@ export function Home({
 											{t("Pinned")}{" "}
 											<span className={s.bubble}>{pinned.length}</span>
 										</h2>
-										{sortButton}
+										{!chips && listActions}
 									</div>
 									<div className={s.list}>{pinned.map(row)}</div>
 								</>
@@ -739,28 +830,21 @@ export function Home({
 											{t("Recent")}{" "}
 											<span className={s.bubble}>{recent.length}</span>
 										</h2>
-										{pinned.length === 0 && sortButton}
+										{!chips && pinned.length === 0 && listActions}
 									</div>
 									<div className={s.list}>{recent.map(row)}</div>
 								</>
 							)}
-						</>
+						</div>
 					)}
 				</div>
 			</main>
 
-			{/* A thumb's button at the foot of a phone; on a desktop it is in
-			    the bar, beside Settings. An empty Home has it in its middle. */}
-			{!isDesktop && !emptyHome && (
-				<button
-					type="button"
-					className={s.fab}
-					onClick={onOpenFile}
-					data-testid="open-file"
-				>
-					<Plus size={22} strokeWidth={2.5} />
-					{t("Open file")}
-				</button>
+			{/* A thumb's button at the foot of a phone, in a bar of its own:
+			    it covers no file and no message. Elsewhere it is in the top
+			    bar, and an empty Home has it in its middle. */}
+			{!openInBar && !emptyHome && (
+				<div className={s.dock}>{openButton(s.openWide, 22)}</div>
 			)}
 
 			<Sheet

@@ -82,8 +82,6 @@ export const fr: Table = {
 		"Rapide, privé et hors ligne. Tout ce que vous ouvrez apparaît ici.",
 	"No ads · no accounts · no tracking": "Sans pub · sans compte · sans pistage",
 	"Browse a folder": "Parcourir un dossier",
-	"Search your files": "Rechercher dans vos fichiers",
-	"Search recent files": "Rechercher dans les fichiers récents",
 	"Clear search": "Effacer la recherche",
 	"Filter by type": "Filtrer par type",
 	"Nothing matches “{query}”.": "Rien ne correspond à “{query}”.",
@@ -784,10 +782,7 @@ export const fr: Table = {
 	"Your original files stay unchanged.":
 		"Vos fichiers d’origine restent inchangés.",
 	"Reset pages": "Réinitialiser les pages",
-	"A little help with your paperwork": "Un coup de main pour vos documents",
 	"What would you like to do?": "Que souhaitez-vous faire ?",
-	"Choose a tool below. We'll guide you through it.":
-		"Choisissez un outil. Nous vous guiderons pas à pas.",
 	"Private. On your device.": "En privé. Sur votre appareil.",
 	"Forms made simple": "Les formulaires en toute simplicité",
 	"Arrange your pages": "Organisez vos pages",
@@ -1629,4 +1624,32 @@ export const fr: Table = {
 	"Reading pen": "Stylo de lecture",
 	"Ink fades and is never saved":
 		"L'encre s'efface et n'est jamais enregistrée",
+	"Search files and tools": "Rechercher fichiers et outils",
+	"Print a file": "Imprimer un fichier",
+	"Open the file, then choose Print in its menu":
+		"Ouvrez le fichier, puis choisissez Imprimer dans son menu",
+	"sign signature signing fill form initials date":
+		"signature signer remplir formulaire initiales paraphe date",
+	"scan scanner camera photo paper receipt":
+		"scanner scan numériser appareil photo papier reçu",
+	"highlight draw write annotate comment underline marker":
+		"surligner souligner dessiner écrire annoter commentaire",
+	"shrink smaller reduce compress size email":
+		"réduire petit plus léger compresser taille poids e-mail",
+	"copy text extract words recognize handwriting ocr":
+		"copier texte extraire mots reconnaître reconnaissance",
+	"join combine merge put together one file add":
+		"joindre réunir assembler combiner fusionner un seul fichier ajouter",
+	"rotate turn reorder move delete remove pages":
+		"pivoter tourner réordonner déplacer supprimer enlever pages",
+	"split separate cut divide extract save pages":
+		"diviser séparer couper découper extraire pages",
+	"photo picture image jpg jpeg png convert": "photo image convertir",
+	"number numbering count pages": "numéro numéroter numérotation",
+	"stamp draft confidential logo": "tampon brouillon confidentiel logo",
+	"lock protect encrypt secure password":
+		"verrouiller protéger chiffrer mot de passe sécuriser",
+	"unlock decrypt password": "déverrouiller déchiffrer mot de passe",
+	"print printer printing": "imprimer imprimante impression",
+	"note write memo list": "note écrire mémo liste",
 };

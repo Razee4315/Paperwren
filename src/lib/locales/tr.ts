@@ -80,8 +80,6 @@ export const tr: Table = {
 		"Hızlı, gizli ve çevrimdışı. Açtığınız her şey burada görünür.",
 	"No ads · no accounts · no tracking": "Reklamsız · hesapsız · takipsiz",
 	"Browse a folder": "Klasöre göz at",
-	"Search your files": "Dosyalarınızda arayın",
-	"Search recent files": "Son dosyalarda ara",
 	"Clear search": "Aramayı temizle",
 	"Filter by type": "Türe göre filtrele",
 	"Nothing matches “{query}”.": "“{query}” ile eşleşen bir şey yok.",
@@ -764,10 +762,7 @@ export const tr: Table = {
 	"Get started": "Başla",
 	"Your original files stay unchanged.": "Özgün dosyalarınız değişmeden kalır.",
 	"Reset pages": "Sayfaları sıfırla",
-	"A little help with your paperwork": "Belgeleriniz için küçük bir yardım",
 	"What would you like to do?": "Ne yapmak istersiniz?",
-	"Choose a tool below. We'll guide you through it.":
-		"Aşağıdan bir araç seçin. Sizi yönlendireceğiz.",
 	"Private. On your device.": "Gizli. Cihazınızda.",
 	"Forms made simple": "Formlar kolaylaştı",
 	"Arrange your pages": "Sayfalarınızı düzenleyin",
@@ -1598,4 +1593,32 @@ export const tr: Table = {
 	"Keeps the column you zoomed to": "Yakınlaştırdığınız sütunu yerinde tutar",
 	"Reading pen": "Okuma kalemi",
 	"Ink fades and is never saved": "Mürekkep kaybolur ve asla kaydedilmez",
+	"Search files and tools": "Dosya ve araç arayın",
+	"Print a file": "Dosya yazdır",
+	"Open the file, then choose Print in its menu":
+		"Dosyayı açın, sonra menüsünden Yazdır'ı seçin",
+	"sign signature signing fill form initials date":
+		"imza imzala doldur form paraf tarih",
+	"scan scanner camera photo paper receipt":
+		"tara tarama tarayıcı kamera fotoğraf kağıt fiş",
+	"highlight draw write annotate comment underline marker":
+		"vurgula altını çiz çizim yaz not yorum işaretle",
+	"shrink smaller reduce compress size email":
+		"küçült küçük azalt sıkıştır boyut e-posta",
+	"copy text extract words recognize handwriting ocr":
+		"metin kopyala çıkar kelime tanıma",
+	"join combine merge put together one file add":
+		"birleştir birleştirme ekle tek dosya bir araya getir",
+	"rotate turn reorder move delete remove pages":
+		"döndür sırala taşı sil çıkar sayfalar",
+	"split separate cut divide extract save pages":
+		"böl ayır kes ayıkla sayfalar",
+	"photo picture image jpg jpeg png convert":
+		"fotoğraf resim görsel dönüştür çevir",
+	"number numbering count pages": "numara numaralandır",
+	"stamp draft confidential logo": "damga taslak gizli logo",
+	"lock protect encrypt secure password": "kilitle koru şifrele şifre parola",
+	"unlock decrypt password": "kilidi aç kilit şifre çöz parola",
+	"print printer printing": "yazdır yazıcı baskı",
+	"note write memo list": "not yaz liste",
 };

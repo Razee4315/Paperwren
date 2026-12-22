@@ -1123,3 +1123,41 @@ Reported 2026-12-08 on an interactive classroom panel (Android 14, 3840 x 2160, 
 - **Now:** three writers add to `last-crash.txt` in `Context.filesDir`: an uncaught Java exception (stack trace, then Android's own handler runs as before), a Rust panic (`note_panics` in `lib.rs`: message and source line, then the default hook), and a renderer that died twice in a minute. At each start `showLastCrash` reads and deletes that note, and on Android 11 and later adds the system's record of how the app's main process ended (`ApplicationExitInfo`): crashes, native crashes (the readable strings of the tombstone), ANRs (the start of the thread dump), and ends for memory, by a signal, for resource use or for a dependency while the app was on screen. Only records newer than the last one looked at, and from the last two days. If anything is found, a dialog says "Paperwren closed unexpectedly" and offers Send details (the share sheet, plain text), Copy, or Not now. The report starts with the app version, device, Android version, ABIs, screen size and density, WebView package and version, and heap size. The dialog and report are in English only, like the shell's other native messages.
 - **Visible change:** only after a crash. Installing this build over the version that closed on the panel should bring up the dialog at the first start, with the old crash in it (exit records survive an update, not an uninstall).
 - **Confirm on:** the panel first: install over the current version (do not uninstall), open, and send the details. A phone: force a Java crash and a Rust panic in a debug build and check each shows once and only once; press Back on Home, swipe the app from recent apps, and let the system end it in the background, and check no dialog appears after any of those. A WebView update while the app is on screen ends it, and that one is reported.
+
+## Home, Tools, Mark up and Notes on small screens (`ui/home-and-tools`)
+
+Every item was measured before and after with the same script in headless Chrome against the dev server, at 320 x 640, 375 x 812, 812 x 375, 768 x 1024 and 1280 x 800, and as the desktop build at 320, 412 and 800 wide, in English, Russian and Arabic. Nothing here was seen on a phone or in a release build.
+
+### Home shows recent files at once
+
+- **Before:** a phone on its side showed only tools; at 320 x 640 one recent file was in view. Open file floated over the list, over "Nothing matches" and, on its side, over the search field's clear button.
+- **Now:** search is at the top, then six tools, then the files. A phone on its side has tools and files side by side. A short phone drops the greeting and the Pinned and Recent headings (a pinned file keeps its pin). On a narrow, tall phone Open file has its own bar under the list; on a tablet, on its side and on a computer it is in the top bar. It covers nothing. Add folder and Sort are beside the file types.
+- The file types are shown only when there are files of more than one type, and not while a search has found nothing.
+- **Confirm on:** a phone with a gesture bar (the bar at the foot clears it), a phone with a cutout on its side, the keyboard open while searching.
+
+### Six tools on Home, and tools found by ordinary words
+
+- **Before:** Fill & sign, Mark up, Scan, Merge, Organize, Notes. Compress was only in the full list. Search on Home looked at files only; Tools had no search.
+- **Now:** Compress has Organize's place. Organize is in All tools and in search. The field on Home and the new one on Tools find a tool by its name, by what it does and by the words people use ("shrink", "smaller", "join", "combine", "sign", "scan", "print"), in the app's language and in English. The words are in `src/screens/tools/toolList.tsx`. Home loads the list at the first letter. Print has no screen of its own: it asks for the file, and Print is in that file's menu.
+- What a tool does is shown whole in the list; it was cut with an ellipsis on phones.
+- **Confirm on:** a phone keyboard in Arabic, Hindi and Chinese (words are matched while composing).
+
+### A tool's button stays in view
+
+- **Before:** the introduction and the file card filled the first screen, and the button was below it.
+- **Now:** the introduction goes when a file is in. The button sticks to the foot of the screen as soon as it can be pressed, or while it runs; until then it is in its usual place after the choices. Choices whose words do not fit side by side are one under another. In Organize the actions stay at the top while the pages scroll, and are pictures only on a phone.
+- Organize draws only the page that was tapped again; before, every page was drawn on every tap.
+- A watermark starts as "DRAFT" where the translated word has letters the PDF's standard fonts lack; it used to start with an error.
+- **Confirm on:** a phone with the keyboard open in Compress and Protect; a long PDF in Organize.
+
+### Mark up on a phone
+
+- **Before:** Undo, Redo, zoom, Save a copy and Done shared a bar at the foot; in Russian at 320 px Done was cut off. The ten tools were 31 px wide.
+- **Now:** on a phone the top bar holds Back, Undo, Redo and Save a copy. There is no Done: Back keeps the marks, as Done did. Two fingers zoom with a drawing tool, and Move has the zoom buttons beside its hint. The tools are 44 px or more, in two rows of five, or in one row on its side. A tablet or a middling window shows the tools with their names in two rows of five; the last ones were past the edge. The desktop build keeps the bar at the foot, and its words wrap when the window is narrow.
+- **Confirm on:** a phone: pinch while a tool is on, leave with the system's Back, open the file again and see the marks.
+
+### Drawing in a note
+
+- **Before:** Add a drawing on a long note put the sheet below the screen, and nothing seemed to happen. Undo was past the right edge behind Done at 320 and 375 px.
+- **Now:** the note scrolls to the new sheet (a jump with reduced motion). Write by hand goes to the nearest sheet when none is in view. On a phone, pen, eraser, Undo and Done are on one line and the inks and widths on the next, each 44 px.
+- **Confirm on:** a phone with the keyboard open when Add a drawing is pressed.
