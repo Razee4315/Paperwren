@@ -24,6 +24,42 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
+/**
+ * What an installed font calls each of its faces: its full name, and
+ * its PostScript name, which is the same in every language of Windows.
+ * local() takes the one face it names. local("Arial") under the bold
+ * rule is the regular face, and as the rule says "bold", the browser
+ * thickens nothing: all bold and italic text came out plain on every PC
+ * that has these fonts.
+ */
+const named = (full, ps) => ({
+	400: [...new Set([full, ps])],
+	"400-italic": [`${full} Italic`, ps.replace(/(MT)?$/, "-Italic$1")],
+	700: [`${full} Bold`, ps.replace(/(MT)?$/, "-Bold$1")],
+	"700-italic": [`${full} Bold Italic`, ps.replace(/(MT)?$/, "-BoldItalic$1")],
+});
+const calibri = named("Calibri", "Calibri");
+const INSTALLED = {
+	Calibri: calibri,
+	"Calibri Light": {
+		400: ["Calibri Light", "Calibri-Light"],
+		"400-italic": ["Calibri Light Italic", "Calibri-LightItalic"],
+		// The light family has no bold; Windows uses Calibri's.
+		700: calibri["700"],
+		"700-italic": calibri["700-italic"],
+	},
+	Cambria: named("Cambria", "Cambria"),
+	Arial: named("Arial", "ArialMT"),
+	Helvetica: {
+		400: ["Helvetica"],
+		"400-italic": ["Helvetica Oblique", "Helvetica-Oblique"],
+		700: ["Helvetica Bold", "Helvetica-Bold"],
+		"700-italic": ["Helvetica Bold Oblique", "Helvetica-BoldOblique"],
+	},
+	"Times New Roman": named("Times New Roman", "TimesNewRomanPSMT"),
+	"Courier New": named("Courier New", "CourierNewPSMT"),
+};
+
 const FAMILIES = [
 	{ pkg: "carlito", names: ["Calibri", "Calibri Light"] },
 	{ pkg: "caladea", names: ["Cambria"] },
@@ -54,7 +90,9 @@ for (const { pkg, names } of FAMILIES) {
 			const range = /unicode-range:\s*([^;]+);/.exec(block)?.[1].trim();
 			if (!style || !weight || !woff2) continue;
 			for (const name of names) {
-				const local = `local("${name}"), `;
+				const local = INSTALLED[name][variant]
+					.map((face) => `local("${face}"), `)
+					.join("");
 				css += `@font-face {
 	font-family: "${name}";
 	font-style: ${style};
