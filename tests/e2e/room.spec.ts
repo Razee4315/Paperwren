@@ -131,8 +131,13 @@ test("a PDF's menu opens with what people use most", async ({ page }) => {
 		"file-rename",
 		"file-details-open",
 	]) {
-		const box = await boxOf(page, id);
-		expect(box.y + box.height, id).toBeLessThan(400);
+		// The sheet slides up first.
+		await expect
+			.poll(async () => {
+				const box = await boxOf(page, id);
+				return box.y + box.height;
+			}, id)
+			.toBeLessThan(400);
 	}
 });
 
