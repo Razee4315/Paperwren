@@ -200,7 +200,8 @@ export function StampPad({
 			try {
 				canvas = await pickPicture();
 			} catch {
-				if (alive.current) toast(t("That picture couldn't be read"));
+				if (alive.current)
+					toast(t("That picture couldn't be read. Try a JPEG or PNG picture."));
 				return;
 			}
 			if (!alive.current || !canvas) return;
@@ -228,7 +229,7 @@ export function StampPad({
 			}
 			if (alive.current) onDone(stamp, keep);
 		} catch {
-			toast(t("Couldn't save a copy"));
+			toast(t("Couldn't save a copy. Try another folder, or free some space."));
 		} finally {
 			finishing.current = false;
 			if (alive.current) setBusy(false);

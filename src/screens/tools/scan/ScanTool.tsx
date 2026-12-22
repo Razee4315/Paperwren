@@ -632,7 +632,11 @@ class EditorBoundary extends Component<
 		return { failed: true };
 	}
 	componentDidCatch() {
-		toast(t("Something went wrong with this photo."));
+		toast(
+			t(
+				"Something went wrong with this photo. Take it again, or choose another.",
+			),
+		);
 		this.props.onFail();
 	}
 	render() {

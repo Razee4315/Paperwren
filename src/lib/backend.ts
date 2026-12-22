@@ -806,7 +806,7 @@ const IMPORT_TIMEOUT_MS = 120_000;
 /** Ask MainActivity to copy a picked content:// file into managed
  * storage. The dialog plugin picks with ACTION_GET_CONTENT, whose
  * grant ends with the process, so the bare URI of a recent is dead
- * after the app is closed ("Access expired"). Null when the copy is
+ * after the app is closed ("Paperwren can't reach this file any more"). Null when the copy is
  * not possible; the caller then falls back to the URI. */
 function importPicked(uri: string): Promise<ManagedCopy | null> {
 	const bridge = window.__paperwrenAndroid;

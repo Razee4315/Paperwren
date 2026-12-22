@@ -411,7 +411,7 @@ test.describe("stamps", () => {
 		await expect(forget).toBeEnabled();
 		await forget.click();
 		await expect(forget).toBeDisabled();
-		await expect(page.getByText("Stamps forgotten")).toBeVisible();
+		await expect(page.getByText("Stamps deleted")).toBeVisible();
 		await page.getByRole("button", { name: "Undo" }).click();
 		await expect(forget).toBeEnabled();
 	});

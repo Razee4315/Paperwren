@@ -94,7 +94,7 @@ The "Change" column is the rule. An empty cell means the current behaviour is th
 | Rows, chips, places, open button, FAB | hover, press | background colour, colour | `--t-fast` | `--ease` | Add a distinct pressed state where hover and pressed share one fill |
 | Search field | focus | border colour | `--t-fast` | `--ease` | |
 | Settings section link, action row | hover | background colour, colour | `--t-fast` | `--ease` | |
-| Settings segmented choice | select | thumb slides (transform); colour | `--t-med` | `--ease` | |
+| Settings segmented choice | select | background colour, colour | `--t-fast` | `--ease` | |
 | Theme carousel arrow | click | smooth scroll | browser | browser | Must honour reduced motion |
 | Tab (while dragging) | neighbours make room | transform | `--t-fast` | `--ease` | |
 | Tab | open, close | none | | | No change proposed: a recording decides whether the jump is noticeable |

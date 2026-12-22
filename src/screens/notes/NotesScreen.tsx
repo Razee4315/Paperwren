@@ -262,12 +262,12 @@ export function NotesScreen() {
 			);
 			if (request !== opening.current) return;
 			if (note) setOpen(note);
-			else toast(t("Couldn't open this note"));
+			else toast(t("Couldn't open this note. Tap it again to try once more."));
 		} catch (err) {
 			if (request !== opening.current) return;
 			// Locked again while it was being read.
 			if ((err as Error)?.message !== LOCKED)
-				toast(t("Couldn't open this note"));
+				toast(t("Couldn't open this note. Tap it again to try once more."));
 		}
 	};
 
@@ -281,7 +281,10 @@ export function NotesScreen() {
 			);
 			if (saved && alive.current) announceSaved(saved);
 		} catch {
-			if (alive.current) toast(t("Couldn't save a copy"));
+			if (alive.current)
+				toast(
+					t("Couldn't save a copy. Try another folder, or free some space."),
+				);
 		}
 	};
 
@@ -315,7 +318,8 @@ export function NotesScreen() {
 					),
 				);
 		} catch {
-			if (alive.current) toast(t("Couldn't read this file"));
+			if (alive.current)
+				toast(t("Couldn't open that file. Try choosing it again."));
 		}
 	};
 
@@ -774,7 +778,10 @@ function NoteEditor({
 			);
 			if (saved && alive.current) announceSaved(saved);
 		} catch {
-			if (alive.current) toast(t("Couldn't save a copy"));
+			if (alive.current)
+				toast(
+					t("Couldn't save a copy. Try another folder, or free some space."),
+				);
 		}
 	};
 

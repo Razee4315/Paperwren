@@ -312,7 +312,9 @@ type PrintChoice = { from: number; to: number };
 function pdfDate(raw: unknown): string | null {
 	const m =
 		typeof raw === "string"
-			? /^D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?/.exec(raw)
+			? /^D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(?:\d{2})?(?:([Zz+-])(\d{2})?'?(\d{2})?)?/.exec(
+					raw,
+				)
 			: null;
 	if (!m) return null;
 	const date = new Date(
@@ -323,6 +325,15 @@ function pdfDate(raw: unknown): string | null {
 		Number(m[5] ?? 0),
 	);
 	if (Number.isNaN(date.getTime())) return null;
+	// The file says where its clock was: shown as the reader's own time.
+	if (m[6]) {
+		const away = Number(m[7] ?? 0) * 60 + Number(m[8] ?? 0);
+		date.setMinutes(
+			date.getMinutes() -
+				date.getTimezoneOffset() -
+				(m[6] === "-" ? -away : away),
+		);
+	}
 	return date.toLocaleString(locale(), {
 		dateStyle: "medium",
 		timeStyle: "short",
@@ -902,7 +913,7 @@ export default function PdfView({
 			setFilling(false);
 			setMarkingUp(null);
 			setCropping(false);
-			toast(t("Couldn't open that file"));
+			toast(t("Couldn't open that file. Try choosing it again."));
 		});
 		return () => {
 			live = false;
@@ -2149,7 +2160,7 @@ export default function PdfView({
 			);
 			if (saved) announceSaved(saved, file?.openOver, bytes.byteLength);
 		} catch {
-			toast(t("Couldn't save a copy"));
+			toast(t("Couldn't save a copy. Try another folder, or free some space."));
 		} finally {
 			savingMarks.current = false;
 			setMarksSaving(false);
@@ -2169,7 +2180,7 @@ export default function PdfView({
 			if (found || protection) setAskSigned(true);
 			else void saveWithMarks();
 		} catch {
-			toast(t("Couldn't save a copy"));
+			toast(t("Couldn't save a copy. Try another folder, or free some space."));
 		} finally {
 			askingSave.current = false;
 		}
@@ -2608,7 +2619,7 @@ export default function PdfView({
 								disabled={!outline?.length}
 								hint={
 									outline && !outline.length
-										? t("This PDF has no outline")
+										? t("This PDF has no contents list")
 										: undefined
 								}
 								onClick={() => {
@@ -3110,7 +3121,7 @@ export default function PdfView({
 					<OutlineList items={outline} depth={0} onPick={pick} compact />
 				) : (
 					<p className={shellStyles.sideEmpty}>
-						{t("This PDF has no outline")}
+						{t("This PDF has no contents list")}
 					</p>
 				),
 			},

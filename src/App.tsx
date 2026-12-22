@@ -218,6 +218,7 @@ const DocView = memo(function DocView({
 	request,
 	active,
 	tabbed,
+	inStrip = false,
 	visible,
 	side,
 	ratio,
@@ -229,6 +230,8 @@ const DocView = memo(function DocView({
 	active: boolean;
 	/** A desktop's tab, in a wrapper that can fill half the window. */
 	tabbed: boolean;
+	/** Whether the row of tabs is there, with this one's tab in it. */
+	inStrip?: boolean;
 	visible: boolean;
 	side: Pane["side"];
 	ratio: number;
@@ -249,9 +252,17 @@ const DocView = memo(function DocView({
 	const pane = useMemo<Pane | undefined>(
 		() =>
 			tabbed
-				? { visible, side, ratio, narrow, onFocus: () => calls.focus(docKey) }
+				? {
+						docKey,
+						inStrip,
+						visible,
+						side,
+						ratio,
+						narrow,
+						onFocus: () => calls.focus(docKey),
+					}
 				: undefined,
-		[tabbed, visible, side, ratio, narrow, calls, docKey],
+		[tabbed, inStrip, visible, side, ratio, narrow, calls, docKey],
 	);
 	return (
 		// What the document (and a tool opened over it) would lose is
@@ -661,7 +672,7 @@ function Root() {
 						: request,
 				);
 			} catch {
-				toast(t("Couldn't open the file picker"));
+				toast(t("Couldn't show your files. Please try again."));
 			} finally {
 				picking.current = false;
 				besideOf.current = null;
@@ -925,10 +936,13 @@ function Root() {
 		() =>
 			backend.onOpenFiles(openGiven, (names) =>
 				toast(
-					t("“{name}” could not be read.", {
-						name:
-							names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : ""),
-					}),
+					t(
+						"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.",
+						{
+							name:
+								names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : ""),
+						},
+					),
 				),
 			),
 		[openGiven],
@@ -1124,16 +1138,18 @@ function Root() {
 			if (code === "restarted" && restartSaid.current) return true;
 			toast(
 				code === "share"
-					? t("Couldn't share this file")
+					? t("Couldn't share this file. Save a copy and send that instead.")
 					: code === "open-with"
 						? t("No other app can open this file")
 						: code === "print"
-							? t("Couldn't start printing")
+							? t(
+									"Couldn't start printing. Check that a printer is set up, then try again.",
+								)
 							: code === "restarted"
 								? t("Paperwren had to restart")
 								: code === "text"
 									? t("Couldn't open the shared text")
-									: t("Couldn't open that file"),
+									: t("Couldn't open that file. Try choosing it again."),
 			);
 			return true;
 		};
@@ -1171,7 +1187,7 @@ function Root() {
 	useEffect(
 		() =>
 			onStoreFailed((retry) =>
-				toast(t("Couldn't change saved data"), {
+				toast(t("Couldn't save that change on this device"), {
 					label: t("Try again"),
 					run: retry,
 				}),
@@ -1228,7 +1244,7 @@ function Root() {
 		navigator.clipboard
 			?.writeText(text)
 			.then(() => toast(t("Copied")))
-			.catch(() => toast(t("Couldn't copy")));
+			.catch(() => toast(t("Couldn't copy. Please try again.")));
 	};
 	const dispatchForPicked = (event: Event) => {
 		const paneKey = picked?.paneKey ?? null;
@@ -1444,6 +1460,7 @@ function Root() {
 											// Side by side, the half on show has the keyboard.
 											active={shown}
 											tabbed
+											inStrip={tabs.length > 1}
 											visible={visible}
 											side={half}
 											ratio={ratio}

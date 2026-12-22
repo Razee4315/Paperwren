@@ -146,17 +146,17 @@ export function failureCopy(failure: OpenFailure, name: string): FailureCopy {
 				title: t("File not found"),
 				message: name
 					? t(
-							"“{name}” has been moved or deleted. Choose it again to update this recent.",
+							"“{name}” has been moved, renamed or deleted. If you know where it is now, choose it there.",
 							{ name },
 						)
 					: t(
-							"This file has been moved or deleted. Choose it again to update this recent.",
+							"This file has been moved, renamed or deleted. If you know where it is now, choose it there.",
 						),
 				action: "locate",
 			};
 		case "permission":
 			return {
-				title: t("Access expired"),
+				title: t("Paperwren can't reach this file any more"),
 				message: name
 					? t(
 							"Paperwren no longer has access to “{name}”. Choose it again to restore access.",
@@ -187,15 +187,20 @@ export function failureCopy(failure: OpenFailure, name: string): FailureCopy {
 				// app), which may be what is missing; a desktop reads its disk.
 				message: isDesktop
 					? name
-						? t("“{name}” could not be read.", { name })
-						: t("This file could not be read.")
-					: name
 						? t(
-								"“{name}” could not be read. The app that provided it may be unavailable.",
+								"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.",
 								{ name },
 							)
 						: t(
-								"This file could not be read. The app that provided it may be unavailable.",
+								"This file could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.",
+							)
+					: name
+						? t(
+								"“{name}” could not be read. If it is in an email or an online drive, download it to this device first, then open it.",
+								{ name },
+							)
+						: t(
+								"This file could not be read. If it is in an email or an online drive, download it to this device first, then open it.",
 							),
 				action: "locate",
 			};
@@ -203,8 +208,13 @@ export function failureCopy(failure: OpenFailure, name: string): FailureCopy {
 			return {
 				title: t("Empty file"),
 				message: name
-					? t("“{name}” contains no data.", { name })
-					: t("This file contains no data."),
+					? t(
+							"“{name}” has nothing in it. Download it again, or ask whoever sent it to send it again.",
+							{ name },
+						)
+					: t(
+							"This file has nothing in it. Download it again, or ask whoever sent it to send it again.",
+						),
 				action: null,
 			};
 		case "corrupt":
@@ -222,7 +232,7 @@ export function failureCopy(failure: OpenFailure, name: string): FailureCopy {
 			};
 		case "unsupported":
 			return {
-				title: t("Unsupported file"),
+				title: t("Paperwren can't open this kind of file"),
 				message: t(
 					"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.",
 				),
@@ -233,11 +243,11 @@ export function failureCopy(failure: OpenFailure, name: string): FailureCopy {
 				title: t("Can't unlock this file"),
 				message: name
 					? t(
-							"“{name}” is protected in a way Paperwren can't open (a certificate or rights management, not a password).",
+							"“{name}” is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.",
 							{ name },
 						)
 					: t(
-							"This file is protected in a way Paperwren can't open (a certificate or rights management, not a password).",
+							"This file is locked to certain people or a work account, not with a password, so Paperwren can't open it. Ask whoever sent it for a copy without this lock.",
 						),
 				action: null,
 			};
