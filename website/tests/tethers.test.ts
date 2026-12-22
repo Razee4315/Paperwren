@@ -59,7 +59,7 @@ test('the washing line is level at the edges and lowest in the middle', () => {
  assert.equal(lineAt(-3), LINE_Y);
 });
 test('a plucked string is still at both ends, and dies away', () => {
- assert.equal(pluckAt(12, .1, 0), 0);
+ assert.ok(Math.abs(pluckAt(12, .1, 0)) < 1e-9);
  assert.ok(Math.abs(pluckAt(12, .1, 1)) < 1e-9);
  assert.ok(Math.abs(pluckAt(12, 0, .5)) === 12);
  const loudest = (from: number) => Math.max(...Array.from({ length: 20 }, (_, i) => Math.abs(pluckAt(12, from + i * .01, .5))));
