@@ -4,6 +4,7 @@ import Wren from "./Wren.astro";
 
 const path = Astro.url.pathname.replace(import.meta.env.BASE_URL.replace(/\/$/, ""), "");
 const links = [
+	{ href: "/guides/", label: "Guides" },
 	{ href: "/compare/", label: "Compare" },
 	{ href: "/security/", label: "Security" },
 	{ href: "/privacy/", label: "Privacy" },

@@ -9,7 +9,7 @@ import Doc from "../layouts/Doc.astro";
 	label="Privacy policy"
 	heading="Paperwren collects <em>nothing.</em>"
 	path="/privacy/"
-	updated="27 October 2026"
+	updated="22 December 2026"
 >
 	<p class="lead">
 		Paperwren is a document viewer with a few PDF tools. This policy is short because Paperwren
@@ -19,10 +19,18 @@ import Doc from "../layouts/Doc.astro";
 	<h2>What Paperwren collects</h2>
 	<p>
 		Nothing. Paperwren does not collect, transmit, sell or share any personal
-		data. It has no analytics, no advertising, no trackers and no crash
-		reporting. The Android app does not connect to the internet at all; on
-		Windows and macOS the only connection is the update check below, and only
-		if you allow it.
+		data. It has no analytics, no advertising and no trackers, and it sends no
+		crash reports by itself. The Android app does not connect to the internet at
+		all; on Windows and macOS the only connection is the update check below, and
+		only if you allow it.
+	</p>
+
+	<h2>If the Android app closes by itself</h2>
+	<p>
+		The next time it starts, Paperwren says so and offers the details of the
+		error. You can read them first, copy them, send them through an app you
+		choose, or do nothing. They describe the error and the device. Nothing is
+		sent unless you send it.
 	</p>
 
 	<h2>Update checks on Windows and macOS</h2>
@@ -52,11 +60,10 @@ import Doc from "../layouts/Doc.astro";
 	</p>
 	<h3>Private copies of files</h3>
 	<p>
-		On Android, when you open a file from the picker or from another app,
-		Paperwren keeps a private copy that only it can read, so the file still
-		opens from your recents after you close the app. Each file is stored once,
-		copies are capped at 250 MB in total (oldest removed first), and you can
-		delete them all in Settings.
+		Files are read where they are. Only when another Android app lends a file
+		that could not be opened again later does Paperwren keep a private copy that
+		only it can read. Copies are capped at 250 MB in total (oldest removed
+		first), and you can delete them all in Settings.
 	</p>
 	<h3>Your settings</h3>
 	<p>Choices like your theme and how PDFs open.</p>
@@ -66,17 +73,25 @@ import Doc from "../layouts/Doc.astro";
 		anywhere. A password you give a copy with "Add a password" is used to lock
 		that copy and is not kept.
 	</p>
-	<h3>Signatures you keep</h3>
+	<h3>Signatures and stamps you keep</h3>
 	<p>
-		When you sign a PDF, you can ask Paperwren to keep your signature or
-		initials for next time. They are stored as pictures in the app's private
-		storage on your device, and you can forget each one when you next sign.
+		When you sign a PDF, you can ask Paperwren to keep your signature, initials
+		or a stamp for next time. They are stored as pictures in the app's private
+		storage on your device, and you can delete each one when you next sign.
+	</p>
+	<h3>Digital IDs</h3>
+	<p>
+		A .pfx or .p12 file and its password are held in memory only while you sign
+		with them, and are not kept. Checking the signatures of a PDF also happens
+		on the device, without going online.
 	</p>
 	<h3>Your notes</h3>
 	<p>
 		Notes you write in Paperwren are stored in the app's private storage on
 		your device. They go nowhere unless you save one as a PDF or back them up,
-		which writes a file where you choose. Removing the app removes them.
+		which writes a file where you choose. You can lock notes behind a password:
+		they are then encrypted on the device, and cannot be read without it.
+		Removing the app removes them.
 	</p>
 	<h3>Your highlights</h3>
 	<p>

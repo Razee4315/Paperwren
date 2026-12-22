@@ -1,0 +1,106 @@
+---
+import { url } from "../data/site";
+import Icon from "./Icon.astro";
+
+const steps = [
+	{ t: "Press Sign", d: "The button is there when a page asks for a signature." },
+	{ t: "Draw your name", d: "With a finger, a pen or a mouse. Or type it, or photograph it." },
+	{ t: "Save a copy", d: "It lands on the line by itself. The original stays as it was." },
+];
+---
+
+<section class="section band signing" id="sign" data-signing aria-labelledby="sign-title">
+	<div class="wrap grid">
+		<div class="words">
+			<p class="label" data-perch="text">Signing</p>
+			<h2 class="h1" id="sign-title" data-split data-perch="text">No printer. <em>No upload.</em></h2>
+			<ol>
+				{steps.map((s, i) => <li style={`--at:${[0.2, 1.1, 3.5][i]}s`}><span>{s.t}</span><p>{s.d}</p></li>)}
+			</ol>
+			<a class="more link" href={url("/guides/sign-a-pdf/")}>How to sign a PDF <Icon name="arrow" /></a>
+		</div>
+
+		<!-- A drawing of the job, not a screenshot: the page signs itself once it is seen. -->
+		<div class="desk" role="img" aria-label="A rental agreement being signed on its line, then saved as a signed copy">
+			<div class="sheet back" aria-hidden="true"></div>
+			<div class="sheet" aria-hidden="true">
+				<b>Rental agreement</b>
+				<i style="width:94%"></i><i style="width:88%"></i><i style="width:97%"></i><i style="width:52%"></i>
+				<i class="gap" style="width:91%"></i><i style="width:96%"></i><i style="width:67%"></i>
+				<div class="lines">
+					<div class="sigline">
+						<svg viewBox="0 0 300 110">
+							<path pathLength="1" d="M10 84 C 26 62, 44 26, 52 14 C 58 6, 62 12, 57 28 C 51 50, 42 78, 39 90 C 37 98, 43 92, 49 80 C 56 66, 66 56, 71 60 C 76 64, 66 78, 72 80 C 80 82, 88 60, 95 60 C 101 60, 93 78, 100 79 C 108 80, 115 58, 122 58 C 128 58, 119 77, 127 78 C 138 79, 146 40, 156 18 C 160 9, 165 13, 161 26 C 156 44, 148 68, 151 76 C 154 83, 164 62, 172 60 C 180 58, 172 77, 181 77 C 196 77, 214 56, 232 58 C 250 60, 262 66, 290 50" />
+						</svg>
+						<span>Tenant's signature</span>
+					</div>
+					<div class="dateline"><u>22 December</u><span>Date</span></div>
+				</div>
+			</div>
+			<p class="saved" aria-hidden="true"><svg viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5" /></svg>Saved as Rental agreement (signed).pdf</p>
+		</div>
+	</div>
+</section>
+
+<style>
+	.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: clamp(2.5rem, 7vw, 7rem); }
+	.h1 { margin-top: 1.2rem; }
+	ol { list-style: none; margin: 2.4rem 0 0; padding: 0; }
+	li { position: relative; padding: 0 0 1.5rem 1.9rem; }
+	li::before { content: ""; position: absolute; left: 0; top: 0.42em; width: 12px; height: 12px; border-radius: 50%; background: var(--pine); }
+	li:not(:last-child)::after { content: ""; position: absolute; left: 5.5px; top: 1.5em; bottom: -0.1em; width: 1px; background: #8e9b81; }
+	li span { font-size: 1.3rem; font-weight: 650; letter-spacing: -0.015em; }
+	li p { color: var(--ink-2); font-size: 1rem; max-width: 27em; }
+	.more { display: inline-flex; align-items: center; gap: 0.5rem; margin-top: 0.4rem; font-weight: 600; }
+	.more :global(svg) { width: 1.1em; }
+
+	.desk { position: relative; padding: 0 0 2.2rem; }
+	.sheet { position: relative; width: min(100%, 470px); aspect-ratio: 1 / 1.16; margin: auto; padding: 9% 10%; background: #fbfaf5; border-radius: 6px; box-shadow: 0 24px 44px #35442e26; rotate: -1.6deg; }
+	.sheet.back { position: absolute; inset: 0 0 2.2rem; rotate: 3.4deg; background: #eeebe0; box-shadow: 0 12px 24px #35442e1a; }
+	.sheet b { display: block; margin-bottom: 7%; font-size: clamp(1.15rem, 2vw, 1.55rem); letter-spacing: -0.025em; }
+	.sheet > i { display: block; height: 7px; margin-bottom: 11px; border-radius: 4px; background: #dcd9cc; }
+	.sheet > i.gap { margin-top: 26px; }
+	.lines { position: absolute; left: 10%; right: 10%; bottom: 11%; display: grid; grid-template-columns: 1.7fr 1fr; gap: 9%; align-items: end; }
+	.sigline, .dateline { position: relative; border-top: 1.5px solid #3b4a44; font-size: 0.78rem; color: #6b766f; padding-top: 6px; }
+	.sigline svg { position: absolute; left: -2%; bottom: calc(100% - 16px); width: 104%; overflow: visible; }
+	.sigline path { fill: none; stroke: #1f3a93; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 1.05; stroke-dashoffset: 0; }
+	.dateline u { position: absolute; left: 2px; bottom: calc(100% + 5px); font-size: 1rem; font-weight: 600; color: #1f3a93; text-decoration: none; white-space: nowrap; }
+	.saved { position: absolute; left: 50%; bottom: 0; translate: -50% 0; display: flex; align-items: center; gap: 0.6rem; width: max-content; max-width: 100%; padding: 0.85rem 1.2rem; border-radius: 12px; background: #1d2a27; color: #f1eee4; font-size: 0.92rem; font-weight: 550; }
+	.saved svg { width: 18px; flex: none; }
+	.saved path { fill: none; stroke: #8fd0bb; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 1.05; }
+
+	/* With motion it plays once, when most of it can be seen; without, it is done. */
+	:global(.motion) .signing:not([data-played]) :is(.sigline path, .saved path) { stroke-dashoffset: 1.02; }
+	:global(.motion) .signing:not([data-played]) :is(.dateline u, .saved) { opacity: 0; }
+	.signing[data-played] li::before { animation: light 0.6s var(--ease) var(--at) backwards; }
+	.signing[data-played] li span { animation: ink 0.6s var(--ease) var(--at) backwards; }
+	.signing[data-played] .sigline path { animation: write 1.9s cubic-bezier(0.45, 0.05, 0.4, 0.95) 1.2s backwards; }
+	.signing[data-played] .dateline u { animation: appear 0.35s ease-out 3.1s backwards; }
+	.signing[data-played] .saved { animation: rise 0.55s var(--ease) 3.7s backwards; }
+	.signing[data-played] .saved path { animation: write 0.4s ease-out 4.05s backwards; }
+	@keyframes write { from { stroke-dashoffset: 1.02; } }
+	@keyframes appear { from { opacity: 0; } }
+	@keyframes light { from { background: #a5b096; transform: scale(0.7); } }
+	@keyframes ink { from { color: #7d8a78; } }
+	@keyframes rise { from { opacity: 0; transform: translateY(22px); } }
+	@media (max-width: 860px) {
+		.grid { grid-template-columns: minmax(0, 1fr); }
+		.sheet { padding: 8% 9%; }
+	}
+</style>
+
+<script>
+	const section = document.querySelector<HTMLElement>("[data-signing]");
+	const desk = section?.querySelector(".desk");
+	if (section && desk) {
+		const seen = new IntersectionObserver(
+			([entry]) => {
+				if (!entry?.isIntersecting) return;
+				section.setAttribute("data-played", "");
+				seen.disconnect();
+			},
+			{ threshold: 0.55 },
+		);
+		seen.observe(desk);
+	}
+</script>

@@ -10,7 +10,19 @@ on:
       - main
     paths:
       - "website/**"
+      # The page of what is new is made from it.
+      - "CHANGELOG.md"
       - ".github/workflows/website.yml"
+  # Built and checked, not published.
+  pull_request:
+    paths:
+      - "website/**"
+      - ".github/workflows/website.yml"
+  # The version, sizes and download links are read from the latest release.
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -19,11 +31,12 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'live' }}
   cancel-in-progress: false
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -39,18 +52,24 @@ jobs:
 
       - run: npm ci
 
+      - name: Test the hero's strings and bird
+        run: node --test tests/*.test.ts
+
       - name: Build
         run: npm run build
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           SITE_URL: ${{ vars.SITE_URL }}
           BASE_PATH: ${{ vars.BASE_PATH }}
 
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
         with:
           path: website/dist
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

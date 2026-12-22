@@ -39,12 +39,12 @@ import { url } from "../data/site";
  </div>
  <div class="screen">
   <video
-   src={url("/film/paperwren.mp4")}
+   data-src={url("/film/paperwren.mp4")}
    poster={url("/film/paperwren-poster.jpg")}
    muted
    loop
    playsinline
-   preload="auto"
+   preload="none"
    disablepictureinpicture
    aria-label="Paperwren launch film: opening PDFs, documents, sheets and slides on Android and Windows"
   ></video>
@@ -91,7 +91,7 @@ import { url } from "../data/site";
  @media (max-width: 900px) { .twig { transform: translateX(34px) scale(.85); } }
  @media (max-width: 600px) { .twig { transform: translateX(58px) scale(.72); } }
  @media (max-width: 600px) {
-  .desktop-bar { padding: 3px 8px; font-size: .48rem; gap: 4px; }
+  .desktop-bar { padding: 3px 8px; font-size: .69rem; gap: 4px; }
   .controls button { width: 28px; height: 28px; }
   .controls svg { width: 14px; height: 14px; }
  }
@@ -113,6 +113,8 @@ import { url } from "../data/site";
    sound.setAttribute("aria-label", video.muted ? "Unmute film" : "Mute film");
   };
   const update = () => {
+   // Two megabytes: asked for only once the film is about to be watched.
+   if (inView && !held && !document.hidden && !video.src) video.src = video.dataset.src ?? "";
    if (inView && !held && !document.hidden) video.play().catch(() => { video.muted = true; video.play().catch(sync); });
    else video.pause();
   };

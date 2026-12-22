@@ -2,7 +2,7 @@
 import CompareTable from "../../components/CompareTable.astro";
 import Icon from "../../components/Icon.astro";
 import { type Competitor, competitors } from "../../data/competitors";
-import { SITE, url } from "../../data/site";
+import { url } from "../../data/site";
 import Base from "../../layouts/Base.astro";
 
 export function getStaticPaths() {
@@ -31,8 +31,8 @@ const description = `Paperwren vs ${c.name}: a free document viewer with no acco
 				<p class="lede">{c.intro[0]}</p>
 				<p class="lede">{c.intro[1]}</p>
 				<p class="lede us">
-					Paperwren only shows documents. No account, no ads, no network access,
-					no permissions, and a {SITE.androidSize} download.
+					Paperwren opens, marks up and signs documents on the device itself. No account, no ads,
+					no network access and no permissions.
 				</p>
 			</div>
 

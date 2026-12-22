@@ -1,0 +1,36 @@
+---
+// The app's own changelog, so this page is never behind it.
+import changes from "../../../CHANGELOG.md?raw";
+import { SITE } from "../data/site";
+import Doc from "../layouts/Doc.astro";
+
+const SHOWN = 5;
+const escape = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const line = (t: string) =>
+	escape(t)
+		.replace(/`([^`]+)`/g, "<code>$1</code>")
+		.replace(/#(\d+)/g, `<a class="link" href="${SITE.repo}/issues/$1" rel="noopener">#$1</a>`);
+const versions = changes
+	.split(/^## /m)
+	.slice(1, SHOWN + 1)
+	.map((part) => {
+		const [version = "", ...rest] = part.split("\n");
+		return { version: version.trim(), items: rest.filter((l) => l.startsWith("- ")).map((l) => line(l.slice(2).trim())) };
+	});
+---
+
+<Doc
+	title={`What's new in Paperwren ${versions[0]?.version}`}
+	description={`Everything that changed in Paperwren ${versions[0]?.version} and the versions before it: signing, forms, scanning, Office files, Android and desktop.`}
+	label="What's new"
+	heading="Better, <em>one version at a time.</em>"
+	path="/whats-new/"
+>
+	{versions.map((v) => (
+		<section>
+			<h2 id={`v${v.version}`}>{v.version}</h2>
+			<ul>{v.items.map((item) => <li set:html={item} />)}</ul>
+		</section>
+	))}
+	<p>Older versions are on <a class="link" href={`${SITE.repo}/releases`} rel="noopener">GitHub Releases</a>.</p>
+</Doc>
