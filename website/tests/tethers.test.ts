@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stepPendulum, isOverstretched, isOpened, lineAt, pluckAt, LINE_Y, GRAVITY } from '../src/scripts/tethers.ts';
+import { stepPendulum, isOverstretched, isOpened, lineAt, pluckAt, draught, MOST_DRAUGHT, LINE_Y, GRAVITY } from '../src/scripts/tethers.ts';
 
 const settled = (p: { r: number; rv: number; th: number; w: number }, length: number) =>
  Math.abs(p.r - length) < .5 && Math.abs(p.th) < .005 && Math.abs(p.rv) < 1 && Math.abs(p.w) < .01;
@@ -71,4 +71,12 @@ test('a file opens when pulled down, not when swung aside', () => {
  assert.equal(isOpened(200, 96, 80), false);
  assert.equal(isOpened(0, -96, 80), false);
  assert.equal(isOpened(0, 60, 80), false);
+});
+
+test('no scroll or pointer, however fast, leans a file more than two degrees', () => {
+ assert.ok(Math.abs(draught(1e6, 1)) <= MOST_DRAUGHT && draught(-900, .012) < 0);
+ const p = { r: 240, rv: 0, th: 0, w: 0 };
+ let most = 0;
+ for (let i = 0; i < 60 * 6; i++) { stepPendulum(p, 1 / 60, 240, MOST_DRAUGHT * Math.min(1, i / 40)); most = Math.max(most, Math.abs(p.th)); }
+ assert.ok(most * 180 / Math.PI < 2, String(most));
 });
