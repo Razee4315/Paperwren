@@ -174,6 +174,9 @@ const FACE_NAMES: Record<Face, string> = {
 /** Typing on a phone is at least this size, in CSS pixels (a phone
  * also zooms in on a field any smaller). */
 const READABLE = 16;
+/** The part of a narrow screen kept for the words before a field that
+ * is typed in. */
+const LABEL_ROOM = 0.44;
 
 let made = 0;
 const newId = () => `m${++made}`;
@@ -1428,18 +1431,20 @@ export function FillSign({
 		// Where it already reads and is clear of the keyboard, it stays.
 		const clear =
 			field.top >= view.top + 8 && field.bottom <= view.top + height * 0.45;
-		const inside = field.left >= view.left && field.right <= view.right;
-		if (clear && inside) return;
+		// What it asks for is written before it: that stays in sight too, or
+		// it is a box with no name. As much as there is on the page.
 		const rtl = getComputedStyle(el).direction === "rtl";
-		const left =
-			field.width > view.width - 16
-				? // Too wide to be seen whole: from where it is written.
-					rtl
-					? field.right - view.right + 8
-					: field.left - view.left - 8
-				: inside
-					? 0
-					: field.left - view.left - (view.width - field.width) / 2;
+		const sheet = (el.closest("[data-page]") ?? el).getBoundingClientRect();
+		const before = rtl ? sheet.right - field.right : field.left - sheet.left;
+		const room = Math.max(8, Math.min(view.width * LABEL_ROOM, before));
+		const at = rtl ? view.right - field.right : field.left - view.left;
+		const whole = field.left >= view.left && field.right <= view.right;
+		// Seen whole where it fits; else from where it is written.
+		const want = Math.max(8, Math.min(room, view.width - field.width - 8));
+		const to = field.width + 16 > view.width ? room : want;
+		const inside = whole && at >= to - 8;
+		if (clear && inside) return;
+		const left = inside ? 0 : rtl ? to - at : at - to;
 		box.scrollBy({
 			left,
 			top: clear ? 0 : field.top - view.top - Math.min(96, height * 0.2),
