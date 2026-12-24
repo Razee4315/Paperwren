@@ -16,7 +16,9 @@
 
 import { hasRtl, startsRtl } from "../bidi";
 import { msg } from "../i18n";
+import { emfPicture } from "../office/emf";
 import { guardedUnzip } from "../safeZip";
+import { sniffImageType } from "../sniff";
 import { bulletGlyph } from "./bullets";
 import { type Chart, readChart } from "./chart";
 import { path, attrOf, kid, kids, relId, xmlBool } from "./xml";
@@ -538,6 +540,8 @@ class Pkg {
 	private xmlCache = new Map<string, Document | null>();
 	readonly media = new Map<string, string>();
 	private mediaWanted = new Set<string>();
+	/** TIFFs, which few webviews draw: made into PNGs by drawTiffs. */
+	tiffs: Array<[string, Uint8Array]> = [];
 
 	constructor(
 		private files: Record<string, Uint8Array>,
@@ -594,13 +598,36 @@ class Pkg {
 			filter: (f) => this.mediaWanted.has(f.name),
 		});
 		for (const [name, data] of Object.entries(found)) {
-			const type = mimeFor(name);
-			if (!type) continue;
-			this.media.set(
-				name,
-				URL.createObjectURL(new Blob([data as BlobPart], { type })),
-			);
+			const emf = emfPicture(data);
+			const type = emf?.type ?? sniffImageType(data) ?? mimeFor(name);
+			if (type === "image/tiff") this.tiffs.push([name, data]);
+			else if (type) this.addMedia(name, emf?.bytes ?? data, type);
 		}
+	}
+
+	private addMedia(name: string, data: BlobPart | Uint8Array, type: string) {
+		this.media.set(
+			name,
+			URL.createObjectURL(new Blob([data as BlobPart], { type })),
+		);
+	}
+
+	/** One after the other, so a deck of scans does not hold them all
+	 * drawn at once. One that cannot be read is left out. */
+	async drawTiffs() {
+		const { readPictures } = await import("../pictures");
+		for (const [name, data] of this.tiffs) {
+			try {
+				const pictures = await readPictures(
+					data.slice().buffer as ArrayBuffer,
+					"image",
+				);
+				this.addMedia(name, await pictures.page(0), "image/png");
+			} catch {
+				// The slide shows a labelled box in its place.
+			}
+		}
+		this.tiffs = [];
 	}
 }
 
@@ -614,6 +641,7 @@ function resolvePath(dir: string, target: string): string {
 	return parts.join("/");
 }
 
+/** A picture's type by its name, for one its bytes do not tell. */
 function mimeFor(name: string): string | null {
 	const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
 	return (
@@ -1317,7 +1345,7 @@ function readShape(
 		shadow: ctx.pal.shadow(spPr),
 		paths: paths.length ? paths : undefined,
 		image:
-			blipRel && !blipRel.external && mimeFor(blipRel.target)
+			blipRel && !blipRel.external
 				? ctx.pkg.wantMedia(blipRel.target)
 				: undefined,
 		fill: fill === null ? undefined : (fill ?? styleFill),
@@ -1348,17 +1376,27 @@ function readShape(
 }
 
 function readPicture(pic: Element, ctx: Context, out: SlideElement[]) {
-	const box = readXfrm(path(pic, "spPr", "xfrm"));
+	// One put into a placeholder has no place of its own: the layout, or
+	// the master, says where it goes and what frame it has.
+	const ph = placeholderOf(pic);
+	const layoutPh = ph ? layoutPlaceholder(ctx.layoutTree, ph) : null;
+	const box =
+		readXfrm(path(pic, "spPr", "xfrm")) ??
+		readXfrm(path(layoutPh, "spPr", "xfrm")) ??
+		(ph
+			? readXfrm(
+					path(masterPlaceholder(ctx.masterTree, ph.type), "spPr", "xfrm"),
+				)
+			: null);
 	if (!box) return;
 	const embed = relId(path(pic, "blipFill", "blip"), "embed");
 	const rel = embed ? ctx.rels.get(embed) : undefined;
-	const src =
-		rel && !rel.external && mimeFor(rel.target)
-			? ctx.pkg.wantMedia(rel.target)
-			: null;
+	const src = rel && !rel.external ? ctx.pkg.wantMedia(rel.target) : null;
 	const crop = pictureCrop(kid(pic, "blipFill"));
 	const mapped = ctx.map(box);
-	const prst = attrOf(path(pic, "spPr", "prstGeom"), "prst");
+	const prst =
+		attrOf(path(pic, "spPr", "prstGeom"), "prst") ??
+		attrOf(path(layoutPh, "spPr", "prstGeom"), "prst");
 	out.push({
 		kind: "image",
 		...mapped,
@@ -1622,19 +1660,33 @@ function readTree(
 	}
 }
 
+function backgroundPicture(
+	fill: Element | null,
+	rels: Context["rels"],
+	ctx: Context,
+): string | undefined {
+	const rel = rels.get(relId(kid(fill, "blip"), "embed") ?? "");
+	// A Windows drawing cannot be shown: the background under it is.
+	return rel && !rel.external && !/\.[ew]mf$/i.test(rel.target)
+		? `media:${ctx.pkg.wantMedia(rel.target)}`
+		: undefined;
+}
+
 function background(cSld: Element | null, ctx: Context): string | undefined {
 	const bg = kid(cSld, "bg");
 	if (!bg) return undefined;
 	const bgPr = kid(bg, "bgPr");
 	if (bgPr) {
-		const blip = relId(path(bgPr, "blipFill", "blip"), "embed");
-		const rel = blip ? ctx.rels.get(blip) : undefined;
-		if (rel && !rel.external && mimeFor(rel.target))
-			return `media:${ctx.pkg.wantMedia(rel.target)}`;
-		return ctx.pal.fill(bgPr) ?? undefined;
+		return (
+			backgroundPicture(kid(bgPr, "blipFill"), ctx.rels, ctx) ??
+			ctx.pal.fill(bgPr) ??
+			undefined
+		);
 	}
 	const ref = kid(bg, "bgRef");
 	const entry = themeStyle(ref, ctx);
+	if (entry?.localName === "blipFill")
+		return backgroundPicture(entry, ctx.pkg.rels(ctx.themePart ?? ""), ctx);
 	if (entry) return ctx.pal.fill(asProps(entry)) ?? undefined;
 	return ref ? ctx.pal.resolve(ref) : undefined;
 }
@@ -1674,6 +1726,7 @@ export async function parsePptxAsync(
 	for (;;) {
 		const step = steps.next();
 		if (step.done) return step.value;
+		if (step.value) await step.value;
 		if (performance.now() - since < 12) continue;
 		await pause();
 		if (signal?.aborted) throw new DOMException("aborted", "AbortError");
@@ -1682,8 +1735,10 @@ export async function parsePptxAsync(
 }
 
 /** Reads the deck, yielding after the archive is open and after each
- * slide. */
-function* readDeck(bytes: Uint8Array): Generator<undefined, Presentation> {
+ * slide. A promise it yields is work to wait for. */
+function* readDeck(
+	bytes: Uint8Array,
+): Generator<Promise<void> | undefined, Presentation> {
 	yield;
 	const files = guardedUnzip(bytes, {
 		filter: (f) => f.name.endsWith(".xml") || f.name.endsWith(".rels"),
@@ -1866,6 +1921,7 @@ function* readDeck(bytes: Uint8Array): Generator<undefined, Presentation> {
 	}
 
 	pkg.loadMedia();
+	if (pkg.tiffs.length) yield pkg.drawTiffs();
 	const resolveSrc = (src: string | null) =>
 		src ? (pkg.media.get(src) ?? null) : null;
 	for (const slide of slides) {

@@ -35,6 +35,7 @@ import { emfPicture } from "@/lib/office/emf";
 import type { Chart } from "@/lib/pptx/chart";
 import { listNumber } from "@/lib/pptx/numbering";
 import { validateZip } from "@/lib/safeZip";
+import { sniffImageType } from "@/lib/sniff";
 import type { Options } from "docx-preview";
 
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -235,26 +236,31 @@ export function fillPage(doc: ParsedDocument, locale: string): boolean {
 	return filled;
 }
 
-/** Pictures stored as EMF shown from the bitmap inside, where there
- * is one. */
-function showEmf(doc: ParsedDocument) {
+/** Pictures a webview does not draw, made into ones it does: the
+ * bitmap inside an EMF, where there is one, and a TIFF's first page. */
+function showOddPictures(doc: ParsedDocument) {
 	const original = doc.blobToURL;
 	if (typeof original !== "function") return;
 	doc.blobToURL = function (blob, path) {
-		if (!blob || !path || !/\.emf$/i.test(path))
+		if (!blob || !path || !/\.(emf|tiff?)$/i.test(path))
 			return original.call(this, blob, path);
 		return blob
 			.arrayBuffer()
-			.then((buffer) => {
-				const picture = emfPicture(new Uint8Array(buffer));
-				return picture
-					? original.call(
-							this,
-							new Blob([picture.bytes as BlobPart], { type: picture.type }),
-						)
-					: original.call(this, blob, path);
+			.then(async (buffer) => {
+				const bytes = new Uint8Array(buffer);
+				const picture = emfPicture(bytes);
+				if (picture)
+					return new Blob([picture.bytes as BlobPart], { type: picture.type });
+				if (sniffImageType(bytes) !== "image/tiff") return blob;
+				const { readPictures } = await import("@/lib/pictures");
+				return (await readPictures(buffer, "image")).page(0);
 			})
-			.catch(() => original.call(this, blob, path));
+			.catch(() => blob)
+			.then((shown) =>
+				shown === blob
+					? original.call(this, blob, path)
+					: original.call(this, shown),
+			);
 	};
 }
 
@@ -951,7 +957,7 @@ export async function renderDocx(
 			},
 		});
 	}
-	showEmf(doc);
+	showOddPictures(doc);
 	const words = pictureWords(doc);
 	const drawn = await docx.renderDocument(doc, settings);
 	const fragment = document.createDocumentFragment();

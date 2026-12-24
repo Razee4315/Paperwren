@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { type Locator, expect, test } from "@playwright/test";
 import { boot, openFixture } from "./helpers";
 
 test("Word shows the page being read and jumps to a page", async ({ page }) => {
@@ -554,4 +554,43 @@ test("a PDF changed after signing says so", async ({ page }) => {
 	await expect(card.getByTestId("signature-state")).toHaveText(
 		"Changed after signing",
 	);
+});
+
+/** The pictures under `scope` that were really drawn, by their width. */
+const drawnWidths = (scope: Locator) =>
+	scope
+		.locator("img")
+		.evaluateAll((all) =>
+			all.map((img) =>
+				(img as HTMLImageElement).complete
+					? (img as HTMLImageElement).naturalWidth
+					: 0,
+			),
+		);
+
+test("slides show a picture whatever its file is called, and in its placeholder (#157)", async ({
+	page,
+}) => {
+	await boot(page);
+	await openFixture(page, "viewer-regressions/odd-pictures.pptx");
+	const slides = page.getByTestId("slide");
+	await expect(slides).toHaveCount(2, { timeout: 20_000 });
+	// A JPEG named .jfif, a PNG named .dat and a TIFF.
+	await expect.poll(() => drawnWidths(slides.first())).toEqual([120, 120, 120]);
+	await page.screenshot({ path: test.info().outputPath("slide-1.png") });
+	const second = slides.nth(1);
+	await second.scrollIntoViewIfNeeded();
+	await expect.poll(() => drawnWidths(second)).toEqual([120]);
+	await page.screenshot({ path: test.info().outputPath("slide-2.png") });
+	// The theme's picture is the background of both.
+	for (const slide of [slides.first(), second])
+		expect(await slide.innerHTML()).toMatch(/background[^>]*blob:/);
+});
+
+test("Word shows a TIFF picture (#157)", async ({ page }) => {
+	await boot(page);
+	await openFixture(page, "viewer-regressions/odd-pictures.docx");
+	const body = page.getByTestId("doc-scroll");
+	await expect.poll(() => drawnWidths(body)).toEqual([120, 120]);
+	await page.screenshot({ path: test.info().outputPath("word.png") });
 });

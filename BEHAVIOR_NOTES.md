@@ -1449,3 +1449,14 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Visible change:** yes.
 - **Checked in the dev server** (headless Chrome with touch at 320, 375 and 812x375, and as a computer window). The saved copies were read back. Opening a saved copy was checked with a stand-in for the system's save window.
 - **Confirm on:** Windows and a phone: save a signed copy, see it open, go Back, and find it on Home.
+
+## Pictures on slides and in Word (#157, `polish/overnight-2026-12-24`)
+
+- **A picture's kind, before:** read from the end of its file name. One named `.jfif`, `.jpe` or `.dat` was left out, and a shape filled with it showed its flat style colour. **Now:** the bytes decide, and the name only where they do not tell. A bitmap wrapped in an EMF is shown, as Word files already did.
+- **A TIFF on a slide or in a Word file, before:** a broken picture. **Now:** its first page is drawn.
+- **A picture put into a placeholder, before:** left out, because its place is in the layout and not on the slide. **Now:** it is where the layout puts it, in the frame the layout gives it.
+- **A background picture that comes from the theme, before:** white. **Now:** the picture.
+- A WMF, or an EMF that is a real drawing, still shows a box that says "Image".
+- **Visible change:** yes.
+- **Checked by** unit tests, and by browser tests in CI (headless Chromium). It is not confirmed that these are the pictures the report lost: its file was not attached.
+- **Confirm on:** a phone and Windows: a deck made from a template with picture placeholders.

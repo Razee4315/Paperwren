@@ -46,5 +46,11 @@
 	},
 	"lists.docx": {
 		"tests": "Word numbering drawn with CSS counters: a three-item list with a nested lettered level, a second list that restarts at 1, a bulleted list, and a list that carries on across a page break (3, 4 on page two). Each page is laid out on its own (content-visibility), so its counters must be seeded. Regenerate with scripts/make-rich-fixtures.py"
+	},
+	"odd-pictures.pptx": {
+		"tests": "Slide pictures known by their bytes (.jfif, .dat), a TIFF, a picture placeholder with no place of its own, a theme background picture (#157). Regenerate with scripts/make-picture-fixtures.py"
+	},
+	"odd-pictures.docx": {
+		"tests": "A PNG and a TIFF in a Word file (#157). Regenerate with scripts/make-picture-fixtures.py"
 	}
 }
