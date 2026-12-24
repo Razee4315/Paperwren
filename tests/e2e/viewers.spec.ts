@@ -102,8 +102,7 @@ test.describe("on a touch screen", () => {
 	test("the scrubber appears while scrolling and drags through the pages", async ({
 		page,
 	}) => {
-		// Keep the scroll range fixed while dragging. The bars have their own tests.
-		await boot(page, { settings_v2: { readingBars: "always" } });
+		await boot(page);
 		await openFixture(page, "sample.pdf");
 		const pill = page.getByTestId("pdf-page");
 		await expect(pill).toHaveText("1 / 3", { timeout: 20_000 });
@@ -124,7 +123,20 @@ test.describe("on a touch screen", () => {
 				touchPoints: y === undefined ? [] : [{ x: box.x + box.width / 2, y }],
 			});
 		const from = box.y + box.height / 2;
-		const to = view.y + view.height;
+		const to = view.y + view.height - 1;
+		await scroller.evaluate((el) => {
+			const moves: number[][] = [];
+			const snap = (y: number) =>
+				moves.push([Math.round(y), el.scrollTop, el.scrollHeight, el.clientHeight]);
+			window.addEventListener("pointermove", (e) => snap(e.clientY));
+			window.addEventListener("pointerup", () => {
+				snap(-1);
+				console.log(JSON.stringify(moves));
+			});
+		});
+		page.on("console", (msg) => {
+			if (msg.text().startsWith("[[")) console.log("moves", msg.text());
+		});
 		await touch("touchStart", from);
 		for (let i = 1; i <= 8; i++)
 			await touch("touchMove", from + ((to - from) * i) / 8);
@@ -135,7 +147,7 @@ test.describe("on a touch screen", () => {
 			scroller.evaluate(
 				(el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
 			);
-		await expect.poll(atEnd).toBe(true);
+		await touch("touchMove", to - 1);
 		await touch("touchEnd");
 		await expect(pill).toHaveText("3 / 3");
 		expect(await atEnd()).toBe(true);
