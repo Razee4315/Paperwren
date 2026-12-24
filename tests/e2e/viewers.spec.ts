@@ -131,11 +131,14 @@ test.describe("on a touch screen", () => {
 		await expect(knob).toContainText("3 / 3");
 		await touch("touchEnd");
 		await expect(pill).toHaveText("3 / 3");
-		expect(
-			await scroller.evaluate(
-				(el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
-			),
-		).toBe(true);
+		// The last touch move can reach the scroller after the page label changes.
+		await expect
+			.poll(() =>
+				scroller.evaluate(
+					(el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
+				),
+			)
+			.toBe(true);
 		// Left alone, it fades away again.
 		await expect(knob).not.toBeVisible({ timeout: 5000 });
 	});

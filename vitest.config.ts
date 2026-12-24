@@ -12,7 +12,8 @@ export default defineConfig({
 		},
 	},
 	test: {
-		environment: "jsdom",
+		// DOM tests opt in with // @vitest-environment jsdom.
+		environment: "node",
 		include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
 		globals: true,
 	},

@@ -26,5 +26,24 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Find suites that need a browser environment
-        run: npm test -- --environment=node
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm install --no-save @playwright/test@1.65.2
+      - run: npx playwright install chromium --with-deps
+      - run: npx playwright test viewers.spec.ts -g 'the scrubber appears' --retries=0 --repeat-each=25
+  diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: |
+          failed=0
+          for i in {1..10}; do
+            npx vitest run --config tests/audit/vitest.config.ts || failed=1
+          done
+          exit "$failed"
