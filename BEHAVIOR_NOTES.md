@@ -1481,3 +1481,28 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Visible change:** yes.
 - **Checked in the dev server** (headless Chrome with touch at 320, 375 and 812x375, and as a computer window). The saved copies were read back. Opening a saved copy was checked with a stand-in for the system's save window.
 - **Confirm on:** Windows and a phone: save a signed copy, see it open, go Back, and find it on Home.
+
+## Pictures on slides and in Word (#157, `polish/overnight-2026-12-24`)
+
+- **A picture's kind, before:** read from the end of its file name. One named `.jfif`, `.jpe` or `.dat` was left out, and a shape filled with it showed its flat style colour. **Now:** the bytes decide, and the name only where they do not tell. A bitmap wrapped in an EMF is shown, as Word files already did.
+- **A TIFF on a slide or in a Word file, before:** a broken picture. **Now:** its first page is drawn.
+- **A picture put into a placeholder, before:** left out, because its place is in the layout and not on the slide. **Now:** it is where the layout puts it, in the frame the layout gives it.
+- **A background picture that comes from the theme, before:** white. **Now:** the picture.
+- **LibreOffice files (.odt, .odp), before:** a drawing saved as SVG, EMF or WMF was left out, though LibreOffice saves a PNG of it beside it. **Now:** the SVG is shown, or that PNG.
+- A WMF, or an EMF that is a real drawing, still shows a box that says "Image".
+- **Visible change:** yes.
+- **Checked by** unit tests, and by browser tests in CI (headless Chromium). It is not confirmed that these are the pictures the report lost: its file was not attached.
+- **Confirm on:** a phone and Windows: a deck made from a template with picture placeholders.
+
+## Small things seen on every screen (`polish/overnight-2026-12-24`)
+
+- **A contacts file, before:** Find was in the bar at the foot, out of line with the number of contacts. **Now:** it is in the top bar, as in every other file, and the number is where a picture's size is.
+- **Contacts in Arabic and Urdu, before:** numbers and addresses were at the left, away from their labels at the right. **Now:** each is under its label. The copy icon is in the middle of its row in every language.
+- **A picture's size in Arabic and Urdu, before:** 320 × 200 read as 200 × 320. **Now:** the width comes first.
+- **A name too long for a narrow phone's bar, before:** broken inside the extension ("sample.p", "ptx"). **Now:** the extension goes to the second line whole.
+- **The note over a Word file** has a gap above it. It touched the bar.
+- **A tool picked from low in the list, before:** it opened as far down as the list had been, so on a phone Page numbers, Watermark and Add a password hid the button that chooses the PDF. **Now:** it opens at its top, and Back returns to the same place in the list.
+- **The file menu's title in Arabic and Urdu, before:** a long name in Latin letters lost its beginning. **Now:** it loses its end.
+- **Checked by** browser tests in CI (headless Chromium), with photographs.
+- **Confirm on:** a phone in Arabic or Urdu.
+- **The handle at the edge of a PDF or a Word file on a phone, before:** dragged within about a third of a second of the screen changing size (a bar coming in as the file opens), it could jump back to the page the reader had left. **Now:** the page the handle was dragged to stays. Found from a browser test that sometimes needed a second try.

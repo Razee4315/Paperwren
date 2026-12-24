@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { type Locator, expect, test } from "@playwright/test";
 import { boot, openFixture } from "./helpers";
 
 test("Word shows the page being read and jumps to a page", async ({ page }) => {
@@ -138,6 +138,47 @@ test.describe("on a touch screen", () => {
 		).toBe(true);
 		// Left alone, it fades away again.
 		await expect(knob).not.toBeVisible({ timeout: 5000 });
+	});
+
+	test("the scrubber keeps its page when the screen has just changed size", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openFixture(page, "sample.pdf");
+		const pill = page.getByTestId("pdf-page");
+		await expect(pill).toHaveText("1 / 3", { timeout: 20_000 });
+		// Past the opening, so that only the change below is under way.
+		await page.waitForTimeout(800);
+		const scroller = page.getByTestId("pdf-scroll");
+		const knob = page.getByTestId("scrubber");
+		const cdp = await page.context().newCDPSession(page);
+		await scroller.evaluate((el) => {
+			el.scrollTop = 40;
+		});
+		await expect(knob).toBeVisible();
+		// A bar comes in: the page is held for a moment meanwhile.
+		await page.setViewportSize({ width: 412, height: 390 });
+		const box = await knob.boundingBox();
+		const view = await scroller.boundingBox();
+		if (!box || !view) throw new Error("no scrubber");
+		const x = box.x + box.width / 2;
+		const from = box.y + box.height / 2;
+		const to = view.y + view.height;
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: "touchStart",
+			touchPoints: [{ x, y: from }],
+		});
+		for (let i = 1; i <= 4; i++)
+			await cdp.send("Input.dispatchTouchEvent", {
+				type: "touchMove",
+				touchPoints: [{ x, y: from + ((to - from) * i) / 4 }],
+			});
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: "touchEnd",
+			touchPoints: [],
+		});
+		await page.waitForTimeout(700);
+		await expect(pill).toHaveText("3 / 3");
 	});
 });
 
@@ -554,4 +595,43 @@ test("a PDF changed after signing says so", async ({ page }) => {
 	await expect(card.getByTestId("signature-state")).toHaveText(
 		"Changed after signing",
 	);
+});
+
+/** The pictures under `scope` that were really drawn, by their width. */
+const drawnWidths = (scope: Locator) =>
+	scope
+		.locator("img")
+		.evaluateAll((all) =>
+			all.map((img) =>
+				(img as HTMLImageElement).complete
+					? (img as HTMLImageElement).naturalWidth
+					: 0,
+			),
+		);
+
+test("slides show a picture whatever its file is called, and in its placeholder (#157)", async ({
+	page,
+}) => {
+	await boot(page);
+	await openFixture(page, "viewer-regressions/odd-pictures.pptx");
+	const slides = page.getByTestId("slide");
+	await expect(slides).toHaveCount(2, { timeout: 20_000 });
+	// A JPEG named .jfif, a PNG named .dat and a TIFF.
+	await expect.poll(() => drawnWidths(slides.first())).toEqual([120, 120, 120]);
+	await page.screenshot({ path: test.info().outputPath("slide-1.png") });
+	const second = slides.nth(1);
+	await second.scrollIntoViewIfNeeded();
+	await expect.poll(() => drawnWidths(second)).toEqual([120]);
+	await page.screenshot({ path: test.info().outputPath("slide-2.png") });
+	// The theme's picture is the background of both.
+	for (const slide of [slides.first(), second])
+		expect(await slide.innerHTML()).toMatch(/background[^>]*blob:/);
+});
+
+test("Word shows a TIFF picture (#157)", async ({ page }) => {
+	await boot(page);
+	await openFixture(page, "viewer-regressions/odd-pictures.docx");
+	const body = page.getByTestId("doc-scroll");
+	await expect.poll(() => drawnWidths(body)).toEqual([120, 120]);
+	await page.screenshot({ path: test.info().outputPath("word.png") });
 });

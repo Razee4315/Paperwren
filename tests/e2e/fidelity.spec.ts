@@ -1,18 +1,7 @@
 import { readFileSync } from "node:fs";
-import { type Page, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { boot, openFixture } from "./helpers";
-
-async function openBytes(page: Page, bytes: Uint8Array, name: string) {
-	await page.evaluate(
-		({ b64, name }) => {
-			const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-			window.__paperwrenTestFile = new File([bytes], name);
-		},
-		{ b64: Buffer.from(bytes).toString("base64"), name },
-	);
-	await page.getByTestId("open-file").click();
-}
+import { boot, openBytes, openFixture } from "./helpers";
 
 test("picture opacity survives parsing and reaches the slide image", async ({
 	page,

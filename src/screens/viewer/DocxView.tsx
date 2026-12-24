@@ -782,6 +782,7 @@ export default function DocxView({
 			</div>
 			{paged && (
 				<Scrubber
+					onScrub={() => cancelResize.current()}
 					of={scroller}
 					label={`${Math.min(page, pageCount)} / ${pageCount}`}
 					enabled={status === "ready"}

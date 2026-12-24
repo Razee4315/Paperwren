@@ -350,6 +350,47 @@ ${list(item("Five", ' text:start-value="5"') + item("Six"))}
 		});
 	});
 
+	it("shows a drawing, or the stand-in LibreOffice saves beside it", () => {
+		const svg = strToU8('<svg xmlns="http://www.w3.org/2000/svg"/>');
+		const png = bytes("sample.png");
+		const NS =
+			'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"';
+		const frame = (...names: string[]) =>
+			`<draw:frame svg:width="2in" svg:height="1in">${names
+				.map((n) => `<draw:image xlink:href="Pictures/${n}"/>`)
+				.join("")}</draw:frame>`;
+		const file = (type: string, body: string) =>
+			zipSync({
+				mimetype: strToU8(`application/vnd.oasis.opendocument.${type}`),
+				"content.xml": strToU8(
+					`<office:document-content ${NS}><office:body>${body}</office:body></office:document-content>`,
+				),
+				"Pictures/a.wmf": new Uint8Array(100),
+				"Pictures/a.png": png,
+				"Pictures/b.svg": svg,
+			});
+		const frames = [frame("a.wmf", "a.png"), frame("b.svg", "a.png")];
+		const doc = parseOdt(
+			file(
+				"text",
+				`<office:text>${frames.map((f) => `<text:p>${f}</text:p>`).join("")}</office:text>`,
+			),
+		);
+		expect(doc.media.map((m) => m.type)).toEqual([
+			"image/png",
+			"image/svg+xml",
+		]);
+		const deck = parseOdp(
+			file(
+				"presentation",
+				`<office:presentation><draw:page>${frames.join("")}</draw:page></office:presentation>`,
+			),
+		);
+		expect(
+			deck.slides[0].elements.map((e) => e.kind === "image" && e.src),
+		).toEqual(["media:0", "media:1"]);
+	});
+
 	it("converts lengths", () => {
 		expect(length("2.54cm")).toBeCloseTo(96);
 		expect(length("72pt")).toBeCloseTo(96);

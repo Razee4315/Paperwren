@@ -208,7 +208,7 @@
 }
 .banner {
 	max-width: 760px;
-	margin: 0 auto 12px;
+	margin: 12px auto;
 	padding: 10px 14px;
 	border-radius: var(--r-m);
 	background: var(--surface);

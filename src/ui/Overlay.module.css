@@ -47,6 +47,10 @@
 }
 .sheetTitle {
 	flex: 1;
+	/* A file's name runs its own way, so a long one loses its end and not
+	 * its beginning; it still starts on the app's side. */
+	text-align: -webkit-match-parent;
+	text-align: match-parent;
 	min-width: 0;
 	font-size: 17px;
 	font-weight: 700;

@@ -1,4 +1,5 @@
 import { t, uiDir } from "@/lib/i18n";
+import { hintFor } from "@/lib/shortcuts";
 import { type ContactValue, parseVCard } from "@/lib/vcard";
 import { IconButton, toast } from "@/ui";
 import { Copy, Search } from "lucide-react";
@@ -96,18 +97,20 @@ export default function ContactsView({
 			active={active}
 			progressOf={scroller}
 			onFind={find.start}
-			bottom={
-				<>
-					<span className={s.count}>
-						{t("Contacts: {n}", { n: contacts.length })}
-					</span>
-					<IconButton
-						label={t("Find in document")}
-						onClick={() => find.start()}
-					>
-						<Search size={20} />
-					</IconButton>
-				</>
+			actions={
+				<IconButton
+					label={t("Find in document")}
+					shortcut={hintFor("find")}
+					onClick={() => find.start()}
+					active={find.open}
+				>
+					<Search size={20} />
+				</IconButton>
+			}
+			pager={
+				<span className={shellStyles.meta}>
+					{t("Contacts: {n}", { n: contacts.length })}
+				</span>
 			}
 			find={
 				find.open ? (
