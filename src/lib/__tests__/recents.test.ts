@@ -1,6 +1,8 @@
 import {
 	applyChanges,
+	documentAliases,
 	loadRecents,
+	pickedAlias,
 	protectedManagedPaths,
 } from "@/state/recents";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +16,7 @@ import {
 	isTreeDocument,
 	lastingDocument,
 	managedRelPath,
+	mergeDocumentAliases,
 	migrateLegacyRecents,
 	normalizeGrants,
 	normalizeRecents,
@@ -46,6 +49,56 @@ describe("idForReopen", () => {
 		expect(idForReopen({ kind: "browser", key: "a" })).not.toBe(
 			idForReopen({ kind: "path", path: "a" }),
 		);
+	});
+});
+
+describe("Android folder and picker aliases", () => {
+	const picked = entry(1);
+	const folder = entry(2, {
+		name: picked.name,
+		reopen: { kind: "uri", uri: "content://docs/tree/root/document/1" },
+		pinned: true,
+		position: { kind: "scroll", ratio: 0.7 },
+	});
+	const aliases = new Map([[folder.id, picked.id]]);
+
+	it("keeps picker access, pin and latest position after Android confirms a match", () => {
+		expect(mergeDocumentAliases([folder, picked], aliases)).toEqual([
+			{
+				...picked,
+				pinned: true,
+				openedAt: folder.openedAt,
+				position: folder.position,
+			},
+		]);
+	});
+
+	it("does not restore removed files or merge on name and size alone", async () => {
+		expect(mergeDocumentAliases([folder], aliases)).toEqual([folder]);
+		expect(await pickedAlias(folder, [picked])).toBeUndefined();
+	});
+
+	it("folds both picker routes and a folder into the newest independent grant", async () => {
+		const newer = entry(3, { name: picked.name });
+		const unrelated = entry(4, { name: picked.name });
+		const list = [folder, unrelated, newer, picked];
+		vi.stubGlobal("__paperwrenAndroidExtras", {
+			sameDocument(first: string, second: string, token: string) {
+				window.__paperwrenSameDocument?.(
+					token,
+					second === "content://docs/3" && first !== "content://docs/4",
+				);
+				return true;
+			},
+		});
+		try {
+			const result = mergeDocumentAliases(list, await documentAliases(list));
+			expect(result.map((e) => e.id)).toEqual([newer.id, unrelated.id]);
+			expect(result[0].pinned).toBe(true);
+			expect(result[0].position).toEqual(folder.position);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });
 

@@ -519,7 +519,8 @@ export function SettingsScreen() {
 			await backend.importsClear();
 			if (alive.current) setConfirmCopies(false);
 			for (const e of entries)
-				if (e.reopen.kind === "managed") markUnavailable(e.id);
+				if (e.reopen.kind === "managed" || e.reopen.kind === "browser")
+					markUnavailable(e.id);
 			if (alive.current) setStored({ bytes: 0, files: 0 });
 			toast(t("Stored copies deleted"));
 		});

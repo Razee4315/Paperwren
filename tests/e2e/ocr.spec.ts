@@ -50,6 +50,32 @@ async function openTool(page: Page, bytes: Uint8Array, name = "scan.pdf") {
 }
 
 test.describe("read text", () => {
+	for (const degrees of [-90, 90, 11]) {
+		test(`reads the reference on a picture rotated by ${degrees} degrees`, async ({
+			page,
+		}) => {
+			await boot(page);
+			const image = await page.evaluate((degrees) => {
+				const canvas = document.createElement("canvas");
+				canvas.width = canvas.height = 1000;
+				const ctx = canvas.getContext("2d");
+				if (!ctx) throw new Error("no canvas");
+				ctx.translate(500, 500);
+				ctx.rotate((degrees * Math.PI) / 180);
+				ctx.font = "32px sans-serif";
+				ctx.fillText("Central Hotel booking confirmation", -320, -70);
+				ctx.fillText("Reference number 48291", -320, 0);
+				ctx.fillText("Please keep this for your records", -320, 70);
+				return canvas.toDataURL().split(",")[1];
+			}, degrees);
+			await openTool(page, Buffer.from(image, "base64"), "booking.png");
+			await page.getByTestId("read-start").click();
+			await expect(page.getByTestId("read-result")).toContainText("48291", {
+				timeout: 45000,
+			});
+		});
+	}
+
 	test("a small picture can be read again in a second language", async ({
 		page,
 	}) => {
@@ -73,6 +99,28 @@ test.describe("read text", () => {
 				timeout: 45_000,
 			});
 			await expect(page.getByTestId("read-result")).toContainText("2026");
+		}
+	});
+
+	test("a blank picture stays available for another read", async ({ page }) => {
+		await boot(page);
+		const image = await page.evaluate(() => {
+			const canvas = document.createElement("canvas");
+			canvas.width = 400;
+			canvas.height = 300;
+			return canvas.toDataURL().split(",")[1];
+		});
+		await openTool(page, Buffer.from(image, "base64"), "blank.png");
+		for (const action of ["read-start", "read-more"]) {
+			await page.getByTestId(action).click();
+			await expect(page.getByTestId("read-result")).toContainText(
+				"No words on this page.",
+				{ timeout: 45_000 },
+			);
+			await expect(page.getByTestId("read-more")).toBeVisible({
+				timeout: 45_000,
+			});
+			await expect(page.getByTestId("read-copy")).toHaveCount(0);
 		}
 	});
 

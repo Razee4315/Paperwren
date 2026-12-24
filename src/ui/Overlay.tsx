@@ -218,7 +218,9 @@ export function useModalFocus(
 			own.current = -1;
 			if (left) leaving--;
 			const remaining = --modals;
-			notifyModalDepth(remaining);
+			// Strict Mode remounts a dialog during the same commit. Only a
+			// real dismissal should cancel a pending Discard action.
+			queueMicrotask(() => notifyModalDepth(modals));
 			if (remaining === 0) modalsChanged();
 			if (remaining === 0 && appInert) {
 				app?.removeAttribute("inert");

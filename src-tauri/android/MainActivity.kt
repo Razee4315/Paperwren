@@ -31,6 +31,8 @@ import android.util.Base64
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import android.system.Os
+import android.system.OsConstants
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -2206,6 +2208,44 @@ class MainActivity : TauriActivity() {
         }
         true
       } catch (e: Exception) {
+        false
+      }
+    }
+
+    /** The picker and a saved folder can refer to one local file through
+     * different providers. Compare open descriptors without reading or
+     * copying their contents. Do not open cloud documents or streams. */
+    @JavascriptInterface
+    fun sameDocument(first: String, second: String, token: String): Boolean {
+      if (!fromApp() || destroyed) return false
+      val a = Uri.parse(first)
+      val b = Uri.parse(second)
+      val local = setOf("com.android.externalstorage.documents",
+        "com.android.providers.media.documents", "com.android.providers.downloads.documents")
+      if (!incomingAllowed(a) || !incomingAllowed(b) ||
+        a.authority !in local || b.authority !in local) return false
+      return try {
+        ioExecutor.execute {
+          val same = try {
+            // A folder grant may already have been released. Document IDs
+            // still identify the same document within the same provider.
+            val sameId = a.authority == b.authority &&
+              DocumentsContract.getDocumentId(a) == DocumentsContract.getDocumentId(b)
+            sameId || contentResolver.openFileDescriptor(a, "r")?.use { left ->
+              contentResolver.openFileDescriptor(b, "r")?.use { right ->
+                val x = Os.fstat(left.fileDescriptor)
+                val y = Os.fstat(right.fileDescriptor)
+                OsConstants.S_ISREG(x.st_mode) && OsConstants.S_ISREG(y.st_mode) &&
+                  x.st_ino != 0L && x.st_dev == y.st_dev && x.st_ino == y.st_ino
+              }
+            } == true
+          } catch (_: Exception) {
+            false
+          }
+          callWeb("__paperwrenSameDocument", JSONObject.quote(token) + "," + same)
+        }
+        true
+      } catch (_: Exception) {
         false
       }
     }

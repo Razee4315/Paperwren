@@ -43,6 +43,9 @@ test("the camera keeps each photo until Done", async ({ page }) => {
 	await page.getByTestId("scan-finish").click();
 	await expect(session).toBeHidden();
 	await expect(page.getByTestId("scan-page")).toHaveCount(2);
+	await page.getByTestId("tools-back").click();
+	await page.getByTestId("leave-discard").click();
+	await expect(page.getByTestId("tool-scan")).toBeVisible();
 });
 
 test.describe("rename", () => {
@@ -1898,6 +1901,21 @@ test.describe("PDF tools", () => {
 		expect(
 			(await texts(open.bytes)).map((p) => p.text.match(/page (\d)/)?.[1]),
 		).toEqual(["1", "2", "3"]);
+	});
+
+	test("Pictures to PDF asks before losing an unsaved draft", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, "images");
+		await addFile(page, "sample.png");
+		await page.getByTestId("tool-paper-letter").click();
+		await page.getByTestId("tools-back").click();
+		await page.getByRole("button", { name: "Keep editing" }).click();
+		await expect(listed(page)).toHaveText(["sample.png"]);
+		await runTool(page);
+		await page.getByTestId("tools-back").click();
+		await expect(page.getByTestId("tool-images")).toBeVisible();
 	});
 
 	test("several pictures come in at once, sort by name, and make a PDF in that order", async ({

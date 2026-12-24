@@ -316,6 +316,38 @@ export function isTreeDocument(uri: string): boolean {
 	return /^content:\/\/[^/]+\/tree\//.test(uri);
 }
 
+/** Keep the independent picker grant so removing a folder still leaves
+ * its document readable. Resolve both entries again after the async check. */
+export function mergeDocumentAliases(
+	list: RecentEntry[],
+	aliases: Map<string, string>,
+) {
+	const entries = new Map(list.map((entry) => [entry.id, entry]));
+	for (const [folderId, pickedId] of aliases) {
+		const folder = entries.get(folderId);
+		const picked = entries.get(pickedId);
+		if (
+			!folder ||
+			!picked ||
+			folder.name !== picked.name ||
+			folder.size !== picked.size
+		)
+			continue;
+		const latest = folder.openedAt > picked.openedAt ? folder : picked;
+		entries.delete(folderId);
+		entries.set(pickedId, {
+			...picked,
+			pinned: folder.pinned || picked.pinned,
+			openedAt: latest.openedAt,
+			position: latest.position ?? picked.position ?? folder.position,
+			unavailable: undefined,
+		});
+	}
+	return entries.size === list.length
+		? list
+		: sortRecents([...entries.values()]);
+}
+
 /** The document whose access over restarts an entry needs from Android:
  * the original of a picked copy, or a document opened where it is (a
  * file picked with "Open file", a saved copy). None for a file in a

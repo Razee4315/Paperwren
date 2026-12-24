@@ -25,7 +25,7 @@ import {
 } from "@/screens/files/FileActions";
 import type { Findable, ToolId } from "@/screens/tools/toolList";
 import { MAX_FOLDERS, useFolders } from "@/state/folders";
-import { useRecents } from "@/state/recents";
+import { pickedAlias, useRecents } from "@/state/recents";
 import {
 	EmptyScene,
 	FileBadge,
@@ -381,6 +381,19 @@ export function Home({
 		};
 	}, []);
 	const browsingRef = useRef(false);
+	const openingFolderFile = useRef(false);
+	const openFolderFile = async (request: OpenRequest) => {
+		if (openingFolderFile.current) return;
+		openingFolderFile.current = true;
+		try {
+			const picked = await pickedAlias(request, entries);
+			if (!alive.current) return;
+			if (picked) onOpenRecent(picked);
+			else onOpenRequest(request);
+		} finally {
+			openingFolderFile.current = false;
+		}
+	};
 	const [browsingFolder, setBrowsingFolder] = useState(false);
 	const browse = () => {
 		if (browsingRef.current) return;
@@ -738,7 +751,7 @@ export function Home({
 							<FolderList
 								key={activeFolder.id}
 								folder={activeFolder}
-								onOpen={onOpenRequest}
+								onOpen={openFolderFile}
 								onRemove={() => forget(activeFolder)}
 							/>
 						</Suspense>
