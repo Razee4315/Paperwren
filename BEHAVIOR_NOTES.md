@@ -198,6 +198,12 @@ Contents: [start-up and window](#start-up-and-window), [memory and tabs](#memory
 
 ## Scan
 
+### Finding the page
+
+Both detectors now check the contrast along the proposed edges. The scanner adjusts each side before intersecting it with its neighbours. If the evidence is weak it keeps the entire photo for manual adjustment.
+
+**Confirm on** Phone and desktop. Try tilted sheets, pale desks, a dark background and a page with a printed box. Check that the crop retains writing near the margins.
+
 ### Save waits for finished pages; leaving stops the queue (4.2, SM-02, SM-16; `4516ee8`)
 
 - **Before:** Save read a ref that was updated only at React render, so it could fail while a page was still being made. Leaving the tool revoked thumbnails but left queued decoding and rendering running. Closing a scan job terminated its worker without settling its pending requests.
