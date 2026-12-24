@@ -128,3 +128,41 @@ for (const look of LOOKS) {
 		}
 	});
 }
+
+test("in Arabic, a contact's number is under its label and a size reads in order", async ({
+	page,
+}) => {
+	await boot(page, { settings_v2: { language: "ar" } });
+	await openFixture(page, "contacts-40.vcf");
+	const field = page
+		.getByTestId("contact-card")
+		.first()
+		.getByRole("button")
+		.filter({ hasText: "+92 300 1234567" });
+	await expect(field).toBeVisible();
+	// The words' own edges, not those of the boxes around them.
+	const ends = await field.evaluate((el) =>
+		[...el.querySelectorAll(":scope > span")].map((span) => {
+			const range = document.createRange();
+			range.selectNodeContents(span);
+			return Math.round(range.getBoundingClientRect().right);
+		}),
+	);
+	expect(Math.abs(ends[0] - ends[1])).toBeLessThanOrEqual(2);
+	await page.getByTestId("viewer-back").click();
+	await openFixture(page, "sample.png");
+	// 320 wide and 200 high: the width is on the left, as in the file.
+	const left = await page.getByTestId("image-size").evaluate((el) => {
+		const node = document
+			.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+			.nextNode() as Text;
+		return ["320", "200"].map((n) => {
+			const range = document.createRange();
+			const at = node.data.indexOf(n);
+			range.setStart(node, at);
+			range.setEnd(node, at + n.length);
+			return range.getBoundingClientRect().left;
+		});
+	});
+	expect(left[0]).toBeLessThan(left[1]);
+});

@@ -1461,3 +1461,13 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Visible change:** yes.
 - **Checked by** unit tests, and by browser tests in CI (headless Chromium). It is not confirmed that these are the pictures the report lost: its file was not attached.
 - **Confirm on:** a phone and Windows: a deck made from a template with picture placeholders.
+
+## Small things seen on every screen (`polish/overnight-2026-12-24`)
+
+- **A contacts file, before:** Find was in the bar at the foot, out of line with the number of contacts. **Now:** it is in the top bar, as in every other file, and the number is where a picture's size is.
+- **Contacts in Arabic and Urdu, before:** numbers and addresses were at the left, away from their labels at the right. **Now:** each is under its label. The copy icon is in the middle of its row in every language.
+- **A picture's size in Arabic and Urdu, before:** 320 × 200 read as 200 × 320. **Now:** the width comes first.
+- **A name too long for a narrow phone's bar, before:** broken inside the extension ("sample.p", "ptx"). **Now:** the extension goes to the second line whole.
+- **The note over a Word file** has a gap above it. It touched the bar.
+- **Checked by** browser tests in CI (headless Chromium), with photographs.
+- **Confirm on:** a phone in Arabic or Urdu.

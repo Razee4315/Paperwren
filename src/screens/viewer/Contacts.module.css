@@ -83,14 +83,15 @@
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	unicode-bidi: plaintext;
+	/* Under its label, on the side the app reads from: a number or an
+	 * address is left to right, but belongs to the label. */
+	text-align: -webkit-match-parent;
+	text-align: match-parent;
 }
 .copy {
 	position: absolute;
 	inset-inline-end: 0;
 	top: 50%;
+	transform: translateY(-50%);
 	color: var(--text-2);
-}
-
-.count {
-	padding-inline: 12px;
 }

@@ -135,6 +135,10 @@
 	:global(html:not(.desktop)) .ext {
 		white-space: normal;
 	}
+	/* The extension goes to the second line whole, not "sample.p/ptx". */
+	:global(html:not(.desktop)) .ext {
+		display: inline-block;
+	}
 }
 .dot {
 	width: 10px;

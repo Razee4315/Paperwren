@@ -3,7 +3,7 @@ import { isDesktop } from "@/lib/env";
 import { explainFailure } from "@/lib/errors";
 import { exifDate, readExif } from "@/lib/exif";
 import { fitWhenSettled } from "@/lib/fullscreen";
-import { formatNumber, locale, t, tn } from "@/lib/i18n";
+import { formatNumber, isolate, locale, t, tn } from "@/lib/i18n";
 import { type Pictures, readPictures, systemDecode } from "@/lib/pictures";
 import { idForReopen } from "@/lib/recents";
 import { hintFor } from "@/lib/shortcuts";
@@ -419,7 +419,7 @@ export default function ImageView({
 		const rows: Array<[string, string | undefined]> = [
 			[
 				t("Size in pixels"),
-				natural ? `${natural.w} × ${natural.h}` : undefined,
+				natural ? isolate(`${natural.w} × ${natural.h}`) : undefined,
 			],
 			[t("Pages"), several ? String(count) : undefined],
 		];
@@ -671,7 +671,7 @@ export default function ImageView({
 							/>
 						) : (
 							<span className={shellStyles.meta} data-testid="image-size">
-								{formatNumber(size.w)} × {formatNumber(size.h)}
+								{isolate(`${formatNumber(size.w)} × ${formatNumber(size.h)}`)}
 							</span>
 						)}
 						<ZoomControl
