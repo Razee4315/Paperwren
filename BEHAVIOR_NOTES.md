@@ -17,6 +17,14 @@ Contents: [start-up and window](#start-up-and-window), [memory and tabs](#memory
 
 ## Start-up and window
 
+### Home and saved folders
+
+First-run artwork and Home spacing take up less room. Phone shortcuts and file names scale with the reader's text size. Show folders stays beside the scrolling folder shortcuts. Select a folder to browse it or use Remove folder to forget it. Removing the active folder returns to Recent and leaves its files in place.
+
+**Confirm on** Phone and desktop. Try a narrow screen, larger text and long folder names. Search and filter inside a subfolder and confirm that parent files stay out of the results. Remove active and inactive folders and check that they stay gone after reopening the app.
+
+Pictures to PDF asks before discarding a draft. On phone and desktop, add photos, change their order or page size and press Back. Keep editing should preserve the draft. After saving, Back should leave without asking until the draft changes again.
+
 ### Window placement (2.1, B-2; `952fcf3`)
 
 - **Before:** the window was created visible at 1080 by 780. The page then read its saved place from the store, checked the monitors, resized, moved and maximised it. Measured on 1.8.0 for Windows: the window jumped to its saved place at about 800 ms and maximised about 50 ms later. The first render waited about 159 ms for that chain, or 400 ms at most.
@@ -198,6 +206,18 @@ Contents: [start-up and window](#start-up-and-window), [memory and tabs](#memory
 
 ## Scan
 
+### Taking several photos
+
+The camera session counts pages as they are taken. Android opens the system camera again after 2.5 seconds. Done stops the sequence and returns to the pages. Cancelling a shot pauses the sequence and keeps earlier pages. Touch browsers with camera access keep a live viewfinder. A page with an uncertain crop shows Check the edges.
+
+**Confirm on** Android and a touch browser. Take three photos, cancel the next shot, tap Done, adjust one crop and save the PDF. Check the order and confirm camera files are released.
+
+### Finding the page
+
+Both detectors now check the contrast along the proposed edges. The scanner adjusts each side before intersecting it with its neighbours. If the evidence is weak it keeps the entire photo for manual adjustment.
+
+**Confirm on** Phone and desktop. Try tilted sheets, pale desks, a dark background and a page with a printed box. Check that the crop retains writing near the margins.
+
 ### Save waits for finished pages; leaving stops the queue (4.2, SM-02, SM-16; `4516ee8`)
 
 - **Before:** Save read a ref that was updated only at React render, so it could fail while a page was still being made. Leaving the tool revoked thumbnails but left queued decoding and rendering running. Closing a scan job terminated its worker without settling its pending requests.
@@ -240,6 +260,12 @@ Contents: [start-up and window](#start-up-and-window), [memory and tabs](#memory
 ---
 
 ## Tools
+
+### Reading photographs and screenshots
+
+Read text keeps a fresh copy of the image for each attempt. It enlarges small pictures and retries sparse text if the initial pass finds no words. When rows of text show a clear tilt, it straightens the picture. For sideways text it tries both directions and keeps the one with more confident words. An empty result offers Try again and can be read again after reopening the document.
+
+**Confirm on** Android and desktop. Read sideways and tilted images, check that saved highlights line up on reopen, read a small PNG in two languages, reopen an empty read, and check a PDF with a mix of printed and scanned pages.
 
 ### Small tool transitions (4.5; `b60c6b1`, `1d9da3a`, `616eb28`)
 
@@ -577,6 +603,12 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 - **Now:** `.shell[data-away]` sets `content-visibility: hidden;` (preserving its fixed box, scroll position, bitmaps, and `ResizeObserver` refit on show). `Home` receives `away={deep}` and applies `data-away` (`visibility: hidden; pointer-events: none; content-visibility: hidden;`) 250 ms after being covered (past the 180 ms screen slide-in) and clears it synchronously on render when returning to Home. `SectionList` skips `onScroll()` on mount and skips scrolling the chip row until `current` actually changes.
 - **Visible change:** no.
 - **Confirm on:** Windows release (verified: 6x `file-menu` 591 -> 189 ms, `switch-theme` 657 -> 244 ms, `switch-tab` 317 -> 100 ms, `open-settings` 368 -> 269 ms; Playwright E2E hidden-tab scroll/redraw/resize and Home visibility tests passed on CI), macOS WKWebView, Linux WebKitGTK, and Android WebView.
+
+### Opening a file from several places
+
+- **Before** Android could show one local document several times in Recent. The web preview stored every supported file in a folder as soon as it listed the folder.
+- **Now** Android checks local document IDs or matching file descriptors and keeps one picker entry with the pin and reading position. The web preview keeps a file for reopening only when it enters Recent. It removes unused copies after Undo expires and reports the stored size in Settings.
+- **Confirm on** Android with the system picker, a saved folder and two distinct files with the same name and size. Remove the folder and reopen the picked file. In a browser, check storage after browsing, reopening, deleting copies and turning Recent off.
 
 ### Zero-copy Android opening (`#103`)
 

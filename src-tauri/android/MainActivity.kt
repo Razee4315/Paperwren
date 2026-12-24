@@ -31,6 +31,8 @@ import android.util.Base64
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import android.system.Os
+import android.system.OsConstants
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -94,10 +96,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *    the volume keys turning pages while the reader asks for that.
  * 7. Pictures the WebView cannot draw (HEIC, from an iPhone): the
  *    system decodes them and hands back a JPEG.
- * 8. The scanner's photos: "Take a photo" is the WebView's own file
- *    chooser handing the job to the camera app (no permission), which
- *    leaves the photo in the app's own Pictures folder. They are only
- *    needed while the page reads them, so each start clears them out.
+ * 8. The scanner hands each shot to the system camera. The app owns
+ *    the temporary file until the page has read it.
  * 9. A page whose renderer died (crashed, or taken back for memory):
  *    the page is built again instead of the app vanishing. When the
  *    app does close without warning (a crash, a panic in the Rust
@@ -293,6 +293,18 @@ class MainActivity : TauriActivity() {
       }
       callWeb("__paperwrenPicked", JSONObject.quote(token) + "," + list.toString())
     }
+
+  private data class Shot(val token: String, val file: File, val uri: Uri)
+  private var shot: Shot? = null
+  private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+    val current = shot ?: return@registerForActivityResult
+    val answer = when {
+      !saved -> JSONObject.quote("")
+      current.file.length() !in 1L..(64L * 1024 * 1024) -> "null"
+      else -> JSONObject.quote(current.uri.toString())
+    }
+    callWeb("__paperwrenPhoto", JSONObject.quote(current.token) + "," + answer)
+  }
 
   /** The reader or a slide show has requested full screen. */
   private var barsHidden = false
@@ -745,14 +757,15 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  /** Photos the camera app wrote for an earlier scan ("JPEG_<time>_….jpg",
-   * named by the WebView's file chooser). The scan itself keeps nothing. */
+  /** Clear leftovers from an interrupted scan and the WebView file chooser. */
   private fun clearCameraPhotos() {
+    val started = System.currentTimeMillis()
     scanExecutor.execute {
       try {
         val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES)
         dir?.listFiles()
-          ?.filter { it.isFile && it.name.startsWith("JPEG_") && it.name.endsWith(".jpg") }
+          ?.filter { it.isFile && it.lastModified() < started &&
+            it.name.startsWith("JPEG_") && it.name.endsWith(".jpg") }
           ?.forEach { it.delete() }
       } catch (e: Exception) {
         // No such folder, or no storage there: nothing to clear.
@@ -1756,6 +1769,43 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
+    fun takePhoto(token: String): Boolean {
+      if (!fromApp() || destroyed) return false
+      return main.post {
+        if (destroyed) return@post
+        if (shot != null || !hasWindowFocus()) {
+          callWeb("__paperwrenPhoto", JSONObject.quote(token) + ",null")
+          return@post
+        }
+        var temp: File? = null
+        try {
+          val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES)
+            ?: throw java.io.IOException("No pictures directory")
+          val file = File.createTempFile("JPEG_", ".jpg", dir)
+          temp = file
+          val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
+          shot = Shot(token, file, uri)
+          camera.launch(uri)
+        } catch (_: Exception) {
+          shot = null
+          temp?.delete()
+          callWeb("__paperwrenPhoto", JSONObject.quote(token) + ",null")
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun releasePhoto(token: String) {
+      if (!fromApp()) return
+      main.post {
+        val current = shot ?: return@post
+        if (current.token != token) return@post
+        shot = null
+        current.file.delete()
+      }
+    }
+
+    @JavascriptInterface
     fun shareFile(target: String, name: String, mime: String): Boolean {
       if (!fromApp()) return false
       val uri = outgoingUri(target) ?: return false
@@ -2158,6 +2208,44 @@ class MainActivity : TauriActivity() {
         }
         true
       } catch (e: Exception) {
+        false
+      }
+    }
+
+    /** The picker and a saved folder can refer to one local file through
+     * different providers. Compare open descriptors without reading or
+     * copying their contents. Do not open cloud documents or streams. */
+    @JavascriptInterface
+    fun sameDocument(first: String, second: String, token: String): Boolean {
+      if (!fromApp() || destroyed) return false
+      val a = Uri.parse(first)
+      val b = Uri.parse(second)
+      val local = setOf("com.android.externalstorage.documents",
+        "com.android.providers.media.documents", "com.android.providers.downloads.documents")
+      if (!incomingAllowed(a) || !incomingAllowed(b) ||
+        a.authority !in local || b.authority !in local) return false
+      return try {
+        ioExecutor.execute {
+          val same = try {
+            // A folder grant may already have been released. Document IDs
+            // still identify the same document within the same provider.
+            val sameId = a.authority == b.authority &&
+              DocumentsContract.getDocumentId(a) == DocumentsContract.getDocumentId(b)
+            sameId || contentResolver.openFileDescriptor(a, "r")?.use { left ->
+              contentResolver.openFileDescriptor(b, "r")?.use { right ->
+                val x = Os.fstat(left.fileDescriptor)
+                val y = Os.fstat(right.fileDescriptor)
+                OsConstants.S_ISREG(x.st_mode) && OsConstants.S_ISREG(y.st_mode) &&
+                  x.st_ino != 0L && x.st_dev == y.st_dev && x.st_ino == y.st_ino
+              }
+            } == true
+          } catch (_: Exception) {
+            false
+          }
+          callWeb("__paperwrenSameDocument", JSONObject.quote(token) + "," + same)
+        }
+        true
+      } catch (_: Exception) {
         false
       }
     }

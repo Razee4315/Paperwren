@@ -38,7 +38,7 @@
 	display: grid;
 	flex: 1;
 	grid-template-columns: minmax(0, 400px);
-	grid-template-rows: minmax(200px, 460px) auto auto auto;
+	grid-template-rows: minmax(200px, 360px) auto auto auto;
 	align-content: center;
 	/* Taller than the screen: its top must stay in reach. */
 	align-content: safe center;
@@ -119,13 +119,14 @@
 	visibility: visible;
 }
 .title {
-	font-size: 28px;
+	font-size: 1.5rem;
 	font-weight: 800;
 	letter-spacing: -0.03em;
 	line-height: 1.15;
 	text-wrap: balance;
 }
 .body {
+	font-size: 1rem;
 	margin-top: 10px;
 	color: var(--text-2);
 	text-wrap: pretty;
@@ -145,13 +146,13 @@
 	align-items: center;
 	justify-content: center;
 	gap: 8px;
-	min-height: 52px;
+	min-height: 48px;
 	padding: 0 24px;
 	border-radius: var(--r-m);
 	background: var(--accent);
 	color: var(--on-accent);
 	font-weight: 800;
-	font-size: 16px;
+	font-size: 1rem;
 	transition: background-color var(--t-fast) var(--ease);
 }
 .next:active {
@@ -250,19 +251,13 @@
 	.top {
 		min-height: 44px;
 	}
-	.title {
-		font-size: 24px;
-	}
 	.body {
 		margin-top: 6px;
-		font-size: 14px;
+		font-size: 0.9375rem;
 	}
 	.words,
 	.actions {
 		padding-top: 14px;
-	}
-	.next {
-		min-height: 48px;
 	}
 	.promise {
 		padding-top: 4px;
@@ -330,7 +325,7 @@
 		grid-template-columns: minmax(0, 480px);
 	}
 	.title {
-		font-size: 34px;
+		font-size: 28px;
 	}
 	.body {
 		max-width: 420px;

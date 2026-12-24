@@ -1,11 +1,26 @@
-import { backend, managedRelPath, onDocumentKept } from "@/lib/backend";
+import {
+	backend,
+	keepBrowserFile,
+	managedRelPath,
+	onDocumentKept,
+	sameAndroidDocument,
+} from "@/lib/backend";
+import { isTauri } from "@/lib/env";
+import { pruneStoredFiles } from "@/lib/fileStore";
 import { isOpaqueName } from "@/lib/formats";
-import { openDocuments, openManagedPaths, watchOpen } from "@/lib/openFiles";
+import {
+	openBrowserKeys,
+	openDocuments,
+	openManagedPaths,
+	watchOpen,
+} from "@/lib/openFiles";
 import {
 	PICK_GRACE,
 	capOrigins,
 	cleanPosition,
 	idForReopen,
+	isTreeDocument,
+	mergeDocumentAliases,
 	migrateLegacyRecents,
 	normalizeGrants,
 	normalizeRecents,
@@ -182,9 +197,52 @@ onDocumentKept((uri) => {
 	pickedGrants.edit((all) => ({ ...all, [uri]: at }));
 });
 
-/** Housekeeping beyond the first run after starting is for a phone: it
- * stays alive for days, and its copies and access build up meanwhile. */
+/** Both Android and the web preview have private copies to clean up. */
 const onPhone = () => !!window.__paperwrenAndroid;
+
+/** A name and size only narrow the search. Android must confirm the two
+ * addresses point to the same local file before we merge them. */
+export async function pickedAlias(
+	file: Pick<RecentEntry, "reopen" | "name" | "size">,
+	entries: RecentEntry[],
+) {
+	if (file.reopen.kind !== "uri") return;
+	for (const picked of entries) {
+		if (
+			picked.reopen.kind !== "uri" ||
+			isTreeDocument(picked.reopen.uri) ||
+			picked.reopen.uri === file.reopen.uri ||
+			picked.unavailable ||
+			picked.name !== file.name ||
+			picked.size !== file.size
+		)
+			continue;
+		if (await sameAndroidDocument(file.reopen.uri, picked.reopen.uri))
+			return picked;
+	}
+}
+
+export async function documentAliases(entries: RecentEntry[]) {
+	const aliases = new Map<string, string>();
+	if (!window.__paperwrenAndroidExtras?.sameDocument) return aliases;
+	// Prefer the most recent independent grant. The picker itself can
+	// return a MediaStore address one time and a storage address the next.
+	const direct: RecentEntry[] = [];
+	const folders: RecentEntry[] = [];
+	for (const entry of entries) {
+		if (entry.reopen.kind !== "uri") continue;
+		if (isTreeDocument(entry.reopen.uri)) folders.push(entry);
+		else direct.push(entry);
+	}
+	direct.sort((a, b) => b.openedAt - a.openedAt);
+	const kept: RecentEntry[] = [];
+	for (const entry of [...direct, ...folders]) {
+		const picked = await pickedAlias(entry, kept);
+		if (picked) aliases.set(entry.id, picked.id);
+		else kept.push(entry);
+	}
+	return aliases;
+}
 
 function managedPaths(entries: RecentEntry[]): string[] {
 	return entries
@@ -378,11 +436,16 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 				// An open document keeps being readable this run: giving back
 				// access over restarts leaves the access of the pick.
 				const retained = [...now, ...[...held.current.keys()].flat()];
+				const ids = new Set(retained.map((e) => e.id));
+				if (
+					!isTauri &&
+					prev.some((e) => e.reopen.kind === "browser" && !ids.has(e.id))
+				)
+					schedule.current();
 				for (const uri of originsChanged(prev, retained).released)
 					backend.releaseDocument(uri);
 				// Pictures of entries that left, the limit's too; a renamed
 				// one's picture moves to its new id instead (rename).
-				const ids = new Set(retained.map((e) => e.id));
 				for (const e of prev)
 					if (!ids.has(e.id) && !renaming.current.has(e.id)) forgetThumb(e.id);
 			};
@@ -471,6 +534,21 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		}
 		state.busy = true;
 		try {
+			if (!isTauri) {
+				// Include changes already saved by another tab and any pending Undo.
+				const stored = await storedList();
+				const keep = new Set(openBrowserKeys());
+				for (const list of [
+					stored ?? [],
+					current.current,
+					...held.current.keys(),
+				]) {
+					for (const { reopen } of list) {
+						if (reopen.kind === "browser") keep.add(reopen.key);
+					}
+				}
+				await pruneStoredFiles(keep);
+			}
 			// What is open first: the cap evicts it last. Undo-held lists stay
 			// protected so Undo never restores a copy that was already pruned.
 			const evicted = await backend
@@ -501,6 +579,8 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 				});
 			}
 			await settleGrants().catch(() => {});
+		} catch {
+			// A failed read cannot tell us which files are safe to discard.
 		} finally {
 			state.busy = false;
 			if (state.again && alive.current) {
@@ -511,7 +591,7 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 	}, [commit, settleGrants]);
 	schedule.current = (delay = HOUSEKEEP_MS) => {
 		const state = housekeeper.current;
-		if (!stores.ready.get() || !onPhone()) return;
+		if (!stores.ready.get() || (isTauri && !onPhone())) return;
 		window.clearTimeout(state.timer);
 		state.timer = window.setTimeout(() => void housekeep(), delay);
 	};
@@ -560,6 +640,20 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			else window.clearTimeout(id);
 		};
 	}, [ready, housekeep]);
+
+	// Check once at startup and whenever the set of documents changes.
+	// Avoid a late reply replacing a newer open or undoing a removal.
+	useEffect(() => {
+		if (!ready || !window.__paperwrenAndroidExtras?.sameDocument) return;
+		let cancelled = false;
+		void documentAliases(entries).then((aliases) => {
+			if (!cancelled && aliases.size)
+				commit((prev) => mergeDocumentAliases(prev, aliases));
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [ready, entries, commit]);
 
 	// Name healing: entries saved with a fallback name ("PDF
 	// document.pdf", or an id from an older build) ask the Android
@@ -611,6 +705,13 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			// once it is closed.
 			schedule.current();
 			if (!keepRef.current) return;
+			if (
+				entry.reopen.kind === "browser" &&
+				!current.current.some(
+					(e) => e.reopen === entry.reopen && !e.unavailable,
+				)
+			)
+				keepBrowserFile(entry.reopen);
 			// Fixed now: the change may be made again onto the list as stored.
 			const at = Date.now();
 			const limit = limitRef.current;

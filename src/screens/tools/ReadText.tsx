@@ -41,6 +41,7 @@ import s from "./ReadText.module.css";
 import { LOOKING_DPI, READING_DPI, type ReadSource } from "./readSource";
 
 interface PageRead {
+	reversed?: boolean;
 	lines: ReadLine[];
 	/** The page had these words of its own: nothing was worked out. */
 	own: boolean;
@@ -54,6 +55,11 @@ const LAYOUT_SHARE = 0.3;
 /** Words lit one after another, and how long the last may wait. */
 const WORD_STEP_MS = 5;
 const WORDS_MAX_MS = 900;
+
+const confidentWords = (lines: ReadLine[]) =>
+	lines
+		.flatMap((line) => line.words)
+		.filter((word) => (word.sure ?? 0) >= DOUBTFUL).length;
 
 const wordCount = (reads: Record<number, PageRead>) =>
 	Object.values(reads).reduce(
@@ -170,16 +176,21 @@ export function ReadText({
 	useBackClose("read-text", true, close);
 	useModalFocus(screen, close);
 
-	// What was read before: a page is only ever read once.
+	// Keep pages with words. Older versions also saved empty reads.
 	useEffect(() => {
 		if (!docKey) return;
 		let live = true;
 		loadRead(docKey)
 			.then((kept) => {
 				if (!live || !kept || started.current) return;
+				// A previous read may have used the original, uncorrected image.
+				const rotation = source.rotation ?? 0;
+				const reversed = !!source.reversed && kept.rotation === rotation - 180;
+				if (!reversed && rotation !== (kept.rotation ?? 0)) return;
 				const pages: Record<number, PageRead> = {};
 				for (const [page, lines] of Object.entries(kept.pages))
-					pages[Number(page)] = { lines, own: false };
+					if (lines.length)
+						pages[Number(page)] = { lines, own: false, reversed };
 				if (!Object.keys(pages).length) return;
 				setLang(kept.language);
 				readIn.current = kept.language;
@@ -190,7 +201,7 @@ export function ReadText({
 		return () => {
 			live = false;
 		};
-	}, [docKey]);
+	}, [docKey, source]);
 
 	const showPicture = (page: number, bytes: Uint8Array, ratio: number) => {
 		const url = URL.createObjectURL(
@@ -234,16 +245,17 @@ export function ReadText({
 				: Array.from({ length: source.pages }, (_, i) => i),
 		[scope, start, source.pages],
 	);
-	const missing = pagesWanted.filter((page) => !reads[page]);
+	const missing = pagesWanted.filter((page) => !reads[page]?.lines.length);
 
 	const keep = (next: Record<number, PageRead>, language: Language) => {
 		if (!docKey) return;
 		const pages: Record<string, ReadLine[]> = {};
 		for (const [page, read] of Object.entries(next))
-			if (!read.own) pages[page] = read.lines;
+			if (!read.own && read.lines.length) pages[page] = read.lines;
+		const rotation = (source.rotation ?? 0) - (next[0]?.reversed ? 180 : 0);
 		void saveRead(
 			docKey,
-			Object.keys(pages).length ? { language, pages } : null,
+			Object.keys(pages).length ? { language, pages, rotation } : null,
 		).catch(() => {});
 	};
 
@@ -263,7 +275,9 @@ export function ReadText({
 			readIn.current = lang;
 			dirty = true;
 		}
-		const todo = pagesWanted.filter((page) => !readsRef.current[page]);
+		const todo = pagesWanted.filter(
+			(page) => !readsRef.current[page]?.lines.length,
+		);
 		if (!todo.length) {
 			if (dirty) keep(readsRef.current, lang);
 			runningRef.current = false;
@@ -295,14 +309,28 @@ export function ReadText({
 					if (!alive.current || reader.current !== job) return;
 					showPicture(page, bytes, width / height);
 					setLoading(true);
-					const table = await job.read(bytes, (now) => {
+					const progress = (now: number, pass = 0) => {
 						if (!alive.current || reader.current !== job) return;
 						setLoading(false);
-						setShare(Math.max(0, (now - LAYOUT_SHARE) / (1 - LAYOUT_SHARE)));
-					});
+						const words = Math.max(
+							0,
+							(now - LAYOUT_SHARE) / (1 - LAYOUT_SHARE),
+						);
+						setShare(source.reversed ? (pass + words) / 2 : words);
+					};
+					const table = await job.read(bytes, progress);
 					if (!alive.current || reader.current !== job) return;
 					setLoading(false);
 					read = { lines: linesOfTable(table, width, height), own: false };
+					if (source.reversed) {
+						const bytes = new Uint8Array(await source.reversed.arrayBuffer());
+						if (!alive.current || reader.current !== job) return;
+						const other = await job.read(bytes, (now) => progress(now, 1));
+						if (!alive.current || reader.current !== job) return;
+						const flipped = linesOfTable(other, width, height);
+						if (confidentWords(flipped) > confidentWords(read.lines))
+							read = { lines: flipped, own: false, reversed: true };
+					}
 				}
 				const next = { ...readsRef.current, [page]: read };
 				readsRef.current = next;
@@ -481,7 +509,7 @@ export function ReadText({
 	const total = pagesWanted.length;
 	const doneCount = total - missing.length;
 	const overall = total ? (doneCount + share) / total : 0;
-	const sweep = working === shown && !onShown;
+	const sweep = working === shown && !onShown?.lines.length;
 
 	const status =
 		phase === "reading"
@@ -551,7 +579,16 @@ export function ReadText({
 								data-sweep={sweep || undefined}
 								data-finding={(sweep && share === 0) || undefined}
 							>
-								<img src={picture.url} alt="" draggable={false} />
+								<img
+									src={picture.url}
+									alt=""
+									draggable={false}
+									style={
+										onShown?.reversed
+											? { transform: "rotate(180deg)" }
+											: undefined
+									}
+								/>
 								{sweep && (
 									<>
 										<div
@@ -612,7 +649,7 @@ export function ReadText({
 											? t("Page {n}, read", { n: page + 1 })
 											: t("Page {n}", { n: page + 1 })
 									}
-									data-done={reads[page] ? "" : undefined}
+									data-done={reads[page]?.lines.length ? "" : undefined}
 									data-now={working === page ? "" : undefined}
 									disabled={working !== null}
 									onClick={() => setShown(page)}
@@ -620,7 +657,7 @@ export function ReadText({
 									{/* The number stays, so a read page can still be found;
 									 * the fill and a small tick say it is read. */}
 									{page + 1}
-									{reads[page] && (
+									{!!reads[page]?.lines.length && (
 										<span className={s.chipDone} aria-hidden="true">
 											<Check size={9} strokeWidth={3.5} />
 										</span>
@@ -885,11 +922,11 @@ export function ReadText({
 					</>
 				)}
 			</Dialog>
-			{phase === "done" && !words && missing.length > 0 && (
+			{phase === "done" && !words && (
 				<footer className={s.actions}>
 					<Button onClick={run} data-testid="read-more">
 						<Play size={16} />
-						{tn(missing.length, "Read {n} more page", "Read {n} more pages")}
+						{t("Try again")}
 					</Button>
 				</footer>
 			)}

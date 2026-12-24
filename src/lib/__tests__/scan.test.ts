@@ -15,6 +15,7 @@ import {
 	quadGap,
 	rectToQuad,
 } from "../scan/geometry";
+import { choosePage } from "../scan/pageEdges";
 import {
 	type Pixels,
 	allLooks,
@@ -107,6 +108,60 @@ describe("scan geometry", () => {
 			expect(p.x).toBeCloseTo(tilted[i].x, 6);
 			expect(p.y).toBeCloseTo(tilted[i].y, 6);
 		});
+	});
+});
+
+describe("scan edges", () => {
+	it("finds a small page on a pale desk", () => {
+		const photo = picture(600, 400, (x, y) =>
+			x >= 216 && x < 384 && y >= 144 && y < 256
+				? [210, 210, 210]
+				: [196, 196, 196],
+		);
+		const page = fullQuad(600, 400, 0.36);
+		const result = choosePage(photo, page, null);
+		expect(result.found).toBe(true);
+		expect(quadGap(result.quad, page)).toBeLessThan(3);
+	});
+
+	it("fits tilted sides even when the model prefers an inner box", () => {
+		const photo = picture(200, 250, (x, y) => {
+			const inside = tilted.every((p, i) => {
+				const n = tilted[(i + 1) % 4];
+				return (n.x - p.x) * (y - p.y) >= (n.y - p.y) * (x - p.x);
+			});
+			const ink = y % 25 < 3 && x > 55 && x < 130;
+			const grey = inside && !ink ? 220 - y / 4 : 40;
+			return [grey, grey, grey];
+		});
+		const guess = tilted.map((p, i) => ({
+			x: p.x + (i % 2 ? 4 : -4),
+			y: p.y + (i < 2 ? 4 : -4),
+		})) as Quad;
+		const result = choosePage(photo, fullQuad(200, 250, 0.265), guess);
+		expect(result.by).toBe("edges");
+		expect(quadGap(result.quad, tilted)).toBeLessThan(3);
+	});
+
+	it("recovers a corner pulled in by the lines of a notepad", () => {
+		const photo = picture(400, 480, (x, y) => {
+			const paper = x >= 40 && x < 360 && y >= 48 && y < 432;
+			const grey = paper ? (y % 20 === 0 ? 160 : 235) : 145;
+			return [grey, grey, grey];
+		});
+		const page = fullQuad(400, 480, 0.1);
+		const guess = fullQuad(400, 480, 0.1);
+		guess[3].x += 85;
+		const result = choosePage(photo, guess, null);
+		expect(result.found).toBe(true);
+		expect(quadGap(result.quad, page)).toBeLessThan(3);
+	});
+
+	it("preserves the whole image when neither proposal has support", () => {
+		const blank = picture(200, 250, () => [220, 220, 220]);
+		const result = choosePage(blank, tilted, fullQuad(200, 250, 0.4));
+		expect(result.found).toBe(false);
+		expect(result.quad).toEqual(fullQuad(200, 250));
 	});
 });
 

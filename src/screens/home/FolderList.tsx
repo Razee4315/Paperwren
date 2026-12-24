@@ -153,19 +153,27 @@ export function FolderList({
 		}
 		return map;
 	}, [files, lang]);
-	const counts = useMemo(
-		() => countKinds(files.map((f) => kindOf(formatFromName(f.name)))),
-		[files],
-	);
 	const tree = useMemo(() => folderTree(files, (f) => f.folder), [files]);
 	// A folder looked through again may no longer hold documents there.
 	const node: FolderNode<FolderFile> = folderAt(tree, path) ?? tree;
+	const browsing = view === "folders" && tree.folders.length > 0;
+	const deeper = browsing && node.path !== "";
+	// Counts, type filters and search all refer to the visible breadcrumb.
+	const scope = useMemo(() => {
+		if (!deeper) return files;
+		const prefix = `${node.path}/`;
+		return files.filter((file) => {
+			const parent = file.folder.replaceAll("\\", "/");
+			return parent === node.path || parent.startsWith(prefix);
+		});
+	}, [deeper, files, node.path]);
+	const counts = useMemo(
+		() => countKinds(scope.map((f) => kindOf(formatFromName(f.name)))),
+		[scope],
+	);
 	const shown = filterInForce(filter, counts);
 	const q = query.trim().toLowerCase();
-	// Going into folders, unless a search or a type looks through them all.
-	const browsing =
-		view === "folders" && !q && shown === "all" && tree.folders.length > 0;
-	const deeper = browsing && node.path !== "";
+	const grouped = browsing && !q && shown === "all";
 	const up = () => goTo(node.path.split("/").slice(0, -1).join("/"));
 	// Back goes up a folder before it leaves the list: only while the list
 	// is on show, not under a document opened from it.
@@ -199,13 +207,13 @@ export function FolderList({
 			</div>
 		);
 
-	const visible = files.filter(
+	const visible = scope.filter(
 		(f) =>
 			(shown === "all" || kindOf(formatFromName(f.name)) === shown) &&
 			(!q || f.name.toLowerCase().includes(q)),
 	);
 	// In a folder: its own folders first, then its documents.
-	const rows: Array<FolderNode<FolderFile> | FolderFile> = browsing
+	const rows: Array<FolderNode<FolderFile> | FolderFile> = grouped
 		? [...node.folders, ...node.files]
 		: visible;
 
@@ -214,8 +222,10 @@ export function FolderList({
 			<SearchField
 				value={query}
 				onChange={setQuery}
-				placeholder={t("Search {name}", { name: folder.name })}
-				label={t("Search {name}", { name: folder.name })}
+				placeholder={t("Search {name}", {
+					name: deeper ? node.name : folder.name,
+				})}
+				label={t("Search {name}", { name: deeper ? node.name : folder.name })}
 				testId="folder-search"
 			/>
 			{files.length > 0 && (
@@ -320,7 +330,7 @@ export function FolderList({
 									data-testid="folder-subfolder"
 								>
 									<span className={s.folderIcon} aria-hidden="true">
-										<FolderIcon size={isDesktop ? 30 : 40} strokeWidth={1.5} />
+										<FolderIcon size={isDesktop ? 30 : 34} strokeWidth={1.5} />
 									</span>
 									<span className={s.rowText}>
 										<span className={s.name}>{row.name}</span>
@@ -356,13 +366,13 @@ export function FolderList({
 								>
 									<FileBadge
 										format={formatFromName(row.name)}
-										size={isDesktop ? 34 : 46}
+										size={isDesktop ? 34 : 40}
 									/>
 									<span className={s.rowText}>
 										<span className={s.name}>{row.name}</span>
 										<span className={s.meta}>
 											{[
-												browsing ? "" : row.folder,
+												grouped ? "" : row.folder,
 												row.size > 0 ? formatBytes(row.size) : "",
 												formattedDates.get(row.request.id) ?? "",
 											]

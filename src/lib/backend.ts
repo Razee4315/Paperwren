@@ -7,7 +7,12 @@
 
 import { isTauri } from "./env";
 import { OpenError, classifyError } from "./errors";
-import { storedFileClear, storedFileGet, storedFilePut } from "./fileStore";
+import {
+	storedFileClear,
+	storedFileGet,
+	storedFilePut,
+	storedFileStats,
+} from "./fileStore";
 import {
 	type FileFormat,
 	MAX_WHOLE_READ_BYTES,
@@ -255,6 +260,8 @@ declare global {
 			 * window.__paperwrenInsets. Added after 1.4.1. */
 			insets?(): string;
 			pickFolder(token: string): boolean;
+			takePhoto?(token: string): boolean;
+			releasePhoto?(token: string): void;
 			/** Read `text` aloud with the system's text-to-speech, in an
 			 * on-device voice for `lang`; the outcome comes back through
 			 * window.__paperwrenSpoken(token, ...). False when there is no
@@ -303,6 +310,7 @@ declare global {
 			/** Keep access to a picked document over restarts (reading, and
 			 * writing where the provider allows it). Added after 1.8.0. */
 			keepDocument?(uri: string): boolean;
+			sameDocument?(first: string, second: string, token: string): boolean;
 			/** The provider says the document can be renamed and the app may
 			 * write to it. Added after 1.8.0. */
 			canRenameDocument?(uri: string): boolean;
@@ -326,6 +334,8 @@ declare global {
 		__paperwrenSaved?: (token: string, result: unknown) => void;
 		__paperwrenRenamed?: (token: string, result: unknown) => void;
 		__paperwrenPicked?: (token: string, result: unknown) => void;
+		__paperwrenPhoto?: (token: string, result: unknown) => void;
+		__paperwrenSameDocument?: (token: string, result: unknown) => void;
 		__paperwrenFolder?: (
 			token: string,
 			folder: { uri: string; name: string } | null,
@@ -392,7 +402,8 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 
 // ---------- Browser (dev server, tests) ----------
 
-const liveFiles = new Map<string, File>();
+// Let picked files go with the last tool, folder or recent that uses them.
+const liveFiles = new WeakMap<Reopen, File>();
 const browserFolders = new Map<string, File[]>();
 
 /** Several files from the browser's own picker. */
@@ -496,9 +507,16 @@ function saveCopy(file: File) {
 
 function adoptBrowserFile(file: File): OpenRequest {
 	const key = `${file.name}:${file.size}:${file.lastModified}`;
-	liveFiles.set(key, file);
-	storedFilePut(key, file).catch(() => {});
-	return request(file.name, true, file.size, { kind: "browser", key });
+	const reopen: Reopen = { kind: "browser", key };
+	liveFiles.set(reopen, file);
+	return request(file.name, true, file.size, reopen);
+}
+
+/** Only a successfully opened recent needs to survive a page reload.
+ * Folder listings, tools and failed reads need no persistent copy. */
+export function keepBrowserFile(reopen: Extract<Reopen, { kind: "browser" }>) {
+	const file = liveFiles.get(reopen);
+	if (file) void storedFilePut(reopen.key, file).catch(() => {});
 }
 
 const browserBackend: Backend = {
@@ -693,7 +711,7 @@ const browserBackend: Backend = {
 		}
 		if (reopen.kind !== "browser") throw new OpenError("not_found");
 		const blob =
-			liveFiles.get(reopen.key) ??
+			liveFiles.get(reopen) ??
 			(await storedFileGet(reopen.key).catch(() => null));
 		if (!blob) throw new OpenError("not_found");
 		if (blob.size > MAX_WHOLE_READ_BYTES)
@@ -714,12 +732,9 @@ const browserBackend: Backend = {
 			localStorage.removeItem(`paperwren.${key}`);
 		else localStorage.setItem(`paperwren.${key}`, JSON.stringify(value));
 	},
-	async importsStats() {
-		return { bytes: 0, files: 0 };
-	},
+	importsStats: () => storedFileStats(),
 	async importsClear() {
-		liveFiles.clear();
-		await storedFileClear().catch(() => {});
+		await storedFileClear();
 	},
 	async importsRemove() {},
 	async importsPrune() {
@@ -850,6 +865,8 @@ const androidWaiters = new Map<string, (value: unknown) => void>();
 let androidToken = 0;
 function androidCallWithToken<T>(
 	callback:
+		| "__paperwrenSameDocument"
+		| "__paperwrenPhoto"
 		| "__paperwrenFolder"
 		| "__paperwrenFolderList"
 		| "__paperwrenSaved"
@@ -889,6 +906,48 @@ function androidCall<T>(
 ): Promise<T | null> {
 	const token = `${callback}-${++androidToken}`;
 	return androidCallWithToken(callback, token, () => start(token));
+}
+
+export async function sameAndroidDocument(first: string, second: string) {
+	const extras = window.__paperwrenAndroidExtras;
+	if (!extras?.sameDocument) return false;
+	const token = `same-${++androidToken}`;
+	// A slow provider must not block opening from the folder.
+	const timeout = window.setTimeout(() => {
+		androidWaiters.get(token)?.(false);
+		androidWaiters.delete(token);
+	}, 1000);
+	try {
+		return (
+			(await androidCallWithToken<boolean>(
+				"__paperwrenSameDocument",
+				token,
+				() => extras.sameDocument?.(first, second, token) ?? false,
+			)) === true
+		);
+	} finally {
+		window.clearTimeout(timeout);
+	}
+}
+
+/** One camera result. The file belongs to the scanner only until its
+ * bytes are in the queue. Cancellation keeps earlier pages. */
+export async function takeScanPhoto(): Promise<Blob | null> {
+	const extras = window.__paperwrenAndroidExtras;
+	const token = `photo-${++androidToken}`;
+	try {
+		const uri = await androidCallWithToken<string>(
+			"__paperwrenPhoto",
+			token,
+			() => extras?.takePhoto?.(token) ?? false,
+		);
+		if (uri === "") return null;
+		if (!uri?.startsWith("content://")) throw new OpenError("unreadable");
+		const bytes = await (await loadFs()).readFile(uri);
+		return new Blob([bytes as BlobPart], { type: "image/jpeg" });
+	} finally {
+		extras?.releasePhoto?.(token);
+	}
 }
 
 // ---------- Android documents picked with "Open file" ----------

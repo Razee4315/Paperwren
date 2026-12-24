@@ -1,5 +1,6 @@
 import {
 	type FileRef,
+	type Folder,
 	backend,
 	formatBytes,
 	requestForBytes,
@@ -24,7 +25,7 @@ import {
 } from "@/screens/files/FileActions";
 import type { Findable, ToolId } from "@/screens/tools/toolList";
 import { MAX_FOLDERS, useFolders } from "@/state/folders";
-import { useRecents } from "@/state/recents";
+import { pickedAlias, useRecents } from "@/state/recents";
 import {
 	EmptyScene,
 	FileBadge,
@@ -187,7 +188,7 @@ const RowPicture = memo(function RowPicture({ entry }: { entry: RecentEntry }) {
 			{url ? (
 				<img src={url} alt="" draggable={false} />
 			) : (
-				<FileBadge format={entry.format} size={isDesktop ? 34 : 46} />
+				<FileBadge format={entry.format} size={isDesktop ? 34 : 40} />
 			)}
 		</span>
 	);
@@ -355,6 +356,21 @@ export function Home({
 		if (hasFolders) void loadFolderList().catch(() => {});
 	}, [hasFolders]);
 	const [place, setPlace] = useState<string | null>(null);
+	const [foldersOpen, setFoldersOpen] = useState(false);
+	const scroll = useRef<HTMLElement>(null);
+	const showPlace = (id: string | null) => {
+		setFoldersOpen(false);
+		setPlace(id);
+		scroll.current?.scrollTo(0, 0);
+	};
+	const forget = (folder: Folder) => {
+		removeFolder(folder.id);
+		if (place === folder.id) showPlace(null);
+		if (folders.length === 1) setFoldersOpen(false);
+		toast(
+			t("Removed “{name}”. Its files are untouched.", { name: folder.name }),
+		);
+	};
 	const activeFolder = folders.find((f) => f.id === place) ?? null;
 	const canBrowse = backend.canBrowseFolders();
 	const alive = useRef(true);
@@ -365,6 +381,19 @@ export function Home({
 		};
 	}, []);
 	const browsingRef = useRef(false);
+	const openingFolderFile = useRef(false);
+	const openFolderFile = async (request: OpenRequest) => {
+		if (openingFolderFile.current) return;
+		openingFolderFile.current = true;
+		try {
+			const picked = await pickedAlias(request, entries);
+			if (!alive.current) return;
+			if (picked) onOpenRecent(picked);
+			else onOpenRequest(request);
+		} finally {
+			openingFolderFile.current = false;
+		}
+	};
 	const [browsingFolder, setBrowsingFolder] = useState(false);
 	const browse = () => {
 		if (browsingRef.current) return;
@@ -380,7 +409,7 @@ export function Home({
 		setBrowsingFolder(true);
 		addFolder()
 			.then((folder) => {
-				if (alive.current && folder) setPlace(folder.id);
+				if (alive.current && folder) showPlace(folder.id);
 			})
 			.catch(() => {
 				if (alive.current)
@@ -547,7 +576,7 @@ export function Home({
 			{/* Where the app draws the window's frame, this bar moves the window. */}
 			<header className={s.bar} data-tauri-drag-region="deep">
 				<span className={s.logo}>
-					<Wren size={isDesktop ? 24 : 30} />
+					<Wren size={isDesktop ? 24 : 26} />
 				</span>
 				<div className={s.brandCol}>
 					<span className={s.greeting}>{greeting()}</span>
@@ -575,13 +604,13 @@ export function Home({
 				</IconButton>
 			</header>
 
-			<main className={s.scroll}>
+			<main className={s.scroll} ref={scroll}>
 				<div
 					className={s.column}
 					data-sides={!activeFolder || undefined}
 					data-alone={(seeking && !found.length) || undefined}
 				>
-					{canBrowse && hasFolders && (
+					{hasFolders && (
 						<div
 							className={s.places}
 							role="toolbar"
@@ -589,37 +618,50 @@ export function Home({
 						>
 							<button
 								type="button"
-								className={s.place}
-								aria-pressed={!activeFolder}
-								onClick={() => setPlace(null)}
-								data-testid="place-recent"
+								className={`${s.place} ${s.showFolders}`}
+								onClick={() => setFoldersOpen(true)}
+								aria-haspopup="dialog"
+								aria-expanded={foldersOpen}
+								data-testid="show-folders"
 							>
-								{t("Recent")}
+								<FolderIcon size={16} />
+								{t("Show folders")}
 							</button>
-							{folders.map((f) => (
+							<div className={s.placeTabs}>
 								<button
 									type="button"
-									key={f.id}
 									className={s.place}
-									aria-pressed={activeFolder?.id === f.id}
-									onClick={() => setPlace(f.id)}
-									data-testid="place-folder"
+									aria-pressed={!activeFolder}
+									onClick={() => showPlace(null)}
+									data-testid="place-recent"
 								>
-									<FolderIcon size={16} />
-									{f.name}
+									{t("Recent")}
 								</button>
-							))}
-							<button
-								type="button"
-								className={`${s.place} ${s.addPlace}`}
-								onClick={browse}
-								disabled={browsingFolder}
-								aria-busy={browsingFolder || undefined}
-								data-testid="add-folder"
-							>
-								<FolderPlus size={16} />
-								{t("Add folder")}
-							</button>
+								{folders.map((f) => (
+									<button
+										type="button"
+										key={f.id}
+										className={s.place}
+										aria-pressed={activeFolder?.id === f.id}
+										onClick={() => showPlace(f.id)}
+										data-testid="place-folder"
+									>
+										<FolderIcon size={16} />
+										{f.name}
+									</button>
+								))}
+								<button
+									type="button"
+									className={`${s.place} ${s.addPlace}`}
+									onClick={browse}
+									disabled={!canBrowse || browsingFolder}
+									aria-busy={browsingFolder || undefined}
+									data-testid="add-folder"
+								>
+									<FolderPlus size={16} />
+									{t("Add folder")}
+								</button>
+							</div>
 						</div>
 					)}
 					{!activeFolder && hasAny && (
@@ -709,16 +751,8 @@ export function Home({
 							<FolderList
 								key={activeFolder.id}
 								folder={activeFolder}
-								onOpen={onOpenRequest}
-								onRemove={() => {
-									removeFolder(activeFolder.id);
-									setPlace(null);
-									toast(
-										t("Removed “{name}”. Its files are untouched.", {
-											name: activeFolder.name,
-										}),
-									);
-								}}
+								onOpen={openFolderFile}
+								onRemove={() => forget(activeFolder)}
 							/>
 						</Suspense>
 					)}
@@ -870,6 +904,46 @@ export function Home({
 				<div className={s.dock}>{openButton(s.openWide, 22)}</div>
 			)}
 
+			<Sheet
+				open={foldersOpen && hasFolders}
+				wide
+				title={t("Show folders")}
+				onClose={() => setFoldersOpen(false)}
+				testId="folder-manager"
+			>
+				{folders.map((folder) => (
+					<SheetItem
+						key={folder.id}
+						icon={<FolderIcon size={18} />}
+						checked={place === folder.id}
+						onClick={() => showPlace(folder.id)}
+						testId="browse-saved-folder"
+						extra={
+							<button
+								type="button"
+								className={s.removeFolder}
+								onClick={() => forget(folder)}
+								aria-label={`${t("Remove folder")} ${isolate(folder.name)}`}
+								data-testid="remove-saved-folder"
+							>
+								{t("Remove folder")}
+							</button>
+						}
+					>
+						<bdi className={s.folderName}>{folder.name}</bdi>
+					</SheetItem>
+				))}
+				<SheetItem
+					icon={<FolderPlus size={18} />}
+					disabled={!canBrowse || browsingFolder}
+					onClick={() => {
+						setFoldersOpen(false);
+						browse();
+					}}
+				>
+					{t("Add folder")}
+				</SheetItem>
+			</Sheet>
 			<Sheet
 				open={sortOpen}
 				title={t("Sort by")}
