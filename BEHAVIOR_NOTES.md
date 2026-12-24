@@ -1456,6 +1456,7 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **A TIFF on a slide or in a Word file, before:** a broken picture. **Now:** its first page is drawn.
 - **A picture put into a placeholder, before:** left out, because its place is in the layout and not on the slide. **Now:** it is where the layout puts it, in the frame the layout gives it.
 - **A background picture that comes from the theme, before:** white. **Now:** the picture.
+- **LibreOffice files (.odt, .odp), before:** a drawing saved as SVG, EMF or WMF was left out, though LibreOffice saves a PNG of it beside it. **Now:** the SVG is shown, or that PNG.
 - A WMF, or an EMF that is a real drawing, still shows a box that says "Image".
 - **Visible change:** yes.
 - **Checked by** unit tests, and by browser tests in CI (headless Chromium). It is not confirmed that these are the pictures the report lost: its file was not attached.

@@ -28,15 +28,16 @@ import type {
 } from "../pptx/parse";
 import { kids } from "../pptx/xml";
 import { guardedUnzip } from "../safeZip";
+import { sniffImageType } from "../sniff";
 import { listMarker } from "./doc";
-import {
-	type RichBlock,
-	type RichCell,
-	type RichDoc,
-	type RichMedia,
-	type RichPara,
-	type RichRun,
-	sniffImage,
+import { emfPicture } from "./emf";
+import type {
+	RichBlock,
+	RichCell,
+	RichDoc,
+	RichMedia,
+	RichPara,
+	RichRun,
 } from "./model";
 import type { RawDeck } from "./ppt";
 
@@ -98,7 +99,8 @@ function open(bytes: Uint8Array): Package {
 			f.name === "content.xml" ||
 			f.name === "styles.xml" ||
 			f.name === "META-INF/manifest.xml" ||
-			/\.(png|jpe?g|gif|bmp|webp)$/i.test(f.name),
+			(f.name.startsWith("Pictures/") && !/\.(wmf|svm)$/i.test(f.name)) ||
+			/\.(png|jpe?g|gif|bmp|webp|svg|emf)$/i.test(f.name),
 	});
 	const parse = (name: string): Document | null => {
 		const raw = files[name];
@@ -346,6 +348,25 @@ function altOf(frame: Element): string | undefined {
 	return undefined;
 }
 
+/** A picture as a webview can draw it: the bitmap in an EMF taken out,
+ * null for what it cannot draw. */
+function drawable(data: Uint8Array | null | undefined): RichMedia | null {
+	if (!data) return null;
+	const emf = emfPicture(data);
+	if (emf) return emf;
+	const type = sniffImageType(data);
+	return type && type !== "image/tiff" && type !== "image/heic"
+		? { bytes: data, type }
+		: null;
+}
+
+/** Where a frame's pictures are, best first: LibreOffice saves a drawing
+ * (SVG, EMF, WMF) and after it a PNG for apps that cannot draw it. */
+const pictureLinks = (frame: Element): string[] =>
+	kids(frame, "image")
+		.map((img) => img.getAttribute("xlink:href") ?? "")
+		.filter(Boolean);
+
 export function parseOdt(bytes: Uint8Array): RichDoc {
 	const pkg = open(bytes);
 	const styles = scopes(pkg).content;
@@ -353,17 +374,18 @@ export function parseOdt(bytes: Uint8Array): RichDoc {
 	const mediaOf = new Map<string, number>();
 
 	const image = (frame: Element): RichRun["image"] | undefined => {
-		const img = kids(frame, "image")[0];
-		const href = img?.getAttribute("xlink:href") ?? "";
-		const data = pkg.file(href.replace(/^\.\//, ""));
-		if (!data) return undefined;
-		const type = sniffImage(data);
-		if (!type) return undefined;
-		let index = mediaOf.get(href);
-		if (index === undefined) {
-			index = media.push({ bytes: data, type }) - 1;
-			mediaOf.set(href, index);
+		let index: number | undefined;
+		for (const href of pictureLinks(frame)) {
+			index = mediaOf.get(href);
+			if (index === undefined) {
+				const shown = drawable(pkg.file(href.replace(/^\.\//, "")));
+				if (!shown) continue;
+				index = media.push(shown) - 1;
+				mediaOf.set(href, index);
+			}
+			break;
 		}
+		if (index === undefined) return undefined;
 		return {
 			media: index,
 			width: Math.round(length(frame.getAttribute("svg:width")) ?? 0),
@@ -718,9 +740,8 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 		const known = mediaOf.get(href);
 		if (known !== undefined) return known;
 		const data = pkg.file(href.replace(/^\.\//, ""));
-		const type = data ? sniffImage(data) : null;
-		const ref =
-			data && type ? `media:${media.push({ bytes: data, type }) - 1}` : null;
+		const shown = drawable(data);
+		const ref = shown ? `media:${media.push(shown) - 1}` : null;
 		mediaOf.set(href, ref);
 		return ref;
 	};
@@ -1146,7 +1167,10 @@ export function parseOdp(bytes: Uint8Array): RawDeck {
 					out.push({
 						kind: "image",
 						...box,
-						src: picture(img.getAttribute("xlink:href")),
+						src: pictureLinks(el).reduce<string | null>(
+							(found, href) => found ?? picture(href),
+							null,
+						),
 						alt: altOf(el),
 					});
 				} else if (kids(el, "object")[0] || kids(el, "object-ole")[0]) {
