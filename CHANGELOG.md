@@ -1,5 +1,15 @@
 # What's new
 
+## 1.14.0
+
+- The scanner keeps taking photos until you tap Done, then shows all the pages. Cancelling a shot keeps the pages you have.
+- The scanner fits its corners to the edges of the page. When it is not sure, it keeps the whole photo and says Check the edges.
+- Read text reads sideways and tilted pictures, and small ones better. When it finds no words, Try again is there, and you can change the language without choosing the picture again.
+- Home is more compact. Saved folders are easier to reach, and Remove folder forgets one without touching its files.
+- Pictures to PDF asks before it throws away pages you have not saved.
+- Android: a document opened from two places shows once in Recent files, with its pin and the place you were reading.
+- In a browser, looking through a folder no longer stores copies of its files. Only files you open are kept for Recent files.
+
 ## 1.13.0
 
 - Signing takes 3 taps from an open PDF to a saved copy, down from 7. The PDF bar has a button for it, and the signature goes onto the page at once.
