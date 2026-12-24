@@ -1,6 +1,6 @@
 name: Test builds
 
-# Check whether the full suite can run in isolated VM contexts.
+# Compare environments with the same tests.
 on:
   workflow_dispatch:
 
@@ -26,5 +26,5 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Compare isolated VM workers
-        run: npm test -- --pool=vmThreads
+      - name: Find suites that need a browser environment
+        run: npm test -- --environment=node
