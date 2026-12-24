@@ -12,7 +12,7 @@ export default defineConfig({
 		},
 	},
 	test: {
-		// DOM tests opt in with // @vitest-environment jsdom.
+		// Only suites that need browser APIs opt in to jsdom.
 		environment: "node",
 		include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
 		globals: true,

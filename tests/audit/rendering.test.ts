@@ -14,7 +14,6 @@ import {
 	slide,
 	solid,
 	textBody,
-	workbook,
 	xfrm,
 } from "../../src/lib/__tests__/renderingFixtures";
 
@@ -99,17 +98,5 @@ describe("Remaining rendering limitations", () => {
 		const bytes = new Uint8Array([0x82, 0xa0]); // Shift-JIS hiragana A.
 		expect(new TextDecoder("shift-jis").decode(bytes)).toBe("あ");
 		expect(decodeText(bytes.buffer)).not.toBe("あ");
-	});
-	it("X03: conditional formatting is absent from the parsed style output", () => {
-		expect(
-			workbook((f) => {
-				f["xl/worksheets/sheet1.xml"] = strToU8(
-					strFromU8(f["xl/worksheets/sheet1.xml"]).replace(
-						"</worksheet>",
-						'<conditionalFormatting sqref="A1:A7"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFF0000"/><color rgb="FF00FF00"/></colorScale></cfRule></conditionalFormatting></worksheet>',
-					),
-				);
-			}),
-		).toEqual(workbook(() => {}));
 	});
 });

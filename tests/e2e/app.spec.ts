@@ -387,6 +387,8 @@ test("the welcome ends in a first file, and its words never wait on an animation
 		"aria-selected",
 		"true",
 	);
+	// Navigation arms browser Back in an effect after the step has rendered.
+	await page.waitForFunction(() => window.history.state?.paperwren);
 	await page.goBack();
 	await expect(welcome.getByRole("tab").nth(1)).toHaveAttribute(
 		"aria-selected",
