@@ -59,6 +59,13 @@ export function openManagedPaths(): string[] {
 	return [...paths];
 }
 
+/** Browser tabs or tools still reading an entry removed from Recent. */
+export function openBrowserKeys(): string[] {
+	return [...holding.values()]
+		.flat()
+		.flatMap((reopen) => (reopen.kind === "browser" ? [reopen.key] : []));
+}
+
 /** The Android documents open now: ones opened where they are, and the
  * originals of open copies. */
 export function openDocuments(): string[] {

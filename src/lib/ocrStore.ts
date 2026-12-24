@@ -9,6 +9,8 @@ import type { ReadLine } from "./ocr";
 
 export interface KeptRead {
 	language: Language;
+	/** Image rotation in degrees, so saved word boxes match the preview. */
+	rotation?: number;
 	/** The lines of each page read, by its index. */
 	pages: Record<string, ReadLine[]>;
 }
@@ -37,7 +39,11 @@ export function validRead(raw: unknown): KeptRead | null {
 		if (/^\d+$/.test(page) && Array.isArray(lines) && lines.every(isLine))
 			pages[page] = lines;
 	}
-	return { language: read.language as Language, pages };
+	return {
+		language: read.language as Language,
+		pages,
+		rotation: Number.isFinite(read.rotation) ? read.rotation : undefined,
+	};
 }
 
 const LIST_KEY = "reads_v1";

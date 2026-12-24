@@ -215,6 +215,130 @@ test("a picture with the wrong extension is still a picture", async ({
 
 // ---------- folders ----------
 
+async function storedCopies(page: Page) {
+	return page.evaluate(async () => {
+		if (
+			!(await indexedDB.databases()).some((db) => db.name === "paperwren-files")
+		)
+			return { files: 0, bytes: 0 };
+		return new Promise<{ files: number; bytes: number }>((resolve, reject) => {
+			const open = indexedDB.open("paperwren-files");
+			open.onerror = () => reject(open.error);
+			open.onsuccess = () => {
+				const db = open.result;
+				const files = db.transaction("files").objectStore("files").getAll();
+				files.onerror = () => reject(files.error);
+				files.onsuccess = () =>
+					resolve({
+						files: files.result.length,
+						bytes: files.result.reduce((sum, file) => sum + file.blob.size, 0),
+					});
+				db.close();
+			};
+		});
+	});
+}
+
+test("browsing a folder stores nothing and repeated opens keep one recent copy", async ({
+	page,
+}) => {
+	const folder = mkdtempSync(join(tmpdir(), "paperwren-storage-"));
+	for (let i = 0; i < 12; i++)
+		writeFileSync(join(folder, `page-${i}.txt`), Buffer.alloc(1024 * 1024, 65));
+	copyFileSync("fixtures/sample.txt", join(folder, "notes.txt"));
+	await boot(page);
+	const [chooser] = await Promise.all([
+		page.waitForEvent("filechooser"),
+		page.getByTestId("browse-folder").click(),
+	]);
+	await chooser.setFiles(folder);
+	await expect(page.getByTestId("folder-file")).toHaveCount(13);
+	expect(await storedCopies(page)).toEqual({ files: 0, bytes: 0 });
+	for (let i = 0; i < 5; i++) {
+		await page
+			.getByTestId("folder-file")
+			.filter({ hasText: "notes.txt" })
+			.getByRole("button")
+			.first()
+			.click();
+		await expect(page.getByTestId("text-scroll")).toContainText(
+			"quick brown fox",
+		);
+		await page.getByTestId("viewer-back").click();
+		await expect
+			.poll(() => storedCopies(page))
+			.toEqual({
+				files: 1,
+				bytes: readFileSync("fixtures/sample.txt").length,
+			});
+	}
+	await page.getByTestId("place-recent").click();
+	await expect(page.getByTestId("recent")).toHaveCount(1);
+	await page.reload();
+	await page.getByTestId("recent").getByRole("button").first().click();
+	await expect(page.getByTestId("text-scroll")).toContainText(
+		"quick brown fox",
+	);
+	await page.getByTestId("viewer-back").click();
+	await page.getByTestId("open-settings").click();
+	const clear = page.getByRole("button", { name: /Delete stored copies/ });
+	await expect(clear).toBeEnabled();
+	await clear.click();
+	await page.getByRole("button", { name: "Delete", exact: true }).click();
+	await expect(clear).toBeDisabled();
+	expect(await storedCopies(page)).toEqual({ files: 0, bytes: 0 });
+});
+
+test("cleanup drops only the removed copy and keeps the restored PDF on its page", async ({
+	page,
+}) => {
+	await boot(page, { settings_v2: { pdfFlow: "one" } }, "?desktop");
+	await openFixture(page, "sample.pdf");
+	const field = page.getByTestId("pdf-page-field");
+	await expect(field).toHaveValue("1", { timeout: 20_000 });
+	await page.keyboard.press("PageDown");
+	await expect(field).toHaveValue("2");
+	await page.getByTestId("viewer-back").click();
+	await openFixture(page, "sample.txt");
+	await expect(page.getByTestId("text-scroll")).toContainText(
+		"quick brown fox",
+	);
+	await page.getByTestId("viewer-back").click();
+	await expect.poll(async () => (await storedCopies(page)).files).toBe(2);
+	const remove = async (name: string) => {
+		await page
+			.getByRole("button", { name: `More actions for ${name}` })
+			.click();
+		await page.getByTestId("menu-remove").click();
+	};
+	await remove("sample.pdf");
+	await page.getByRole("button", { name: "Undo" }).click();
+	await remove("sample.txt");
+	await page.mouse.move(0, 0);
+	await expect
+		.poll(() => storedCopies(page), { timeout: 15_000 })
+		.toEqual({
+			files: 1,
+			bytes: readFileSync("fixtures/sample.pdf").length,
+		});
+	await page.reload();
+	await page.getByTestId("recent").getByRole("button").first().click();
+	await expect(field).toHaveValue("2", { timeout: 20_000 });
+});
+
+test("turning off Recent leaves no browser document copies after a read", async ({
+	page,
+}) => {
+	await boot(page, { settings_v2: { keepRecents: false } });
+	await openFixture(page, "sample.txt");
+	await expect(page.getByTestId("text-scroll")).toContainText(
+		"quick brown fox",
+	);
+	await page.getByTestId("viewer-back").click();
+	await expect(page.getByTestId("recent")).toHaveCount(0);
+	expect(await storedCopies(page)).toEqual({ files: 0, bytes: 0 });
+});
+
 test("a folder of hundreds of documents opens a page of them at a time", async ({
 	page,
 }) => {
@@ -276,6 +400,11 @@ test("a folder's documents are listed, searched and opened", async ({
 	]);
 	await expect(files).toHaveCount(1);
 	await expect(files).toContainText("notes.txt");
+	await expect(page.getByTestId("filter-pdf")).toHaveCount(0);
+	await page.getByTestId("folder-search").fill("budget");
+	await expect(files).toHaveCount(0);
+	await expect(page.getByTestId("folder-crumb").last()).toHaveText("2026");
+	await page.getByTestId("folder-search").fill("");
 	// Back goes up a folder before it leaves the list.
 	await page.goBack();
 	await expect(page.getByTestId("folder-crumb")).toHaveText(["Reports"]);

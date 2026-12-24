@@ -1578,6 +1578,15 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 	const [paper, setPaper] = useState<"fit" | keyof typeof PAPER>("a4");
 	const [turn, setTurn] = useState<PaperTurn>("auto");
 	const [margin, setMargin] = useState<"0" | "12" | "24">("24");
+	// Remember the order and choices without keeping removed photos alive.
+	const draft = JSON.stringify([
+		kit.files.map((item) => item.key),
+		paper,
+		turn,
+		margin,
+	]);
+	const [savedDraft, setSavedDraft] = useState("");
+	useLeaveGuard(kit.files.length > 0 && draft !== savedDraft);
 	return (
 		<>
 			<FileList
@@ -1629,8 +1638,8 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 				label={t("Make a PDF")}
 				disabled={!kit.files.length}
 				running={running}
-				onClick={() =>
-					run(async () => {
+				onClick={async () => {
+					const saved = await run(async () => {
 						const [{ imagesToPdf }, { pagePictures }] = await Promise.all([
 							import("@/lib/pdfTools"),
 							import("./pagePictures"),
@@ -1651,8 +1660,9 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 							}),
 							mime: PDF,
 						};
-					})
-				}
+					});
+					if (saved) setSavedDraft(draft);
+				}}
 			/>
 		</>
 	);

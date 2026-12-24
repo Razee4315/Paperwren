@@ -126,7 +126,7 @@ async function evictOverCap(): Promise<void> {
 }
 
 export async function storedFilePut(source: string, blob: Blob): Promise<void> {
-	if (!hasIndexedDB) return;
+	if (!hasIndexedDB || blob.size > CAP_BYTES) return;
 	const record: StoredRecord = {
 		source,
 		blob,
@@ -142,6 +142,35 @@ export async function storedFilePut(source: string, blob: Blob): Promise<void> {
 		await request("readwrite", (s) => s.put(record));
 	}
 	await evictOverCap().catch(() => {});
+}
+
+export async function storedFileStats() {
+	if (!hasIndexedDB) return { bytes: 0, files: 0 };
+	const records = await request<StoredRecord[]>("readonly", (s) => s.getAll());
+	return {
+		bytes: records.reduce((total, record) => total + record.bytes, 0),
+		files: records.length,
+	};
+}
+
+/** Drop old folder listings and files no longer in Recent. Read keys only,
+ * in one transaction, so a concurrent replacement cannot be deleted later. */
+export async function pruneStoredFiles(keep: Set<string>) {
+	if (!hasIndexedDB) return;
+	if (
+		!dbPromise &&
+		typeof indexedDB.databases === "function" &&
+		!(await indexedDB.databases()).some((info) => info.name === DB_NAME)
+	)
+		return;
+	await request("readwrite", (store) => {
+		const keys = store.getAllKeys();
+		keys.addEventListener("success", () => {
+			for (const key of keys.result)
+				if (!keep.has(String(key))) store.delete(key);
+		});
+		return keys;
+	});
 }
 
 export async function storedFileGet(source: string): Promise<Blob | null> {

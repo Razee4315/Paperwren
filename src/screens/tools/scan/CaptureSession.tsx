@@ -52,9 +52,7 @@ export function CaptureSession({
 		busy.current = true;
 		setTaking(true);
 		try {
-			const photo = native
-				? await takeScanPhoto()
-				: await frame(video.current);
+			const photo = native ? await takeScanPhoto() : await frame(video.current);
 			if (!alive.current || !photo) return;
 			onPhotos([photo]);
 			if (native) setAdvance(true);

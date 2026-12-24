@@ -22,6 +22,9 @@ export interface ReadSource {
 	pages: number;
 	/** The page drawn at a sharpness, from 0. */
 	picture: (page: number, dpi: number) => Promise<PagePicture>;
+	/** Sideways text can face either way. */
+	rotation?: number;
+	reversed?: Blob;
 	/** The words a page has of its own, or null for a picture of a page. */
 	ownLines: (page: number) => Promise<ReadLine[] | null>;
 	/** The PDF's bytes, for a searchable copy. */
@@ -99,6 +102,68 @@ export function pdfSource(
 	};
 }
 
+/** Look for rows of dark strokes in a thumbnail. A rotation that puts
+ * many strokes on the same rows makes the sum of squared row counts
+ * peak. Ignore weak peaks and broad dark areas such as the desk. */
+function textAngle(
+	image: HTMLImageElement | ImageBitmap,
+	wide: number,
+	tall: number,
+) {
+	const scale = Math.min(1, 560 / Math.max(wide, tall));
+	const canvas = document.createElement("canvas");
+	canvas.width = Math.max(1, Math.round(wide * scale));
+	canvas.height = Math.max(1, Math.round(tall * scale));
+	const { width, height } = canvas;
+	const ctx = canvas.getContext("2d");
+	if (!ctx) return 0;
+	ctx.fillStyle = "white";
+	ctx.fillRect(0, 0, width, height);
+	ctx.drawImage(image, 0, 0, width, height);
+	const { data } = ctx.getImageData(0, 0, width, height);
+	const strokes: number[] = [];
+	for (let y = 3; y < height - 3; y++) {
+		for (let x = 3; x < width - 3; x++) {
+			const i = (y * width + x) * 4 + 1;
+			if (data[i] >= 165) continue;
+			const pale = data[i] + 55;
+			if (
+				(data[i - 12] > pale && data[i + 12] > pale) ||
+				(data[i - 12 * width] > pale && data[i + 12 * width] > pale)
+			)
+				strokes.push(x, y);
+		}
+	}
+	if (strokes.length < 400) return 0;
+	const radius = Math.ceil(Math.hypot(width, height));
+	const rows = new Uint32Array(2 * radius + 1);
+	const score = (angle: number) => {
+		rows.fill(0);
+		const sin = Math.sin(angle);
+		const cos = Math.cos(angle);
+		let total = 0;
+		for (let i = 0; i < strokes.length; i += 2) {
+			const row = radius + Math.round(strokes[i] * sin + strokes[i + 1] * cos);
+			total += 2 * rows[row] + 1;
+			rows[row]++;
+		}
+		return total;
+	};
+	let best = score(0) * 2.4;
+	let rotation = 0;
+	for (const axis of [0, 90]) {
+		for (let degree = axis - 15; degree <= axis + 15; degree++) {
+			const angle = (degree * Math.PI) / 180;
+			const strength = score(angle);
+			if (strength > best) {
+				best = strength;
+				rotation = degree;
+			}
+		}
+	}
+	return rotation;
+}
+
 /** One picture, as a page. `image` is what is shown of it already, so
  * every format the app can show can be read. */
 export async function pictureSource(
@@ -113,24 +178,50 @@ export async function pictureSource(
 	// Small screenshots often have strokes only a pixel wide. Give the
 	// recognizer room to separate them before it removes noise.
 	const longest = Math.max(wide, tall);
-	const scale = Math.min(3, MAX_SIDE / longest, Math.max(1, 1800 / longest));
+	const rotation = textAngle(image, wide, tall);
+	const angle = (rotation * Math.PI) / 180;
+	const cos = Math.abs(Math.cos(angle));
+	const sin = Math.abs(Math.sin(angle));
+	const rotatedWidth = wide * cos + tall * sin;
+	const rotatedHeight = tall * cos + wide * sin;
+	const scale = Math.min(
+		3,
+		MAX_SIDE / Math.max(rotatedWidth, rotatedHeight),
+		Math.max(1, 1800 / longest),
+	);
 	const canvas = document.createElement("canvas");
-	canvas.width = Math.max(1, Math.round(wide * scale));
-	canvas.height = Math.max(1, Math.round(tall * scale));
+	canvas.width = Math.max(1, Math.round(rotatedWidth * scale));
+	canvas.height = Math.max(1, Math.round(rotatedHeight * scale));
+	const { width, height } = canvas;
 	const ctx = canvas.getContext("2d");
 	if (!ctx) throw new Error("no canvas");
-	ctx.fillStyle = "#fff";
-	ctx.fillRect(0, 0, canvas.width, canvas.height);
-	ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-	const blob = await new Promise<Blob | null>((done) =>
-		canvas.toBlob(done, "image/jpeg", 0.92),
-	);
+	ctx.translate(width / 2, height / 2);
+	const draw = async (radians: number) => {
+		ctx.fillStyle = "#fff";
+		ctx.fillRect(-width / 2, -height / 2, width, height);
+		ctx.save();
+		ctx.rotate(radians);
+		ctx.drawImage(
+			image,
+			(-wide * scale) / 2,
+			(-tall * scale) / 2,
+			wide * scale,
+			tall * scale,
+		);
+		ctx.restore();
+		return new Promise<Blob | null>((done) =>
+			canvas.toBlob(done, "image/jpeg", 0.92),
+		);
+	};
+	const blob = await draw(angle);
 	if (!blob) throw new Error("no picture");
-	const { width, height } = canvas;
+	const reversed = rotation > 45 ? await draw(angle - Math.PI) : null;
 	canvas.width = canvas.height = 0;
 	return {
 		name,
 		pages: 1,
+		rotation,
+		reversed: reversed ?? undefined,
 		// Reading transfers the buffer to the worker. A preview, retry or
 		// language change must get a fresh buffer from the same JPEG.
 		picture: async () => ({
