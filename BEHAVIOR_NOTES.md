@@ -1469,5 +1469,7 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **A picture's size in Arabic and Urdu, before:** 320 × 200 read as 200 × 320. **Now:** the width comes first.
 - **A name too long for a narrow phone's bar, before:** broken inside the extension ("sample.p", "ptx"). **Now:** the extension goes to the second line whole.
 - **The note over a Word file** has a gap above it. It touched the bar.
+- **A tool picked from low in the list, before:** it opened as far down as the list had been, so on a phone Page numbers, Watermark and Add a password hid the button that chooses the PDF. **Now:** it opens at its top, and Back returns to the same place in the list.
+- **The file menu's title in Arabic and Urdu, before:** a long name in Latin letters lost its beginning. **Now:** it loses its end.
 - **Checked by** browser tests in CI (headless Chromium), with photographs.
 - **Confirm on:** a phone in Arabic or Urdu.

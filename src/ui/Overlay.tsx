@@ -355,7 +355,7 @@ function SheetPanel({ title, onClose, children, testId }: PanelProps) {
 				>
 					<div className={s.handle} />
 					<div className={s.sheetHead}>
-						<h2 id={titleId} className={s.sheetTitle}>
+						<h2 id={titleId} className={s.sheetTitle} dir="auto">
 							{title}
 						</h2>
 						<IconButton label={t("Close")} onClick={onClose}>

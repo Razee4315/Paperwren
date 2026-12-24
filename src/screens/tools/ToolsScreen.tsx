@@ -208,6 +208,13 @@ const GUIDANCE: Partial<Record<ToolId, string>> = {
 	),
 };
 
+/** What scrolls the tools: the screen's own box on a phone, the page in a
+ * desktop window. */
+const scrollerOf = (main: HTMLElement | null) =>
+	main && main.scrollHeight > main.clientHeight
+		? main
+		: document.scrollingElement;
+
 /**
  * The tools people otherwise find a website or another app for, on the
  * device: fill in and sign a form, put PDFs together and apart, turn
@@ -242,7 +249,7 @@ export function ToolsScreen({
 				.pickFile()
 				.then((request) => request && onOpen(request))
 				.catch(() => toast(t("Couldn't show your files. Please try again.")));
-		else setTool(id as ToolId);
+		else pickTool(id as ToolId);
 	};
 	// Back from a tool opened from the list returns to the list, once
 	// what the tool holds unsaved has been asked about.
@@ -252,6 +259,20 @@ export function ToolsScreen({
 	const shown = TOOLS.find((x) => x.id === tool);
 	const heading = useRef<HTMLHeadingElement>(null);
 	const previousTool = useRef(tool);
+	// The list and the tools share one scroller. A tool picked from low in
+	// the list opens at its top, where the file is chosen, and the list
+	// comes back where it was left.
+	const scroller = useRef<HTMLElement>(null);
+	const listTop = useRef(0);
+	const pickTool = (id: ToolId) => {
+		listTop.current = scrollerOf(scroller.current)?.scrollTop ?? 0;
+		setTool(id);
+	};
+	useLayoutEffect(() => {
+		if (previousTool.current === tool) return;
+		const box = scrollerOf(scroller.current);
+		if (box) box.scrollTop = tool ? 0 : listTop.current;
+	}, [tool]);
 	useEffect(() => {
 		if (previousTool.current === tool) return;
 		if (tool) heading.current?.focus();
@@ -318,7 +339,7 @@ export function ToolsScreen({
 					{shown ? t(shown.title) : t("Tools")}
 				</h1>
 			</header>
-			<main className={s.screenScroll}>
+			<main ref={scroller} className={s.screenScroll}>
 				<div className={`${s.column} ${tool ? s.workspace : ""}`}>
 					{!tool && (
 						<>

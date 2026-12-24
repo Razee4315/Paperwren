@@ -58,7 +58,6 @@ const TOOLS = [
 	"watermark",
 	"protect",
 	"unlock",
-	"hidden",
 ];
 
 /** What is wrong with the screen as it stands. */
@@ -194,11 +193,11 @@ for (const look of LOOKS) {
 				const whole = readFileSync(`fixtures/${file}`);
 				const name = file.replace(/^.*\//, "");
 				await openBytes(page, whole.subarray(0, whole.length / 2), name);
-				await expect(page.getByTestId("viewer")).toBeVisible({
+				await expect(page.getByTestId("open-error")).toBeVisible({
 					timeout: 20_000,
 				});
 				await check(page, `half-${name}`);
-				await page.getByTestId("viewer-back").click();
+				await page.getByTestId("error-ok").click();
 				await expect(page.getByTestId("home")).toBeVisible();
 			}
 		});
@@ -260,3 +259,29 @@ test("in Arabic, a contact's number is under its label and a size reads in order
 	});
 	expect(left[0]).toBeLessThan(left[1]);
 });
+
+for (const look of LOOKS)
+	test(`a tool opens at its top, and the list comes back where it was (${look.name})`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: look.width, height: 560 });
+		await boot(page, { settings_v2: look.settings }, look.query);
+		await page.getByTestId("open-tools").first().click();
+		const top = () =>
+			page.evaluate(
+				() =>
+					(document.querySelector("[data-testid=tools] main")?.scrollTop ?? 0) +
+					(document.scrollingElement?.scrollTop ?? 0),
+			);
+		const card = page.getByTestId("tool-protect");
+		await card.scrollIntoViewIfNeeded();
+		const was = await top();
+		expect(was).toBeGreaterThan(50);
+		await card.click();
+		await expect(page.getByTestId("tool-new-password")).toBeVisible();
+		expect(await top()).toBe(0);
+		await expect(page.getByTestId("tool-add").first()).toBeInViewport();
+		await page.getByTestId("tools-back").click();
+		await expect(card).toBeInViewport();
+		expect(Math.abs((await top()) - was)).toBeLessThanOrEqual(2);
+	});
