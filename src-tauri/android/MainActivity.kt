@@ -94,10 +94,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *    the volume keys turning pages while the reader asks for that.
  * 7. Pictures the WebView cannot draw (HEIC, from an iPhone): the
  *    system decodes them and hands back a JPEG.
- * 8. The scanner's photos: "Take a photo" is the WebView's own file
- *    chooser handing the job to the camera app (no permission), which
- *    leaves the photo in the app's own Pictures folder. They are only
- *    needed while the page reads them, so each start clears them out.
+ * 8. The scanner hands each shot to the system camera. The app owns
+ *    the temporary file until the page has read it.
  * 9. A page whose renderer died (crashed, or taken back for memory):
  *    the page is built again instead of the app vanishing. When the
  *    app does close without warning (a crash, a panic in the Rust
@@ -293,6 +291,18 @@ class MainActivity : TauriActivity() {
       }
       callWeb("__paperwrenPicked", JSONObject.quote(token) + "," + list.toString())
     }
+
+  private data class Shot(val token: String, val file: File, val uri: Uri)
+  private var shot: Shot? = null
+  private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+    val current = shot ?: return@registerForActivityResult
+    val answer = when {
+      !saved -> JSONObject.quote("")
+      current.file.length() !in 1L..(64L * 1024 * 1024) -> "null"
+      else -> JSONObject.quote(current.uri.toString())
+    }
+    callWeb("__paperwrenPhoto", JSONObject.quote(current.token) + "," + answer)
+  }
 
   /** The reader or a slide show has requested full screen. */
   private var barsHidden = false
@@ -745,14 +755,15 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  /** Photos the camera app wrote for an earlier scan ("JPEG_<time>_….jpg",
-   * named by the WebView's file chooser). The scan itself keeps nothing. */
+  /** Clear leftovers from an interrupted scan and the WebView file chooser. */
   private fun clearCameraPhotos() {
+    val started = System.currentTimeMillis()
     scanExecutor.execute {
       try {
         val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES)
         dir?.listFiles()
-          ?.filter { it.isFile && it.name.startsWith("JPEG_") && it.name.endsWith(".jpg") }
+          ?.filter { it.isFile && it.lastModified() < started &&
+            it.name.startsWith("JPEG_") && it.name.endsWith(".jpg") }
           ?.forEach { it.delete() }
       } catch (e: Exception) {
         // No such folder, or no storage there: nothing to clear.
@@ -1752,6 +1763,43 @@ class MainActivity : TauriActivity() {
         } catch (e: Exception) {
           report(code, failure)
         }
+      }
+    }
+
+    @JavascriptInterface
+    fun takePhoto(token: String): Boolean {
+      if (!fromApp() || destroyed) return false
+      return main.post {
+        if (destroyed) return@post
+        if (shot != null || !hasWindowFocus()) {
+          callWeb("__paperwrenPhoto", JSONObject.quote(token) + ",null")
+          return@post
+        }
+        var temp: File? = null
+        try {
+          val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES)
+            ?: throw java.io.IOException("No pictures directory")
+          val file = File.createTempFile("JPEG_", ".jpg", dir)
+          temp = file
+          val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
+          shot = Shot(token, file, uri)
+          camera.launch(uri)
+        } catch (_: Exception) {
+          shot = null
+          temp?.delete()
+          callWeb("__paperwrenPhoto", JSONObject.quote(token) + ",null")
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun releasePhoto(token: String) {
+      if (!fromApp()) return
+      main.post {
+        val current = shot ?: return@post
+        if (current.token != token) return@post
+        shot = null
+        current.file.delete()
       }
     }
 

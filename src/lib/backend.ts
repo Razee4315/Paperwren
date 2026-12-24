@@ -255,6 +255,8 @@ declare global {
 			 * window.__paperwrenInsets. Added after 1.4.1. */
 			insets?(): string;
 			pickFolder(token: string): boolean;
+			takePhoto?(token: string): boolean;
+			releasePhoto?(token: string): void;
 			/** Read `text` aloud with the system's text-to-speech, in an
 			 * on-device voice for `lang`; the outcome comes back through
 			 * window.__paperwrenSpoken(token, ...). False when there is no
@@ -326,6 +328,7 @@ declare global {
 		__paperwrenSaved?: (token: string, result: unknown) => void;
 		__paperwrenRenamed?: (token: string, result: unknown) => void;
 		__paperwrenPicked?: (token: string, result: unknown) => void;
+		__paperwrenPhoto?: (token: string, result: unknown) => void;
 		__paperwrenFolder?: (
 			token: string,
 			folder: { uri: string; name: string } | null,
@@ -850,6 +853,7 @@ const androidWaiters = new Map<string, (value: unknown) => void>();
 let androidToken = 0;
 function androidCallWithToken<T>(
 	callback:
+		| "__paperwrenPhoto"
 		| "__paperwrenFolder"
 		| "__paperwrenFolderList"
 		| "__paperwrenSaved"
@@ -889,6 +893,26 @@ function androidCall<T>(
 ): Promise<T | null> {
 	const token = `${callback}-${++androidToken}`;
 	return androidCallWithToken(callback, token, () => start(token));
+}
+
+/** One camera result. The file belongs to the scanner only until its
+ * bytes are in the queue. Cancellation keeps earlier pages. */
+export async function takeScanPhoto(): Promise<Blob | null> {
+	const extras = window.__paperwrenAndroidExtras;
+	const token = `photo-${++androidToken}`;
+	try {
+		const uri = await androidCallWithToken<string>(
+			"__paperwrenPhoto",
+			token,
+			() => extras?.takePhoto?.(token) ?? false,
+		);
+		if (uri === "") return null;
+		if (!uri?.startsWith("content://")) throw new OpenError("unreadable");
+		const bytes = await (await loadFs()).readFile(uri);
+		return new Blob([bytes as BlobPart], { type: "image/jpeg" });
+	} finally {
+		extras?.releasePhoto?.(token);
+	}
 }
 
 // ---------- Android documents picked with "Open file" ----------

@@ -22,6 +22,29 @@ import {
 	solidPng,
 } from "./helpers";
 
+test("the camera keeps each photo until Done", async ({ page }) => {
+	await page.addInitScript(() => {
+		// Exercise the file chooser used by phones without a live viewfinder.
+		Object.defineProperty(navigator, "mediaDevices", { value: undefined });
+	});
+	await boot(page, {}, "?touch");
+	await page.getByTestId("open-tools").click();
+	await page.getByTestId("tool-scan").click();
+	await page.getByTestId("scan-camera").click();
+	const session = page.getByTestId("scan-session");
+	for (const count of [1, 2]) {
+		const [chooser] = await Promise.all([
+			page.waitForEvent("filechooser"),
+			session.getByTestId("scan-shutter").click(),
+		]);
+		await chooser.setFiles("fixtures/sample.png");
+		await expect(session.locator("output")).toContainText(String(count));
+	}
+	await page.getByTestId("scan-finish").click();
+	await expect(session).toBeHidden();
+	await expect(page.getByTestId("scan-page")).toHaveCount(2);
+});
+
 test.describe("rename", () => {
 	test("a file is renamed from its menu, keeping its extension", async ({
 		page,
