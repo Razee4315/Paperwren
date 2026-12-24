@@ -92,16 +92,18 @@ jobs:
           if-no-files-found: error
 
   walk:
-    name: Walk through (API ${{ matrix.api }})
+    name: Walk through (API ${{ matrix.api }}, run ${{ matrix.repeat }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 12
       matrix:
         # 30 has a WebView too old for the app, which must say so; 31 has
         # one close to the oldest it supports; 34 is a recent Android.
         api: [30, 31, 34]
+        repeat: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v7
 
@@ -132,6 +134,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: android-emulator-api${{ matrix.api }}
+          name: android-emulator-api${{ matrix.api }}-${{ matrix.repeat }}
           path: shots
           if-no-files-found: warn
