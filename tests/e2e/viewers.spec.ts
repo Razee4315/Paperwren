@@ -123,34 +123,22 @@ test.describe("on a touch screen", () => {
 				touchPoints: y === undefined ? [] : [{ x: box.x + box.width / 2, y }],
 			});
 		const from = box.y + box.height / 2;
+		// Stay inside the viewport. The bottom edge itself is outside it.
 		const to = view.y + view.height - 1;
-		await scroller.evaluate((el) => {
-			const moves: number[][] = [];
-			const snap = (y: number) =>
-				moves.push([Math.round(y), el.scrollTop, el.scrollHeight, el.clientHeight]);
-			window.addEventListener("pointermove", (e) => snap(e.clientY));
-			window.addEventListener("pointerup", () => {
-				snap(-1);
-				console.log(JSON.stringify(moves));
-			});
-		});
-		page.on("console", (msg) => {
-			if (msg.text().startsWith("[[")) console.log("moves", msg.text());
-		});
 		await touch("touchStart", from);
 		for (let i = 1; i <= 8; i++)
 			await touch("touchMove", from + ((to - from) * i) / 8);
 		// While held, the page number rides beside the handle.
 		await expect(knob).toContainText("3 / 3");
-		// The label can change before the last touch move reaches the handle.
-		const atEnd = () =>
-			scroller.evaluate(
-				(el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
-			);
+		// Page 3 starts before the end. Finish the drag in the end zone.
 		await touch("touchMove", to - 1);
 		await touch("touchEnd");
 		await expect(pill).toHaveText("3 / 3");
-		expect(await atEnd()).toBe(true);
+		expect(
+			await scroller.evaluate(
+				(el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
+			),
+		).toBe(true);
 		// Left alone, it fades away again.
 		await expect(knob).not.toBeVisible({ timeout: 5000 });
 	});

@@ -28,7 +28,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - run: npm run lint
+      - run: npm test
       - run: npm run build
       - run: npm install --no-save @playwright/test@1.65.2
       - run: npx playwright install chromium --with-deps
-      - run: npx playwright test viewers.spec.ts -g "the scrubber appears" --retries=0 --repeat-each=40 --fully-parallel
+      - run: npx playwright test -g "the scrubber appears|the welcome ends|the keys are the Mac" --retries=0 --repeat-each=30 --fully-parallel

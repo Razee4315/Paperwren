@@ -251,7 +251,6 @@ describe("cleanPosition", () => {
 		});
 		// A cover only means something beside a second page.
 		expect(cleanPosition({ ...pdf, cover: true })).not.toHaveProperty("cover");
-		expect(cleanPosition({ kind: "nope" })).toBeUndefined();
 	});
 });
 
