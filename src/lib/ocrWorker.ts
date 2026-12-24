@@ -6,7 +6,7 @@
 
 import plainWasm from "tesseract.js-core/tesseract-core-lstm.wasm?url";
 import simdWasm from "tesseract.js-core/tesseract-core-simd-lstm.wasm?url";
-import { type OcrReply, type OcrRequest, cleanPage } from "./ocr";
+import { type OcrReply, type OcrRequest, cleanPage, linesOfTable } from "./ocr";
 
 /** A wasm module of one SIMD instruction: valid only where the engine
  * has SIMD (Chrome 91). An older WebView gets the plain build, slower
@@ -75,7 +75,6 @@ async function start(language: string, data: ArrayBuffer) {
 	core.FS.writeFile(`./${language}.traineddata`, new Uint8Array(data));
 	api = new core.TessBaseAPI();
 	if (api.Init(null, language, LSTM)) throw new Error("language not loaded");
-	api.SetVariable("tessedit_pageseg_mode", AUTO_LAYOUT);
 }
 
 /** The picture with its shading and speckle cleaned away, as a JPEG. */
@@ -83,8 +82,9 @@ async function cleaned(picture: Uint8Array): Promise<Uint8Array> {
 	const bitmap = await createImageBitmap(
 		new Blob([picture as BlobPart], { type: "image/jpeg" }),
 	);
-	const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+	let canvas: OffscreenCanvas | undefined;
 	try {
+		canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
 		const context = canvas.getContext("2d", { willReadFrequently: true });
 		if (!context) throw new Error("no canvas");
 		context.drawImage(bitmap, 0, 0);
@@ -99,13 +99,14 @@ async function cleaned(picture: Uint8Array): Promise<Uint8Array> {
 	} finally {
 		bitmap.close();
 		// A page's pixels are let go now, not when the worker ends.
-		canvas.width = canvas.height = 0;
+		if (canvas) canvas.width = canvas.height = 0;
 	}
 }
 
-async function read(picture: Uint8Array): Promise<string> {
+function recognize(picture: Uint8Array, layout: string): string {
 	if (!core || !api) throw new Error("not started");
-	core.FS.writeFile("/input", await cleaned(picture));
+	api.SetVariable("tessedit_pageseg_mode", layout);
+	core.FS.writeFile("/input", picture);
 	let failed: boolean;
 	try {
 		failed = api.SetImageFile(1, 0) === 1;
@@ -119,8 +120,18 @@ async function read(picture: Uint8Array): Promise<string> {
 		}
 	}
 	if (failed) throw new Error("picture not read");
-	api.Recognize(null);
+	if (api.Recognize(null) < 0) throw new Error("recognition failed");
 	return api.GetTSVText(0);
+}
+
+async function read(picture: Uint8Array): Promise<string> {
+	// Some WebViews can run Tesseract but cannot encode an OffscreenCanvas.
+	const prepared = await cleaned(picture).catch(() => picture);
+	const table = recognize(prepared, AUTO_LAYOUT);
+	if (linesOfTable(table, 1, 1).length) return table;
+	// Isolated labels and short lines can be rejected as background by
+	// automatic layout. Sparse text mode also keeps thin, unblurred strokes.
+	return recognize(picture, "11");
 }
 
 self.onmessage = async ({ data: request }: MessageEvent<OcrRequest>) => {

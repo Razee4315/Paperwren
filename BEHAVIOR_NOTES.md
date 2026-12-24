@@ -241,6 +241,12 @@ Contents: [start-up and window](#start-up-and-window), [memory and tabs](#memory
 
 ## Tools
 
+### Reading photographs and screenshots
+
+Read text keeps a fresh copy of the image for each attempt. It enlarges small pictures and retries sparse text if the initial pass finds no words. An empty result offers Try again and can be read again after reopening the document.
+
+**Confirm on** Android and desktop. Read a small PNG in two languages, reopen an empty read, and check a PDF with a mix of printed and scanned pages.
+
 ### Small tool transitions (4.5; `b60c6b1`, `1d9da3a`, `616eb28`)
 
 | Flow | Before | Now | Visible | Confirm on |

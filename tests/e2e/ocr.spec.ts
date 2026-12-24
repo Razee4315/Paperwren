@@ -50,6 +50,32 @@ async function openTool(page: Page, bytes: Uint8Array, name = "scan.pdf") {
 }
 
 test.describe("read text", () => {
+	test("a small picture can be read again in a second language", async ({
+		page,
+	}) => {
+		await boot(page);
+		const image = await page.evaluate(() => {
+			const canvas = document.createElement("canvas");
+			canvas.width = 360;
+			canvas.height = 90;
+			const ctx = canvas.getContext("2d");
+			if (!ctx) throw new Error("no canvas");
+			ctx.fillStyle = "black";
+			ctx.font = "18px sans-serif";
+			ctx.fillText("Central Hotel 2026", 40, 50);
+			return canvas.toDataURL().split(",")[1];
+		});
+		await openTool(page, Buffer.from(image, "base64"), "sign.png");
+		for (const language of ["en", "fr"]) {
+			await page.getByTestId("read-language").selectOption(language);
+			await page.getByTestId("read-start").click();
+			await expect(page.getByTestId("read-copy")).toBeVisible({
+				timeout: 45_000,
+			});
+			await expect(page.getByTestId("read-result")).toContainText("2026");
+		}
+	});
+
 	test("a scan is read on the screen, offline", async ({ page }) => {
 		const asked: string[] = [];
 		page.on("request", (r) => asked.push(r.url()));

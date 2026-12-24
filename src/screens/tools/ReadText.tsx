@@ -170,7 +170,7 @@ export function ReadText({
 	useBackClose("read-text", true, close);
 	useModalFocus(screen, close);
 
-	// What was read before: a page is only ever read once.
+	// Keep pages with words. Older versions also saved empty reads.
 	useEffect(() => {
 		if (!docKey) return;
 		let live = true;
@@ -179,7 +179,7 @@ export function ReadText({
 				if (!live || !kept || started.current) return;
 				const pages: Record<number, PageRead> = {};
 				for (const [page, lines] of Object.entries(kept.pages))
-					pages[Number(page)] = { lines, own: false };
+					if (lines.length) pages[Number(page)] = { lines, own: false };
 				if (!Object.keys(pages).length) return;
 				setLang(kept.language);
 				readIn.current = kept.language;
@@ -234,13 +234,13 @@ export function ReadText({
 				: Array.from({ length: source.pages }, (_, i) => i),
 		[scope, start, source.pages],
 	);
-	const missing = pagesWanted.filter((page) => !reads[page]);
+	const missing = pagesWanted.filter((page) => !reads[page]?.lines.length);
 
 	const keep = (next: Record<number, PageRead>, language: Language) => {
 		if (!docKey) return;
 		const pages: Record<string, ReadLine[]> = {};
 		for (const [page, read] of Object.entries(next))
-			if (!read.own) pages[page] = read.lines;
+			if (!read.own && read.lines.length) pages[page] = read.lines;
 		void saveRead(
 			docKey,
 			Object.keys(pages).length ? { language, pages } : null,
@@ -263,7 +263,9 @@ export function ReadText({
 			readIn.current = lang;
 			dirty = true;
 		}
-		const todo = pagesWanted.filter((page) => !readsRef.current[page]);
+		const todo = pagesWanted.filter(
+			(page) => !readsRef.current[page]?.lines.length,
+		);
 		if (!todo.length) {
 			if (dirty) keep(readsRef.current, lang);
 			runningRef.current = false;
@@ -885,11 +887,11 @@ export function ReadText({
 					</>
 				)}
 			</Dialog>
-			{phase === "done" && !words && missing.length > 0 && (
+			{phase === "done" && !words && (
 				<footer className={s.actions}>
 					<Button onClick={run} data-testid="read-more">
 						<Play size={16} />
-						{tn(missing.length, "Read {n} more page", "Read {n} more pages")}
+						{t("Try again")}
 					</Button>
 				</footer>
 			)}

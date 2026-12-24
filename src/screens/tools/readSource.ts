@@ -109,7 +109,11 @@ export async function pictureSource(
 		image instanceof HTMLImageElement
 			? [image.naturalWidth, image.naturalHeight]
 			: [image.width, image.height];
-	const scale = Math.min(1, MAX_SIDE / Math.max(wide, tall));
+	if (!wide || !tall) throw new Error("empty picture");
+	// Small screenshots often have strokes only a pixel wide. Give the
+	// recognizer room to separate them before it removes noise.
+	const longest = Math.max(wide, tall);
+	const scale = Math.min(3, MAX_SIDE / longest, Math.max(1, 1800 / longest));
 	const canvas = document.createElement("canvas");
 	canvas.width = Math.max(1, Math.round(wide * scale));
 	canvas.height = Math.max(1, Math.round(tall * scale));
@@ -122,12 +126,18 @@ export async function pictureSource(
 		canvas.toBlob(done, "image/jpeg", 0.92),
 	);
 	if (!blob) throw new Error("no picture");
-	const bytes = new Uint8Array(await blob.arrayBuffer());
-	const picture = { bytes, width: canvas.width, height: canvas.height };
+	const { width, height } = canvas;
+	canvas.width = canvas.height = 0;
 	return {
 		name,
 		pages: 1,
-		picture: async () => picture,
+		// Reading transfers the buffer to the worker. A preview, retry or
+		// language change must get a fresh buffer from the same JPEG.
+		picture: async () => ({
+			bytes: new Uint8Array(await blob.arrayBuffer()),
+			width,
+			height,
+		}),
 		ownLines: async () => null,
 	};
 }
@@ -137,7 +147,19 @@ export async function bytesSource(
 	bytes: Uint8Array,
 	name: string,
 ): Promise<ReadSource> {
-	const bitmap = await createImageBitmap(new Blob([bytes as BlobPart]));
+	let bitmap: ImageBitmap;
+	try {
+		bitmap = await createImageBitmap(new Blob([bytes as BlobPart]));
+	} catch (err) {
+		const { readPictures, systemDecode } = await import("@/lib/pictures");
+		const { sniffImageType } = await import("@/lib/sniff");
+		const fallback =
+			sniffImageType(bytes) === "image/tiff"
+				? await (await readPictures(bytes.slice().buffer, "image")).page(0)
+				: await systemDecode(bytes.slice());
+		if (!fallback) throw err;
+		bitmap = await createImageBitmap(fallback);
+	}
 	try {
 		return await pictureSource(bitmap, name);
 	} finally {
