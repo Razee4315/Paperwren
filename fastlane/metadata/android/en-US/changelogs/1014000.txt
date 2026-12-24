@@ -1,0 +1,6 @@
+Scan page after page: the camera keeps going until you tap Done.
+The scanner fits its corners to the page, and asks you to check when it is not sure.
+Read text from sideways and tilted pictures, and try again in another language.
+Home is more compact, and saved folders are easier to reach.
+A document shows once in Recent files.
+Pictures to PDF asks before it throws away unsaved pages.

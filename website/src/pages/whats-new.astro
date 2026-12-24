@@ -10,9 +10,11 @@ const line = (t: string) =>
 	escape(t)
 		.replace(/`([^`]+)`/g, "<code>$1</code>")
 		.replace(/#(\d+)/g, `<a class="link" href="${SITE.repo}/issues/$1" rel="noopener">#$1</a>`);
-const versions = changes
-	.split(/^## /m)
-	.slice(1, SHOWN + 1)
+const parts = changes.split(/^## /m).slice(1);
+// A version is written here before it is published: start at the published one.
+const published = Math.max(0, parts.findIndex((part) => part.split("\n")[0]?.trim() === SITE.version));
+const versions = parts
+	.slice(published, published + SHOWN)
 	.map((part) => {
 		const [version = "", ...rest] = part.split("\n");
 		return { version: version.trim(), items: rest.filter((l) => l.startsWith("- ")).map((l) => line(l.slice(2).trim())) };
