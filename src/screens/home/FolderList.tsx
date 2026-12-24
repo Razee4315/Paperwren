@@ -320,7 +320,7 @@ export function FolderList({
 									data-testid="folder-subfolder"
 								>
 									<span className={s.folderIcon} aria-hidden="true">
-										<FolderIcon size={isDesktop ? 30 : 40} strokeWidth={1.5} />
+										<FolderIcon size={isDesktop ? 30 : 34} strokeWidth={1.5} />
 									</span>
 									<span className={s.rowText}>
 										<span className={s.name}>{row.name}</span>
@@ -356,7 +356,7 @@ export function FolderList({
 								>
 									<FileBadge
 										format={formatFromName(row.name)}
-										size={isDesktop ? 34 : 46}
+										size={isDesktop ? 34 : 40}
 									/>
 									<span className={s.rowText}>
 										<span className={s.name}>{row.name}</span>

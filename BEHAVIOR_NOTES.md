@@ -17,6 +17,12 @@ Contents: [start-up and window](#start-up-and-window), [memory and tabs](#memory
 
 ## Start-up and window
 
+### Home and saved folders
+
+First-run artwork and Home controls use less space. Show folders stays beside the scrolling folder shortcuts. Select a folder to browse it or use Remove folder to forget it. Removing the active folder returns to Recent and leaves its files in place.
+
+**Confirm on** Phone and desktop. Try a narrow screen, larger text and long folder names. Browse nested folders and remove active and inactive folders. Reopen the app and confirm that removed folders stay gone.
+
 ### Window placement (2.1, B-2; `952fcf3`)
 
 - **Before:** the window was created visible at 1080 by 780. The page then read its saved place from the store, checked the monitors, resized, moved and maximised it. Measured on 1.8.0 for Windows: the window jumped to its saved place at about 800 ms and maximised about 50 ms later. The first render waited about 159 ms for that chain, or 400 ms at most.

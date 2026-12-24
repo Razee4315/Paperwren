@@ -312,9 +312,15 @@ test("a folder's documents are listed, searched and opened", async ({
 	await page.getByTestId("place-recent").click();
 	await expect(page.getByTestId("recent").first()).toContainText("people.csv");
 
+	// A saved folder is reachable from the visible folder list too.
+	await page.getByTestId("show-folders").click();
+	await expect(page.getByTestId("remove-saved-folder")).toBeVisible();
+	await page.getByTestId("browse-saved-folder").click();
+	await expect(files).toHaveCount(3);
 	// Removing the folder forgets it; its files are untouched.
-	await place.click();
-	await page.getByTestId("folder-remove").click();
+	await expect(page.getByTestId("folder-remove")).toBeVisible();
+	await page.getByTestId("show-folders").click();
+	await page.getByTestId("remove-saved-folder").click();
 	await expect(page.getByTestId("place-folder")).toHaveCount(0);
 	await expect(page.getByText("Its files are untouched")).toBeVisible();
 });

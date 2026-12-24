@@ -21,11 +21,11 @@
 	z-index: 1;
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	padding: calc(10px + var(--safe-top))
-		calc(8px + var(--safe-right) + var(--bar-controls)) 6px
-		calc(18px + var(--safe-left) + var(--bar-lights));
-	min-height: calc(64px + var(--safe-top));
+	gap: 9px;
+	padding: calc(4px + var(--safe-top))
+		calc(8px + var(--safe-right) + var(--bar-controls)) 4px
+		calc(16px + var(--safe-left) + var(--bar-lights));
+	min-height: calc(52px + var(--safe-top));
 }
 /* "Open file" in the bar (desktop). */
 .open {
@@ -70,8 +70,8 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 40px;
-	height: 40px;
+	width: 34px;
+	height: 34px;
 	flex-shrink: 0;
 	border-radius: 12px;
 	background: var(--accent-soft);
@@ -90,7 +90,7 @@
 	color: var(--text-3);
 }
 .brand {
-	font-size: 23px;
+	font-size: 19px;
 	font-weight: 800;
 	letter-spacing: -0.03em;
 }
@@ -114,14 +114,14 @@
 		calc(16px + var(--safe-left));
 }
 .searchArea {
-	margin-bottom: 14px;
+	margin-bottom: 8px;
 }
 
 .search {
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	height: 48px;
+	height: 44px;
 	padding-block: 0;
 	padding-inline: 16px 6px;
 	border-radius: var(--r-m);
@@ -132,7 +132,7 @@
 }
 
 .tools {
-	margin-bottom: 20px;
+	margin-bottom: 12px;
 }
 .toolsHeading {
 	display: flex;
@@ -166,8 +166,8 @@
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	min-height: 64px;
-	padding: 10px;
+	min-height: 50px;
+	padding: 7px;
 	border: 1px solid var(--line);
 	border-radius: var(--r-m);
 	background: var(--surface);
@@ -197,9 +197,6 @@
 	.toolGrid {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
-	.toolShortcut {
-		min-height: 56px;
-	}
 }
 /* On a phone the files are the point: the shortcuts stay in two short
  * rows, so the first recent file is not pushed down the screen. */
@@ -217,17 +214,17 @@
 	.toolShortcut {
 		flex-direction: column;
 		justify-content: center;
-		gap: 4px;
-		min-height: 66px;
-		padding: 7px 4px;
+		gap: 3px;
+		min-height: 54px;
+		padding: 5px 4px;
 		font-size: inherit;
 		line-height: 1.2;
 		text-align: center;
 		overflow-wrap: break-word;
 	}
 	.toolIcon {
-		width: 28px;
-		height: 28px;
+		width: 24px;
+		height: 24px;
 		border-radius: 8px;
 	}
 	.toolIcon svg {
@@ -248,15 +245,8 @@
 /* A small phone: the last files are what it is opened for, so what is not
  * a file gives way. A pinned file still has its pin. */
 @media (max-width: 599px) and (max-height: 720px) {
-	:global(html:not(.desktop)) .bar {
-		min-height: calc(52px + var(--safe-top));
-		padding-block: calc(4px + var(--safe-top)) 4px;
-	}
 	:global(html:not(.desktop)) .greeting {
 		display: none;
-	}
-	.search {
-		height: 44px;
 	}
 	.toolsHeading {
 		margin-block: -6px 0;
@@ -279,18 +269,10 @@
 	.tools {
 		margin-bottom: 6px;
 	}
-	:global(html:not(.desktop)) .row {
-		min-height: 62px;
-		padding-block: 6px;
-	}
 }
 /* On its side a phone is wide and short: the tools stand beside the
  * files, not on top of them, so the last files are on the first screen. */
 @media (min-width: 640px) and (max-height: 480px) {
-	:global(html:not(.desktop)) .bar {
-		min-height: calc(52px + var(--safe-top));
-		padding-block: calc(4px + var(--safe-top)) 4px;
-	}
 	:global(html:not(.desktop)) .column[data-sides] {
 		display: grid;
 		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -394,11 +376,46 @@
 /* Where the list looks: recents, or a folder the user chose. */
 .places {
 	display: flex;
+	align-items: center;
 	gap: 6px;
+	margin-bottom: 8px;
+	min-width: 0;
+}
+.placeTabs {
+	display: flex;
+	gap: 4px;
 	overflow-x: auto;
-	margin: 0 -16px 14px;
-	padding: 2px 16px;
+	padding-block: 2px;
 	scrollbar-width: none;
+}
+.places .showFolders {
+	max-width: 48%;
+	height: auto;
+	min-height: var(--icon-btn);
+	white-space: normal;
+	overflow-wrap: anywhere;
+	padding: 4px 8px;
+	background: var(--surface);
+	border: 1px solid var(--line-control);
+	color: var(--accent);
+}
+.folderName {
+	overflow-wrap: anywhere;
+}
+.removeFolder {
+	padding: 8px 12px;
+	min-height: 44px;
+	overflow-wrap: anywhere;
+	font-weight: 700;
+	border-radius: var(--r-s);
+	max-width: 45%;
+	font-size: 13px;
+	color: var(--danger);
+}
+@media (hover: hover) {
+	.removeFolder:hover {
+		background: var(--surface-2);
+	}
 }
 .place {
 	flex-shrink: 0;
@@ -610,9 +627,9 @@
 	display: flex;
 	align-items: center;
 	gap: 4px;
-	padding-block: 8px;
+	padding-block: 6px;
 	padding-inline: 12px 4px;
-	min-height: 70px;
+	min-height: 60px;
 	contain: layout style;
 	transition: background-color var(--t-fast) var(--ease);
 }
@@ -633,7 +650,7 @@
 	min-width: 0;
 	display: flex;
 	align-items: center;
-	gap: 14px;
+	gap: 10px;
 	text-align: start;
 	align-self: stretch;
 }
@@ -646,7 +663,7 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 46px;
+	width: 40px;
 	flex-shrink: 0;
 	color: var(--accent);
 }
@@ -699,6 +716,7 @@
 }
 .name {
 	display: block;
+	font-size: 15px;
 	font-weight: 700;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -774,12 +792,12 @@
 	gap: 10px;
 	width: 100%;
 	max-width: 420px;
-	height: 50px;
+	height: 46px;
 	border-radius: 14px;
 	background: var(--accent);
 	color: var(--on-accent);
 	font-weight: 800;
-	font-size: 16px;
+	font-size: 15px;
 	transition: background-color var(--t-fast) var(--ease);
 }
 @media (hover: hover) {
@@ -798,11 +816,14 @@
 	flex-direction: column;
 	align-items: center;
 	text-align: center;
-	gap: 12px;
-	padding: 20px 8px 24px;
+	gap: 8px;
+	padding: 12px 8px 16px;
+}
+.empty > svg {
+	max-width: min(210px, 60vw);
 }
 .emptyTitle {
-	font-size: 26px;
+	font-size: 22px;
 	font-weight: 800;
 	letter-spacing: -0.03em;
 	line-height: 1.15;
@@ -872,13 +893,13 @@
 	display: grid;
 	place-items: center;
 	flex: none;
-	width: 46px;
-	height: 46px;
+	width: 40px;
+	height: 40px;
 }
 .rowPicture img {
 	display: block;
-	max-width: 46px;
-	max-height: 46px;
+	max-width: 40px;
+	max-height: 40px;
 	border-radius: 3px;
 	background: #fff;
 	box-shadow: 0 0 0 1px var(--line-strong);
@@ -1138,6 +1159,10 @@
  * that hides the HighlightText label. Both are already system colours
  * (global.css), so they are kept as they are. */
 @media (forced-colors: active) {
+	.place[aria-pressed="true"] {
+		outline: 2px solid Highlight;
+		outline-offset: -3px;
+	}
 	.open,
 	.openWide {
 		forced-color-adjust: none;
@@ -1165,13 +1190,9 @@
  * whole without scrolling. */
 @media (max-width: 400px) and (max-height: 700px) {
 	.empty {
-		gap: 8px;
 		padding-top: 8px;
 	}
 	.empty > svg {
 		height: 104px;
-	}
-	.emptyTitle {
-		font-size: 22px;
 	}
 }
