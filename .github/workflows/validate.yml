@@ -1,6 +1,10 @@
 name: Test builds
 
-# Compare environments with the same tests.
+# Non-release validation for working branches and PRs (audit
+# section 17.4): frontend lint/type/test, Rust checks, browser
+# integration tests, Windows installers, Linux packages, an Android APK
+# and a macOS disk image uploaded as artifacts. Never bumps versions, tags, or publishes
+# releases.
 on:
   push:
     branches: [devin/1798150507-ci-baseline]
@@ -10,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: workers-${{ github.ref }}
+  group: validate-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -28,9 +32,489 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
-      - run: npm install --no-save @playwright/test@1.65.2
-      - run: npx playwright install chromium --with-deps
-      - run: npx playwright test -g "the scrubber appears|the welcome ends|the keys are the Mac" --retries=0 --repeat-each=30 --fully-parallel
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build (tsc + vite)
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      - run: npx vitest run --config tests/audit/vitest.config.ts
+
+      - name: Validate Android sources
+        run: node scripts/install-android.mjs check
+
+      - name: Android icon foreground bounding-box check
+        run: node scripts/check-icon-foreground.mjs
+
+      - name: Upload build
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: dist
+          if-no-files-found: error
+
+  digital-id:
+    name: Digital ID check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install independent PDF verifiers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils qpdf
+          python -m pip install 'pyHanko==0.38.0'
+
+      - name: Sign samples and check the library
+        env:
+          PAPERWREN_SIGN_OUT: ${{ runner.temp }}/digital-id
+          PAPERWREN_LINEARIZED_INPUT: ${{ runner.temp }}/linearized.pdf
+        run: |
+          node --input-type=module <<'JS'
+          import { PDFDocument } from '@cantoo/pdf-lib';
+          import { writeFileSync } from 'node:fs';
+          const doc = await PDFDocument.create();
+          doc.addPage([600, 800]);
+          writeFileSync(`${process.env.RUNNER_TEMP}/before-linearize.pdf`, await doc.save());
+          JS
+          qpdf --linearize "$RUNNER_TEMP/before-linearize.pdf" "$PAPERWREN_LINEARIZED_INPUT"
+          # Only this suite writes samples and exercises the linearized PDF.
+          # The frontend job runs the other Digital ID suites.
+          npx vitest run src/lib/__tests__/pades.test.ts
+
+      - name: Check PDF structure and all signature byte ranges
+        run: node scripts/check-digital-id-signatures.mjs "${{ runner.temp }}/digital-id"
+
+      - name: Check signatures and incremental changes with pyHanko
+        run: python scripts/check-digital-id-pyhanko.py "${{ runner.temp }}/digital-id"
+
+      - name: Upload independently checked signatures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: digital-id-signatures
+          path: ${{ runner.temp }}/digital-id
+          if-no-files-found: error
+
+  rust:
+    name: Rust check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: clippy
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Check Rust
+        working-directory: src-tauri
+        run: cargo test --all-targets
+
+  browser:
+    name: Browser integration tests (${{ matrix.shard }}/4)
+    needs: frontend
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install Playwright without touching the lockfile
+        run: npm install --no-save @playwright/test@1.65.2
+
+      - name: Install Chromium
+        run: npx playwright install chromium --with-deps
+
+      - name: Download frontend build
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: dist
+
+      - name: Run browser tests
+        run: npx playwright test --fully-parallel --shard=${{ matrix.shard }}/4
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-results-${{ matrix.shard }}
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+
+  # Packaging builds its own frontend and release binary. Run the native
+  # tests separately so neither debug compilation nor Vitest delays it.
+  desktop-tests:
+    name: Rust unit tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+  windows:
+    name: Windows installers (test build)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          # Match the Windows job in Release to reuse its compiled dependencies.
+          shared-key: desktop
+          workspaces: ./src-tauri -> target
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Generate app icons
+        run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
+
+      - name: Build Windows installers
+        run: npx tauri build --bundles nsis,msi
+
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@v7
+        with:
+          name: Paperwren-windows-test
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+
+  # The Linux packages, built as a release builds them, to try before
+  # anything is published. The .rpm must ask for the WebKitGTK it runs
+  # on, or a Fedora without it installs an app that cannot start.
+  linux:
+    name: Linux packages (test build)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Generate app icons
+        run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
+
+      - name: Build AppImage, .deb and .rpm
+        run: npx tauri build --bundles appimage,deb,rpm
+
+      - name: Check what the .rpm asks for
+        run: |
+          rpm -qp --requires src-tauri/target/release/bundle/rpm/*.rpm | tee requires.txt
+          grep -q '^webkit2gtk4.1' requires.txt
+          grep -q '^gtk3' requires.txt
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: Paperwren-linux-test
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+
+  # Tauri normally builds these architectures one after the other.
+  macos-binary:
+    name: macOS binary (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, x86_64]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: ${{ matrix.arch }}-apple-darwin
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          # Read the two-target cache written by Release.
+          shared-key: macos
+          save-if: false
+          workspaces: ./src-tauri -> target
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Generate app icons
+        run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
+
+      - name: Build one architecture
+        run: npx tauri build --target ${{ matrix.arch }}-apple-darwin --no-bundle
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: src-tauri/target/${{ matrix.arch }}-apple-darwin/release/paperwren
+          if-no-files-found: error
+          retention-days: 1
+
+  macos:
+    name: macOS disk image (universal)
+    needs: macos-binary
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Generate app icons
+        run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: macos-*
+          path: binaries
+
+      - name: Assemble and bundle the universal executable
+        run: |
+          out=src-tauri/target/universal-apple-darwin/release
+          mkdir -p "$out"
+          lipo -create binaries/macos-{aarch64,x86_64}/paperwren -output "$out/paperwren"
+          chmod +x "$out/paperwren"
+          npx tauri bundle --target universal-apple-darwin --bundles app,dmg
+
+      - name: Verify bundle (both architectures, ad hoc signature)
+        run: node scripts/verify-macos-bundle.mjs src-tauri/target/universal-apple-darwin/release/bundle
+
+      - name: Upload disk image artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Paperwren-macos-universal
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/Paperwren_*_universal.dmg
+          if-no-files-found: error
+
+  android:
+    name: Android APK (optimized test build, arm64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: aarch64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Android SDK and NDK environment
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/*/ 2>/dev/null | sort -V | tail -1 || true)
+          if [ -z "$NDK_DIR" ]; then
+            echo "No preinstalled NDK found" >&2
+            exit 1
+          fi
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "GRADLE_OPTS=-Dorg.gradle.daemon=false" >> "$GITHUB_ENV"
+
+      - name: Gradle cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-validate
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Cache debug keystore
+        uses: actions/cache@v6
+        with:
+          path: ~/.android/debug.keystore
+          key: paperwren-android-debug-keystore
+
+      - name: Generate app icons
+        run: |
+          npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
+          npx tauri icon assets/brand/app-icon-foreground.svg --output .tauri-icons-android
+
+      - name: Initialize Android project
+        run: npx tauri android init
+
+      - name: Patch generated Android project
+        run: |
+          node scripts/patch-android-signing.mjs
+          node scripts/patch-android-icons.mjs
+          node scripts/install-android.mjs
+
+      # Release-mode optimization does not publish a release. The signing
+      # patch falls back to the cached debug key; no publishing secrets are used.
+      - name: Build optimized test APK (arm64)
+        run: npx tauri android build --apk --target aarch64
+
+      # .cargo/config.toml adds it to wry's WebView client; without
+      # it a dead renderer closes the app without a word.
+      - name: Check the WebView client answers a dead renderer
+        shell: bash
+        run: |
+          grep -rqs "override fun onRenderProcessGone" src-tauri/gen/android || {
+            echo "::error::RustWebViewClient has no onRenderProcessGone (see .cargo/config.toml)"
+            exit 1
+          }
+
+      - name: Collect APK
+        run: |
+          set -eo pipefail
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*release.apk" | head -1 || true)
+          if [ -z "$APK" ]; then
+            echo "No optimized APK found"
+            find src-tauri/gen/android/app/build/outputs -type f || true
+            exit 1
+          fi
+          mkdir -p artifacts
+          cp "$APK" artifacts/Paperwren-test-android-arm64.apk
+
+      - name: Verify APK signature, architecture and size
+        run: |
+          set -eo pipefail
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose artifacts/Paperwren-test-android-arm64.apk
+          python3 - <<'PY'
+          import os
+          import zipfile
+          from pathlib import Path
+
+          apk = Path("artifacts/Paperwren-test-android-arm64.apk")
+          size = apk.stat().st_size / 1024 / 1024
+          with zipfile.ZipFile(apk) as archive:
+              libraries = [entry for entry in archive.infolist()
+                           if entry.filename.startswith("lib/") and entry.filename.endswith(".so")]
+          abis = {entry.filename.split("/")[1] for entry in libraries}
+          if abis != {"arm64-v8a"}:
+              raise SystemExit(f"Expected only ARM64 libraries, found {sorted(abis)}")
+          for entry in libraries:
+              print(f"{entry.filename}: {entry.file_size / 1024 / 1024:.1f} MiB")
+          print(f"Optimized test APK: {size:.1f} MiB")
+          if size > 60:
+              raise SystemExit("APK exceeds 60 MiB; check for debug code or bundled test assets")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(f"### Android test APK\n\n{size:.1f} MiB · ARM64 · optimized · test-key signed\n")
+          PY
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Paperwren-test-android-arm64
+          path: artifacts/Paperwren-test-android-arm64.apk
+          if-no-files-found: error

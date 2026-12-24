@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { decodeText } from "@/lib/text";
 import { renderAsync } from "docx-preview";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
 	deck,
@@ -18,6 +18,20 @@ import {
 } from "../../src/lib/__tests__/renderingFixtures";
 
 describe("Remaining rendering limitations", () => {
+	// Generate the fixture for the manual transparency check.
+	beforeAll(() => {
+		mkdirSync("public/fixtures/audit", { recursive: true });
+		const label = shape("<a:noFill/>", textBody(), xfrm("", 40, 140, 600, 100));
+		writeFileSync(
+			"public/fixtures/audit/transparency.pptx",
+			deck(
+				shape(solid('<a:alpha val="25000"/>')) +
+					picture('<a:alphaModFix amt="25000"/>') +
+					label,
+			),
+		);
+	});
+
 	it("P04: pattern fills have no paint", () => {
 		expect(
 			first(
@@ -50,18 +64,6 @@ describe("Remaining rendering limitations", () => {
 				),
 			),
 		).toEqual(first(shape()));
-	});
-	it("writes a local browser fixture for picture transparency", () => {
-		mkdirSync("public/fixtures/audit", { recursive: true });
-		const label = shape("<a:noFill/>", textBody(), xfrm("", 40, 140, 600, 100));
-		writeFileSync(
-			"public/fixtures/audit/transparency.pptx",
-			deck(
-				shape(solid('<a:alpha val="25000"/>')) +
-					picture('<a:alphaModFix amt="25000"/>') +
-					label,
-			),
-		);
 	});
 	it("D01: 100 paragraphs with no saved breaks remain one page section", async () => {
 		const files = unzipSync(
