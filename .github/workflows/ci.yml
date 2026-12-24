@@ -1,5 +1,6 @@
 name: CI
 
+# Test builds runs these checks on pull requests.
 on:
   push:
     branches:
@@ -8,9 +9,6 @@ on:
       - "**.md"
       - "docs/**"
       - "website/**"
-  pull_request:
-    branches:
-      - main
 
 concurrency:
   group: ci-${{ github.ref }}
