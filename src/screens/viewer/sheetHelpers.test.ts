@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { CELL_STRIDE, cellCoords, cellKey } from "@/lib/cellPack";
 import { describe, expect, it, vi } from "vitest";
 import {

@@ -176,21 +176,15 @@ mod tests {
     #[test]
     fn roundtrip_and_overwrite() {
         let dir = scratch("roundtrip");
-        set(&dir, "recents", &json!([1, 2])).unwrap();
-        set(&dir, "recents", &json!({"a": true})).unwrap();
-        assert_eq!(get(&dir, "recents").unwrap(), json!({"a": true}));
-        // No temp files survive a successful write.
-        let leftovers = fs::read_dir(&dir)
-            .unwrap()
-            .filter(|e| {
-                e.as_ref()
-                    .unwrap()
-                    .file_name()
-                    .to_string_lossy()
-                    .ends_with(".tmp")
-            })
-            .count();
-        assert_eq!(leftovers, 0);
+        // Exercise both ordinary values and the thumbnail cache, which skips fsync.
+        for key in ["recents", "thumb_a1"] {
+            set(&dir, key, &json!([1, 2])).unwrap();
+            set(&dir, key, &json!({"a": true})).unwrap();
+            assert_eq!(get(&dir, key).unwrap(), json!({"a": true}));
+        }
+        // Only the two final files should remain.
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -239,19 +233,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(get(&dir, "settings").unwrap_err().kind, ErrorKind::Corrupt);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_thumbnail_round_trips_without_a_flush() {
-        let dir = scratch("thumb");
-        set(&dir, "thumb_a1", &json!("data:image/jpeg;base64,AA")).unwrap();
-        set(&dir, "thumb_a1", &json!("data:image/jpeg;base64,BB")).unwrap();
-        assert_eq!(
-            get(&dir, "thumb_a1").unwrap(),
-            json!("data:image/jpeg;base64,BB")
-        );
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         let _ = fs::remove_dir_all(&dir);
     }
 

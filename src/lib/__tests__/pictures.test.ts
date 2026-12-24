@@ -49,7 +49,7 @@ describe("TIFF IFD validation and CBZ on-demand extraction", () => {
 	it("indexes CBZ pages on open and extracts requested pages on demand", async () => {
 		const png = file("sample.png");
 		const cbz = zipSync({
-			"page2.png": png,
+			"page2.jpg": file("features/photo.jpg"),
 			"page10.png": png,
 			"page1.png": png,
 			"__MACOSX/._page1.png": new Uint8Array([1, 2, 3]),
@@ -63,5 +63,7 @@ describe("TIFF IFD validation and CBZ on-demand extraction", () => {
 		const first = await pics.page(0);
 		expect(first.type).toBe("image/png");
 		expect(first.size).toBe(png.byteLength);
+		// Natural order puts page2 before page10.
+		expect((await pics.page(1)).type).toBe("image/jpeg");
 	});
 });
