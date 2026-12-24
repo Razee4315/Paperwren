@@ -198,6 +198,12 @@ Contents: [start-up and window](#start-up-and-window), [memory and tabs](#memory
 
 ## Scan
 
+### Taking several photos
+
+The camera session counts pages as they are taken. Android opens the system camera again after 2.5 seconds. Done stops the sequence and returns to the pages. Cancelling a shot pauses the sequence and keeps earlier pages. Touch browsers with camera access keep a live viewfinder. A page with an uncertain crop shows Check the edges.
+
+**Confirm on** Android and a touch browser. Take three photos, cancel the next shot, tap Done, adjust one crop and save the PDF. Check the order and confirm camera files are released.
+
 ### Finding the page
 
 Both detectors now check the contrast along the proposed edges. The scanner adjusts each side before intersecting it with its neighbours. If the evidence is weak it keeps the entire photo for manual adjustment.

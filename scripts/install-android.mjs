@@ -129,8 +129,8 @@ const QUERIES = `
 `;
 
 /**
- * The scanner's "Take a photo": the WebView's file chooser (wry) hands
- * the job to the phone's camera app, which writes the photo through a
+ * The scanner and the WebView file chooser hand each shot to the
+ * phone's camera app, which writes the photo through a
  * FileProvider with the authority "<package>.fileprovider" into the
  * app's own Pictures folder (no storage permission: the folder is the
  * app's). The Tauri template declares that provider; where it does not,

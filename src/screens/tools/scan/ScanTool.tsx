@@ -29,6 +29,7 @@ import {
 	useState,
 } from "react";
 import { Choice, Go, useRun } from "../kit";
+import { CaptureSession } from "./CaptureSession";
 import s from "./Scan.module.css";
 import { type EditResult, type PageSetup, ScanEditor } from "./ScanEditor";
 
@@ -37,6 +38,7 @@ interface ScanPage extends PageSetup {
 	/** The photo as it was taken or chosen. */
 	source: Blob;
 	state: "working" | "ready" | "failed";
+	checkEdges?: boolean;
 	/** A small picture of the page, to show. */
 	thumb: string | null;
 	/** The finished page. */
@@ -71,8 +73,8 @@ const hasCamera = isTouch && !isDesktop;
 /**
  * Paper to PDF: photograph each page (or choose photos already taken),
  * check its edges and pick its look, then save the pages as one PDF.
- * The camera is the phone's own camera app, handed the job: Paperwren
- * itself asks for no permission to use it.
+ * On Android the system camera handles each shot without a camera
+ * permission. Touch browsers can use a continuous viewfinder.
  */
 export function ScanTool({
 	file,
@@ -98,7 +100,7 @@ export function ScanTool({
 	const [paper, setPaper] = useState<"fit" | "a4" | "letter">("fit");
 	const [mark, setMarkState] = useState(markSetting);
 	const { running, run, feedback } = useRun(onOpen);
-	const camera = useRef<HTMLInputElement>(null);
+	const [capturing, setCapturing] = useState(false);
 	const photos = useRef<HTMLInputElement>(null);
 	const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -191,7 +193,7 @@ export function ScanTool({
 			setPages((list) => [...list, ...added]);
 			for (const page of added) {
 				queue.current = queue.current.then(async () => {
-					if (!alive.current) return;
+					if (!alive.current || !pagesRef.current.includes(page)) return;
 					let photo: Photo | null = null;
 					let handed = false;
 					try {
@@ -200,17 +202,17 @@ export function ScanTool({
 						// Batch scans never show the editor canvas.
 						photo.view.width = 0;
 						photo.view.height = 0;
-						if (!alive.current) return;
+						if (!alive.current || !pagesRef.current.includes(page)) return;
 						const found = await findPage(photo.find);
 						photo.find.width = 0;
 						photo.find.height = 0;
-						if (!alive.current) return;
+						if (!alive.current || !pagesRef.current.includes(page)) return;
 						const setup: PageSetup = {
 							quad: scaleQuad(found.quad, scale.find),
 							quarters: 0,
 							look: "clean",
 						};
-						update(page.key, () => setup);
+						update(page.key, () => ({ ...setup, checkEdges: !found.found }));
 						handed = true;
 						// Made now, not queued: only one photo is held at a time.
 						await renderNow(page.key, 1, new ScanJob(photo.bitmap), setup);
@@ -282,7 +284,13 @@ export function ScanTool({
 			const key = target.key;
 			const version =
 				(pagesRef.current.find((p) => p.key === key)?.version ?? 0) + 1;
-			update(key, () => ({ ...setup, state: "working", thumb, version }));
+			update(key, () => ({
+				...setup,
+				checkEdges: false,
+				state: "working",
+				thumb,
+				version,
+			}));
 			render(key, version, result.job, setup);
 			return;
 		}
@@ -378,18 +386,14 @@ export function ScanTool({
 
 	const inputs = (
 		<>
-			<input
-				ref={camera}
-				type="file"
-				accept="image/*"
-				capture="environment"
-				hidden
-				onChange={(e) => {
-					take(e.target.files);
-					e.target.value = "";
-				}}
-				data-testid="scan-camera-input"
-			/>
+			{capturing && (
+				<CaptureSession
+					count={pages.length}
+					thumbnail={pages[pages.length - 1]?.thumb}
+					onPhotos={addMany}
+					onDone={() => setCapturing(false)}
+				/>
+			)}
 			<input
 				ref={photos}
 				type="file"
@@ -404,7 +408,7 @@ export function ScanTool({
 			/>
 		</>
 	);
-	const openCamera = () => camera.current?.click();
+	const openCamera = () => setCapturing(true);
 	const openPhotos = () => photos.current?.click();
 
 	return (
@@ -500,6 +504,9 @@ export function ScanTool({
 										<span className={s.placeholder} />
 									)}
 									<span className={s.pageNumber}>{i + 1}</span>
+									{p.checkEdges && p.state === "ready" && (
+										<span className={s.checkEdges}>{t("Check the edges")}</span>
+									)}
 									{p.state === "working" ? (
 										<span
 											className={s.working}
