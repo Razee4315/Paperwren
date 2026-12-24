@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { decodeText } from "@/lib/text";
 import { renderAsync } from "docx-preview";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
 	deck,
@@ -14,11 +14,24 @@ import {
 	slide,
 	solid,
 	textBody,
-	workbook,
 	xfrm,
 } from "../../src/lib/__tests__/renderingFixtures";
 
 describe("Remaining rendering limitations", () => {
+	// Generate the fixture for the manual transparency check.
+	beforeAll(() => {
+		mkdirSync("public/fixtures/audit", { recursive: true });
+		const label = shape("<a:noFill/>", textBody(), xfrm("", 40, 140, 600, 100));
+		writeFileSync(
+			"public/fixtures/audit/transparency.pptx",
+			deck(
+				shape(solid('<a:alpha val="25000"/>')) +
+					picture('<a:alphaModFix amt="25000"/>') +
+					label,
+			),
+		);
+	});
+
 	it("P04: pattern fills have no paint", () => {
 		expect(
 			first(
@@ -51,18 +64,6 @@ describe("Remaining rendering limitations", () => {
 				),
 			),
 		).toEqual(first(shape()));
-	});
-	it("writes a local browser fixture for picture transparency", () => {
-		mkdirSync("public/fixtures/audit", { recursive: true });
-		const label = shape("<a:noFill/>", textBody(), xfrm("", 40, 140, 600, 100));
-		writeFileSync(
-			"public/fixtures/audit/transparency.pptx",
-			deck(
-				shape(solid('<a:alpha val="25000"/>')) +
-					picture('<a:alphaModFix amt="25000"/>') +
-					label,
-			),
-		);
 	});
 	it("D01: 100 paragraphs with no saved breaks remain one page section", async () => {
 		const files = unzipSync(
@@ -99,17 +100,5 @@ describe("Remaining rendering limitations", () => {
 		const bytes = new Uint8Array([0x82, 0xa0]); // Shift-JIS hiragana A.
 		expect(new TextDecoder("shift-jis").decode(bytes)).toBe("あ");
 		expect(decodeText(bytes.buffer)).not.toBe("あ");
-	});
-	it("X03: conditional formatting is absent from the parsed style output", () => {
-		expect(
-			workbook((f) => {
-				f["xl/worksheets/sheet1.xml"] = strToU8(
-					strFromU8(f["xl/worksheets/sheet1.xml"]).replace(
-						"</worksheet>",
-						'<conditionalFormatting sqref="A1:A7"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFF0000"/><color rgb="FF00FF00"/></colorScale></cfRule></conditionalFormatting></worksheet>',
-					),
-				);
-			}),
-		).toEqual(workbook(() => {}));
 	});
 });

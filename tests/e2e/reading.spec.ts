@@ -1940,10 +1940,6 @@ test.describe("pictures and code", () => {
 			box.x + box.width * 0.9,
 		);
 		await expect(counter).toHaveText("2 / 3");
-		await page
-			.getByTestId("image")
-			.evaluate((img) => img.getAttribute("data-page"));
-		// "page10" comes after "page2".
 		await counter.click();
 		await page.getByTestId("picture-jump-input").fill("3");
 		await page.getByTestId("picture-jump-go").click();

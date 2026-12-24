@@ -31,6 +31,10 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Audit production dependencies
+        if: github.event_name == 'pull_request'
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Lint
         run: npm run lint
 
@@ -91,11 +95,8 @@ jobs:
           writeFileSync(`${process.env.RUNNER_TEMP}/before-linearize.pdf`, await doc.save());
           JS
           qpdf --linearize "$RUNNER_TEMP/before-linearize.pdf" "$PAPERWREN_LINEARIZED_INPUT"
-          npx vitest run src/lib/__tests__/der.test.ts
-          npx vitest run src/lib/__tests__/legacyCiphers.test.ts
-          npx vitest run src/lib/__tests__/pkcs12.test.ts
-          npx vitest run src/lib/__tests__/x509.test.ts
-          npx vitest run src/lib/__tests__/cms.test.ts
+          # Only this suite writes samples and exercises the linearized PDF.
+          # The frontend job runs the other Digital ID suites.
           npx vitest run src/lib/__tests__/pades.test.ts
 
       - name: Check PDF structure and all signature byte ranges
@@ -141,9 +142,13 @@ jobs:
         run: cargo test --all-targets
 
   browser:
-    name: Browser integration tests
-    runs-on: ubuntu-latest
+    name: Browser integration tests (${{ matrix.shard }}/4)
     needs: frontend
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
@@ -168,22 +173,27 @@ jobs:
           path: dist
 
       - name: Run browser tests
-        run: npx playwright test
+        run: npx playwright test --fully-parallel --shard=${{ matrix.shard }}/4
 
       - name: Upload test artifacts
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: browser-test-results
+          name: browser-test-results-${{ matrix.shard }}
           path: |
             test-results/
             playwright-report/
           if-no-files-found: ignore
 
-  windows:
-    name: Windows installers (test build)
-    runs-on: windows-latest
-    needs: frontend
+  # Packaging builds its own frontend and release binary. Run the native
+  # tests separately so neither debug compilation nor Vitest delays it.
+  desktop-tests:
+    name: Rust unit tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
 
@@ -195,6 +205,24 @@ jobs:
         with:
           workspaces: ./src-tauri -> target
 
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+  windows:
+    name: Windows installers (test build)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          # Match the Windows job in Release to reuse its compiled dependencies.
+          shared-key: desktop
+          workspaces: ./src-tauri -> target
+
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -202,9 +230,6 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
-
-      - name: Run Windows Rust unit tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 
       - name: Generate app icons
         run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
@@ -227,7 +252,6 @@ jobs:
   linux:
     name: Linux packages (test build)
     runs-on: ubuntu-22.04
-    needs: frontend
     steps:
       - uses: actions/checkout@v7
 
@@ -274,21 +298,27 @@ jobs:
             src-tauri/target/release/bundle/rpm/*.rpm
           if-no-files-found: error
 
-  # A disk image to try on a Mac before anything is published.
-  macos:
-    name: macOS disk image (universal)
+  # Tauri normally builds these architectures one after the other.
+  macos-binary:
+    name: macOS binary (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, x86_64]
     runs-on: macos-latest
-    needs: frontend
     steps:
       - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: ${{ matrix.arch }}-apple-darwin
 
       - uses: swatinem/rust-cache@v2
         with:
+          # Read the two-target cache written by Release.
+          shared-key: macos
+          save-if: false
           workspaces: ./src-tauri -> target
 
       - uses: actions/setup-node@v7
@@ -299,14 +329,54 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Run macOS Rust unit tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - name: Generate app icons
+        run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
+
+      - name: Build one architecture
+        run: npx tauri build --target ${{ matrix.arch }}-apple-darwin --no-bundle
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: src-tauri/target/${{ matrix.arch }}-apple-darwin/release/paperwren
+          if-no-files-found: error
+          retention-days: 1
+
+  macos:
+    name: macOS disk image (universal)
+    needs: macos-binary
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
 
       - name: Generate app icons
         run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
 
-      - name: Build universal app and disk image
-        run: npx tauri build --target universal-apple-darwin --bundles app,dmg
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: macos-*
+          path: binaries
+
+      - name: Assemble and bundle the universal executable
+        run: |
+          out=src-tauri/target/universal-apple-darwin/release
+          mkdir -p "$out"
+          lipo -create binaries/macos-{aarch64,x86_64}/paperwren -output "$out/paperwren"
+          chmod +x "$out/paperwren"
+          npx tauri bundle --target universal-apple-darwin --bundles app,dmg
 
       - name: Verify bundle (both architectures, ad hoc signature)
         run: node scripts/verify-macos-bundle.mjs src-tauri/target/universal-apple-darwin/release/bundle
@@ -321,7 +391,6 @@ jobs:
   android:
     name: Android APK (optimized test build, arm64)
     runs-on: ubuntu-latest
-    needs: frontend
     steps:
       - uses: actions/checkout@v7
 

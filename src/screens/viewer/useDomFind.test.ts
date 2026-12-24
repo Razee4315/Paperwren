@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { markRanges, unmarkRanges } from "@/lib/markRanges";
 import { describe, expect, it } from "vitest";
 import { findRanges } from "./useDomFind";

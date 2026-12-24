@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { parsePptx } from "@/lib/pptx/parse";
 import { SlideChart } from "@/screens/viewer/SlideChart";
 import { printSheet, styleCss } from "@/screens/viewer/sheetHelpers";
