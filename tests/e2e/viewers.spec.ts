@@ -102,7 +102,8 @@ test.describe("on a touch screen", () => {
 	test("the scrubber appears while scrolling and drags through the pages", async ({
 		page,
 	}) => {
-		await boot(page);
+		// Keep the scroll range fixed while dragging. The bars have their own tests.
+		await boot(page, { settings_v2: { readingBars: "always" } });
 		await openFixture(page, "sample.pdf");
 		const pill = page.getByTestId("pdf-page");
 		await expect(pill).toHaveText("1 / 3", { timeout: 20_000 });
@@ -129,16 +130,15 @@ test.describe("on a touch screen", () => {
 			await touch("touchMove", from + ((to - from) * i) / 8);
 		// While held, the page number rides beside the handle.
 		await expect(knob).toContainText("3 / 3");
+		// The label can change before the last touch move reaches the handle.
+		const atEnd = () =>
+			scroller.evaluate(
+				(el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
+			);
+		await expect.poll(atEnd).toBe(true);
 		await touch("touchEnd");
 		await expect(pill).toHaveText("3 / 3");
-		// The last touch move can reach the scroller after the page label changes.
-		await expect
-			.poll(() =>
-				scroller.evaluate(
-					(el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
-				),
-			)
-			.toBe(true);
+		expect(await atEnd()).toBe(true);
 		// Left alone, it fades away again.
 		await expect(knob).not.toBeVisible({ timeout: 5000 });
 	});
