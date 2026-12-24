@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
-import { boot, openFixture } from "./helpers";
+import { boot, openBytes, openFixture } from "./helpers";
 
 /**
  * Every main screen in three shapes, looked at for what goes wrong
@@ -40,6 +41,24 @@ const DOCUMENTS = [
 	["contacts-40.vcf", ""],
 	["corrupt.pdf", ""],
 	["archive.xyz", ""],
+];
+
+const TOOLS = [
+	"sign",
+	"scan",
+	"markup",
+	"compress",
+	"ocr",
+	"merge",
+	"organize",
+	"extract",
+	"images",
+	"pictures",
+	"numbers",
+	"watermark",
+	"protect",
+	"unlock",
+	"hidden",
 ];
 
 /** What is wrong with the screen as it stands. */
@@ -107,6 +126,81 @@ for (const look of LOOKS) {
 			await expect(page.getByTestId("notes")).toBeVisible();
 			await check(page, "notes-empty");
 			expect(errors).toEqual([]);
+		});
+
+		test("every tool's first screen", async ({ page }) => {
+			const errors = await start(page);
+			await page.getByTestId("open-tools").first().click();
+			for (const tool of TOOLS) {
+				await page.getByTestId(`tool-${tool}`).first().click();
+				await check(page, `tool-${tool}`);
+				// Scanning has its own screen, with its own way back.
+				await page
+					.locator("[data-testid=scan-back], [data-testid=tools-back]")
+					.filter({ visible: true })
+					.last()
+					.click();
+				await expect(page.getByTestId(`tool-${tool}`).first()).toBeVisible();
+			}
+			expect(errors).toEqual([]);
+		});
+
+		test("a note, a file's menu and Home with recent files", async ({
+			page,
+		}) => {
+			const errors = await start(page);
+			await page.getByTestId("home-notes").first().click();
+			await page.getByTestId("note-new").click();
+			await page.getByTestId("note-title").fill("Shopping for the weekend");
+			await page.getByTestId("note-text").fill("Bread\nMilk\nA stamp");
+			await check(page, "note");
+			await page.getByTestId("note-back").click();
+			await expect(page.getByTestId("note-row")).toHaveCount(1);
+			await check(page, "notes");
+			await page.getByTestId("notes-back").click();
+			for (const file of ["sample.docx", "sample.xlsx", "sample.pdf"]) {
+				await openFixture(
+					page,
+					file,
+					`A rather long name for a quarterly report (final) ${file}`,
+				);
+				await expect(page.getByTestId("viewer")).toBeVisible({
+					timeout: 20_000,
+				});
+				await page.waitForTimeout(800);
+				if (file === "sample.pdf") {
+					await page.getByTestId("file-more").click();
+					await check(page, "file-menu");
+					await page.keyboard.press("Escape");
+				}
+				await page.getByTestId("viewer-back").click();
+				await expect(page.getByTestId("home")).toBeVisible();
+			}
+			await expect(page.getByTestId("recent")).toHaveCount(3);
+			await check(page, "home-recents");
+			expect(errors).toEqual([]);
+		});
+
+		test("a damaged file is explained, whatever its kind", async ({ page }) => {
+			await start(page);
+			for (const file of [
+				"sample.docx",
+				"sample.xlsx",
+				"sample.pptx",
+				"sample.odt",
+				"features/book.epub",
+			]) {
+				// The first half only, as a download that stopped.
+				const whole = readFileSync(`fixtures/${file}`);
+				const name = file.replace(/^.*\//, "");
+				await openBytes(page, whole.subarray(0, whole.length / 2), name);
+				await expect(page.getByTestId("viewer")).toBeVisible({
+					timeout: 20_000,
+				});
+				await check(page, `half-${name}`);
+				await page.getByTestId("viewer-back").click();
+				await expect(page.getByTestId("home")).toBeVisible();
+			}
 		});
 
 		for (const [file, ready] of DOCUMENTS) {
