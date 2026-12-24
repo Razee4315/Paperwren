@@ -1473,3 +1473,4 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **The file menu's title in Arabic and Urdu, before:** a long name in Latin letters lost its beginning. **Now:** it loses its end.
 - **Checked by** browser tests in CI (headless Chromium), with photographs.
 - **Confirm on:** a phone in Arabic or Urdu.
+- **The handle at the edge of a PDF or a Word file on a phone, before:** dragged within about a third of a second of the screen changing size (a bar coming in as the file opens), it could jump back to the page the reader had left. **Now:** the page the handle was dragged to stays. Found from a browser test that sometimes needed a second try.

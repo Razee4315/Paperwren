@@ -139,6 +139,47 @@ test.describe("on a touch screen", () => {
 		// Left alone, it fades away again.
 		await expect(knob).not.toBeVisible({ timeout: 5000 });
 	});
+
+	test("the scrubber keeps its page when the screen has just changed size", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openFixture(page, "sample.pdf");
+		const pill = page.getByTestId("pdf-page");
+		await expect(pill).toHaveText("1 / 3", { timeout: 20_000 });
+		// Past the opening, so that only the change below is under way.
+		await page.waitForTimeout(800);
+		const scroller = page.getByTestId("pdf-scroll");
+		const knob = page.getByTestId("scrubber");
+		const cdp = await page.context().newCDPSession(page);
+		await scroller.evaluate((el) => {
+			el.scrollTop = 40;
+		});
+		await expect(knob).toBeVisible();
+		// A bar comes in: the page is held for a moment meanwhile.
+		await page.setViewportSize({ width: 412, height: 390 });
+		const box = await knob.boundingBox();
+		const view = await scroller.boundingBox();
+		if (!box || !view) throw new Error("no scrubber");
+		const x = box.x + box.width / 2;
+		const from = box.y + box.height / 2;
+		const to = view.y + view.height;
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: "touchStart",
+			touchPoints: [{ x, y: from }],
+		});
+		for (let i = 1; i <= 4; i++)
+			await cdp.send("Input.dispatchTouchEvent", {
+				type: "touchMove",
+				touchPoints: [{ x, y: from + ((to - from) * i) / 4 }],
+			});
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: "touchEnd",
+			touchPoints: [],
+		});
+		await page.waitForTimeout(700);
+		await expect(pill).toHaveText("3 / 3");
+	});
 });
 
 test("slides draw shadows, gradients on any outline, and SmartArt", async ({
