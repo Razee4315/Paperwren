@@ -779,17 +779,17 @@ test.describe("the desktop layout on a Mac", () => {
 		await page.getByTestId("settings-back").click();
 
 		await openFixture(page, "sample.pdf");
-		await expect(page.getByTestId("pdf-page-field")).toHaveValue("1", {
-			timeout: 20_000,
-		});
+		const field = page.getByTestId("pdf-page-field");
+		await expect(field).toHaveValue("1", { timeout: 20_000 });
 		// ⌘↓ and ⌘↑: the end and the start of the document.
 		await page.keyboard.press("Meta+ArrowDown");
 		await expect.poll(() => scrollTop(page, "pdf-scroll")).toBeGreaterThan(500);
+		await expect(field).toHaveValue("3");
 		await page.keyboard.press("Meta+ArrowUp");
 		await expect.poll(() => scrollTop(page, "pdf-scroll")).toBe(0);
+		await expect(field).toHaveValue("1");
 		// ⌘] and ⌘[ turn the pages (a trackpad's swipes send them); ⌘R and
 		// ⌘L rotate, as in Preview.
-		const field = page.getByTestId("pdf-page-field");
 		await page.keyboard.press("Meta+]");
 		await expect(field).toHaveValue("2");
 		await page.keyboard.press("Meta+[");

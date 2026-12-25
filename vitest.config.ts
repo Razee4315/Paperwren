@@ -12,7 +12,8 @@ export default defineConfig({
 		},
 	},
 	test: {
-		environment: "jsdom",
+		// Only suites that need browser APIs opt in to jsdom.
+		environment: "node",
 		include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
 		globals: true,
 	},

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chooseReopen, restartedAfterCrash } from "../reopenLast";
 import type { RecentEntry } from "../types";
