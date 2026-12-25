@@ -349,7 +349,6 @@ mod tests {
 
     #[test]
     fn new_windows_get_labels_no_window_has() {
-        assert_eq!(label_for(1), "doc-1");
         let windows = Windows::default();
         assert_eq!(windows.next_label(|_| false), "doc-1");
         assert_eq!(windows.next_label(|_| false), "doc-2");

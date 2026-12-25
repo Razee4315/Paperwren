@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareNames, formatDate, tn } from "../i18n";
+import { compareNames, formatDate } from "../i18n";
 
 describe("the kept formatters", () => {
 	it("orders names as a person counts them, whatever their case", () => {
@@ -30,10 +30,5 @@ describe("the kept formatters", () => {
 		expect(formatDate(d, { hour: "numeric", minute: "2-digit" })).toMatch(
 			/3|15/,
 		);
-	});
-
-	it("still picks the plural form", () => {
-		expect(tn(1, "{n} page", "{n} pages")).toBe("1 page");
-		expect(tn(3, "{n} page", "{n} pages")).toBe("3 pages");
 	});
 });

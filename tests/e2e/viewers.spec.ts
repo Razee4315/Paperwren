@@ -123,12 +123,15 @@ test.describe("on a touch screen", () => {
 				touchPoints: y === undefined ? [] : [{ x: box.x + box.width / 2, y }],
 			});
 		const from = box.y + box.height / 2;
-		const to = view.y + view.height;
+		// Stay inside the viewport. The bottom edge itself is outside it.
+		const to = view.y + view.height - 1;
 		await touch("touchStart", from);
 		for (let i = 1; i <= 8; i++)
 			await touch("touchMove", from + ((to - from) * i) / 8);
 		// While held, the page number rides beside the handle.
 		await expect(knob).toContainText("3 / 3");
+		// Page 3 starts before the end. Finish the drag in the end zone.
+		await touch("touchMove", to - 1);
 		await touch("touchEnd");
 		await expect(pill).toHaveText("3 / 3");
 		expect(

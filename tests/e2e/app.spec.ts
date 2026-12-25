@@ -387,6 +387,8 @@ test("the welcome ends in a first file, and its words never wait on an animation
 		"aria-selected",
 		"true",
 	);
+	// Navigation arms browser Back in an effect after the step has rendered.
+	await page.waitForFunction(() => window.history.state?.paperwren);
 	await page.goBack();
 	await expect(welcome.getByRole("tab").nth(1)).toHaveAttribute(
 		"aria-selected",
@@ -565,13 +567,13 @@ test("Locate file replaces a missing recent with the chosen file", async ({
 
 test("recents sort by name, and a removal can be undone", async ({ page }) => {
 	await boot(page);
-	for (const f of ["sample.pdf", "sample.csv"]) {
+	for (const f of ["sample.csv", "sample.pdf"]) {
 		await openFixture(page, f);
 		await expect(page.getByTestId("viewer")).toBeVisible({ timeout: 20_000 });
 		await page.getByTestId("viewer-back").click();
 	}
 	const recents = page.getByTestId("recent");
-	await expect(recents.first()).toContainText("sample.csv");
+	await expect(recents.first()).toContainText("sample.pdf");
 	await page.getByTestId("sort").click();
 	await page.getByTestId("sort-name").click();
 	await expect(recents.first()).toContainText("sample.csv");
