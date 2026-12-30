@@ -32,8 +32,22 @@ app_log() {
 		adb logcat -d --pid="$pid" || return 1
 	done
 }
+activity_state() {
+	adb shell dumpsys activity activities && adb shell dumpsys window displays
+}
 front() {
-	adb shell dumpsys activity activities | python3 scripts/emulator_state.py foreground "$1"
+	activity_state | python3 scripts/emulator_state.py foreground "$1" --window
+}
+describe_state() {
+	local pid
+	activity_state | python3 scripts/emulator_state.py status || true
+	if pid=$(app_pid) && [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
+		echo "Paperwren PID $pid"
+	else
+		echo "No Paperwren PID found"
+	fi
+	adb shell dumpsys power | sed -nE 's/^[[:space:]]*(mWakefulness=[A-Za-z]+).*/\1/p' || true
+	adb shell dumpsys activity exit-info "$PKG" | sed -nE 's/.* reason=([0-9]+).*/Paperwren exit reason \1/p' | head -3 || true
 }
 start_activity() {
 	local status
@@ -50,6 +64,7 @@ words() {
 }
 showing() { front "$PKG" && words "$@" && front "$PKG"; }
 timeout_evidence() {
+	describe_state
 	# This walk uses only synthetic fixtures in a disposable emulator.
 	# Never publish an old dump, another package's nodes or the caller's screen.
 	front "$PKG" || return 0
@@ -106,6 +121,10 @@ adb root >/dev/null
 adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 1
+adb shell svc power stayon true
+unlock() {
+	adb shell input keyevent KEYCODE_WAKEUP && adb shell wm dismiss-keyguard
+}
 adb shell am wait-for-broadcast-idle >/dev/null 2>&1 || true
 # A first-boot Play services update can close apps that started too early.
 sleep 20
@@ -116,8 +135,23 @@ launch() {
 	start_activity am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.MainActivity"
 	remember_pid
 }
+unlock
 launch
-wait_for 60 showing 'Skip|newer WebView'
+welcome_start=$SECONDS
+welcome_retried=0
+welcome_ready() {
+	showing 'Skip|newer WebView' && return 0
+	# First-boot services can take focus while WebView starts. Retry only
+	# this launcher intent, never a handoff, Back or renderer recovery.
+	if (( !welcome_retried && SECONDS - welcome_start >= 15 )) && ! front "$PKG"; then
+		welcome_retried=1
+		describe_state
+		unlock || fail "Cannot wake the emulator"
+		launch || fail "Cannot restart onboarding"
+	fi
+	return 1
+}
+wait_for 75 welcome_ready
 shot 01-welcome
 if words 'newer WebView'; then
 	[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 30 ] ||
@@ -178,6 +212,12 @@ for state in cold warm; do
 	fi
 	adb shell input keyevent KEYCODE_BACK
 	wait_for 20 front "$CALLER"
+	if [ "$state" = cold ]; then
+		# Settings can resume before finishAndRemoveTask tears down the
+		# last Tauri window. Start the warm case in a fresh process.
+		adb shell am force-stop "$PKG"
+		wait_for 20 front "$CALLER"
+	fi
 	launch
 	wait_for 45 showing 'Open file'
 	if [ "$state" = warm ]; then
@@ -207,11 +247,13 @@ done
 
 echo "== A dead page is built again"
 renderer_pid() {
-	adb shell dumpsys activity services | python3 scripts/emulator_state.py renderer "$(app_pid)"
+	local owner
+	owner=$(app_pid) || return 1
+	adb shell dumpsys activity services | python3 scripts/emulator_state.py renderer "$owner"
 }
 end_renderer() {
-	old_renderer=$(renderer_pid)
-	[[ "$old_renderer" =~ ^[0-9]+$ ]] || fail "Cannot identify this app's renderer"
+	old_renderer=$(renderer_pid) || fail "Cannot identify this app's renderer"
+	[[ "$old_renderer" =~ ^[1-9][0-9]*$ ]] && (( old_renderer > 2 )) || fail "Invalid renderer PID"
 	adb shell kill -9 "$old_renderer"
 }
 rebuilt() {
@@ -245,6 +287,8 @@ echo "== A photographed page, and slides with large system text"
 hand_over photo.pdf application/pdf 'Page 1 of 1|1 / 1'
 shot 07-photo-page
 adb shell settings put system font_scale 1.3
+adb shell am wait-for-broadcast-idle >/dev/null
+wait_for 45 showing 'Open file|Page 1 of 1|1 / 1'
 hand_over sample.pptx application/vnd.openxmlformats-officedocument.presentationml.presentation 'Quarterly Review'
 shot 08-slides-large-text
 echo "== A dead page after a new text size"

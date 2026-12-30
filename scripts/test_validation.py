@@ -32,6 +32,14 @@ class Emulator(unittest.TestCase):
                     else
                         echo "mResumedActivity: ActivityRecord{abc u0 app.paperwren.docs/.MainActivity t34}"
                     fi ;;
+                "shell dumpsys window"|"shell dumpsys window displays")
+                    if [[ "$outcome" == "caller" ]]; then
+                        echo "mCurrentFocus=Window{fea u0 com.android.settings/.Settings}"
+                    elif [[ "$outcome" == "overlay" ]]; then
+                        echo "mCurrentFocus=Window{fea u0 NotificationShade}"
+                    else
+                        echo "mCurrentFocus=Window{fea u0 app.paperwren.docs/app.paperwren.docs.MainActivity}"
+                    fi ;;
                 "exec-out cat /sdcard/pw-test-ui.xml")
                     if [[ "$outcome" == "timeout" ]]; then
                         echo '<node package="app.paperwren.docs" text="stuck"><node package="other" text="hidden"/></node>'
@@ -64,10 +72,12 @@ class Emulator(unittest.TestCase):
                                      "" if result == "unavailable" else result)
 
     def test_timeout_evidence_is_app_only_and_still_fails_the_walk(self):
-        for mode in ("timeout", "caller"):
+        for mode in ("timeout", "caller", "overlay"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
                 walk = self.walk(tmp, "--uid", mode)
-                self.assertIn("Timed out waiting for showing", walk.stdout, walk.stderr)
+                self.assertIn("Timed out waiting for welcome_ready", walk.stdout, walk.stderr)
+                self.assertIn("window=" + {"caller": "com.android.settings", "overlay": "unavailable",
+                                           "timeout": emulator.PACKAGE}[mode], walk.stdout)
                 self.assertEqual(walk.returncode, 1)
                 if mode == "timeout":
                     report = Path(tmp, "timeout.xml").read_text()
@@ -97,6 +107,43 @@ class Emulator(unittest.TestCase):
         settings = current.replace(emulator.PACKAGE, "com.android.settings")
         self.assertEqual(emulator.foreground(foreground + "\n" + settings), "com.android.settings")
         self.assertIsNone(emulator.foreground(current + "\n" + settings))
+
+    def test_activity_and_window_must_agree_on_the_current_owner(self):
+        record = "ActivityRecord{abcd u0 app.paperwren.docs/.MainActivity t34}"
+        window = "  mCurrentFocus=Window{dabe u0 app.paperwren.docs/app.paperwren.docs.MainActivity}"
+        app = "  mFocusedApp=" + record
+        for field in ("  mResumedActivity: ", "topResumedActivity=", "  ResumedActivity: "):
+            with self.subTest(field=field):
+                resumed = field + record
+                self.assertEqual(emulator.foreground(resumed), emulator.PACKAGE)
+                self.assertIsNone(emulator.foreground(resumed, require_window=True))
+                state = "\r\n".join([resumed, window, app])
+                self.assertEqual(emulator.focus_state(state)[0], emulator.PACKAGE)
+                self.assertIsNone(emulator.focus_state(state.replace("u0", "u10", 1))[0])
+        self.assertEqual(emulator.focus_state(app + "\n" + window)[0], emulator.PACKAGE)
+        self.assertIsNone(emulator.focus_state(window)[0])
+        self.assertIsNone(emulator.focus_state(app)[0])
+        self.assertIsNone(emulator.focus_state("history: ResumedActivity: " + record + "\n" + window)[0])
+
+    def test_overlay_transition_or_conflicting_owner_blocks_capture(self):
+        activity = "ResumedActivity: ActivityRecord{abc u0 app.paperwren.docs/.MainActivity t34}\n"
+        window = "mCurrentFocus=Window{f4 u0 app.paperwren.docs/.MainActivity}"
+        other = "mCurrentFocus=Window{bc u0 com.android.settings/.Settings}"
+        for focus in ("mCurrentFocus=null", "mCurrentFocus=Window{ac u0 NotificationShade}",
+                      window.replace("}", " EXITING}"), other, window + "\n" + other,
+                      window + "\nmCurrentFocus=null", window + "\nmFocusedApp=null",
+                      window + "\n" + activity.replace(emulator.PACKAGE, "com.android.settings")):
+            with self.subTest(focus=focus):
+                self.assertIsNone(emulator.focus_state(activity + focus)[0])
+
+    def test_status_prints_only_packages_or_fixed_state_names(self):
+        records = ("ResumedActivity: ActivityRecord{abc u0 app.paperwren.docs/.MainActivity t34}\n"
+                   "  intent={dat=content://private/secret}\n"
+                   "mCurrentFocus=Window{fee u0 Private Window Title}\n"
+                   "mFocusedApp=ActivityRecord{acd u0 com.android.settings/.Sensitive t33}")
+        self.assertEqual(emulator.focus_state(records),
+                         (None, "foreground=unconfirmed resumed=app.paperwren.docs "
+                                "app=com.android.settings window=unavailable"))
 
     def test_blank_or_unrelated_screen_fails(self):
         probe = "Paperwren probe warm 27491"
@@ -129,6 +176,17 @@ class Emulator(unittest.TestCase):
             emulator.renderer(services, "1")
         with self.assertRaises(ValueError):
             emulator.renderer(services + service(6789, 852), "852")
+        with self.assertRaises(ValueError):
+            emulator.renderer(service(1234, 852), "")
+        with self.assertRaises(ValueError):
+            emulator.renderer(service(1234, -852), "852")
+        with self.assertRaises(ValueError):
+            emulator.renderer(service(852, 852), "852")
+        for bad in (None, "", "0", "1", "2", "-1", "+852", "0852", "8x2", "８５２", "2147483648"):
+            with self.subTest(owner=bad), self.assertRaises(ValueError):
+                emulator.renderer(service(1234, bad), bad)
+            with self.subTest(renderer=bad), self.assertRaises(ValueError):
+                emulator.renderer(service(bad, 852), "852")
 
 
 class Toolchain(unittest.TestCase):
