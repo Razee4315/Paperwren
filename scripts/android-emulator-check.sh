@@ -9,6 +9,9 @@ CALLER=com.android.settings
 mkdir -p "$OUT"
 TMP=$(mktemp -d)
 uid=""
+ui_pid=""
+ui_dir=/data/local/tmp
+ui_xml=/sdcard/pw-test-ui.xml
 declare -A app_pids=()
 fail() { echo "::error::$1"; exit 1; }
 app_pid() { adb shell pidof "$PKG" | tr -d '\r' | awk '{print $1}'; }
@@ -57,10 +60,33 @@ start_activity() {
 		fail "Activity did not start"
 	}
 }
+start_reader() {
+	ui_xml=$ui_dir/pw-ui.xml
+	adb shell "cd $ui_dir && rm -f pw-ui.ready pw-ui.request pw-ui.stop pw-ui.xml pw-ui.jar"
+	adb push "$RUNNER_TEMP/pw-ui.jar" "$ui_dir/pw-ui.jar" >/dev/null
+	adb shell chmod 444 "$ui_dir/pw-ui.jar"
+	adb shell uiautomator runtest pw-ui.jar -c paperwren.ci.ScreenReader >"$TMP/reader.log" 2>&1 &
+	ui_pid=$!
+	timeout 25s adb shell "until [ -f $ui_dir/pw-ui.ready ]; do sleep 0.1; done" ||
+		fail "UI Automator session did not start"
+}
+read_screen() {
+	if [ -n "$ui_pid" ]; then
+		# A second UI Automator client would disconnect the first. Only
+		# read after the single writer acknowledges this request.
+		kill -0 "$ui_pid" 2>/dev/null || fail "UI Automator session ended"
+		timeout 15s adb shell "cd $ui_dir && touch pw-ui.request &&
+			while [ -f pw-ui.request ]; do sleep 0.1; done" ||
+			fail "UI Automator did not acknowledge the screen request"
+		adb shell test -s "$ui_xml" || { echo "No active window root" >&2; return 1; }
+	else
+		adb shell rm -f "$ui_xml" || return 1
+		timeout 15s adb shell uiautomator dump "$ui_xml" >/dev/null 2>&1 || return 1
+	fi
+	adb exec-out cat "$ui_xml" > "$TMP/ui.xml" && [ -s "$TMP/ui.xml" ]
+}
 words() {
-	adb shell rm -f /sdcard/pw-test-ui.xml || return 1
-	adb shell uiautomator dump /sdcard/pw-test-ui.xml >/dev/null 2>&1 || return 1
-	adb exec-out cat /sdcard/pw-test-ui.xml | python3 scripts/emulator_state.py contains "$@"
+	read_screen && python3 scripts/emulator_state.py contains "$@" < "$TMP/ui.xml"
 }
 showing() { front "$PKG" && words "$@" && front "$PKG"; }
 timeout_evidence() {
@@ -68,9 +94,8 @@ timeout_evidence() {
 	# This walk uses only synthetic fixtures in a disposable emulator.
 	# Never publish an old dump, another package's nodes or the caller's screen.
 	front "$PKG" || return 0
-	if adb shell rm -f /sdcard/pw-test-ui.xml &&
-		timeout 15s adb shell uiautomator dump /sdcard/pw-test-ui.xml >/dev/null 2>&1 &&
-		adb exec-out cat /sdcard/pw-test-ui.xml | python3 scripts/emulator_state.py scoped "$PKG" > "$TMP/timeout.xml" &&
+	if read_screen &&
+		python3 scripts/emulator_state.py scoped "$PKG" < "$TMP/ui.xml" > "$TMP/timeout.xml" &&
 		front "$PKG"; then
 		cp "$TMP/timeout.xml" "$OUT/timeout.xml" || true
 	fi
@@ -99,6 +124,17 @@ shot() {
 cleanup() {
 	local result=$?
 	trap - EXIT
+	if [ -n "$ui_pid" ]; then
+		adb shell touch "$ui_dir/pw-ui.stop" || true
+		if ! timeout 5s tail --pid="$ui_pid" -f /dev/null; then
+			kill "$ui_pid" 2>/dev/null || true
+		fi
+		wait "$ui_pid" || true
+		if [ "$result" != 0 ]; then
+			grep -oE '(java[.a-zA-Z]+(Exception|Error)|FAILURES!!!)' "$TMP/reader.log" | head -4 || true
+		fi
+		adb shell "cd $ui_dir && rm -f pw-ui.ready pw-ui.request pw-ui.stop pw-ui.xml pw-ui.jar" || true
+	fi
 	adb shell settings put system font_scale 1.0 || true
 	adb shell rm -f /data/local/tmp/webview-command-line || true
 	adb shell rm -f /sdcard/pw-test-ui.xml /sdcard/Download/pw-test-* || true
@@ -121,8 +157,8 @@ adb wait-for-device
 adb root >/dev/null
 adb wait-for-device
 echo "Guest EGL: $(adb shell getprop ro.hardware.egl)"
-# Each uiautomator dump is a separate accessibility session. On WebView
-# 91 the page can be visible while only its title has reached that session.
+sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+# Prepare the accessibility tree even before the first screen query.
 adb shell "echo '_ --force-renderer-accessibility' > /data/local/tmp/webview-command-line"
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 1
@@ -134,6 +170,7 @@ adb shell am wait-for-broadcast-idle >/dev/null 2>&1 || true
 # A first-boot Play services update can close apps that started too early.
 sleep 20
 adb install -r "$APK"
+if [ "$sdk" = 31 ]; then start_reader; fi
 uid=$(adb shell cmd package list packages -U "$PKG" | tr -d '\r' | sed -nE 's/.*uid:([0-9]+).*/\1/p')
 [[ "$uid" =~ ^[0-9]+$ ]] || fail "Cannot scope diagnostics to Paperwren"
 launch() {
@@ -159,7 +196,7 @@ welcome_ready() {
 wait_for 75 welcome_ready
 shot 01-welcome
 if words 'newer WebView'; then
-	[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 30 ] ||
+	[ "$sdk" = 30 ] ||
 		fail "A supported image must exercise document handoff and Back"
 	echo "PASS  Unsupported WebView explained. Document checks require a supported image."
 	exit 0
@@ -174,7 +211,7 @@ finish_onboarding() {
 	# An initial tap can be lost while the WebView gets focus. Only retry
 	# on the same first page and compute the position from a fresh dump.
 	[ "$skip_taps" -lt 2 ] && showing 'Read your documents' || return 1
-	center=$(adb exec-out cat /sdcard/pw-test-ui.xml | python3 scripts/emulator_state.py center Skip) || return 1
+	center=$(python3 scripts/emulator_state.py center Skip < "$TMP/ui.xml") || return 1
 	read -r x y <<< "$center"
 	front "$PKG" || return 1
 	adb shell input tap "$x" "$y" || fail "Could not tap Skip"

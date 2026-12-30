@@ -19,6 +19,7 @@ class Emulator(unittest.TestCase):
         harness = r"""
         filter=$1
         outcome=$2
+        RUNNER_TEMP=$3
         timeout() { shift; "$@"; }
         sleep() { SECONDS=$((SECONDS + 61)); }
         adb() {
@@ -47,7 +48,20 @@ class Emulator(unittest.TestCase):
                         echo '<node package="app.paperwren.docs" text="newer WebView"/>'
                     fi ;;
                 "exec-out screencap -p") echo "mock image" ;;
-                "shell getprop ro.build.version.sdk") echo 30 ;;
+                "shell getprop ro.build.version.sdk")
+                    if [[ "$outcome" == session-* ]]; then echo 31; else echo 30; fi ;;
+                "shell uiautomator runtest "*)
+                    for i in {1..100}; do
+                        [[ -e "$TMP/stop" ]] && break
+                        command sleep 0.05
+                    done ;;
+                "shell touch /data/local/tmp/pw-ui.stop") touch "$TMP/stop" ;;
+                "shell cd /data/local/tmp && touch pw-ui.request"*)
+                    [[ "$outcome" != "session-no-ack" ]] ;;
+                "shell test -s /data/local/tmp/pw-ui.xml")
+                    [[ "$outcome" != "session-no-root" ]] ;;
+                "exec-out cat /data/local/tmp/pw-ui.xml")
+                    echo '<node package="app.paperwren.docs" text="stuck"/>' ;;
                 "logcat --help") echo "$filter" ;;
                 "logcat -d --pid=4242"|"logcat -d --uid=10167")
                     [[ "$*" == "logcat -d $filter="* && "$outcome" != "unavailable" ]] || return 1
@@ -86,6 +100,21 @@ class Emulator(unittest.TestCase):
                     self.assertIn("mock image", Path(tmp, "timeout.png").read_text())
                 else:
                     self.assertEqual(list(Path(tmp).glob("timeout.*")), [])
+
+    def test_persistent_reader_requires_a_fresh_acknowledged_root(self):
+        for mode in ("session-no-ack", "session-no-root", "session-current"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                walk = self.walk(tmp, "--uid", mode)
+                self.assertEqual(walk.returncode, 1, walk.stderr)
+                report = Path(tmp, "timeout.xml")
+                if mode == "session-no-ack":
+                    self.assertIn("did not acknowledge", walk.stdout)
+                else:
+                    self.assertIn("Timed out waiting for welcome_ready", walk.stdout)
+                if mode == "session-current":
+                    self.assertIn("stuck", report.read_text())
+                else:
+                    self.assertFalse(report.exists())
 
     def test_visible_words_can_wrap_or_span_adjacent_nodes(self):
         def node(value):
