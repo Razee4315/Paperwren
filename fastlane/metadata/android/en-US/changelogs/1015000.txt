@@ -1,0 +1,6 @@
+Paperwren now speaks Italian.
+Duplicate a mark in Fill & sign and move the copy to any page. Undo and Redo step through your changes.
+Scans with different page sizes reopen fitted to the page you left.
+Word keeps more of its layout. More pictures appear in slides and documents.
+If a note fails to save, retry or save a recovery copy.
+Back waits for pending saves. The scanner asks before discarding unsaved pages.

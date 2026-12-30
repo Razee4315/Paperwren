@@ -1,7 +1,7 @@
 # Unreleased changes since 1.14.0
 
-Keep adding to this draft as features land. Choose a version and date
-once the feature work and release checks are complete.
+The [1.15.0 release notes](v1.15.0.md) describe the candidate. Keep this
+checklist open until the remaining checks and publication are complete.
 
 ## What readers will notice
 

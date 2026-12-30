@@ -1,5 +1,18 @@
 # What's new
 
+## 1.15.0
+
+- Paperwren now speaks Italian. Thanks to Orlando Giammarino for the translation.
+- In Fill & sign, choose Duplicate to reuse a mark on any page. Edit the copy separately, or use Undo and Redo to step through changes. Digital signatures cannot be copied (#166).
+- Scans with different page sizes reopen with Fit width set for the page you were reading (#130).
+- Word keeps tabs, lists, headers and landscape sections closer to their original layout. More pictures appear in Word, PowerPoint and LibreOffice files (#157).
+- Notes check for newer edits in other windows. If a save fails, you can retry or keep a recovery copy.
+- Backup restore checks what it will replace. You can clear PDF marks and recognized text separately.
+- Extract pages leaves out attachments unless you choose to keep them. Fill & sign remembers a signature or stamp only when you ask.
+- Tools open at the top. Back returns to your place in the list. Screen readers announce PDF page labels in your language.
+- EPUB links stay in the pane where you opened them. Slide keys move one slide at a time, and spreadsheet navigation skips over merged cells.
+- On Android, Back waits for pending saves. The scanner asks before discarding unsaved pages. You can review crash details before sharing them.
+
 ## 1.14.0
 
 - The scanner keeps taking photos until you tap Done, then shows all the pages. Cancelling a shot keeps the pages you have.

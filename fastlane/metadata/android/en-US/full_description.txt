@@ -12,6 +12,7 @@ The format is decided by what is inside the file, so a file with the wrong name 
 <b>Mark up and sign</b>
 • Select words in a PDF and tap a colour to highlight; underline, strike out or add a note. Marks stay on the device and the PDF is not changed.
 • Fill in form fields, add a typed, drawn or photographed signature, the date, a tick or a stamp
+• Duplicate a mark on another page and undo or redo changes
 • Draw and write on pages with a finger or stylus
 • Notes, typed or handwritten, searchable
 
@@ -32,7 +33,7 @@ Every tool saves a new file where you choose. The original stays as it was.
 • Bars that step aside while you read, and a full screen
 • Read aloud with the device's own voices
 • Open from any app with "Open with" or "Share", or set it as the default viewer
-• Interface in English, Chinese, Hindi, Spanish, French, Portuguese, Russian, Turkish, Arabic and Urdu
+• Interface in English, Chinese, Hindi, Spanish, French, Italian, Portuguese, Russian, Turkish, Arabic and Urdu
 
 <b>Privacy</b>
 No analytics, no account, no ads. The release APK requests no Android permissions, and the release build fails if one appears. The scanner and text reader run on the device with bundled models and engines; nothing is downloaded.
