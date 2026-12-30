@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	goToPlace,
 	goToRatio,
@@ -77,6 +77,39 @@ describe("a place in a book of chapters", () => {
 		const el = book([800, 4000, 800]);
 		goToPlace(el, { ratio: 0.33, part: 1, within: 0.25 });
 		expect(el.scrollTop).toBe(1800);
+	});
+
+	it("holds a footnote through layout shifts until the reader scrolls", () => {
+		const el = scroller({ scrollHeight: 6000 });
+		const first = document.createElement("section");
+		const last = document.createElement("section");
+		last.style.contentVisibility = "auto";
+		const section = document.createElement("section");
+		const note = document.createElement("aside");
+		section.append(note);
+		last.append(section);
+		el.append(first, last);
+		setParts(el, () => [first, last]);
+		let top = 2200;
+		note.getBoundingClientRect = () => rect(0, top - el.scrollTop);
+		vi.useFakeTimers();
+		try {
+			jumpTo(el, note);
+			expect(last.style.contentVisibility).toBe("visible");
+			expect(el.scrollTop).toBe(2188);
+
+			top += 1000;
+			vi.advanceTimersToNextFrame();
+			expect(el.scrollTop).toBe(3188);
+
+			el.dispatchEvent(new Event("wheel"));
+			expect(last.style.contentVisibility).toBe("auto");
+			el.scrollTop = 3000;
+			vi.advanceTimersToNextFrame();
+			expect(el.scrollTop).toBe(3000);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("keeps the place asked for until the reader moves", () => {

@@ -15,6 +15,20 @@ def foreground(activities):
     return None
 
 
+def scoped(xml):
+    # A matching parent can contain another application's child. Copy only
+    # the attributes needed for diagnosing a timeout, never a whole subtree.
+    tree = ElementTree.fromstring(xml)
+    result = ElementTree.Element("hierarchy")
+    keys = ("package", "class", "text", "content-desc", "bounds", "clickable", "focused", "visible-to-user")
+    for node in tree.iter("node"):
+        if node.get("package") == PACKAGE:
+            ElementTree.SubElement(result, "node", {key: node.get(key) for key in keys if key in node.attrib})
+    if not len(result):
+        raise ValueError("No Paperwren nodes")
+    return ElementTree.tostring(result, encoding="unicode")
+
+
 def visible(xml):
     try:
         tree = ElementTree.fromstring(xml)
@@ -33,14 +47,22 @@ def visible(xml):
                 continue
             center = (x + (right - x) // 2, y + (bottom - y) // 2)
         for key in ("text", "content-desc"):
-            if node.get(key):
-                yield node.get(key), center
+            value = " ".join(node.get(key, "").split())
+            if value:
+                yield value, center
 
 
 def contains(xml, pattern, forbidden=None):
     words = [value for value, _ in visible(xml)]
-    return any(re.search(pattern, w) for w in words) and not (
-        forbidden and any(re.search(forbidden, w) for w in words))
+
+    def matches(expression):
+        if any(re.search(expression, w) for w in words):
+            return True
+        # WebView can expose adjacent words as separate accessible nodes.
+        # Keep their order and require whole tokens across a node boundary.
+        return bool(re.search(r"(?<!\S)(?:" + expression + r")(?!\S)", " ".join(words)))
+
+    return bool(words) and matches(pattern) and not (forbidden and matches(forbidden))
 
 
 def button_center(xml, pattern):
@@ -75,6 +97,11 @@ if __name__ == "__main__":
         sys.exit(0 if foreground(data) == expected else 1)
     elif action == "contains":
         sys.exit(0 if contains(data, expected, *options) else 1)
+    elif action == "scoped" and expected == PACKAGE:
+        try:
+            print(scoped(data))
+        except (ElementTree.ParseError, ValueError):
+            sys.exit(1)
     elif action == "center":
         print(*button_center(data, expected))
     else:

@@ -13,6 +13,80 @@ import emulator_state as emulator
 
 
 class Emulator(unittest.TestCase):
+    def walk(self, tmp, flag, result):
+        # Never call the SDK even through timeout. Advance the wait loop
+        # without a real emulator or the first-boot delay.
+        harness = r"""
+        filter=$1
+        outcome=$2
+        timeout() { shift; "$@"; }
+        sleep() { SECONDS=$((SECONDS + 61)); }
+        adb() {
+            case "$*" in
+                "shell cmd package list packages -U app.paperwren.docs") echo "package:app.paperwren.docs uid:10167" ;;
+                "shell pidof app.paperwren.docs") echo 4242 ;;
+                "shell am start -W "*) echo "Status: ok" ;;
+                "shell dumpsys activity activities")
+                    if [[ "$outcome" == "caller" ]]; then
+                        echo "mResumedActivity: ActivityRecord{abc u0 com.android.settings/.Settings t34}"
+                    else
+                        echo "mResumedActivity: ActivityRecord{abc u0 app.paperwren.docs/.MainActivity t34}"
+                    fi ;;
+                "exec-out cat /sdcard/pw-test-ui.xml")
+                    if [[ "$outcome" == "timeout" ]]; then
+                        echo '<node package="app.paperwren.docs" text="stuck"><node package="other" text="hidden"/></node>'
+                    else
+                        echo '<node package="app.paperwren.docs" text="newer WebView"/>'
+                    fi ;;
+                "exec-out screencap -p") echo "mock image" ;;
+                "shell getprop ro.build.version.sdk") echo 30 ;;
+                "logcat --help") echo "$filter" ;;
+                "logcat -d --pid=4242"|"logcat -d --uid=10167")
+                    [[ "$*" == "logcat -d $filter="* && "$outcome" != "unavailable" ]] || return 1
+                    echo "$outcome" ;;
+                logcat*) return 1 ;;
+            esac
+        }
+        source scripts/android-emulator-check.sh fake.apk "$3"
+        """
+        return subprocess.run(["bash", "-c", harness, "mock", flag, result, tmp],
+                              text=True, capture_output=True, timeout=15)
+
+    def test_logcat_on_an_older_image_stays_scoped_and_reports_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for flag, result in (("--uid", "ok"), ("--pid", "ok"), ("--pid", "FATAL EXCEPTION"),
+                                 ("--pid", "unavailable")):
+                with self.subTest(flag=flag, result=result):
+                    walk = self.walk(tmp, flag, result)
+                    self.assertIn("PASS  Unsupported WebView", walk.stdout)
+                    self.assertEqual(walk.returncode == 0, result == "ok", walk.stderr)
+                    self.assertEqual(Path(tmp, "logcat.txt").read_text().strip(),
+                                     "" if result == "unavailable" else result)
+
+    def test_timeout_evidence_is_app_only_and_still_fails_the_walk(self):
+        for mode in ("timeout", "caller"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                walk = self.walk(tmp, "--uid", mode)
+                self.assertIn("Timed out waiting for showing", walk.stdout, walk.stderr)
+                self.assertEqual(walk.returncode, 1)
+                if mode == "timeout":
+                    report = Path(tmp, "timeout.xml").read_text()
+                    self.assertIn("stuck", report)
+                    self.assertNotIn("hidden", report)
+                    self.assertIn("mock image", Path(tmp, "timeout.png").read_text())
+                else:
+                    self.assertEqual(list(Path(tmp).glob("timeout.*")), [])
+
+    def test_visible_words_can_wrap_or_span_adjacent_nodes(self):
+        def node(value):
+            return f'<node package="{emulator.PACKAGE}" text="{value}"/>'
+        xml = "<hierarchy>" + node("Paperwren&#10; probe") + node("cold") + node("27491") + "</hierarchy>"
+        self.assertTrue(emulator.contains(xml, "Paperwren probe cold 27491"))
+        self.assertFalse(emulator.contains(xml, "Paperwren probe warm 27491"))
+        self.assertFalse(emulator.contains(xml, "Paperwren probe 27491"))
+        self.assertFalse(emulator.contains(xml, "Paperwren probe cold 2749"))
+        self.assertFalse(emulator.contains(xml, "cold", "probe cold"))
+
     def test_only_the_foreground_activity_counts(self):
         foreground = "mResumedActivity: ActivityRecord{abc u0 app.paperwren.docs/.MainActivity t34}"
         self.assertEqual(emulator.foreground(foreground), emulator.PACKAGE)

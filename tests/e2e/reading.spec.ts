@@ -907,11 +907,15 @@ test.describe("bookmarks on a desktop", () => {
 	test("Ctrl+D adds one, and the side panel lists them", async ({ page }) => {
 		await boot(page, {}, "?desktop");
 		await openFixture(page, "sample.pptx");
-		await expect(page.getByTestId("slide-page-field")).toBeVisible({
-			timeout: 20_000,
-		});
+		const field = page.getByTestId("slide-page-field");
+		await expect(field).toBeVisible({ timeout: 20_000 });
+		await expect(field).toHaveValue("1");
 		await page.keyboard.press("ArrowRight");
-		await expect(page.getByTestId("slide-page-field")).toHaveValue("2");
+		await expect(field).toHaveValue("2");
+		await page.keyboard.press("PageDown");
+		await expect(field).toHaveValue("3");
+		await page.keyboard.press("ArrowLeft");
+		await expect(field).toHaveValue("2");
 		await page.keyboard.press("Control+d");
 		await page.getByTestId("side-toggle").click();
 		await page.getByTestId("side-tab-bookmarks").click();
@@ -920,7 +924,7 @@ test.describe("bookmarks on a desktop", () => {
 		await page.getByTestId("slides-scroll").click();
 		await page.keyboard.press("Home");
 		await page.getByTestId("bookmark").getByRole("button").first().click();
-		await expect(page.getByTestId("slide-page-field")).toHaveValue("2");
+		await expect(field).toHaveValue("2");
 	});
 });
 
@@ -1223,7 +1227,7 @@ test.describe("reading on a phone", () => {
 		expect(await barsHidden(page)).toBe(false);
 	});
 
-	test("the volume keys and the sides of the screen turn pages", async ({
+	test("side taps scroll a book and volume keys turn its sideways pages", async ({
 		page,
 	}) => {
 		await page.addInitScript(() => {
@@ -1231,6 +1235,7 @@ test.describe("reading on a phone", () => {
 				__paperwrenAndroidExtras: Record<string, unknown>;
 				__volumeOn: boolean;
 			};
+			w.__volumeOn = false;
 			w.__paperwrenAndroidExtras = {
 				volumeKeys: (on: boolean) => {
 					w.__volumeOn = on;
@@ -1242,40 +1247,43 @@ test.describe("reading on a phone", () => {
 		await expect(page.getByTestId("epub-scroll")).toContainText("Spring", {
 			timeout: 20_000,
 		});
-		expect(
-			await page.evaluate(
+		const volumeOn = () =>
+			page.evaluate(
 				() => (window as unknown as { __volumeOn: boolean }).__volumeOn,
-			),
-		).toBe(true);
-		await page.evaluate(() =>
-			(
-				window as unknown as { __paperwrenVolumeKey: (d: number) => void }
-			).__paperwrenVolumeKey(1),
-		);
-		await expect
-			.poll(() => scrollTop(page, "epub-scroll"))
-			.toBeGreaterThan(300);
-		const after = await scrollTop(page, "epub-scroll");
+			);
+		// A scrolling book leaves volume alone. Side taps still scroll a screen.
+		expect(await volumeOn()).toBe(false);
 		await tap(page, "epub-scroll", 0.9);
 		await expect
 			.poll(() => scrollTop(page, "epub-scroll"))
-			.toBeGreaterThan(after + 300);
+			.toBeGreaterThan(300);
 		await tap(page, "epub-scroll", 0.1);
-		await expect
-			.poll(() => scrollTop(page, "epub-scroll"))
-			.toBeLessThan(after + 50);
+		await expect.poll(() => scrollTop(page, "epub-scroll")).toBeLessThan(50);
 		// The middle still shows and hides the bars.
 		await tap(page, "epub-scroll", 0.5);
 		await expect.poll(() => barsHidden(page)).toBe(true);
 		await tap(page, "epub-scroll", 0.5);
 		await expect.poll(() => barsHidden(page)).toBe(false);
+		// With actual pages, each volume press turns exactly one.
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("pages-sideways").click();
+		const count = page.getByTestId("paged-count");
+		await expect(count).toHaveText(/^1 of /);
+		await expect.poll(volumeOn).toBe(true);
+		const turn = (dir: 1 | -1) =>
+			page.evaluate((d) => {
+				const w = window as unknown as {
+					__paperwrenVolumeKey: (direction: number) => void;
+				};
+				w.__paperwrenVolumeKey(d);
+			}, dir);
+		await turn(1);
+		await expect(count).toHaveText(/^2 of /);
+		await turn(-1);
+		await expect(count).toHaveText(/^1 of /);
 		// Leaving the document gives the keys back to the volume.
 		await page.getByTestId("viewer-back").click();
-		expect(
-			await page.evaluate(
-				() => (window as unknown as { __volumeOn: boolean }).__volumeOn,
-			),
-		).toBe(false);
+		await expect.poll(volumeOn).toBe(false);
 	});
 
 	test("the bars go while reading on, and one tap brings them back", async ({

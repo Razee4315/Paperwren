@@ -1120,19 +1120,18 @@ export default function SlidesView({
 		[],
 	);
 
-	// Left/right step through slides; up/down keep scrolling.
+	// Shell handles the next/previous shortcuts through onStep. Page Up
+	// and Page Down are specific to slides and advance a whole slide.
 	const stepRef = useRef((_: number) => {});
 	stepRef.current = (dir) => goTo(current + dir);
 	useEffect(() => {
 		if (!active || presenting || !deck?.slides.length) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (!ownsKeys()) return;
+			if (e.defaultPrevented || !ownsKeys()) return;
 			if ((e.target as HTMLElement).closest?.("input, textarea")) return;
 			const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
-			if (matches(e, "nextPage") || (plain && e.key === "PageDown"))
-				stepRef.current(1);
-			else if (matches(e, "prevPage") || (plain && e.key === "PageUp"))
-				stepRef.current(-1);
+			if (plain && e.key === "PageDown") stepRef.current(1);
+			else if (plain && e.key === "PageUp") stepRef.current(-1);
 			else if (matches(e, "slideShow")) setPresenting(true);
 			else return;
 			e.preventDefault();

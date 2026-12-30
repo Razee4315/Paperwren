@@ -9,10 +9,39 @@ CALLER=com.android.settings
 mkdir -p "$OUT"
 TMP=$(mktemp -d)
 uid=""
+declare -A app_pids=()
 fail() { echo "::error::$1"; exit 1; }
 app_pid() { adb shell pidof "$PKG" | tr -d '\r' | awk '{print $1}'; }
+remember_pid() {
+	local pid
+	pid=$(app_pid) || return 1
+	[[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+	app_pids[$pid]=1
+}
+app_log() {
+	local options pid
+	options=$(adb logcat --help 2>&1 || true)
+	if [[ "$options" == *--uid* ]]; then
+		adb logcat -d --uid="$uid"
+		return
+	fi
+	# API 30 lacks --uid. Capture each process observed after an app
+	# start, including the ones ended by force-stop and renderer tests.
+	(( ${#app_pids[@]} > 0 )) || return 1
+	for pid in "${!app_pids[@]}"; do
+		adb logcat -d --pid="$pid" || return 1
+	done
+}
 front() {
 	adb shell dumpsys activity activities | python3 scripts/emulator_state.py foreground "$1"
+}
+start_activity() {
+	local status
+	# am can exit successfully despite reporting a launch error.
+	status=$(adb shell "$@" 2>&1) && grep -Eq '^Status:[[:space:]]+ok[[:space:]]*$' <<< "$status" || {
+		printf '%s\n' "$status" >&2
+		fail "Activity did not start"
+	}
 }
 words() {
 	adb shell rm -f /sdcard/pw-test-ui.xml || return 1
@@ -20,17 +49,37 @@ words() {
 	adb exec-out cat /sdcard/pw-test-ui.xml | python3 scripts/emulator_state.py contains "$@"
 }
 showing() { front "$PKG" && words "$@" && front "$PKG"; }
+timeout_evidence() {
+	# This walk uses only synthetic fixtures in a disposable emulator.
+	# Never publish an old dump, another package's nodes or the caller's screen.
+	front "$PKG" || return 0
+	if adb shell rm -f /sdcard/pw-test-ui.xml &&
+		timeout 15s adb shell uiautomator dump /sdcard/pw-test-ui.xml >/dev/null 2>&1 &&
+		adb exec-out cat /sdcard/pw-test-ui.xml | python3 scripts/emulator_state.py scoped "$PKG" > "$TMP/timeout.xml" &&
+		front "$PKG"; then
+		cp "$TMP/timeout.xml" "$OUT/timeout.xml" || true
+	fi
+	if front "$PKG" && timeout 15s adb exec-out screencap -p > "$TMP/timeout.png" &&
+		[ -s "$TMP/timeout.png" ] && front "$PKG"; then
+		cp "$TMP/timeout.png" "$OUT/timeout.png"
+	fi
+}
 wait_for() {
 	local until=$((SECONDS + $1))
 	shift
 	until "$@"; do
-		[ "$SECONDS" -lt "$until" ] || fail "Timed out waiting for $*"
+		if [ "$SECONDS" -ge "$until" ]; then
+			timeout_evidence || true
+			fail "Timed out waiting for $*"
+		fi
 		sleep 1
 	done
 }
 shot() {
 	front "$PKG" || fail "Paperwren left the foreground before $1"
-	adb exec-out screencap -p > "$OUT/$1.png"
+	adb exec-out screencap -p > "$TMP/$1.png"
+	front "$PKG" || fail "Paperwren left the foreground during $1"
+	mv "$TMP/$1.png" "$OUT/$1.png"
 }
 cleanup() {
 	local result=$?
@@ -39,10 +88,13 @@ cleanup() {
 	adb shell rm -f /sdcard/pw-test-ui.xml /sdcard/Download/pw-test-* || true
 	rm -rf "$TMP"
 	if [ -n "$uid" ]; then
-		adb logcat -d --uid="$uid" > "$OUT/logcat.txt" || result=1
+		if ! app_log > "$OUT/logcat.txt"; then
+			echo "::error::Cannot capture scoped app logs"
+			if [ "$result" = 0 ]; then result=1; fi
+		fi
 		if grep -qE 'FATAL EXCEPTION|panicked at|Fatal signal' "$OUT/logcat.txt"; then
 			echo "::error::App crash in scoped log"
-			result=1
+			if [ "$result" = 0 ]; then result=1; fi
 		fi
 	fi
 	exit "$result"
@@ -55,10 +107,15 @@ adb wait-for-device
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 1
 adb shell am wait-for-broadcast-idle >/dev/null 2>&1 || true
+# A first-boot Play services update can close apps that started too early.
+sleep 20
 adb install -r "$APK"
 uid=$(adb shell cmd package list packages -U "$PKG" | tr -d '\r' | sed -nE 's/.*uid:([0-9]+).*/\1/p')
 [[ "$uid" =~ ^[0-9]+$ ]] || fail "Cannot scope diagnostics to Paperwren"
-launch() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.MainActivity" >/dev/null; }
+launch() {
+	start_activity am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.MainActivity"
+	remember_pid
+}
 launch
 wait_for 60 showing 'Skip|newer WebView'
 shot 01-welcome
@@ -71,11 +128,21 @@ fi
 
 # Finish onboarding before testing handoff. Otherwise the first-run dialog can
 # legitimately hold an incoming file until the user dismisses the dialog.
-wait_for 15 showing '^Skip$'
-center=$(adb exec-out cat /sdcard/pw-test-ui.xml | python3 scripts/emulator_state.py center Skip)
-read -r x y <<< "$center"
-adb shell input tap "$x" "$y"
-wait_for 30 showing 'Open file' '^Skip$'
+skip_taps=0
+finish_onboarding() {
+	local center x y
+	showing 'Open file' '^Skip$|Read your documents' && [ "$skip_taps" -gt 0 ] && return 0
+	# An initial tap can be lost while the WebView gets focus. Only retry
+	# on the same first page and compute the position from a fresh dump.
+	[ "$skip_taps" -lt 2 ] && showing 'Read your documents' || return 1
+	center=$(adb exec-out cat /sdcard/pw-test-ui.xml | python3 scripts/emulator_state.py center Skip) || return 1
+	read -r x y <<< "$center"
+	front "$PKG" || return 1
+	adb shell input tap "$x" "$y" || fail "Could not tap Skip"
+	skip_taps=$((skip_taps + 1))
+	return 1
+}
+wait_for 45 finish_onboarding
 adb shell mkdir -p /sdcard/Download
 for state in cold warm; do
 	printf 'Paperwren probe %s 27491\n' "$state" > "$TMP/$state.txt"
@@ -93,14 +160,15 @@ hand_over() {
 	local id
 	wait_for 45 lookup "$1"
 	# Only the shell user can grant this URI to the activity.
-	adb shell "su shell am start -W -a android.intent.action.VIEW -t $2 -d content://media/external/file/$id --grant-read-uri-permission -n $PKG/.MainActivity" >/dev/null
+	start_activity "su shell am start -W -a android.intent.action.VIEW -t $2 -d content://media/external/file/$id --grant-read-uri-permission -n $PKG/.MainActivity"
+	remember_pid
 	wait_for 60 showing "$3"
 }
 
 echo "== Back to another app after a cold and a warm handoff"
 adb shell am force-stop "$PKG"
 for state in cold warm; do
-	adb shell am start -W -a android.settings.SETTINGS >/dev/null
+	start_activity am start -W -a android.settings.SETTINGS
 	wait_for 20 front "$CALLER"
 	hand_over "$state.txt" text/plain "Paperwren probe $state 27491"
 	shot "02-$state"
