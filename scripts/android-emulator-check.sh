@@ -65,7 +65,10 @@ start_reader() {
 	adb shell "cd $ui_dir && rm -f pw-ui.ready pw-ui.request pw-ui.stop pw-ui.xml pw-ui.jar"
 	adb push "$RUNNER_TEMP/pw-ui.jar" "$ui_dir/pw-ui.jar" >/dev/null
 	adb shell chmod 444 "$ui_dir/pw-ui.jar"
-	adb shell uiautomator runtest pw-ui.jar -c paperwren.ci.ScreenReader >"$TMP/reader.log" 2>&1 &
+	# Android 12's default reporter loads android.test.RepetitiveTest
+	# before the first test. The stock launcher omits its base library.
+	adb shell uiautomator runtest pw-ui.jar /system/framework/android.test.base.jar \
+		-c paperwren.ci.ScreenReader -s >"$TMP/reader.log" 2>&1 &
 	ui_pid=$!
 	timeout 25s adb shell "until [ -f $ui_dir/pw-ui.ready ]; do sleep 0.1; done" ||
 		fail "UI Automator session did not start"
@@ -131,7 +134,7 @@ cleanup() {
 		fi
 		wait "$ui_pid" || true
 		if [ "$result" != 0 ]; then
-			grep -oE '(java[.a-zA-Z]+(Exception|Error)|FAILURES!!!)' "$TMP/reader.log" | head -4 || true
+			grep -oE '(java[.a-zA-Z]+(Exception|Error)|(com\.android\.uiautomator|android\.test|paperwren\.ci|junit\.framework)[.a-zA-Z0-9_]+)' "$TMP/reader.log" | head -8 || true
 		fi
 		adb shell "cd $ui_dir && rm -f pw-ui.ready pw-ui.request pw-ui.stop pw-ui.xml pw-ui.jar" || true
 	fi

@@ -51,6 +51,7 @@ class Emulator(unittest.TestCase):
                 "shell getprop ro.build.version.sdk")
                     if [[ "$outcome" == session-* ]]; then echo 31; else echo 30; fi ;;
                 "shell uiautomator runtest "*)
+                    [[ "$*" == *" /system/framework/android.test.base.jar -c paperwren.ci.ScreenReader -s" ]] || return 1
                     for i in {1..100}; do
                         [[ -e "$TMP/stop" ]] && break
                         command sleep 0.05
