@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	OPEN_FILE_NOTE,
 	holdOpen,
+	holdSources,
 	openHeader,
 	openPaths,
 	pathsOf,
@@ -14,6 +15,16 @@ afterEach(() => {
 });
 
 describe("the files open in a window", () => {
+	it("protects a closed source until the last overlapping action ends", () => {
+		const file = { kind: "path", path: "/copy.pdf" } as const;
+		const releaseFirst = holdSources([file]);
+		const releaseSecond = holdSources([file]);
+		releaseFirst();
+		releaseFirst();
+		expect(openPaths()).toEqual(["/copy.pdf"]);
+		releaseSecond();
+		expect(openPaths()).toEqual([]);
+	});
 	it("are the desktop paths of what the tabs and tools hold, each once", () => {
 		holdOpen("documents", [
 			{ kind: "path", path: "C:\\Docs\\a.pdf" },
@@ -46,14 +57,19 @@ describe("the files open in a window", () => {
 		).toEqual([]);
 	});
 
-	it("go to the desktop side one a line, whatever they are written in", () => {
-		const header = openHeader(["C:\\Résumé\\a b.pdf", "/home/me/d.pdf"]);
-		expect(header).toMatch(/^[\x21-\x7e]*$/);
-		expect(decodeURIComponent(header).split("\n")).toEqual([
-			"C:\\Résumé\\a b.pdf",
-			"/home/me/d.pdf",
+	it("preserves standalone sources and line breaks in desktop names", () => {
+		const paths = openPaths([
+			{ kind: "path", path: "C:\\Résumé\\a b.pdf" },
+			{ kind: "path", path: "/home/me/d\n2.pdf" },
 		]);
-		expect(openHeader([])).toBe("");
+		const header = openHeader(paths);
+		expect(header).toMatch(/^[\x21-\x7e]*$/);
+		expect(JSON.parse(decodeURIComponent(header))).toEqual([
+			"C:\\Résumé\\a b.pdf",
+			"/home/me/d\n2.pdf",
+		]);
+		expect(JSON.parse(decodeURIComponent(openHeader([])))).toEqual([]);
+		expect(openPaths()).toEqual([]);
 	});
 });
 

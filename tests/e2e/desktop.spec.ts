@@ -13,6 +13,31 @@ const scrollTop = (page: Page, id: string) =>
 test.describe("the desktop layout", () => {
 	test.use({ viewport: { width: 1280, height: 800 } });
 
+	test("keyboard focus reveals the full-screen toolbar without moving the pointer", async ({
+		page,
+	}) => {
+		await boot(page, {}, DESKTOP);
+		await openFixture(page, "sample.pdf");
+		const button = page.getByTestId("viewer-fullscreen");
+		await button.click();
+		await expect(page.locator("html")).toHaveAttribute(
+			"data-fullscreen",
+			"page",
+		);
+		await page.mouse.move(640, 350);
+		await button.evaluate((el) => (el as HTMLElement).blur());
+		await expect(button).not.toBeInViewport();
+		await button.focus();
+		await expect(button).toBeInViewport();
+		await page.keyboard.press("Tab");
+		const menu = page.getByTestId("file-more");
+		await expect(menu).toBeFocused();
+		await expect(menu).toBeInViewport();
+		await page.keyboard.press("Shift+Tab");
+		await expect(button).toBeFocused();
+		await expect(button).toBeInViewport();
+	});
+
 	test("one bar holds the document's controls and the window's buttons", async ({
 		page,
 	}) => {
@@ -229,12 +254,15 @@ test.describe("the desktop layout", () => {
 		await page.keyboard.press("Shift+Space");
 		await expect.poll(() => scrollTop(page, "pdf-scroll")).toBe(0);
 
-		// G: type a page number and press Enter.
+		// Type immediately after G. The first digit replaces the old number.
 		await page.keyboard.press("g");
-		await expect(field).toBeFocused();
 		await page.keyboard.type("3");
+		await expect(field).toBeFocused();
 		await page.keyboard.press("Enter");
 		await expect(field).toHaveValue("3");
+		await expect(
+			page.locator('.page[data-page-number="3"] canvas').first(),
+		).toBeInViewport();
 		await expect(field).not.toBeFocused();
 	});
 
@@ -327,6 +355,7 @@ test.describe("the desktop layout", () => {
 	});
 
 	test("a slide show's buttons answer to the keyboard", async ({ page }) => {
+		await page.clock.install();
 		await boot(page, {}, DESKTOP);
 		await openFixture(page, "viewer-regressions/effects.pptx");
 		await expect(page.getByTestId("slide-page-field")).toHaveValue("1", {
@@ -341,7 +370,7 @@ test.describe("the desktop layout", () => {
 		await expect(page.getByTestId("presenter")).toBeVisible();
 		await expect(counter).toHaveText("1 / 3");
 		// The bar stays while the keyboard is on it.
-		await page.waitForTimeout(3200);
+		await page.clock.fastForward(3200);
 		await expect(page.getByTestId("present-presenter")).toBeVisible();
 		// Space on the slide itself still goes on.
 		await page.getByTestId("present").focus();
@@ -350,6 +379,7 @@ test.describe("the desktop layout", () => {
 	});
 
 	test("presenter view and the laser pointer", async ({ page }) => {
+		await page.clock.install();
 		await boot(page, {}, DESKTOP);
 		await openFixture(page, "sample.pptx");
 		await expect(page.getByTestId("slide-page-field")).toHaveValue("1", {
@@ -376,7 +406,7 @@ test.describe("the desktop layout", () => {
 		// Pausing stops the clock; reset starts it again from nothing.
 		await page.getByTestId("presenter-pause").click();
 		const held = await page.getByTestId("presenter-watch").textContent();
-		await page.waitForTimeout(1200);
+		await page.clock.fastForward(1200);
 		await expect(page.getByTestId("presenter-watch")).toHaveText(held ?? "");
 		await page.getByTestId("presenter-reset").click();
 		await expect(page.getByTestId("presenter-watch")).toHaveText("0:00");
@@ -501,6 +531,28 @@ test.describe("the desktop layout", () => {
 		await expect.poll(async () => (await bar.boundingBox())?.y ?? -99).toBe(0);
 	});
 
+	test("reset reclaims Open, Undo returns the shortcut to Close", async ({
+		page,
+	}) => {
+		await boot(page, {}, DESKTOP);
+		await page.getByTestId("open-settings").click();
+		await page.getByTestId("shortcuts-open").click();
+		await page.getByTestId("shortcut-close-change").click();
+		await page.keyboard.press("Control+o");
+		await page.getByTestId("shortcut-open-reset").click();
+		await expect(page.getByTestId("shortcut-open")).toContainText("Ctrl+O");
+		await expect(page.getByTestId("shortcut-close")).toContainText("No keys");
+		await page
+			.getByTestId("toast")
+			.getByRole("button", { name: "Undo" })
+			.click();
+		await expect(page.getByTestId("shortcut-close")).toContainText("Ctrl+O");
+		await page.keyboard.press("Escape");
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("drop-tip")).not.toContainText("Ctrl+O");
+		await expect(page.getByTestId("open-file")).not.toHaveAttribute("title");
+	});
+
 	test("a shortcut is changed in Settings, and the reader follows it", async ({
 		page,
 	}) => {
@@ -565,25 +617,27 @@ test.describe("the desktop layout", () => {
 		await expect(page.getByTestId("shortcuts-reset-all")).toHaveCount(0);
 	});
 
-	test("two quick presses of Esc close a sheet and then leave Settings", async ({
-		page,
-	}) => {
+	test("Esc belongs to the sheet until it unmounts", async ({ page }) => {
 		await boot(page, {}, DESKTOP);
 		await page.getByTestId("open-settings").click();
 		await page.getByTestId("shortcuts-open").click();
 		await expect(page.getByTestId("shortcuts-sheet")).toBeVisible();
-		// Both before the app draws again: the second must not be lost on
-		// the sheet the first has already closed.
-		await page.evaluate(() => {
-			for (let i = 0; i < 2; i++)
-				(document.activeElement ?? document.body).dispatchEvent(
-					new KeyboardEvent("keydown", {
-						key: "Escape",
-						bubbles: true,
-						cancelable: true,
-					}),
-				);
+		// Neither synchronous event may reach the Settings screen below.
+		const consumed = await page.evaluate(() => {
+			return [1, 2].map(() => {
+				const event = new KeyboardEvent("keydown", {
+					key: "Escape",
+					bubbles: true,
+					cancelable: true,
+				});
+				(document.activeElement ?? document.body).dispatchEvent(event);
+				return event.defaultPrevented;
+			});
 		});
+		expect(consumed).toEqual([true, true]);
+		await expect(page.getByTestId("shortcuts-sheet")).toHaveCount(0);
+		await expect(page.getByTestId("settings")).toBeVisible();
+		await page.keyboard.press("Escape");
 		await expect(page.getByTestId("home")).toBeVisible();
 		await expect(page.getByTestId("settings")).toHaveCount(0);
 	});
@@ -659,6 +713,33 @@ test.describe("the desktop layout", () => {
 
 test.describe("two documents side by side", () => {
 	test.use({ viewport: { width: 1280, height: 800 } });
+
+	test("a footnote moves only the book that owns its link", async ({
+		page,
+	}) => {
+		await boot(page, {}, DESKTOP);
+		await openFixture(page, "features/book.epub", "First.epub");
+		await expect(page.getByTestId("epub-scroll")).toContainText("Spring", {
+			timeout: 20_000,
+		});
+		await page.evaluate((base64) => {
+			const bytes = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
+			window.__paperwrenTestFile = new File([bytes], "Second.epub");
+		}, readFileSync("fixtures/features/book.epub").toString("base64"));
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("file-side-by-side").click();
+		const left = page.getByTestId("pane-left").getByTestId("epub-scroll");
+		const right = page.getByTestId("pane-right").getByTestId("epub-scroll");
+		await expect(right).toContainText("Spring", { timeout: 20_000 });
+		const note = '[id$="pw-c4-n1"]';
+		expect(await left.locator(note).getAttribute("id")).not.toBe(
+			await right.locator(note).getAttribute("id"),
+		);
+		const before = await left.evaluate((el) => el.scrollTop);
+		await right.locator('a[href$="pw-c4-n1"]').click();
+		await expect(right.locator(note)).toBeInViewport();
+		expect(await left.evaluate((el) => el.scrollTop)).toBe(before);
+	});
 
 	test("a second opens beside the first; each half takes the keys in turn", async ({
 		page,
@@ -772,9 +853,20 @@ test.describe("the desktop layout on a Mac", () => {
 		const keys = page.getByTestId("shortcuts");
 		await expect(keys).toContainText("⌘O");
 		await expect(keys).toContainText("⌃⌘F");
+		await expect(keys).toContainText("⌃Tab · ⌃⇧Tab");
 		await expect(keys).toContainText("⌘↑ · ⌘↓");
 		await expect(keys).not.toContainText("Ctrl");
 		await expect(keys).not.toContainText("F11");
+		const recorder = page.getByTestId("shortcut-open-change");
+		await recorder.click();
+		await recorder.dispatchEvent("keydown", {
+			key: "Unidentified",
+			metaKey: true,
+		});
+		await page.keyboard.press("Control+Meta+f");
+		await expect(recorder).toContainText("Press the new keys");
+		await page.keyboard.press("Escape");
+		await expect(recorder).toContainText("⌘O");
 		await page.keyboard.press("Escape");
 		await page.getByTestId("settings-back").click();
 
@@ -808,6 +900,10 @@ test.describe("the desktop layout on a Mac", () => {
 		await expect(page.getByRole("search")).toHaveCount(0);
 		await page.keyboard.press("Meta+f");
 		await expect(page.getByRole("search")).toBeVisible();
+		await expect(page.getByTestId("find-next")).toHaveAttribute(
+			"title",
+			"Next match (⌘G)",
+		);
 		await page.keyboard.press("Escape");
 		// ⌘W closes the document.
 		await page.keyboard.press("Meta+w");
@@ -1175,6 +1271,9 @@ test.describe("on a phone", () => {
 
 test.describe("a file changed by another app", () => {
 	test("says so, and reads it again where the reader was", async ({ page }) => {
+		// Cross the actual two-second polling boundary for every version.
+		// Advance the page clock only after the previous render completes.
+		await page.clock.install();
 		await boot(page, {}, DESKTOP);
 		await page.evaluate(() => {
 			window.__paperwrenTestStamp = 1;
@@ -1182,28 +1281,31 @@ test.describe("a file changed by another app", () => {
 		await openFixture(page, "sample.txt");
 		await expect(page.getByTestId("text-scroll")).toBeVisible();
 		const bar = page.getByTestId("file-changed");
-		await page.waitForTimeout(2500);
+		const poll = () => page.clock.fastForward(2500);
+		await poll();
 		await expect(bar).toHaveCount(0);
 
 		await page.evaluate(() => {
 			window.__paperwrenTestStamp = 2;
 		});
+		await poll();
 		await expect(bar).toBeVisible({ timeout: 5000 });
 		await expect(bar).toContainText("This file was changed by another app");
 		// Kept as it is: not asked again until it changes once more.
 		await page.getByTestId("file-changed-dismiss").click();
 		await expect(bar).toHaveCount(0);
-		await page.waitForTimeout(2500);
+		await poll();
 		await expect(bar).toHaveCount(0);
 
 		await page.evaluate(() => {
 			window.__paperwrenTestStamp = 3;
 		});
+		await poll();
 		await expect(bar).toBeVisible({ timeout: 5000 });
 		await page.getByTestId("file-changed-reload").click();
 		await expect(bar).toHaveCount(0);
 		await expect(page.getByTestId("text-scroll")).toBeVisible();
-		await page.waitForTimeout(2500);
+		await poll();
 		await expect(bar).toHaveCount(0);
 	});
 });
@@ -1302,13 +1404,14 @@ test.describe("full screen from a maximised window (#86)", () => {
 	/** At rest: the window settled, the veil gone. */
 	const settled = async (page: Page) => {
 		await expect(page.locator("html")).not.toHaveAttribute("data-fs-veil");
-		await page.waitForTimeout(500);
-		expect(
-			await page.getByTestId("viewer-body").evaluate((el) => {
-				const veil = getComputedStyle(el, "::after");
-				return veil.content === "none" ? 0 : Number(veil.opacity);
-			}),
-		).toBe(0);
+		await expect
+			.poll(() =>
+				page.getByTestId("viewer-body").evaluate((el) => {
+					const veil = getComputedStyle(el, "::after");
+					return veil.content === "none" ? 0 : Number(veil.opacity);
+				}),
+			)
+			.toBe(0);
 	};
 
 	const openLong = async (page: Page) => {
@@ -1321,7 +1424,9 @@ test.describe("full screen from a maximised window (#86)", () => {
 		await field.fill("3");
 		await field.press("Enter");
 		await expect(field).toHaveValue("3");
-		await page.waitForTimeout(800);
+		await expect(
+			page.locator('.page[data-page-number="3"] canvas').first(),
+		).toBeInViewport();
 	};
 
 	test("going in and out is one calm change: drawn once, no jump, the place kept", async ({

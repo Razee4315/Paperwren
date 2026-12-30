@@ -69,8 +69,6 @@ export const zh: Table = {
 	"Removed “{name}”. Its files are untouched.":
 		"已移除“{name}”。其中的文件未被改动。",
 	"Open any document": "打开任何文档",
-	"Fast, private and offline. Everything you open shows up here.":
-		"快速、私密、离线。你打开的所有文件都会显示在这里。",
 	"No ads · no accounts · no tracking": "无广告 · 无账号 · 无跟踪",
 	"Browse a folder": "浏览文件夹",
 	"Clear search": "清除搜索",
@@ -90,8 +88,6 @@ export const zh: Table = {
 	"The file itself is not deleted": "文件本身不会被删除",
 	"Remove from recents": "从最近中移除",
 	"Looking through {name}": "正在查看 {name}",
-	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
-		"Paperwren 已无法访问“{name}”。它可能已被移动，或访问权限已被撤销。",
 	"Try again": "重试",
 	"Remove folder": "移除文件夹",
 	"Search {name}": "搜索 {name}",
@@ -101,7 +97,6 @@ export const zh: Table = {
 	"No files of this type here.": "这里没有这种类型的文件。",
 	"Showing the first {n} documents.": "显示前 {n} 个文档。",
 	"Meet Paperwren": "认识 Paperwren",
-	"Opens everything": "什么都能打开",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF、Word、Excel、PowerPoint、OpenDocument、EPUB 电子书、漫画、图片和文本。连旧的 .doc 和 .ppt 文件也可以。",
 	"Pick a look": "选择外观",
@@ -219,7 +214,6 @@ export const zh: Table = {
 		"求和 {sum} · 平均值 {average} · 计数 {count}",
 	"Copy value": "复制值",
 	"Copy cells": "复制单元格",
-	"{rows} rows · {cols} columns": "{rows} 行 · {cols} 列",
 	"Opening spreadsheet": "正在打开电子表格",
 	"Can't show this spreadsheet": "无法显示此电子表格",
 	"Slide {n} of {total}": "第 {n} 张，共 {total} 张",
@@ -247,8 +241,6 @@ export const zh: Table = {
 	"Documents, books, pictures and text files": "文档、电子书、图片和文本文件",
 	"Open a document": "打开文档",
 	"Choose a folder to browse": "选择要浏览的文件夹",
-	"No internet, no accounts, no ads. Your files never leave your device.":
-		"不联网、无账号、无广告。你的文件永远不会离开设备。",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
 		"每个主题都有自己柔和的颜色。“自动”跟随设备：白天浅色，夜晚深色。",
 	"Same as the device": "跟随设备",
@@ -295,8 +287,6 @@ export const zh: Table = {
 	Copy: "复制",
 	"Select all": "全选",
 	"Find this text": "查找此文本",
-	"Drop a file anywhere on this window, or press Ctrl+O.":
-		"将文件拖放到此窗口的任意位置，或按 Ctrl+O。",
 	Keyboard: "键盘",
 	"Open a file": "打开文件",
 	"Close the document": "关闭文档",
@@ -454,8 +444,6 @@ export const zh: Table = {
 	"Keep editing": "继续编辑",
 	"Keep it on this device for next time": "保存在此设备上以便下次使用",
 	"Leave without saving?": "不保存就离开？",
-	"Make the form's answers part of the page, so they can't be changed":
-		"将表单答案并入页面，使其无法更改",
 	"New initials": "新的缩写",
 	"New signature": "新签名",
 	"Pick a picture": "选择图片",
@@ -645,8 +633,6 @@ export const zh: Table = {
 	"The next and the previous tab": "下一个和上一个标签页",
 	Updates: "更新",
 	"Check for updates automatically?": "自动检查更新？",
-	"When it starts, Paperwren can ask GitHub whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.":
-		"启动时，Paperwren 可以向 GitHub 查询是否有新版本。不会发送任何关于你或你的文件的信息。你可以在设置中更改此项。",
 	"No thanks": "不用了",
 	"Check automatically": "自动检查",
 	"Paperwren {version} is available": "Paperwren {version} 已发布",
@@ -807,13 +793,8 @@ export const zh: Table = {
 		"可以打字，也可以手写。笔记留在此设备上，并自动保存。",
 	"No notes match your search": "没有符合搜索条件的笔记",
 	"New note": "新建笔记",
-	"Notes go with the app if it is removed. Keep this file somewhere safe.":
-		"如果卸载应用，笔记也会一起删除。请将此文件保存在安全的地方。",
-	"Back up all notes": "备份所有笔记",
 	"Bring back from a backup": "从备份还原",
 	"Choose a file": "选择文件",
-	"The notes in the file are added to these. Where a note is in both, the one changed last is kept.":
-		"文件中的笔记会添加到现有笔记中。同一条笔记两边都有时，保留最后修改的那一份。",
 	"Couldn't save this note": "无法保存此笔记",
 	"Add a drawing": "添加绘图",
 	"Write by hand": "手写",
@@ -824,8 +805,6 @@ export const zh: Table = {
 	"{n} notes brought back": "已还原 {n} 条笔记",
 	"Compress PDF": "压缩 PDF",
 	"A smaller copy, easier to send": "更小的副本，更方便发送",
-	"Choose a PDF and how small to make it. Its pictures are stored again at a lower quality.":
-		"选择 PDF 和压缩程度。其中的图片会以较低质量重新保存。",
 	"How small": "压缩程度",
 	"Best quality": "最佳质量",
 	Balanced: "均衡",
@@ -931,8 +910,6 @@ export const zh: Table = {
 	"Open the last document at start": "启动时打开上次的文档",
 	"Go back to what you were reading when the app opens":
 		"打开应用时回到你正在阅读的内容",
-	"Files are read on this device. The recent list, your highlights and notes, your settings and copies of files you open live in private app storage and can be deleted above. Passwords are used once and never saved.":
-		"文件在此设备上读取。最近列表、你的高亮和注释、你的设置以及你打开的文件的副本保存在应用的私有存储中，可在上方删除。密码只使用一次，绝不保存。",
 	"What's new": "新功能",
 	"Press Esc to leave full screen": "按 Esc 退出全屏",
 	"Undo and redo a mark": "撤销和重做标记",
@@ -1199,10 +1176,6 @@ export const zh: Table = {
 	"Signing…": "正在签名…",
 	"Signed as {name}. There's no timestamp: the time comes from this device's clock.":
 		"签名人：{name}。没有时间戳：时间取自本设备的时钟。",
-	"The earlier signature stays valid: only your digital signature is added.":
-		"之前的签名仍然有效：只会添加你的数字签名。",
-	"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.":
-		"在已签名的 PDF 中只能添加数字签名，这样之前的签名才能保持有效。请先移除你的其他更改。",
 	"The copy will open without a password. To lock it again, use Add a password.":
 		"副本打开时不需要密码。如需重新加密，请使用“添加密码”。",
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
@@ -1473,8 +1446,6 @@ export const zh: Table = {
 		"已保存 {n} 个缩写，达到上限。请从列表中删除一个，再保存新的。",
 	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
 		"已保存 {n} 个印章，达到上限。请从列表中删除一个，再保存新的。",
-	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
-		"Paperwren 会为你打开的文件保留自己的副本，以便以后再次打开。删除这些副本可以腾出空间，不会动你自己的文件。有些文件可能需要重新选择。",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"无法检查更新。请确认已联网，然后重试。",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1580,4 +1551,132 @@ export const zh: Table = {
 	"No comments came with this PDF. Yours are here:":
 		"此 PDF 没有自带批注。您的标注在这里：",
 	Found: "已发现",
+	"This note changed elsewhere": "这条笔记已在别处更改",
+	"Your edits are still here. Save a copy to keep them, or discard them to return to Notes.":
+		"你的修改还在。保存副本以保留修改，或放弃修改并返回“笔记”。",
+	"Your edits are still here. Save a locked copy to keep them, or discard them to return to Notes.":
+		"你的修改还在。保存锁定的副本以保留修改，或放弃修改并返回“笔记”。",
+	"Couldn't bring back all notes. Some may already be in Notes.":
+		"未能还原所有笔记。部分笔记可能已在“笔记”中。",
+	"Couldn't load your notes": "无法加载你的笔记",
+	"Couldn't load your marks": "无法加载你的标注",
+	"Back up notes and PDF marks": "备份笔记和 PDF 标注",
+	"Locked notes stay locked. PDF files are left out.":
+		"已锁定的笔记会保持锁定。备份不含 PDF 文件。",
+	"PDFs with marks": "有标注的 PDF",
+	"No notes or PDF marks to back up yet.": "还没有可备份的笔记或 PDF 标注。",
+	"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.":
+		"无法准备备份。请确认笔记和 PDF 标注已保存，然后重试。",
+	"Keep editing or save a copy as a backup file. You can restore it from Notes.":
+		"继续编辑，或将副本保存为备份文件。你可以在“笔记”中还原它。",
+	"Keep editing or save a locked copy as a backup file. You can restore it with your Notes password.":
+		"继续编辑，或将锁定的副本保存为备份文件。你可以用笔记密码还原它。",
+	"The backup adds notes and PDF marks. Newer changes on this device are kept.":
+		"将添加备份中的笔记和 PDF 标注。本设备上较新的修改会保留。",
+	"Marks restored for {n} PDFs": "已还原 {n} 个 PDF 的标注",
+	"Download started": "已开始下载",
+	"Download started. Check the file before discarding your edits.":
+		"已开始下载。请先检查文件，再放弃修改。",
+	"Select a smaller range to copy.": "请选择较小的范围进行复制。",
+	"Total unavailable": "无法计算总和",
+	"All slides are hidden": "所有幻灯片均已隐藏",
+	"Presenting will show every hidden slide.":
+		"开始放映会显示所有隐藏的幻灯片。",
+	"Show hidden slides": "显示隐藏的幻灯片",
+	"{n} of {total}+": "第 {n} 个，共 {total}+ 个",
+	"Print the full text?": "打印全文？",
+	"Only part of this file is visible. Printing will include the full file as plain text, including any Markdown.":
+		"目前只显示文件的一部分。将以纯文本形式打印整个文件，包括所有 Markdown 标记。",
+	"Assign unmatched older bookmarks to this file":
+		"将未匹配的旧书签分配给此文件",
+	"Saving was interrupted. Check the destination before trying again.":
+		"保存已中断。请先检查目标位置，再重试。",
+	"The photo was interrupted. Take it again.": "拍照已中断。请重新拍摄。",
+	"Discard this camera photo?": "要丢弃这张相机拍摄的照片吗？",
+	"This photo has no saved copy.": "这张照片没有已保存的副本。",
+	"Choose this folder again to restore access.":
+		"请重新选择此文件夹以恢复访问权限。",
+	"Some folders could not be read.": "无法读取部分文件夹。",
+	"Showing the last available list.": "正在显示上次可用的列表。",
+	"Grant access again": "重新授予访问权限",
+	"Pictures in this list": "此列表中的图片",
+	"Selection was interrupted. Choose again.": "选择已中断。请重新选择。",
+	"This file exceeds the 250 MiB limit for reading a whole file. Try a smaller copy.":
+		"此文件超过了整份读取的 250 MiB 上限。请尝试较小的副本。",
+	"This deletes text shared with Paperwren and copies kept by earlier versions. Your original files stay where they are.":
+		"这会删除分享给 Paperwren 的文本和旧版本保存的副本。原始文件仍会保留在原处。",
+	"Shortcut changed": "快捷键已更改",
+	"Drop a file anywhere on this window, or press {key}.":
+		"将文件拖放到此窗口的任意位置，或按 {key}。",
+	"Drop a file anywhere on this window.": "将文件拖放到此窗口的任意位置。",
+	"Not now": "暂不更新",
+	"Watermark text": "水印文字",
+	"Read your documents": "阅读文档",
+	"Fill in a form and sign it. Scan from pictures. Highlight words and add notes.":
+		"填写表单并签名。从图片生成扫描件。高亮文字并添加笔记。",
+	"Works offline. No accounts or ads.": "离线可用。无需账号，无广告。",
+	"Your recent files will appear here.": "最近打开的文件会显示在这里。",
+	"Recent file history is off.": "最近文件记录已关闭。",
+	"Choose a PDF, then choose a size or keep the original pictures.":
+		"选择 PDF，然后指定大小或保留原图。",
+	"This option may reduce picture quality.": "此选项可能会降低图片质量。",
+	"{n} rows": "{n} 行",
+	"{n} columns": "{n} 列",
+	"Your files are read on this device. Clear recent files and PDF marks in Settings. Delete notes in Notes. Back up what you need before uninstalling. On a computer, app data may remain.":
+		"文件在本设备上读取。你可以在“设置”中清除最近文件记录和 PDF 标注，在“笔记”中删除笔记。卸载前请备份需要的内容。电脑上可能仍会保留应用数据。",
+	"Paperwren can check GitHub for updates at startup. GitHub sees your IP address. No document details are sent. You can change this in Settings.":
+		"Paperwren 可在启动时通过 GitHub 检查更新。GitHub 能看到你的 IP 地址。不会发送文档信息。你可以在“设置”中更改此选项。",
+	"Turn on recent files to reopen the last document.":
+		"开启最近使用的文件，才能重新打开上次的文档。",
+	"Recognized text deleted": "已删除识别的文字",
+	"Delete recognized text from scans": "删除从扫描件中识别的文字",
+	"Some recent files may still be missing.": "部分最近使用的文件可能仍然缺失。",
+	"Copy saved. Your latest changes still need saving.":
+		"副本已保存。你的最新更改仍需保存。",
+	"Couldn’t flatten the form. Try again or keep the fields editable.":
+		"无法将表单合并到页面中。请重试或保留可编辑的字段。",
+	"Flatten the form by removing interactive fields and drawing answers on the page":
+		"移除交互式字段并将答案绘制到页面上，以拼合表单",
+	"Some form fields couldn’t be read. Check every page before saving.":
+		"无法读取部分表单字段。保存前请检查每一页。",
+	"Only a digital signature can be appended. Remove your other changes first.":
+		"只能追加数字签名。请先移除其他更改。",
+	"Your signature will be appended. Earlier signatures may be invalid or untrusted.":
+		"将追加你的签名。之前的签名可能无效或不受信任。",
+	"Check signatures": "检查签名",
+	"Text won’t fit on this page. Shorten it before saving.":
+		"此页放不下这些文字。请缩短后再保存。",
+	"Include attachments in each PDF · {n}": "在每个 PDF 中包含附件 · {n}",
+	"Document details such as title and author can stay in the copy.":
+		"副本可能保留标题和作者等文档信息。",
+	"Camera details are removed. JPEG colour profiles stay.":
+		"会移除相机信息并保留 JPEG 颜色配置文件。",
+	"Files not added · {n}": "未添加的文件 · {n}",
+	"Original PDF": "原始 PDF",
+	"Without marks": "不含标记",
+	"With marks": "包含标记",
+	"This file already has 500 bookmarks": "此文件已有 500 个书签",
+	"Bookmarks changed elsewhere": "书签已在别处更改",
+	"Tab {n} of {total}": "第 {n} 个标签页，共 {total} 个",
+	"Tab menu": "标签页菜单",
+	"Move tab left": "向左移动标签页",
+	"Move tab right": "向右移动标签页",
+	"Couldn't finish cleaning up recent files.": "未能完成最近文件的清理。",
+	"Restarting Paperwren": "正在重新启动 Paperwren",
+	"The update is installed. Paperwren couldn't restart.":
+		"更新已安装。Paperwren 无法重新启动。",
+	"Close stored copies and other windows before deleting copies.":
+		"删除副本前，请先关闭已存储的副本和其他窗口。",
+	"One PDF per page": "每页一个 PDF",
+	"Attachments per PDF": "每个 PDF 的附件数",
+	"Form fields kept": "保留表单字段",
+	"Form flattened": "表单将被拼合",
+	"Page marks": "页面标记",
+	"Your local highlights and notes won’t be added to this copy.":
+		"此副本不会添加本机保存的高亮和笔记。",
+	"Form answers on the included pages can stay in the copy.":
+		"副本可能会保留所选页面上的表单答案。",
+	"Attachments can stay in the copy.": "副本可能会保留附件。",
+	"Other PDF readers may let people edit these marks.":
+		"其他 PDF 阅读器可能允许编辑这些标记。",
 };

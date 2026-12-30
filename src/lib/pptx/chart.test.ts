@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { niceTicks } from "../../screens/viewer/SlideChart";
+import { chartXml, chart as read } from "../__tests__/renderingFixtures";
 import { type Chart, parsePptx } from "./parse";
 
 const deck = () =>
@@ -16,6 +17,21 @@ function chartOn(slide: number): Chart {
 }
 
 describe("slide charts", () => {
+	it("refuses partial series and invalid cache sizes without throwing", () => {
+		const data = chartXml();
+		expect(read(data.replace("</c:ser>", "</c:ser><c:ser/>"))).toBeNull();
+		expect(
+			read(data.replace('ptCount val="1"', 'ptCount val="-1"')),
+		).toBeNull();
+		expect(read(data.replace('pt idx="0"', 'pt idx="0.5"'))).toBeNull();
+	});
+
+	it("never presents one ring as a complete multi-ring chart", () => {
+		const one = chartXml("", "doughnutChart");
+		expect(read(one)?.kind).toBe("pie");
+		expect(read(one.replace("</c:ser>", "</c:ser><c:ser/>"))).toBeNull();
+		expect(read(chartXml("", "ofPieChart"))).toBeNull();
+	});
 	it("reads clustered columns with their title, legend and cached values", () => {
 		const chart = chartOn(0);
 		if (chart.kind !== "cartesian") throw new Error("wrong kind");

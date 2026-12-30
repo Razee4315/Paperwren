@@ -1,209 +1,346 @@
 #!/usr/bin/env bash
-# Walks an installed build through what only Android can show, on an
-# emulator with `adb root`: a first start, a PDF handed over by another
-# app, rotation, Back, a dead page renderer, and a second one.
-# Usage: android-emulator-check.sh <apk> <folder for screenshots>
-set -uo pipefail
-
+# Disposable emulator only. Every handoff and Back must reach the intended
+# activity. Screenshots supplement the state checks, never replace them.
+set -euo pipefail
 APK="$1"
 OUT="$2"
 PKG=app.paperwren.docs
-FAILED=0
+CALLER=com.android.settings
 mkdir -p "$OUT"
-
-pass() { echo "PASS  $1"; }
-fail() {
-	echo "::error::$1"
-	FAILED=1
-}
-shot() { adb exec-out screencap -p >"$OUT/$1.png"; }
+TMP=$(mktemp -d)
+uid=""
+ui_pid=""
+ui_dir=/data/local/tmp
+ui_xml=/sdcard/pw-test-ui.xml
+declare -A app_pids=()
+fail() { echo "::error::$1"; exit 1; }
 app_pid() { adb shell pidof "$PKG" | tr -d '\r' | awk '{print $1}'; }
-in_front() { adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q "$PKG"; }
-# The words on screen, as a screen reader gets them.
-words() {
-	adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-	adb exec-out cat /sdcard/ui.xml 2>/dev/null
+remember_pid() {
+	local pid
+	pid=$(app_pid) || return 1
+	[[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+	app_pids[$pid]=1
 }
-# The first screen is drawn: a blank one is a tiny picture. Some images
-# give uiautomator no words from a WebView; the pictures are kept then.
-drawn() { [ "$(adb exec-out screencap -p | wc -c)" -gt 40000 ]; }
-HAS_WORDS=1
-# wait_for <seconds> <extended regex>
+app_log() {
+	local options pid
+	options=$(adb logcat --help 2>&1 || true)
+	if [[ "$options" == *--uid* ]]; then
+		adb logcat -d --uid="$uid"
+		return
+	fi
+	# API 30 lacks --uid. Capture each process observed after an app
+	# start, including the ones ended by force-stop and renderer tests.
+	(( ${#app_pids[@]} > 0 )) || return 1
+	for pid in "${!app_pids[@]}"; do
+		adb logcat -d --pid="$pid" || return 1
+	done
+}
+activity_state() {
+	adb shell dumpsys activity activities && adb shell dumpsys window displays
+}
+front() {
+	activity_state | python3 scripts/emulator_state.py foreground "$1" --window
+}
+describe_state() {
+	local pid
+	activity_state | python3 scripts/emulator_state.py status || true
+	if pid=$(app_pid) && [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
+		echo "Paperwren PID $pid"
+	else
+		echo "No Paperwren PID found"
+	fi
+	adb shell dumpsys power | sed -nE 's/^[[:space:]]*(mWakefulness=[A-Za-z]+).*/\1/p' || true
+	adb shell dumpsys activity exit-info "$PKG" | sed -nE 's/.* reason=([0-9]+).*/Paperwren exit reason \1/p' | head -3 || true
+}
+start_activity() {
+	local status
+	# am can exit successfully despite reporting a launch error.
+	status=$(adb shell "$@" 2>&1) && grep -Eq '^Status:[[:space:]]+ok[[:space:]]*$' <<< "$status" || {
+		printf '%s\n' "$status" >&2
+		fail "Activity did not start"
+	}
+}
+start_reader() {
+	ui_xml=$ui_dir/pw-ui.xml
+	adb shell "cd $ui_dir && rm -f pw-ui.ready pw-ui.request pw-ui.stop pw-ui.xml pw-ui.jar"
+	adb push "$RUNNER_TEMP/pw-ui.jar" "$ui_dir/pw-ui.jar" >/dev/null
+	adb shell chmod 444 "$ui_dir/pw-ui.jar"
+	# Android 12's default reporter loads android.test.RepetitiveTest
+	# before the first test. The stock launcher omits its base library.
+	adb shell uiautomator runtest pw-ui.jar /system/framework/android.test.base.jar \
+		-c paperwren.ci.ScreenReader -s >"$TMP/reader.log" 2>&1 &
+	ui_pid=$!
+	timeout 25s adb shell "until [ -f $ui_dir/pw-ui.ready ]; do sleep 0.1; done" ||
+		fail "UI Automator session did not start"
+}
+read_screen() {
+	if [ -n "$ui_pid" ]; then
+		# A second UI Automator client would disconnect the first. Only
+		# read after the single writer acknowledges this request.
+		kill -0 "$ui_pid" 2>/dev/null || fail "UI Automator session ended"
+		timeout 15s adb shell "cd $ui_dir && touch pw-ui.request &&
+			while [ -f pw-ui.request ]; do sleep 0.1; done" ||
+			fail "UI Automator did not acknowledge the screen request"
+		adb shell test -s "$ui_xml" || { echo "No active window root" >&2; return 1; }
+	else
+		adb shell rm -f "$ui_xml" || return 1
+		timeout 15s adb shell uiautomator dump "$ui_xml" >/dev/null 2>&1 || return 1
+	fi
+	adb exec-out cat "$ui_xml" > "$TMP/ui.xml" && [ -s "$TMP/ui.xml" ]
+}
+words() {
+	read_screen && python3 scripts/emulator_state.py contains "$@" < "$TMP/ui.xml"
+}
+showing() { front "$PKG" && words "$@" && front "$PKG"; }
+timeout_evidence() {
+	describe_state
+	# This walk uses only synthetic fixtures in a disposable emulator.
+	# Never publish an old dump, another package's nodes or the caller's screen.
+	front "$PKG" || return 0
+	if read_screen &&
+		python3 scripts/emulator_state.py scoped "$PKG" < "$TMP/ui.xml" > "$TMP/timeout.xml" &&
+		front "$PKG"; then
+		cp "$TMP/timeout.xml" "$OUT/timeout.xml" || true
+	fi
+	if front "$PKG" && timeout 15s adb exec-out screencap -p > "$TMP/timeout.png" &&
+		[ -s "$TMP/timeout.png" ] && front "$PKG"; then
+		cp "$TMP/timeout.png" "$OUT/timeout.png"
+	fi
+}
 wait_for() {
 	local until=$((SECONDS + $1))
-	while [ $SECONDS -lt $until ]; do
-		words | grep -qE "$2" && return 0
+	shift
+	until "$@"; do
+		if [ "$SECONDS" -ge "$until" ]; then
+			timeout_evidence || true
+			fail "Timed out waiting for $*"
+		fi
 		sleep 1
 	done
-	return 1
 }
-# The page's own renderer, for this app only.
-renderer() {
-	adb shell ps -A -o PID,NAME | tr -d '\r' | grep -E 'webview.*sandboxed_process|sandboxed_process.*webview' | awk '{print $1}' | tail -1
+shot() {
+	front "$PKG" || fail "Paperwren left the foreground before $1"
+	adb exec-out screencap -p > "$TMP/$1.png"
+	front "$PKG" || fail "Paperwren left the foreground during $1"
+	mv "$TMP/$1.png" "$OUT/$1.png"
 }
+cleanup() {
+	local result=$?
+	trap - EXIT
+	if [ -n "$ui_pid" ]; then
+		adb shell touch "$ui_dir/pw-ui.stop" || true
+		if ! timeout 5s tail --pid="$ui_pid" -f /dev/null; then
+			kill "$ui_pid" 2>/dev/null || true
+		fi
+		wait "$ui_pid" || true
+		if [ "$result" != 0 ]; then
+			grep -oE '(java[.a-zA-Z]+(Exception|Error)|(com\.android\.uiautomator|android\.test|paperwren\.ci|junit\.framework)[.a-zA-Z0-9_]+)' "$TMP/reader.log" | head -8 || true
+		fi
+		adb shell "cd $ui_dir && rm -f pw-ui.ready pw-ui.request pw-ui.stop pw-ui.xml pw-ui.jar" || true
+	fi
+	adb shell settings put system font_scale 1.0 || true
+	adb shell rm -f /data/local/tmp/webview-command-line || true
+	adb shell rm -f /sdcard/pw-test-ui.xml /sdcard/Download/pw-test-* || true
+	rm -rf "$TMP"
+	if [ -n "$uid" ]; then
+		if ! app_log > "$OUT/logcat.txt"; then
+			echo "::error::Cannot capture scoped app logs"
+			if [ "$result" = 0 ]; then result=1; fi
+		fi
+		if grep -qE 'FATAL EXCEPTION|panicked at|Fatal signal' "$OUT/logcat.txt"; then
+			echo "::error::App crash in scoped log"
+			if [ "$result" = 0 ]; then result=1; fi
+		fi
+	fi
+	exit "$result"
+}
+trap cleanup EXIT
 
 adb wait-for-device
 adb root >/dev/null
 adb wait-for-device
+echo "Guest EGL: $(adb shell getprop ro.hardware.egl)"
+sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+# Prepare the accessibility tree even before the first screen query.
+adb shell "echo '_ --force-renderer-accessibility' > /data/local/tmp/webview-command-line"
 adb shell settings put secure immersive_mode_confirmations confirmed
-# A slow emulator's own apps stop answering, and the system's message about
-# it lies over the app under test: no words are read, no picture is clear.
 adb shell settings put global hide_error_dialogs 1
-# Google Play services updates itself after a first start. Android then
-# closes every app that uses it, this one too: it is given time to settle.
-adb shell am wait-for-broadcast-idle >/dev/null 2>&1 || true
-sleep 20
-adb logcat -c
-adb install -r "$APK" || {
-	fail "the APK did not install"
-	exit 1
+adb shell svc power stayon true
+unlock() {
+	adb shell input keyevent KEYCODE_WAKEUP && adb shell wm dismiss-keyguard
 }
-adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true
-
-echo "== First start"
-adb shell am start -W -n "$PKG/.MainActivity" | grep -E 'TotalTime|Status'
-if wait_for 45 'Skip|newer WebView'; then
-	pass "the first screen shows"
-elif drawn; then
-	HAS_WORDS=0
-	pass "the first screen is drawn"
-	echo "::warning::this image gives no words from the page; look at the pictures"
-else
-	fail "nothing was drawn"
-fi
-sleep 1
+adb shell am wait-for-broadcast-idle >/dev/null 2>&1 || true
+# A first-boot Play services update can close apps that started too early.
+sleep 20
+adb install -r "$APK"
+if [ "$sdk" = 31 ]; then start_reader; fi
+uid=$(adb shell cmd package list packages -U "$PKG" | tr -d '\r' | sed -nE 's/.*uid:([0-9]+).*/\1/p')
+[[ "$uid" =~ ^[0-9]+$ ]] || fail "Cannot scope diagnostics to Paperwren"
+launch() {
+	start_activity am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.MainActivity"
+	remember_pid
+}
+unlock
+launch
+welcome_start=$SECONDS
+welcome_retried=0
+welcome_ready() {
+	showing 'Skip|newer WebView' && return 0
+	# First-boot services can take focus while WebView starts. Retry only
+	# this launcher intent, never a handoff, Back or renderer recovery.
+	if (( !welcome_retried && SECONDS - welcome_start >= 15 )) && ! front "$PKG"; then
+		welcome_retried=1
+		describe_state
+		unlock || fail "Cannot wake the emulator"
+		launch || fail "Cannot restart onboarding"
+	fi
+	return 1
+}
+wait_for 75 welcome_ready
 shot 01-welcome
-# An image whose WebView the app does not support says so and stops here.
-if words | grep -q 'newer WebView'; then
-	pass "an old WebView is explained"
-	exit $FAILED
+if words 'newer WebView'; then
+	[ "$sdk" = 30 ] ||
+		fail "A supported image must exercise document handoff and Back"
+	echo "PASS  Unsupported WebView explained. Document checks require a supported image."
+	exit 0
 fi
 
-echo "== A PDF from another app"
+# Finish onboarding before testing handoff. Otherwise the first-run dialog can
+# legitimately hold an incoming file until the user dismisses the dialog.
+skip_taps=0
+finish_onboarding() {
+	local center x y
+	showing 'Open file' '^Skip$|Read your documents' && [ "$skip_taps" -gt 0 ] && return 0
+	# An initial tap can be lost while the WebView gets focus. Only retry
+	# on the same first page and compute the position from a fresh dump.
+	[ "$skip_taps" -lt 2 ] && showing 'Read your documents' || return 1
+	center=$(python3 scripts/emulator_state.py center Skip < "$TMP/ui.xml") || return 1
+	read -r x y <<< "$center"
+	front "$PKG" || return 1
+	adb shell input tap "$x" "$y" || fail "Could not tap Skip"
+	skip_taps=$((skip_taps + 1))
+	return 1
+}
+wait_for 45 finish_onboarding
 adb shell mkdir -p /sdcard/Download
-adb push fixtures/sample.pdf /sdcard/Download/sample.pdf >/dev/null
-adb push fixtures/sample.pptx /sdcard/Download/sample.pptx >/dev/null
-adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
-sleep 3
-ID=$(adb shell "content query --uri content://media/external/file --projection _id --where \"_display_name='sample.pdf'\"" | tr -d '\r' | sed -nE 's/.*_id=([0-9]+).*/\1/p' | tail -1)
-if [ -n "$ID" ]; then
-	# As the shell user: the system refuses a grant from root.
-	adb shell "su shell am start -W -a android.intent.action.VIEW -t application/pdf -d content://media/external/file/$ID --grant-read-uri-permission -n $PKG/.MainActivity" | grep -E 'Status|Error'
-	if [ $HAS_WORDS = 0 ]; then
-		sleep 15
-	elif wait_for 45 'test page|1 / 3'; then
-		pass "the PDF opens"
-	else
-		fail "the PDF did not open"
-	fi
-	if adb logcat -d | grep -E "$PKG has no access to content"; then
-		fail "the PDF was handed over without access"
-	fi
-	sleep 2
-	shot 02-pdf
-else
-	adb shell content query --uri content://media/external/file --projection _id:_data 2>&1 | tail -5
-	fail "the media store has no id for the PDF, so opening it was not checked"
-fi
-
-echo "== Rotation"
-adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 1
-sleep 4
-shot 03-landscape
-if in_front; then pass "still open in landscape"; else fail "rotation closed the app"; fi
-adb shell settings put system user_rotation 0
-sleep 3
-shot 04-portrait-again
-
-echo "== A dead page is built again"
-BEFORE=$(app_pid)
-R=$(renderer)
-if [ -n "$R" ]; then
-	adb shell kill -9 "$R"
-	sleep 8
-	shot 05-after-first-death
-	AFTER=$(app_pid)
-	if in_front; then pass "the app is still in front"; else fail "a dead renderer sent the app away"; fi
-	if [ -n "$AFTER" ] && [ "$BEFORE" = "$AFTER" ]; then
-		pass "in the same process ($AFTER)"
-	else
-		fail "the process changed: ${BEFORE:-none} to ${AFTER:-none}"
-	fi
-	if { [ $HAS_WORDS = 1 ] && wait_for 30 'Paperwren|Skip|Open'; } || drawn; then
-		pass "the page is drawn again"
-	else
-		fail "the page stayed blank"
-	fi
-	shot 06-page-again
-
-	echo "== A second death within a minute closes it and says so next time"
-	R=$(renderer)
-	if [ -n "$R" ]; then
-		adb shell kill -9 "$R"
-		sleep 6
-		if in_front; then fail "the app stayed after a second death"; else pass "the app closed"; fi
-		adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-		if wait_for 30 'closed unexpectedly'; then pass "the next start offers the details"; else fail "no word about the close"; fi
-		shot 07-offer
-	fi
-else
-	echo "::warning::no renderer process found; the dead page was not checked"
-fi
-
-echo "== A photographed page, and slides with large system text"
-# hand_over <file name> <type>: as another app does.
+for state in cold warm; do
+	printf 'Paperwren probe %s 27491\n' "$state" > "$TMP/$state.txt"
+	adb push "$TMP/$state.txt" "/sdcard/Download/pw-test-$state.txt" >/dev/null
+done
+adb push fixtures/sample.pdf /sdcard/Download/pw-test-sample.pdf >/dev/null
+adb push fixtures/sample.pptx /sdcard/Download/pw-test-sample.pptx >/dev/null
+adb push fixtures/viewer-regressions/photo-page.pdf /sdcard/Download/pw-test-photo.pdf >/dev/null
+adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null
+lookup() {
+	id=$(adb shell "content query --uri content://media/external/file --projection _id --where \"_display_name='pw-test-$1'\"" | tr -d '\r' | sed -nE 's/.*_id=([0-9]+).*/\1/p')
+	[[ "$id" =~ ^[0-9]+$ ]]
+}
 hand_over() {
 	local id
-	id=$(adb shell "content query --uri content://media/external/file --projection _id --where \"_display_name='$1'\"" | tr -d '\r' | sed -nE 's/.*_id=([0-9]+).*/\1/p' | tail -1)
-	[ -n "$id" ] || return 1
-	adb shell "su shell am start -W -a android.intent.action.VIEW -t $2 -d content://media/external/file/$id --grant-read-uri-permission -n $PKG/.MainActivity" | grep -E 'Status|Error'
-	sleep 12
+	wait_for 45 lookup "$1"
+	# Only the shell user can grant this URI to the activity.
+	start_activity "su shell am start -W -a android.intent.action.VIEW -t $2 -d content://media/external/file/$id --grant-read-uri-permission -n $PKG/.MainActivity"
+	remember_pid
+	wait_for 60 showing "$3"
 }
-adb push fixtures/viewer-regressions/photo-page.pdf /sdcard/Download/photo-page.pdf >/dev/null
-adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
-sleep 3
-# The page is a photo with an EXIF turn, which a PDF ignores: look at the
-# picture, no words tell which way up it is.
-if hand_over photo-page.pdf application/pdf; then shot 08-photo-page; else echo "::warning::the photographed page was not opened"; fi
-# The words of a slide keep to their boxes whatever the system's text size.
-adb shell settings put system font_scale 1.3
-sleep 4
-if hand_over sample.pptx application/vnd.openxmlformats-officedocument.presentationml.presentation; then
-	shot 09-slides-large-text
-	if in_front; then pass "slides open with large system text"; else fail "slides with large system text closed the app"; fi
-else
-	echo "::warning::the slides were not opened"
-fi
 
-# The new text size made the screen again, and the WebView it left behind
-# reports the same dead renderer: one death must not count as two.
-echo "== A dead page after a new text size"
-sleep 50 # past the minute in which a second death closes the app
-BEFORE=$(app_pid)
-R=$(renderer)
-if [ -n "$R" ]; then
-	adb shell kill -9 "$R"
-	sleep 10
-	shot 10-dead-after-text-size
-	if in_front && [ "$BEFORE" = "$(app_pid)" ]; then
-		pass "one death after a new text size is not taken for two"
-	else
-		fail "one dead renderer closed the app after a new text size"
+echo "== Back to another app after a cold and a warm handoff"
+adb shell am force-stop "$PKG"
+for state in cold warm; do
+	start_activity am start -W -a android.settings.SETTINGS
+	wait_for 20 front "$CALLER"
+	hand_over "$state.txt" text/plain "Paperwren probe $state 27491"
+	shot "02-$state"
+	before=$(app_pid)
+	if [ "$state" = warm ]; then
+		[ "$before" = "$warm_pid" ] || fail "Warm handoff restarted Paperwren"
 	fi
-	if drawn; then pass "the page is drawn again"; else fail "the page stayed blank"; fi
-else
-	fail "no renderer process found after the text size changed"
-fi
-adb shell settings put system font_scale 1.0
+	adb shell input keyevent KEYCODE_BACK
+	wait_for 20 front "$CALLER"
+	if [ "$state" = cold ]; then
+		# Settings can resume before finishAndRemoveTask tears down the
+		# last Tauri window. Start the warm case in a fresh process.
+		adb shell am force-stop "$PKG"
+		wait_for 20 front "$CALLER"
+	fi
+	launch
+	wait_for 45 showing 'Open file'
+	if [ "$state" = warm ]; then
+		[ "$before" = "$(app_pid)" ] || fail "Back ended a warm app"
+	fi
+	warm_pid=$(app_pid)
+done
 
-adb logcat -d >"$OUT/logcat.txt"
-# A crash the walk did not cause itself.
-# uiautomator can crash too, so only this app's process counts.
-if grep -A1 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep "Process: $PKG" ||
-	grep -E 'panicked at|Fatal signal.*paperwren' "$OUT/logcat.txt"; then
-	fail "the log shows a crash"
-else
-	pass "no crash in the log"
-fi
-exit $FAILED
+echo "== PDF handoff and rotation"
+hand_over sample.pdf application/pdf 'Paperwren test page 1 of 3'
+shot 03-pdf
+adb shell settings put system accelerometer_rotation 0
+rotated() {
+	adb exec-out screencap -p | python3 -c '
+import struct, sys
+png = sys.stdin.buffer.read()
+width, height = struct.unpack(">II", png[16:24])
+sys.exit(0 if (width > height) == (sys.argv[1] == "1") else 1)
+' "$1"
+}
+for rotation in 1 0; do
+	adb shell settings put system user_rotation "$rotation"
+	wait_for 20 rotated "$rotation"
+	wait_for 45 showing 'Paperwren test page 1 of 3'
+	shot "04-rotation-$rotation"
+done
+
+echo "== A dead page is built again"
+renderer_pid() {
+	local owner
+	owner=$(app_pid) || return 1
+	adb shell dumpsys activity services | python3 scripts/emulator_state.py renderer "$owner"
+}
+end_renderer() {
+	old_renderer=$(renderer_pid) || fail "Cannot identify this app's renderer"
+	[[ "$old_renderer" =~ ^[1-9][0-9]*$ ]] && (( old_renderer > 2 )) || fail "Invalid renderer PID"
+	adb shell kill -9 "$old_renderer"
+}
+rebuilt() {
+	local pid
+	pid=$(renderer_pid 2>/dev/null) || return 1
+	[[ "$pid" =~ ^[0-9]+$ && "$pid" != "$old_renderer" ]] && showing "$1"
+}
+before=$(app_pid)
+end_renderer
+wait_for 40 rebuilt 'Open file|Paperwren test page'
+[ "$before" = "$(app_pid)" ] || fail "Renderer death ended Paperwren"
+shot 05-rebuilt
+
+echo "== A second death within a minute closes it and says so next time"
+end_renderer
+gone() { ! adb shell pidof "$PKG" >/dev/null; }
+wait_for 30 gone
+# Keep the renderer record. Append a synthetic exception so the preview must
+# retain the diagnostic class while dropping the private message and path.
+note="/data/user/0/$PKG/files/last-crash.txt"
+adb shell "test -s '$note'" || fail "No renderer crash note"
+adb shell "printf '\\njava.lang.IllegalStateException: /Private/PW53-personal.pdf\\n' >> '$note'"
+launch
+wait_for 30 showing 'closed unexpectedly'
+wait_for 15 showing 'IllegalStateException' 'PW53-personal|/Private/'
+shot 06-offer
+adb shell input keyevent KEYCODE_BACK
+wait_for 45 showing 'Open file'
+
+echo "== A photographed page, and slides with large system text"
+hand_over photo.pdf application/pdf 'Page 1 of 1|1 / 1'
+shot 07-photo-page
+adb shell settings put system font_scale 1.3
+adb shell am wait-for-broadcast-idle >/dev/null
+wait_for 45 showing 'Open file|Page 1 of 1|1 / 1'
+hand_over sample.pptx application/vnd.openxmlformats-officedocument.presentationml.presentation 'Quarterly Review'
+shot 08-slides-large-text
+echo "== A dead page after a new text size"
+sleep 61 # outside the deliberate one-minute repeat-crash window
+before=$(app_pid)
+end_renderer
+wait_for 45 rebuilt 'Open file|Quarterly Review'
+[ "$before" = "$(app_pid)" ] || fail "One renderer death counted twice"
+shot 09-after-text-size
+echo "PASS  Handoff, Back and renderer recovery"

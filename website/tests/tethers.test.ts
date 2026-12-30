@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stepPendulum, isOverstretched, isOpened, lineAt, pluckAt, draught, MOST_DRAUGHT, LINE_Y, GRAVITY } from '../src/scripts/tethers.ts';
+import { stepPendulum, isOverstretched, isOpened, lineAt, pluckAt, draught, MOST_DRAUGHT, LINE_Y, GRAVITY, pullLimits } from '../src/scripts/tethers.ts';
 
 const settled = (p: { r: number; rv: number; th: number; w: number }, length: number) =>
  Math.abs(p.r - length) < .5 && Math.abs(p.th) < .005 && Math.abs(p.rv) < 1 && Math.abs(p.w) < .01;
@@ -71,6 +71,21 @@ test('a file opens when pulled down, not when swung aside', () => {
  assert.equal(isOpened(200, 96, 80), false);
  assert.equal(isOpened(0, -96, 80), false);
  assert.equal(isOpened(0, 60, 80), false);
+});
+
+test('every compact card can open before hitting the heading, including at the CSS breakpoint', () => {
+ for (const width of [320, 375, 599, 600]) {
+  for (const [top, height] of [[175, 70], [115, 60], [135, 60], [195, 70]] as const) {
+   const { maxY, release, open } = pullLimits(width, top, height, 690);
+   assert.equal(top + height + maxY, 290);
+   const down = maxY * .7; // allow a 30% peg dip
+   assert.ok(isOverstretched(0, down, top - LINE_Y, release));
+   assert.ok(isOpened(0, down, open));
+   assert.ok(!isOverstretched(0, 5, top - LINE_Y, release));
+   assert.ok(!isOpened(0, 5, open));
+  }
+ }
+ assert.equal(pullLimits(900, 300, 112, 690).release, 95);
 });
 
 test('no scroll or pointer, however fast, leans a file more than two degrees', () => {

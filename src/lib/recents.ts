@@ -6,10 +6,33 @@
 
 import { cleanCrop } from "./crop";
 import { ALL_FORMATS, type FileFormat, formatFromName } from "./formats";
+import { sha256 } from "./office/sha";
 import type { Position, RecentEntry, Reopen } from "./types";
 
-/** Stable id from the reopen identity (djb2, base36). */
+/** A managed copy's origin is optional metadata. Its own path is the
+ * identity, even after Android releases access to the original. */
+function address(reopen: Reopen): string {
+	if (reopen.kind === "uri") return reopen.uri;
+	if (reopen.kind === "path" || reopen.kind === "managed") return reopen.path;
+	return reopen.key;
+}
+
+export function sameReopen(a: Reopen, b: Reopen): boolean {
+	return a.kind === b.kind && address(a) === address(b);
+}
+
+/** Storage keys stay short enough for thumbnail prefixes. A path or
+ * provider grant never appears in a store filename. */
 export function idForReopen(reopen: Reopen): string {
+	const bytes = new TextEncoder().encode(
+		JSON.stringify([reopen.kind, address(reopen)]),
+	);
+	const digest = sha256(bytes).subarray(0, 20);
+	return `r2${Array.from(digest, (n) => n.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Previous releases used a short hash. Only used to find old records. */
+export function legacyIdForReopen(reopen: Reopen): string {
 	const key =
 		reopen.kind === "uri"
 			? reopen.uri
@@ -115,10 +138,10 @@ function cleanFormat(value: unknown, name: string): FileFormat {
 		: formatFromName(name);
 }
 
-/** Validate stored entries; drop unusable ones, dedupe by id. */
+/** Validate stored entries and deduplicate the full typed address. */
 export function normalizeRecents(value: unknown): RecentEntry[] {
 	if (!Array.isArray(value)) return [];
-	const byId = new Map<string, RecentEntry>();
+	const bySource = new Map<string, RecentEntry>();
 	for (const item of value) {
 		if (!item || typeof item !== "object") continue;
 		const raw = item as Record<string, unknown>;
@@ -140,10 +163,11 @@ export function normalizeRecents(value: unknown): RecentEntry[] {
 			position: cleanPosition(raw.position),
 			unavailable: raw.unavailable === true || undefined,
 		};
-		const prev = byId.get(entry.id);
-		if (!prev || entry.openedAt >= prev.openedAt) byId.set(entry.id, entry);
+		const key = `${reopen.kind}:${address(reopen)}`;
+		const prev = bySource.get(key);
+		if (!prev || entry.openedAt >= prev.openedAt) bySource.set(key, entry);
 	}
-	return sortRecents([...byId.values()]);
+	return sortRecents([...bySource.values()]);
 }
 
 /** Convert the pre-redesign recents shape. Only the PDF page of the
@@ -228,19 +252,21 @@ export function recordOpen(
 	now: number,
 	limit: number,
 ): { list: RecentEntry[]; evicted: RecentEntry[] } {
-	const existing = list.find((e) => e.id === entry.id);
+	const existing = list.find((e) => sameReopen(e.reopen, entry.reopen));
+	const id = idForReopen(entry.reopen);
 	const merged: RecentEntry = existing
 		? {
 				...existing,
 				...entry,
+				id,
 				reopen: withOrigin(entry.reopen, existing.reopen),
 				position: entry.position ?? existing.position,
 				pinned: existing.pinned,
 				openedAt: now,
 				unavailable: undefined,
 			}
-		: { ...entry, pinned: false, openedAt: now };
-	const next = sortRecents([merged, ...list.filter((e) => e.id !== entry.id)]);
+		: { ...entry, id, pinned: false, openedAt: now };
+	const next = sortRecents([merged, ...list.filter((e) => e !== existing)]);
 	const pinned = next.filter((e) => e.pinned);
 	const unpinned = next.filter((e) => !e.pinned);
 	return {

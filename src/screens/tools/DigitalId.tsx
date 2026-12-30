@@ -31,8 +31,7 @@ export interface Chosen {
 	id: Id;
 	/** A mark on the page, or none. */
 	visible: boolean;
-	/** The PDF already has a digital signature: only this one may be
-	 * added, so the earlier one stays valid. */
+	/** The PDF contains an earlier signature. Append only. */
 	signed: boolean;
 }
 

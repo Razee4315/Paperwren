@@ -77,7 +77,10 @@ export interface ChartColors {
 const MAX_POINTS = 2000;
 
 /** Looks up a range formula ("'Sales'!$B$2:$B$9"); null if unknown. */
-export type RangeLookup = (formula: string) => string[] | null;
+export type RangeLookup = (
+	formula: string,
+	numeric?: boolean,
+) => string[] | null;
 
 /** Set for the duration of one readChart call. */
 let rangeLookup: RangeLookup | undefined;
@@ -93,7 +96,9 @@ function cache(ref: Element | null): { values: string[]; format: string } {
 		path(ref, "strRef", "f") ??
 		path(ref, "multiLvlStrRef", "f")
 	)?.textContent;
-	const cells = formula ? rangeLookup(formula) : null;
+	const numeric = ["val", "yVal", "xVal"].includes(ref?.localName ?? "");
+	const cells = formula ? rangeLookup(formula, numeric) : null;
+	if (formula && !cells?.length) truncated = true;
 	if (cells && cells.length > MAX_POINTS) truncated = true;
 	return cells ? { values: cells.slice(0, MAX_POINTS), format: "" } : stored;
 }
@@ -105,14 +110,22 @@ function cached(ref: Element | null): { values: string[]; format: string } {
 		kid(ref, "numLit") ??
 		kid(ref, "strLit") ??
 		kid(path(ref, "multiLvlStrRef", "multiLvlStrCache"), "lvl");
-	const count = Math.min(
-		MAX_POINTS,
-		Number(attrOf(kid(holder, "ptCount"), "val")) || 0,
-	);
+	const count = Number(attrOf(kid(holder, "ptCount"), "val"));
+	if (!Number.isInteger(count) || count < 0 || count > MAX_POINTS) {
+		truncated = true;
+		return { values: [], format: "" };
+	}
 	const values: string[] = new Array(count).fill("");
 	for (const pt of kids(holder, "pt")) {
-		const i = Number(attrOf(pt, "idx"));
-		if (i >= 0 && i < MAX_POINTS) values[i] = kid(pt, "v")?.textContent ?? "";
+		const i = Number(attrOf(pt, "idx") ?? -1);
+		if (!Number.isInteger(i) || i < 0 || i >= MAX_POINTS) {
+			truncated = true;
+			break;
+		}
+		// Sparse caches may omit the point count. Leave explicit blanks,
+		// so a missing point cannot become an undefined chart coordinate.
+		while (values.length <= i) values.push("");
+		values[i] = kid(pt, "v")?.textContent ?? "";
 	}
 	return { values, format: kid(holder, "formatCode")?.textContent ?? "" };
 }
@@ -263,14 +276,12 @@ function read(doc: Document, colors: ChartColors): Chart | null {
 	let percent = false;
 
 	for (const group of kids(plot)) {
-		const type = group.localName.replace("3D", "");
-		if (
-			type === "pieChart" ||
-			type === "doughnutChart" ||
-			type === "ofPieChart"
-		) {
-			const ser = kid(group, "ser");
-			if (!ser) continue;
+		const type = group.localName;
+		if (type === "pieChart" || type === "doughnutChart") {
+			// One ring cannot represent a multi-series doughnut.
+			const series = kids(group, "ser");
+			if (series.length !== 1) return null;
+			const [ser] = series;
 			const labels = cache(kid(ser, "cat")).values;
 			const values = cache(kid(ser, "val")).values.map(num);
 			const own = new Map<number, string>();
@@ -318,7 +329,7 @@ function read(doc: Document, colors: ChartColors): Chart | null {
 					line: !!ln && !kid(ln, "noFill"),
 				};
 			});
-			if (!series.some((s) => s.points.length)) return null;
+			if (!series.length || series.some((s) => !s.points.length)) return null;
 			return { kind: "scatter", title, legend, series };
 		}
 		const kind =
@@ -339,6 +350,7 @@ function read(doc: Document, colors: ChartColors): Chart | null {
 			const cats = cache(kid(ser, "cat")).values;
 			if (cats.length > categories.length) categories = cats;
 			const val = cache(kid(ser, "val"));
+			if (!val.values.length) return null;
 			if (val.format.includes("%")) percent = true;
 			const marker = attrOf(path(ser, "marker", "symbol"), "val");
 			cartesian.push({

@@ -2,13 +2,16 @@ import {
 	BOOKMARKS_KEY,
 	type Bookmark,
 	type Bookmarks,
-	addBookmark,
+	bookmarkChange,
+	migrateBookmarkKeys,
 	normalizeBookmarks,
+	recoverBookmarks,
 	removeBookmark,
 } from "@/lib/bookmarks";
-import { isDesktop, isTauri } from "@/lib/env";
+import { isDesktop } from "@/lib/env";
 import { moveKeyed } from "@/lib/recents";
 import { createStoredValue } from "@/lib/storedValue";
+import type { RecentEntry } from "@/lib/types";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
 /**
@@ -23,8 +26,15 @@ const book = createStoredValue<Bookmarks>({
 	key: BOOKMARKS_KEY,
 	initial: {},
 	normalize: normalizeBookmarks,
-	shared: isTauri && isDesktop,
+	shared: isDesktop,
+	checked: true,
 });
+
+export async function migrateBookmarks(entries: RecentEntry[]) {
+	if (!entries.length) return;
+	const sources = entries.map((entry) => entry.reopen);
+	await book.commit((all) => migrateBookmarkKeys(all, sources));
+}
 
 function change(file: string, edit: (list: Bookmark[]) => Bookmark[]) {
 	void book.load();
@@ -79,14 +89,39 @@ export function useBookmarkCount(): number {
 
 /** One file's bookmarks, and adding to them and taking away. `file` is
  * null for a file that cannot keep any (one inside another document). */
-export function useBookmarks(file: string | null) {
+export function useBookmarks(file: string | null, legacy?: string) {
 	const all = useSyncExternalStore(subscribe, snapshot);
 	useEffect(() => {
 		void book.load();
 	}, []);
 	const add = useCallback(
-		(mark: Bookmark) =>
-			file ? change(file, (list) => addBookmark(list, mark)) : undefined,
+		async (mark: Bookmark): Promise<(() => Promise<boolean>) | null> => {
+			if (!file) return null;
+			let undo: (() => Promise<boolean>) | null = null;
+			await book.commit((all) => {
+				const change = bookmarkChange(all[file] ?? [], mark);
+				if (!change) {
+					undo = null;
+					return all;
+				}
+				// The last evaluation sees what was actually displaced in
+				// shared storage, including changes from other windows.
+				undo = async () => {
+					let applied = false;
+					await book.commit((latest) => {
+						const list = change.undo(latest[file] ?? []);
+						applied = list !== null;
+						if (!list) return latest;
+						const next = { ...latest, [file]: list };
+						if (!list.length) delete next[file];
+						return next;
+					});
+					return applied;
+				};
+				return { ...all, [file]: change.next };
+			});
+			return undo;
+		},
 		[file],
 	);
 	const remove = useCallback(
@@ -96,6 +131,10 @@ export function useBookmarks(file: string | null) {
 	);
 	return {
 		list: file ? (all[file] ?? []) : [],
+		recover:
+			file && legacy && all[legacy]
+				? () => book.edit((saved) => recoverBookmarks(saved, file, legacy))
+				: undefined,
 		add,
 		remove,
 	};

@@ -1,31 +1,12 @@
-/** One file people can install, straight from the latest release. */
-export interface Download {
-	url: string;
-	/** "23.2 MB", or empty when it is not known. */
-	size: string;
-}
-export type Platform = "android" | "androidArm" | "windows" | "mac" | "linux" | "deb" | "rpm";
-
-const REPO = "Razee4315/Paperwren";
-const PAGE = `https://github.com/${REPO}/releases/latest`;
-const FILES: Record<Platform, RegExp> = {
-	android: /-android\.apk$/,
-	androidArm: /-android-arm64\.apk$/,
-	windows: /_x64-setup\.exe$/,
-	mac: /_universal\.dmg$/,
-	linux: /_amd64\.AppImage$/,
-	deb: /_amd64\.deb$/,
-	rpm: /\.x86_64\.rpm$/,
-};
+import manifest from "../../../package.json";
+import { PAGE, REPO, type Release, offlineRelease, publishedRelease } from "./release";
+export type { Download, Platform } from "./release";
 
 /** The newest release, read when the site is built, so the version, the
  * sizes and the download links are never out of date. Without an answer
  * the buttons lead to the release page and no size is claimed. */
 async function newest() {
-	const downloads = Object.fromEntries(
-		Object.keys(FILES).map((k) => [k, { url: PAGE, size: "" }]),
-	) as Record<Platform, Download>;
-	const found = { version: "1.13.0", date: "2026-12-22", downloads };
+	const expected = process.env.PAPERWREN_EXPECTED_VERSION;
 	try {
 		const token = process.env.GITHUB_TOKEN;
 		const answer = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
@@ -33,25 +14,13 @@ async function newest() {
 			signal: AbortSignal.timeout(15000),
 		});
 		if (!answer.ok) throw new Error(String(answer.status));
-		const release = (await answer.json()) as {
-			tag_name: string;
-			published_at: string;
-			assets: Array<{ name: string; size: number; browser_download_url: string }>;
-		};
-		found.version = release.tag_name.replace(/^v/, "");
-		found.date = release.published_at.slice(0, 10);
-		for (const [k, name] of Object.entries(FILES)) {
-			const file = release.assets.find((a) => name.test(a.name));
-			if (file)
-				downloads[k as Platform] = {
-					url: file.browser_download_url,
-					size: `${(file.size / 1048576).toFixed(1)} MB`,
-				};
-		}
+		return publishedRelease((await answer.json()) as Release, expected);
 	} catch (error) {
+		// A release-triggered deployment must never publish stale links.
+		if (expected) throw error;
 		console.warn(`The latest release could not be read (${error}): links go to the release page.`);
+		return offlineRelease(manifest.version);
 	}
-	return found;
 }
 const latest = await newest();
 

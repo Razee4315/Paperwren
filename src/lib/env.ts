@@ -35,6 +35,9 @@ export const isDesktop: boolean =
 	!params.has("touch") &&
 	((isTauri && !isPhoneAgent) || params.has("desktop"));
 
+/** The scanner can offer the camera as well as imported pictures. */
+export const hasCamera = isTouch && !isDesktop;
+
 /** The window has no frame of its own (tauri.windows.conf.json turns
  * the native one off), so the app draws the window buttons and its bar
  * is the title bar. ?frame shows them in the dev server. */

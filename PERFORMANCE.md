@@ -364,6 +364,22 @@ Short form is in `AGENTS.md`. The reasons:
 
 ## 6. Optimisation log
 
+**PW-78 and PW-85, measurements pending.** The browser suite went from 45
+fixed waits at the start of this pass to 26 in source. Some waits exercise
+elapsed time itself. The four shards are unchanged. Compare the slowest
+shard, per-case p50 and p95, retries and case inventory across repeated
+[cold and warm runs](docs/development.md#comparing-browser-test-times).
+For the style cleanup, compare shipped CSS, JavaScript and font bytes on
+the same routes and review signing and print captures. Removing unused
+source may leave the shipped files unchanged. No timing or size benefit
+has been measured.
+
+**Second review, measurements pending.** Compare write counts during a long note edit, an interrupted removal, and ordinary page turns. Check the cost of reading recovery IDs and staging cleanup for a 500-entry list. Record peak memory when an open copy exceeds the cache limit. Eviction waits for that copy and any pending Undo. Compare cold and warm browser runs separately and include timeouts and retries. No local timings were taken.
+
+**Pending measurement for PW-07 through PW-87.** Compare cold Home and first open, visibility changes, provider reads, large sparse sheets, a 50-page note PDF and a 500-entry history. Include peak memory, delayed permissions, worker shutdown and output fidelity on the same Windows and Android fixtures. Record browser shard timings in CI before changing shard allocation. Resource limits and cancellation protect reliability. No speed or memory improvement has been measured on this PC.
+
+**Pending measurement for Batch 1 (PW-01 through PW-06).** Checking the saved version adds reads and passes the previous value with a conditional write. First saves record pending IDs. Backup waits for local marks and rereads the records to verify the snapshot. Compare first saves, PDF ink flushes, peak memory during backup and large restores before and after on Windows and Android. No builds, tests or timings were taken locally. This change protects saved work and makes no speed claim.
+
 Every row is a change that is on `px/main`. "Measured" says what was observed and where. **Dev** means the Vite dev server in headless Chrome; **preview** means a production build served by `vite preview`; **6x** means CPU throttling 6x on the page. None of these is a packaged release; release numbers are in section 7. Where a row has no number, none was taken and none is claimed.
 
 | Item | Change | Measured effect |

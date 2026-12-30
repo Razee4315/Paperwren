@@ -104,7 +104,7 @@ export const FIXED = {
 		what: msg("The start and the end of the document"),
 	},
 	findNext: {
-		keys: ["F3", "Shift+F3"],
+		keys: ["F3", "Shift+F3", "Ctrl+G", "Ctrl+Shift+G"],
 		mac: ["Ctrl+G", "Ctrl+Shift+G"],
 		what: msg("Next and previous match"),
 	},
@@ -140,6 +140,10 @@ export type FixedId = keyof typeof FIXED;
 export function fixedLabel(id: FixedId): string {
 	const row: { keys: string[]; mac?: string[]; label?: string } = FIXED[id];
 	if (row.label) return row.label;
+	if (isMac && (id === "tabs" || id === "moveTab"))
+		return row.keys
+			.map((key) => shortcutLabel(key.replace("Ctrl+", "⌃")))
+			.join(" · ");
 	return ((isMac && row.mac) || row.keys).map(shortcutLabel).join(" · ");
 }
 
@@ -161,6 +165,8 @@ const RESERVED = new Set([
 	"End",
 	"F3",
 	"Shift+F3",
+	"Ctrl+G",
+	"Ctrl+Shift+G",
 	"F11",
 	"Alt+ArrowLeft",
 	"Alt+ArrowRight",
@@ -181,6 +187,8 @@ const RESERVED = new Set([
 	"Ctrl+ArrowDown",
 	"Ctrl+Home",
 	"Ctrl+End",
+	"Alt+F4",
+	...(isMac ? ["Ctrl+Q", "Ctrl+H", "Ctrl+Alt+H", "Ctrl+M"] : []),
 	...Array.from({ length: 9 }, (_, i) => `Ctrl+${i + 1}`),
 ]);
 
@@ -214,7 +222,15 @@ export function comboOf(
 		"key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"
 	>,
 ): string | null {
-	if (!e.key || MODIFIERS.has(e.key)) return null;
+	// Native menu dispatch, composition and the Mac's physical Control
+	// plus Command combination must never become recorded shortcuts.
+	if (
+		!e.key ||
+		MODIFIERS.has(e.key) ||
+		/^(Unidentified|Dead|Process)$/.test(e.key) ||
+		(isMac && e.ctrlKey && e.metaKey)
+	)
+		return null;
 	let key: string;
 	if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
 	else if (/^Digit\d$/.test(e.code)) key = e.code.slice(5);
@@ -237,7 +253,7 @@ let custom: Custom = {};
 
 /** The reader's own keys (from Settings); called by the settings state. */
 export function setCustomShortcuts(next: Custom | undefined) {
-	custom = next ?? {};
+	custom = normalizeShortcuts(next);
 }
 
 /** The keys a shortcut has on this machine, by default. */
@@ -247,6 +263,20 @@ export const defaultKeys = (id: ShortcutId): string[] =>
 /** The keys a shortcut has now: the reader's, or its own. */
 export const keysFor = (id: ShortcutId, from: Custom = custom): string[] =>
 	from[id] ?? defaultKeys(id);
+
+/** A menu click names an action, even when that action has no shortcut.
+ * Deliver it to the same focused document and modal guards as key presses. */
+const menuActions = new WeakMap<KeyboardEvent, ShortcutId>();
+export function invokeShortcut(id: ShortcutId): boolean {
+	const event = new KeyboardEvent("keydown", {
+		key: "Unidentified",
+		bubbles: true,
+		cancelable: true,
+		metaKey: true,
+	});
+	menuActions.set(event, id);
+	return !(document.activeElement ?? document.body).dispatchEvent(event);
+}
 
 /** Whether a key press goes to a field being typed in. */
 function typing(e: KeyboardEvent): boolean {
@@ -259,6 +289,8 @@ function typing(e: KeyboardEvent): boolean {
 /** Whether this key press is that shortcut. A key with neither Ctrl nor
  * Alt (a letter, an arrow) is the field's while one is typed in. */
 export function matches(e: KeyboardEvent, id: ShortcutId): boolean {
+	const action = menuActions.get(e);
+	if (action) return action === id;
 	const combo = comboOf(e);
 	if (!combo || !keysFor(id).includes(combo)) return false;
 	const plain = !/^(Ctrl|Alt)\+/.test(combo) && !/^F\d+$/.test(combo);
@@ -268,7 +300,7 @@ export function matches(e: KeyboardEvent, id: ShortcutId): boolean {
 /** Which shortcut has these keys now, other than `except`. */
 export function whoHas(
 	combo: string,
-	from: Custom,
+	from: Custom = custom,
 	except?: ShortcutId,
 ): ShortcutId | null {
 	for (const id of Object.keys(SHORTCUTS) as ShortcutId[])
@@ -277,7 +309,8 @@ export function whoHas(
 }
 
 /** Whether these keys are kept for typing, scrolling or closing. */
-export const isReserved = (combo: string) => RESERVED.has(combo);
+export const isReserved = (combo: string) =>
+	RESERVED.has(combo) || /(?:^|\+)(?:F3|F11)$/.test(combo);
 
 /** Keys as this machine prints them: "⌘]" on a Mac, arrows as arrows. */
 export function shortcutLabel(combo: string): string {
@@ -303,10 +336,48 @@ export function shortcutLabel(combo: string): string {
 /** The keys a menu or a tooltip names for a shortcut, as this machine
  * prints them: a Ctrl one where there is one ("Ctrl+F"), else the
  * first. Nothing for a shortcut the reader took every key from. */
-export function hintFor(id: ShortcutId): string | undefined {
+export function primaryKey(id: ShortcutId): string | undefined {
 	const list = keysFor(id);
-	const pick = list.find((k) => k.startsWith("Ctrl+")) ?? list[0];
+	return list.find((k) => k.startsWith("Ctrl+")) ?? list[0];
+}
+
+export function hintFor(id: ShortcutId): string | undefined {
+	const pick = primaryKey(id);
 	return pick ? shortcutLabel(pick) : undefined;
+}
+
+// The shortcut being changed claims its keys first, even on a reset.
+// On migration, explicit assignments win over unmodified defaults.
+const ids = Object.keys(SHORTCUTS) as ShortcutId[];
+function resolve(from: Custom, first?: ShortcutId): Custom {
+	const claimed = new Set<string>();
+	const result: Custom = {};
+	const take = (id: ShortcutId) => {
+		const list = keysFor(id, from);
+		const kept = list.filter((combo) => {
+			if (claimed.has(combo)) return false;
+			claimed.add(combo);
+			return true;
+		});
+		if (id in from || kept.length !== list.length) result[id] = kept;
+	};
+	if (first) take(first);
+	for (const id of ids) if (id !== first && id in from) take(id);
+	for (const id of ids) if (id !== first && !(id in from)) take(id);
+	return result;
+}
+
+/** No list means reset. An empty list deliberately disables the action. */
+export function changeShortcut(
+	before: Custom,
+	id: ShortcutId,
+	list?: string[],
+): Custom {
+	if (list?.some(isReserved)) return before;
+	const next = { ...before };
+	if (list) next[id] = list;
+	else delete next[id];
+	return resolve(next, id);
 }
 
 /** Check stored custom keys: known shortcuts, a few short combos each. */
@@ -314,10 +385,19 @@ export function normalizeShortcuts(value: unknown): Custom {
 	if (!value || typeof value !== "object") return {};
 	const out: Custom = {};
 	for (const [id, list] of Object.entries(value as Record<string, unknown>)) {
-		if (!(id in SHORTCUTS) || !Array.isArray(list)) continue;
-		out[id as ShortcutId] = list
-			.filter((k): k is string => typeof k === "string" && k.length < 40)
+		if (!ids.includes(id as ShortcutId) || !Array.isArray(list)) continue;
+		const valid = list
+			.filter(
+				(k): k is string =>
+					typeof k === "string" &&
+					k.length > 0 &&
+					k.length < 40 &&
+					!/(?:^|\+)(?:Unidentified|Dead|Process)$/.test(k) &&
+					(!isReserved(k) || k === NEW_WINDOW_KEYS),
+			)
 			.slice(0, 4);
+		// Only an explicitly empty list means the reader disabled the action.
+		if (!list.length || valid.length) out[id as ShortcutId] = valid;
 	}
-	return out;
+	return resolve(out);
 }

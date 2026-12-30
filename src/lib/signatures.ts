@@ -20,7 +20,12 @@ import {
 	oneInk,
 	readPhoto,
 } from "./inkFromPhoto";
-import { createStoredValue } from "./storedValue";
+import { onStoreChangedUnder } from "./storeSync";
+import {
+	readStoredRecord,
+	storeFailed,
+	withDocumentWrites,
+} from "./storedValue";
 
 /** A picture ready to place. */
 export interface Signature {
@@ -149,7 +154,7 @@ interface ListSpec {
 	key: string;
 	old: string;
 	/** Each picture's own key. */
-	prefix: string;
+	prefix: "sig_" | "stamp_";
 	stamp: boolean;
 }
 const SPECS = {
@@ -168,62 +173,128 @@ const SPECS = {
 } satisfies Record<string, ListSpec>;
 type ListName = keyof typeof SPECS;
 
-/**
- * The first read. A list kept as v2 is read as it is. Otherwise the v1
- * list (whole pictures) is moved over once: every picture to its own
- * key first, then the index, and only then the old value is let go, so
- * a move cut short loses nothing and is made again at the next read.
- */
-async function readIndex(spec: ListSpec): Promise<KeptEntry[]> {
-	const there = await backend.storeGet(spec.key);
-	if (there !== null && there !== undefined) return normalizeIndex(there);
-	const old = normalizeSignatures(await backend.storeGet(spec.old));
-	if (!old.length) return [];
-	const index: KeptEntry[] = [];
-	const now = Date.now();
-	for (const [i, s] of old.entries()) {
-		if (!validId(s.id) || index.some((e) => e.id === s.id)) continue;
-		await backend.storeSet(spec.prefix + s.id, s.src);
-		// Newest first, as the old list was.
-		index.push({
-			id: s.id,
-			w: s.w,
-			h: s.h,
-			initials: s.initials || undefined,
-			created: now - i,
-		});
+// The journal holds only ids. After an interruption the current list
+// decides which pictures belong, including any restored by another window.
+const pending = (spec: ListSpec) =>
+	readStoredRecord(`${spec.key}_pending`, (raw): string[] | null => {
+		if (raw === null) return null;
+		if (!Array.isArray(raw) || !raw.every(validId))
+			throw new Error("Invalid picture cleanup list");
+		return raw;
+	});
+
+const pictureRecord = (key: string) =>
+	readStoredRecord(key, (raw): string | null => {
+		if (raw !== null && !validPicture(raw)) throw new Error("Invalid picture");
+		return raw;
+	});
+
+const currentIndex = (spec: ListSpec) =>
+	readStoredRecord(spec.key, (raw) => {
+		const list = normalizeIndex(raw);
+		if (raw !== null && (!Array.isArray(raw) || list.length !== raw.length))
+			throw new Error("Unreadable picture list");
+		return list;
+	});
+
+async function purge(spec: ListSpec) {
+	const journal = await pending(spec);
+	if (!journal.value) return;
+	const index = await currentIndex(spec);
+	const still = new Set(index.value.map((s) => s.id));
+	for (const id of journal.value) {
+		if (still.has(id)) continue;
+		const key = spec.prefix + id;
+		// A damaged, unlisted body is still private data to remove.
+		// Never try to decode it or offer it as an Undo picture.
+		const picture = await readStoredRecord(key, (raw) => raw);
+		await index.assertCurrent();
+		if (picture.value !== null) await picture.replace(null);
+		evict(key);
+		if ((await backend.storeGet(key)) !== null)
+			throw new Error("Picture was not removed");
 	}
-	await backend.storeSet(spec.key, index);
-	await backend.storeSet(spec.old, null).catch(() => {});
+	await journal.replace(null);
+}
+
+async function readIndex(spec: ListSpec) {
+	await purge(spec);
+	let index = await currentIndex(spec);
+	const legacy = await readStoredRecord(spec.old, (value) => value);
+	if (legacy.value === null) return index;
+	const old = normalizeSignatures(legacy.value);
+	if (
+		!Array.isArray(legacy.value) ||
+		old.length !== legacy.value.length ||
+		old.some((s) => !validId(s.id))
+	)
+		throw new Error("Unreadable legacy pictures");
+	// A failed cleanup can leave v1 behind an authoritative v2 index.
+	if ((await backend.storeGet(spec.key)) === null) {
+		const migrated: KeptEntry[] = [];
+		const now = Date.now();
+		for (const [i, s] of old.entries()) {
+			if (migrated.some((entry) => entry.id === s.id)) continue;
+			const picture = await pictureRecord(spec.prefix + s.id);
+			if (picture.value !== s.src) await picture.replace(s.src);
+			migrated.push({
+				id: s.id,
+				w: s.w,
+				h: s.h,
+				initials: s.initials || undefined,
+				created: now - i,
+			});
+		}
+		await index.replace(migrated);
+		index = await currentIndex(spec);
+		if (
+			index.value.length !== migrated.length ||
+			index.value.some((entry, i) => entry.id !== migrated[i].id)
+		)
+			throw new Error("Migrated pictures were not recorded");
+	}
+	await index.assertCurrent();
+	await legacy.replace(null);
 	return index;
 }
 
-/** Each list is read once, and every change is made to it as it is in
- * the store then (another window may have kept one meanwhile), one
- * change at a time. */
-const lists = {
-	signatures: createStoredValue<KeptEntry[]>({
-		key: SIGNATURES_KEY,
-		initial: [],
-		normalize: normalizeIndex,
-		read: () => readIndex(SPECS.signatures),
-		shared: true,
-	}),
-	stamps: createStoredValue<KeptEntry[]>({
-		key: STAMPS_KEY,
-		initial: [],
-		normalize: normalizeIndex,
-		read: () => readIndex(SPECS.stamps),
-		shared: true,
-	}),
-};
+export async function recoverKeptPictures() {
+	for (const spec of Object.values(SPECS)) {
+		try {
+			await withDocumentWrites(async () => {
+				// Migrate first. Old versions could leave unlisted pictures
+				// without a journal when the app closed during an Undo toast.
+				const index = await readIndex(spec);
+				const journal = await pending(spec);
+				if (journal.value) throw new Error("Picture update in progress");
+				const kept = new Set(index.value.map((entry) => entry.id));
+				const ids = await backend.documentKeys(spec.prefix);
+				const stale = ids.filter((id) => validId(id) && !kept.has(id));
+				if (!stale.length) return;
+				// The same lock covers adding, undo and migration. A writer
+				// outside it must also leave the list and journal unchanged.
+				await index.assertCurrent();
+				await journal.replace(stale);
+				await purge(spec);
+			});
+		} catch {
+			storeFailed(() => void recoverKeptPictures());
+		}
+	}
+}
 
 /** Pictures read lately: a chooser scrolled back and forth, or the one
  * just picked. The oldest are let go past `PICTURES`. */
 const pictures = new Map<string, string>();
+const reading = new Map<string, Promise<string | null>>();
 const PICTURES = 24;
-function remember(key: string, src: string) {
+function evict(key: string) {
+	// A chooser can still be waiting for the pre-delete value.
+	reading.delete(key);
 	pictures.delete(key);
+}
+function remember(key: string, src: string) {
+	evict(key);
 	pictures.set(key, src);
 	if (pictures.size > PICTURES) {
 		const oldest = pictures.keys().next().value;
@@ -231,13 +302,16 @@ function remember(key: string, src: string) {
 	}
 }
 
+for (const { prefix } of Object.values(SPECS))
+	onStoreChangedUnder(prefix, evict);
+
 async function loadList(name: ListName): Promise<KeptEntry[]> {
-	const list = lists[name];
-	await list.load();
-	// What another window kept since.
-	list.refresh();
-	await list.flush();
-	return list.value.get();
+	try {
+		return (await withDocumentWrites(() => readIndex(SPECS[name]))).value;
+	} catch {
+		storeFailed(() => void recoverKeptPictures());
+		return [];
+	}
 }
 
 /** A kept picture, or null when it cannot be read. */
@@ -249,31 +323,70 @@ async function loadPicture(name: ListName, id: string): Promise<string | null> {
 		remember(key, known);
 		return known;
 	}
-	const src = await backend.storeGet(key).catch(() => null);
-	if (!validPicture(src)) return null;
-	remember(key, src);
-	return src;
+	const inFlight = reading.get(key);
+	if (inFlight) return inFlight;
+	const request: Promise<string | null> = backend
+		.storeGet(key)
+		.catch(() => null)
+		.then((src) => {
+			if (reading.get(key) !== request) return null;
+			reading.delete(key);
+			if (!validPicture(src)) return null;
+			remember(key, src);
+			return src;
+		});
+	reading.set(key, request);
+	return request;
 }
 
-/** Keep a new one, first. Its picture is written before the list, so
- * the list never names a picture that is not there. Returns the list
- * as stored, which is what the chooser shows. Rejects, keeping nothing,
- * with KeptFullError when its kind is full, or when it could not be
- * written; the caller says which. */
-async function keep(name: ListName, picture: Signature): Promise<KeptEntry[]> {
+// Undo holds the picture only in memory, bounded by the kept-item limits
+// and the toast queue. Nothing relies on a toast expiring to clear disk.
+const undo = new WeakMap<KeptEntry, string>();
+
+async function add(
+	name: ListName,
+	entries: KeptEntry[],
+	source: (entry: KeptEntry) => string | undefined,
+	at: number,
+) {
 	const spec = SPECS[name];
-	const list = lists[name];
-	const kind = kindOf(picture, spec.stamp);
-	if (!validId(picture.id) || !validPicture(picture.src))
-		throw new Error("not a picture that can be kept");
-	await list.load();
-	if (!list.ready.get()) throw new Error(`${spec.key} not read`);
-	list.refresh();
-	await list.flush();
-	if (!hasRoom(list.value.get(), kind)) throw new KeptFullError(kind);
-	const key = spec.prefix + picture.id;
-	await backend.storeSet(key, picture.src);
-	remember(key, picture.src);
+	return withDocumentWrites(async () => {
+		const list = await readIndex(spec);
+		const next = [...list.value];
+		const back = entries.filter((s) => !next.some((w) => w.id === s.id));
+		if (!back.length) return next;
+		let pos = at < 0 ? next.length : Math.min(at, next.length);
+		for (const entry of back) {
+			const kind = kindOf(entry, spec.stamp);
+			if (!hasRoom(next, kind)) throw new KeptFullError(kind);
+			if (!validId(entry.id) || !validPicture(source(entry)))
+				throw new Error("Missing picture");
+			next.splice(pos++, 0, entry);
+		}
+		const journal = await pending(spec);
+		await journal.replace(back.map((s) => s.id));
+		try {
+			for (const entry of back) {
+				const key = spec.prefix + entry.id;
+				const picture = await pictureRecord(key);
+				const src = source(entry);
+				if (!src || (picture.value && picture.value !== src))
+					throw new Error("Picture changed");
+				await picture.replace(src);
+				remember(key, src);
+			}
+			await journal.assertCurrent();
+			await list.replace(next);
+		} finally {
+			await purge(spec).catch(() =>
+				storeFailed(() => void recoverKeptPictures()),
+			);
+		}
+		return next;
+	});
+}
+
+function keep(name: ListName, picture: Signature) {
 	const entry: KeptEntry = {
 		id: picture.id,
 		w: picture.w,
@@ -282,80 +395,42 @@ async function keep(name: ListName, picture: Signature): Promise<KeptEntry[]> {
 		name: cleanName(picture.name),
 		created: Date.now(),
 	};
-	try {
-		await list.commit((was) => [
-			entry,
-			...was.filter((s) => s.id !== entry.id),
-		]);
-	} catch (err) {
-		// The list was not written: its picture goes too.
-		pictures.delete(key);
-		await backend.storeSet(key, null).catch(() => {});
-		throw err;
-	}
-	return list.value.get();
+	return add(name, [entry], () => picture.src, 0);
 }
 
-/** Take one out of the list. Its picture stays until `release`, so
- * Undo can put it back. Returns the list as stored and the one taken;
- * rejects, forgetting nothing, when that could not be written. */
-async function forget(
-	name: ListName,
-	id: string,
-): Promise<{ list: KeptEntry[]; gone: KeptEntry | null; at: number }> {
-	const list = lists[name];
-	let gone: KeptEntry | null = null;
-	let at = -1;
-	await list.commit((was) => {
-		at = was.findIndex((s) => s.id === id);
-		gone = was[at] ?? null;
-		return was.filter((s) => s.id !== id);
-	});
-	return { list: list.value.get(), gone, at };
-}
-
-/** Put back ones taken a moment ago (Undo), each where it was. */
-async function restore(
-	name: ListName,
-	previous: KeptEntry[],
-	at = -1,
-): Promise<KeptEntry[]> {
-	const list = lists[name];
-	await list.commit((was) => {
-		const back = previous.filter((s) => !was.some((w) => w.id === s.id));
-		if (!back.length) return was;
-		if (at < 0) return [...was, ...back];
-		const next = [...was];
-		next.splice(Math.min(at, next.length), 0, ...back);
-		return next;
-	});
-	return list.value.get();
-}
-
-/** Let go of the pictures of ones forgotten for good (the Undo toast
- * went). One put back meanwhile, or kept again, keeps its picture. */
-async function release(name: ListName, gone: KeptEntry[]) {
+async function remove(name: ListName, id?: string) {
 	const spec = SPECS[name];
-	const list = lists[name];
-	await list.load().catch(() => {});
-	const still = new Set(list.value.get().map((s) => s.id));
-	for (const s of gone) {
-		if (still.has(s.id) || !validId(s.id)) continue;
-		pictures.delete(spec.prefix + s.id);
-		await backend.storeSet(spec.prefix + s.id, null).catch(() => {});
-	}
+	return withDocumentWrites(async () => {
+		const list = await readIndex(spec);
+		const previous = list.value.filter((s) => id === undefined || s.id === id);
+		const at = list.value.findIndex((s) => s.id === id);
+		const next = list.value.filter((s) => id !== undefined && s.id !== id);
+		if (previous.length) {
+			for (const entry of previous) {
+				const picture = await pictureRecord(spec.prefix + entry.id);
+				if (picture.value) undo.set(entry, picture.value);
+			}
+			const journal = await pending(spec);
+			await journal.replace(previous.map((s) => s.id));
+			await list.replace(next);
+			try {
+				await purge(spec);
+			} catch (error) {
+				storeFailed(() => void recoverKeptPictures());
+				throw error;
+			}
+		}
+		return { list: next, gone: previous[0] ?? null, at, previous };
+	});
 }
 
-/** Forget every one of a kind (Settings). Returns them, for Undo; their
- * pictures stay until `release`. Rejects when that could not be kept
- * (nothing is forgotten then). */
-async function forgetAll(name: ListName): Promise<KeptEntry[]> {
-	let previous: KeptEntry[] = [];
-	await lists[name].commit((was) => {
-		previous = was;
-		return [];
-	});
-	return previous;
+const forget = (name: ListName, id: string) => remove(name, id);
+const forgetAll = async (name: ListName) => (await remove(name)).previous;
+const restore = (name: ListName, previous: KeptEntry[], at = -1) =>
+	add(name, previous, (entry) => undo.get(entry), at);
+
+async function release(_name: ListName, gone: KeptEntry[]) {
+	for (const entry of gone) undo.delete(entry);
 }
 
 export const loadSignatures = () => loadList("signatures");

@@ -61,6 +61,12 @@ pub struct Found {
     pub modified: u64,
 }
 
+#[derive(Debug, Serialize)]
+pub struct Listing {
+    pub files: Vec<Found>,
+    pub partial: bool,
+}
+
 fn extension(name: &str) -> Option<String> {
     let dot = name.rfind('.')?;
     // ".pdf" alone is a hidden file's name, not an extension.
@@ -138,6 +144,16 @@ pub fn list(
     limits: Limits,
     private_dirs: &[PathBuf],
 ) -> AppResult<Vec<Found>> {
+    Ok(scan(root, extensions, limits, private_dirs)?.files)
+}
+
+/// A partial walk is never evidence that a folder is empty.
+pub fn scan(
+    root: &Path,
+    extensions: &HashSet<String>,
+    limits: Limits,
+    private_dirs: &[PathBuf],
+) -> AppResult<Listing> {
     if !root.is_absolute() {
         return Err(AppError::new(ErrorKind::Path, "path is not absolute"));
     }
@@ -151,16 +167,21 @@ pub fn list(
     queue.push_back((root.to_path_buf(), String::new(), 0));
     let mut visited = 0usize;
     let mut first = true;
+    let mut partial = false;
 
     while let Some((dir, label, depth)) = queue.pop_front() {
         if found.len() >= limits.files || visited >= limits.folders {
+            partial = true;
             break;
         }
         visited += 1;
         let entries = match fs::read_dir(&dir) {
             Ok(entries) => entries,
             Err(err) if first => return Err(err.into()),
-            Err(_) => continue,
+            Err(_) => {
+                partial = true;
+                continue;
+            }
         };
         first = false;
 
@@ -177,16 +198,25 @@ pub fn list(
         let mut files: BinaryHeap<FileCandidate> = BinaryHeap::new();
         let mut subdirs: BinaryHeap<DirCandidate> = BinaryHeap::new();
 
-        for entry in entries.filter_map(Result::ok) {
+        for entry in entries {
+            let Ok(entry) = entry else {
+                partial = true;
+                continue;
+            };
             let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                partial = true;
                 continue; // A name that is not text cannot be shown or opened.
             };
             if name.starts_with('.') {
                 continue;
             }
             // The entry's own type: a link is neither, and is not followed.
-            let Ok(kind) = entry.file_type() else { continue };
+            let Ok(kind) = entry.file_type() else {
+                partial = true;
+                continue;
+            };
             if kind.is_dir() {
+                partial |= subdirs.len() >= remaining_folders;
                 if remaining_folders == 0 {
                     continue;
                 }
@@ -207,6 +237,7 @@ pub fn list(
                 && remaining_files > 0
                 && extension(&name).is_some_and(|ext| extensions.contains(&ext))
             {
+                partial |= files.len() >= remaining_files;
                 if files.len() >= remaining_files
                     && files.peek().is_some_and(|top| name >= top.name)
                 {
@@ -242,6 +273,7 @@ pub fn list(
         }
 
         if found.len() >= limits.files {
+            partial |= !queue.is_empty() || !subdirs.is_empty();
             break;
         }
 
@@ -254,7 +286,10 @@ pub fn list(
             queue.push_back((dir_entry.path, sub, depth + 1));
         }
     }
-    Ok(found)
+    Ok(Listing {
+        files: found,
+        partial,
+    })
 }
 
 #[cfg(test)]
@@ -264,10 +299,8 @@ mod tests {
 
     /// A folder of its own under the system's temporary one.
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "paperwren-folder-{name}-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("paperwren-folder-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -279,7 +312,10 @@ mod tests {
     }
 
     fn exts() -> HashSet<String> {
-        ["pdf", "docx", "txt"].iter().map(|s| s.to_string()).collect()
+        ["pdf", "docx", "txt"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect()
     }
 
     const ROOMY: Limits = Limits {
@@ -336,6 +372,24 @@ mod tests {
             .unwrap()
             .iter()
             .all(|f| f.name != "deep.pdf"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn distinguishes_an_empty_folder_from_an_incomplete_walk() {
+        let root = scratch("partial");
+        let shallow = Limits { depth: 0, ..ROOMY };
+        let empty = scan(&root, &exts(), shallow, &[]).unwrap();
+        assert!(!empty.partial);
+        assert!(empty.files.is_empty());
+        touch(&root.join("sub/page.pdf"), b"1");
+        let cut = scan(&root, &exts(), shallow, &[]).unwrap();
+        assert!(cut.partial);
+        assert!(cut.files.is_empty());
+        let one = Limits { files: 1, ..ROOMY };
+        assert!(!scan(&root, &exts(), one, &[]).unwrap().partial);
+        touch(&root.join("sub/second.pdf"), b"2");
+        assert!(scan(&root, &exts(), one, &[]).unwrap().partial);
         let _ = fs::remove_dir_all(&root);
     }
 

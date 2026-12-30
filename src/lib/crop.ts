@@ -20,10 +20,11 @@ export interface CropChoice {
 	/** ...leaving out running headers and page numbers. */
 	bare?: boolean;
 	all?: Share;
-	odd?: Share;
-	even?: Share;
+	/** null explicitly selects Auto. A missing entry inherits. */
+	odd?: Share | null;
+	even?: Share | null;
 	/** Boxes of single pages, by page number (from 1). */
-	pages?: Record<number, Share>;
+	pages?: Record<number, Share | null>;
 }
 
 /** Which pages a box by hand is for. */
@@ -46,7 +47,7 @@ function cleanShare(value: unknown): Share | undefined {
 export function cropOn(choice: CropChoice | null | undefined): boolean {
 	if (!choice) return false;
 	return (
-		choice.auto ||
+		usesAuto(choice) ||
 		!!choice.all ||
 		!!choice.odd ||
 		!!choice.even ||
@@ -56,7 +57,14 @@ export function cropOn(choice: CropChoice | null | undefined): boolean {
 
 /** Whether a choice has any box set by hand. */
 export const byHand = (choice: CropChoice): boolean =>
-	cropOn({ ...choice, auto: false });
+	!!(choice.all || choice.odd || choice.even) ||
+	Object.values(choice.pages ?? {}).some(Boolean);
+
+export const usesAuto = (choice: CropChoice): boolean =>
+	choice.auto ||
+	choice.odd === null ||
+	choice.even === null ||
+	Object.values(choice.pages ?? {}).includes(null);
 
 /**
  * A stored crop as the app can use it, or undefined. `true` is how
@@ -72,13 +80,15 @@ export function cleanCrop(value: unknown): CropChoice | undefined {
 	for (const key of ["all", "odd", "even"] as const) {
 		const share = cleanShare(c[key]);
 		if (share) out[key] = share;
+		else if (key !== "all" && c[key] === null) out[key] = null;
 	}
 	if (c.pages && typeof c.pages === "object") {
-		const pages: Record<number, Share> = {};
+		const pages: Record<number, Share | null> = {};
 		for (const [key, value] of Object.entries(c.pages)) {
 			const n = Number(key);
 			const share = cleanShare(value);
-			if (Number.isInteger(n) && n > 0 && share) pages[n] = share;
+			if (Number.isInteger(n) && n > 0 && (share || value === null))
+				pages[n] = share ?? null;
 		}
 		if (Object.keys(pages).length) out.pages = pages;
 	}
@@ -87,9 +97,21 @@ export function cleanCrop(value: unknown): CropChoice | undefined {
 
 const odd = (n: number) => n % 2 === 1;
 
+function override(choice: CropChoice, n: number) {
+	const page = choice.pages?.[n];
+	if (page !== undefined) return page;
+	const side = odd(n) ? choice.odd : choice.even;
+	return side !== undefined ? side : choice.all;
+}
+
+export function autoFor(choice: CropChoice, n: number): boolean {
+	const rule = override(choice, n);
+	return rule === null || (rule === undefined && choice.auto);
+}
+
 /** The box set by hand for page `n`, if any. */
 export function boxByHand(choice: CropChoice, n: number): Share | undefined {
-	return choice.pages?.[n] ?? (odd(n) ? choice.odd : choice.even) ?? choice.all;
+	return override(choice, n) ?? undefined;
 }
 
 /** Only the single pages' boxes that `keep` keeps; none is left out. */
@@ -118,14 +140,14 @@ export function setBox(
 				...rest,
 				...(all ? { all } : {}),
 				odd: share,
-				...(e ? { even: e } : {}),
+				...(e !== undefined ? { even: e } : {}),
 				...pagesWhere(pages, (p) => !odd(p)),
 			};
 		case "even":
 			return {
 				...rest,
 				...(all ? { all } : {}),
-				...(o ? { odd: o } : {}),
+				...(o !== undefined ? { odd: o } : {}),
 				even: share,
 				...pagesWhere(pages, odd),
 			};
@@ -141,23 +163,13 @@ export function clearBoxes(
 	scope: CropScope,
 	n: number,
 ): CropChoice {
-	const { all, odd: o, even: e, pages, ...rest } = choice;
-	const out: CropChoice = { ...rest, auto: true };
-	if (scope === "page") {
-		if (all) out.all = all;
-		if (o) out.odd = o;
-		if (e) out.even = e;
-		return { ...out, ...pagesWhere(pages, (p) => p !== n) };
-	}
-	if (scope === "odd") {
-		if (all) out.all = all;
-		if (e) out.even = e;
-		return { ...out, ...pagesWhere(pages, (p) => !odd(p)) };
-	}
-	if (scope === "even") {
-		if (all) out.all = all;
-		if (o) out.odd = o;
-		return { ...out, ...pagesWhere(pages, odd) };
-	}
-	return out;
+	const { pages, ...rest } = choice;
+	if (scope === "all")
+		return { auto: true, ...(choice.bare ? { bare: true } : {}) };
+	if (scope === "page") return { ...rest, pages: { ...pages, [n]: null } };
+	return {
+		...rest,
+		[scope]: null,
+		...pagesWhere(pages, (p) => odd(p) !== (scope === "odd")),
+	};
 }

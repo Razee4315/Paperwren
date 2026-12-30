@@ -41,6 +41,8 @@ afterEach(() => {
 	// The shell is known by the name being there at all.
 	Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
 	window.__paperwrenAndroid = undefined;
+	window.__paperwrenAndroidExtras = undefined;
+	window.__paperwrenRead = undefined;
 });
 
 describe("picking a digital ID", () => {
@@ -51,11 +53,21 @@ describe("picking a digital ID", () => {
 			importPicked,
 		};
 		picked.value = "content://downloads/me.pfx";
+		const endRead = vi.fn();
+		window.__paperwrenAndroidExtras = {
+			beginRead: (_uri: string, token: string, id: boolean) => {
+				window.__paperwrenRead?.(token, id ? 4 : null);
+				return true;
+			},
+			readPart: () => btoa(String.fromCharCode(48, 130, 1, 2)),
+			endRead,
+		} as unknown as Window["__paperwrenAndroidExtras"];
 		const backend = await tauriBackend();
 		const id = await backend.pickDigitalId();
 		expect(id?.name).toBe("me.pfx");
 		expect(id?.bytes).toEqual(new Uint8Array([48, 130, 1, 2]));
-		expect(read).toHaveBeenCalledWith("content://downloads/me.pfx");
+		expect(read).not.toHaveBeenCalled();
+		expect(endRead).toHaveBeenCalledTimes(1);
 		expect(importPicked).not.toHaveBeenCalled();
 		expect(stored).not.toHaveBeenCalled();
 		// Only a name and bytes: nothing that can be opened again later.

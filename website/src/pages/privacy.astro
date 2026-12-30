@@ -5,24 +5,22 @@ import Doc from "../layouts/Doc.astro";
 
 <Doc
 	title="Privacy policy"
-	description="Paperwren collects nothing: no analytics, no ads, no account. What stays on your device, how to clear it, and the one connection a computer can make."
+	description="What Paperwren keeps on your device, how to back it up and clear it, and how optional desktop updates contact GitHub."
 	label="Privacy policy"
 	heading="Paperwren collects <em>nothing.</em>"
 	path="/privacy/"
-	updated="22 December 2026"
+	updated="29 December 2026"
 >
 	<p class="lead">
-		Paperwren is a document viewer with a few PDF tools. This policy is short because Paperwren
-		collects almost nothing, and what it keeps never leaves your device.
+		Paperwren reads documents and runs its PDF tools on your device. You choose
+		what to save, where to save it and what to share.
 	</p>
 
 	<h2>What Paperwren collects</h2>
 	<p>
-		Nothing. Paperwren does not collect, transmit, sell or share any personal
-		data. It has no analytics, no advertising and no trackers, and it sends no
-		crash reports by itself. The Android app does not connect to the internet at
-		all; on Windows and macOS the only connection is the update check below, and
-		only if you allow it.
+		Paperwren has no accounts, analytics, advertising or trackers. It sends no
+		crash reports by itself. The Android app has no internet permission.
+		Desktop updates are optional.
 	</p>
 
 	<h2>If the Android app closes by itself</h2>
@@ -33,16 +31,23 @@ import Doc from "../layouts/Doc.astro";
 		sent unless you send it.
 	</p>
 
-	<h2>Update checks on Windows and macOS</h2>
+	<h2>Updates on Windows, macOS and Linux</h2>
 	<p>
-		The first time it runs on a computer, Paperwren asks whether to check for
-		updates. If you agree, each time it starts it downloads a small file
-		listing the latest version from GitHub, where Paperwren is published. If
-		there is a newer version, it asks before downloading and installing it.
-		The request carries nothing about you or your files; like any download,
-		GitHub sees your IP address and may keep standard server logs. You can
-		turn this off, or check by hand, in Settings under Updates. The Android
-		app never checks: it updates through the store or the APK you install.
+		Paperwren asks whether to check for updates. If you agree, the first window
+		checks GitHub when the app starts. Other windows don’t repeat the check.
+		Under Updates in Settings, you can turn this off or check manually.
+		GitHub sees your IP address and may keep server logs. Your documents,
+		names of files and notes are never sent with the request.
+	</p>
+	<p>
+		Paperwren asks before downloading an update. Close the other windows before
+		installing it. On Linux, check whether you use the AppImage, .deb or .rpm.
+		If your package is managed by the system, use your package manager.
+		Android updates come through your store or the APK you install.
+	</p>
+	<p>
+		If you open a website, send a report or choose a cloud folder, your
+		browser, mail app or storage provider handles that connection.
 	</p>
 
 	<h2>What stays on your device</h2>
@@ -60,10 +65,24 @@ import Doc from "../layouts/Doc.astro";
 	</p>
 	<h3>Private copies of files</h3>
 	<p>
-		Files are read where they are. Only when another Android app lends a file
-		that could not be opened again later does Paperwren keep a private copy that
-		only it can read. Copies are capped at 250 MB in total (oldest removed
-		first), and you can delete them all in Settings.
+		Android documents normally open in place. A temporary grant may last
+		only for that session. Text shared from another app becomes a private
+		text file. You can clear these files and private copies kept by earlier
+		versions in Settings.
+	</p>
+	<h3>Folders and bookmarks</h3>
+	<p>
+		Paperwren remembers folders you choose to add and can list the files in
+		them. A bookmark stores a place in a file and a label that can include
+		words from the page. These have separate controls from recent files.
+	</p>
+	<h3>Temporary Android files</h3>
+	<p>
+		The camera app writes a scan photo to a folder belonging to Paperwren.
+		If a scan is interrupted, reopening Paperwren within an hour can recover
+		the photo. This time limit applies to recovery. On startup Paperwren
+		attempts to delete leftover photos and old temporary files from
+		interrupted imports and saves.
 	</p>
 	<h3>Your settings</h3>
 	<p>Choices like your theme and how PDFs open.</p>
@@ -87,19 +106,21 @@ import Doc from "../layouts/Doc.astro";
 	</p>
 	<h3>Your notes</h3>
 	<p>
-		Notes you write in Paperwren are stored in the app's private storage on
-		your device. They go nowhere unless you save one as a PDF or back them up,
-		which writes a file where you choose. You can lock notes behind a password:
-		they are then encrypted on the device, and cannot be read without it.
-		Removing the app removes them.
+		Notes are stored on your device. In Notes, choose <strong>Back up notes
+		and PDF marks</strong> to save a file where you choose. Locked notes stay
+		encrypted in the backup. Keep your Notes password. Other notes and PDF
+		marks can be read from the backup, so keep the file private. The backup
+		excludes original PDFs, bookmarks, recognized text, saved signatures,
+		stamps and settings.
 	</p>
 	<h3>Your highlights</h3>
 	<p>
 		Highlights, notes and drawings you make on a PDF are stored in the app's
 		private storage on your device, and the PDF itself is not changed. They go
-		with your notes backup, and you can delete them in Settings. Text read from
-		a scan is kept beside them, so a page is only read once, and is deleted with
-		them. Nothing is kept for a PDF opened with a password.
+		with your notes backup. Paperwren also saves recognized text from scans to
+		avoid reading a page twice. Settings has separate controls to delete marks
+		and recognized text. For a PDF opened with a password, neither is kept
+		between sessions.
 	</p>
 	<h3>Copies you save</h3>
 	<p>
@@ -109,23 +130,48 @@ import Doc from "../layouts/Doc.astro";
 
 	<h2>Permissions</h2>
 	<p>
-		The Android app requests no permissions at all, including internet access.
-		It only sees the files you open with it or share to it. Android's cloud
-		backup is turned off for Paperwren, so its data does not travel with your
-		backups either.
+		The Android app has no internet permission. The system gives it access
+		to files you open or share with it and folders you choose. Access to a
+		folder can persist after the app closes. Android cloud backup is turned
+		off for Paperwren.
 	</p>
 
 	<h2>Files you open</h2>
 	<p>
-		Documents are read and displayed on your device only. Paperwren never
-		uploads them or sends anything about them anywhere.
+		Paperwren reads and displays documents locally. If you share a copy,
+		print a document or save it to a synced folder, the app, printer or
+		storage service you choose receives the data.
 	</p>
 
-	<h2>Deleting your data</h2>
+	<h2 id="delete-data">Deleting your data</h2>
 	<p>
-		Clear recents and private copies in Settings, or uninstall the app, which
-		removes everything it stored. There is no account, so there is nothing to
-		delete anywhere else.
+		Back up what you need first and check the backup. Delete individual
+		notes in Notes. In Settings you can clear recent files, private copies,
+		bookmarks, PDF marks, recognized text, saved signatures and stamps.
+		Remove saved folders from Home to forget them.
+	</p>
+	<p>
+		On Android, open your phone’s Settings, find Paperwren under Apps and
+		choose Clear storage or Clear data to remove the app’s private data.
+		Uninstalling normally removes it too.
+	</p>
+	<p>
+		On a computer, uninstalling can leave data behind. Quit Paperwren and
+		close every window. To remove the remaining local store, check the
+		folder for your account and delete only the <code>app.paperwren.docs</code>
+		folder if it is still there.
+	</p>
+	<ul>
+		<li>On Windows, select the option to remove app data if the uninstaller offers it.
+			Check <code>%APPDATA%\app.paperwren.docs</code>.</li>
+		<li>On macOS, removing the app can leave <code>~/Library/Application Support/app.paperwren.docs</code>.</li>
+		<li>On Linux, removing a package or AppImage can leave <code>~/.local/share/app.paperwren.docs</code>.
+			If you set <code>XDG_DATA_HOME</code>, look there instead.</li>
+	</ul>
+	<p>
+		Deleting the local store does not erase exported PDFs, backups, shared
+		copies or system backups. Remove any unwanted copies where you saved or
+		shared them.
 	</p>
 
 	<h2>Children</h2>
@@ -153,6 +199,9 @@ import Doc from "../layouts/Doc.astro";
 </Doc>
 
 <style>
+	code {
+		overflow-wrap: anywhere;
+	}
 	.lead {
 		font-family: var(--serif);
 		font-size: var(--s-3);

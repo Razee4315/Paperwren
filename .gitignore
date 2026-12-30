@@ -10,6 +10,7 @@ src-tauri/gen/
 Thumbs.db
 *.log
 test-results/
+signing-coverage/
 coverage/
 public/fixtures/
 fixtures/large.xlsx

@@ -27,7 +27,9 @@
 	padding-bottom: var(--safe-bottom);
 	animation: pw-sheet-up var(--t-slow) var(--ease);
 	outline: none;
-	touch-action: pan-y;
+}
+.grip {
+	touch-action: none;
 }
 .handle {
 	width: 36px;
@@ -493,6 +495,29 @@
 }
 .tile:disabled svg {
 	color: var(--text-3);
+}
+.tile[aria-pressed="true"] {
+	position: relative;
+	background: var(--accent-soft);
+	box-shadow: inset 0 0 0 1px var(--accent);
+}
+.tile[aria-pressed="true"] svg {
+	color: var(--accent);
+}
+.tileCheck {
+	position: absolute;
+	top: 4px;
+	inset-inline-end: 4px;
+	stroke-width: 3px;
+}
+@media (forced-colors: active) {
+	.tile[aria-pressed="true"] {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+	.tile[aria-pressed="true"] svg {
+		color: Highlight;
+	}
 }
 .tileText {
 	width: 100%;

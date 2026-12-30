@@ -18,6 +18,30 @@
 	pointer-events: none;
 	content-visibility: hidden;
 }
+.revealBars {
+	position: absolute;
+	top: calc(var(--safe-top) + 4px);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 7;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--r-xl);
+	border: 1px solid var(--text-2);
+	background: var(--surface);
+	color: var(--text);
+}
+/* In tap-to-show mode the whole page is a touch target, but the
+ * keyboard shortcut into the hidden bars must be visible on focus. */
+.revealOnFocus:not(:focus) {
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	pointer-events: none;
+}
 .top {
 	position: relative;
 	/* Over a sheet's pinned headers, which are at 5. */
@@ -663,8 +687,14 @@ button.findCount {
 	transition: transform var(--t-med) var(--ease);
 }
 /* Past its own height and the reading progress line hanging below it. */
-:global(html[data-fullscreen="page"]:not([data-reveal])) .top:not(.pinned) {
+:global(html[data-fullscreen="page"]:not([data-reveal]))
+	.top:not(.pinned):not(:focus-within) {
 	transform: translateY(calc(-100% - 2px));
+}
+/* Tab can enter the toolbar from either end without moving the pointer. */
+:global(html[data-fullscreen="page"]) .top:focus-within {
+	transform: none;
+	transition: none;
 }
 :global(html[data-fullscreen="page"]) .bottom {
 	display: none;
@@ -984,19 +1014,29 @@ button.findCount {
 }
 
 /* Read aloud: a small bar over the foot of the document while it reads. */
-.speech {
+.readingControls {
 	position: absolute;
 	bottom: calc(16px + var(--bars-bottom, 0px));
-	left: 0;
-	right: 0;
-	margin-inline: auto;
-	width: fit-content;
+	left: calc(6px + var(--safe-left));
+	right: calc(6px + var(--safe-right));
 	z-index: 6;
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	max-height: calc(100% - var(--bars-bottom, 0px) - 20px);
+	overflow: auto;
+	gap: 6px;
+	pointer-events: none;
+}
+.speech {
+	pointer-events: auto;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
 	align-items: center;
 	gap: 2px;
 	padding: 4px;
-	border-radius: 999px;
+	border-radius: 28px;
 	border: 1px solid var(--line-control);
 	background: var(--surface);
 	animation: pw-fade-in var(--t-med) var(--ease);

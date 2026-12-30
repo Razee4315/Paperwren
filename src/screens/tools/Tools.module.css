@@ -831,9 +831,6 @@
 	justify-content: flex-end;
 	margin: 0;
 }
-.drawSheet .penLabel {
-	display: none;
-}
 .drawSheet .padSurface {
 	grid-area: pad;
 	min-height: 96px;
@@ -1050,11 +1047,6 @@
 	padding: 0;
 	border: 0;
 	text-align: start;
-}
-.penLabel {
-	flex: 1;
-	min-width: 0;
-	font-size: 12px;
 }
 .penWidth {
 	display: grid;
@@ -2525,6 +2517,20 @@
 	border-radius: var(--r-s);
 	touch-action: none;
 	cursor: crosshair;
+}
+.trimSteps summary {
+	padding-block: 10px;
+	cursor: pointer;
+}
+.trimSteps > div {
+	display: grid;
+	grid-template-columns: 1fr auto 5ch auto;
+	align-items: center;
+	gap: 6px;
+}
+.trimSteps output {
+	text-align: center;
+	font-variant-numeric: tabular-nums;
 }
 .photoFrame img {
 	display: block;

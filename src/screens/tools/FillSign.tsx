@@ -53,6 +53,7 @@ import {
 	restoreSignatures,
 	restoreStamps,
 } from "@/lib/signatures";
+import type { Reopen } from "@/lib/types";
 import { useLeaveGuard } from "@/state/leave";
 import { useBackClose } from "@/state/navigation";
 import {
@@ -87,6 +88,8 @@ import {
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
 	type CSSProperties,
+	Suspense,
+	lazy,
 	useCallback,
 	useEffect,
 	useId,
@@ -104,6 +107,7 @@ import {
 	PICTURE_SHARE,
 	signatureAppearance,
 } from "./DigitalId";
+import { ExportSummary } from "./ExportSummary";
 import { KeptPicker } from "./KeptPicker";
 import { FillPage, type Press, isTap } from "./PdfPageCanvas";
 import { SignaturePad } from "./SignaturePad";
@@ -143,6 +147,29 @@ interface Box {
 	h: number;
 }
 
+const Signatures = lazy(() => import("../viewer/Signatures"));
+
+function stepRadio(event: React.KeyboardEvent<HTMLDivElement>) {
+	const step =
+		event.key === "ArrowRight" || event.key === "ArrowDown"
+			? 1
+			: event.key === "ArrowLeft" || event.key === "ArrowUp"
+				? -1
+				: 0;
+	if (!step) return;
+	event.preventDefault();
+	const choices = Array.from(
+		event.currentTarget.querySelectorAll<HTMLButtonElement>(
+			'[role="radio"]:enabled',
+		),
+	);
+	const at = choices.indexOf(event.target as HTMLButtonElement);
+	if (at < 0 || choices.length < 2) return;
+	const next = choices[(at + step + choices.length) % choices.length];
+	next.focus();
+	if (next.getAttribute("aria-checked") !== "true") next.click();
+}
+
 /** A form field of the file, where it sits. */
 interface Field extends Box {
 	name: string;
@@ -157,7 +184,9 @@ interface Field extends Box {
 	size?: number;
 	/** What it asks for is written on its right. */
 	labelRight?: boolean;
-	initial: string | boolean;
+	initial: FieldValue["value"];
+	required: boolean;
+	canClear: boolean;
 }
 
 /** Something the reader put on a page. */
@@ -244,8 +273,11 @@ interface Widget {
 	fieldValue?: unknown;
 	rect: number[];
 	readOnly?: boolean;
+	required?: boolean;
+	fieldFlags?: number;
 	hidden?: boolean;
 	multiLine?: boolean;
+	multiSelect?: boolean;
 	checkBox?: boolean;
 	radioButton?: boolean;
 	pushButton?: boolean;
@@ -262,23 +294,30 @@ interface Form {
 	fields: Field[];
 	locked: Set<number>;
 	scanned: Set<number>;
+	partial: boolean;
 }
 
 /** Read one page's viewport size and editable form fields. */
-async function readPageForm(
+export async function readPageForm(
 	doc: PDFDocumentProxy,
 	pageIndex: number,
 	budget: number,
-): Promise<{ size: [number, number]; fields: Field[]; locked: boolean }> {
+): Promise<{
+	size: [number, number];
+	fields: Field[];
+	locked: boolean;
+	partial: boolean;
+}> {
 	const page = await doc.getPage(pageIndex + 1);
 	const view = whole(page, () => page.getViewport({ scale: 1 }));
 	const size: [number, number] = [view.width, view.height];
-	if (budget <= 0) return { size, fields: [], locked: false };
-	const widgets = (await page.getAnnotations({
-		intent: "display",
-	})) as Widget[];
+	const widgets = (await page
+		.getAnnotations({ intent: "display" })
+		.catch(() => null)) as Widget[] | null;
+	if (!widgets) return { size, fields: [], locked: true, partial: true };
 	const out: Field[] = [];
 	let locked = false;
+	let partial = false;
 	for (const w of widgets) {
 		if (w.subtype !== "Widget") continue;
 		// Fields the file locks, or hides, are shown as it drew them: the
@@ -288,6 +327,19 @@ async function readPageForm(
 			continue;
 		}
 		if (w.hidden) continue;
+		// A single select cannot faithfully show or edit a set of values.
+		// Leave the PDF's own drawing visible for unsupported controls.
+		if (
+			(w.fieldType === "Ch" &&
+				(w.multiSelect ||
+					(w.fieldFlags ?? 0) & (1 << 21) ||
+					(Array.isArray(w.fieldValue) && w.fieldValue.length > 1))) ||
+			(w.radioButton && !w.buttonValue)
+		) {
+			locked = true;
+			partial = true;
+			continue;
+		}
 		const [a, b, c, d] = view.convertToViewportRectangle(w.rect);
 		const box = {
 			page: pageIndex,
@@ -297,10 +349,19 @@ async function readPageForm(
 			h: Math.abs(d - b) / view.height,
 		};
 		if (box.w <= 0 || box.h <= 0) continue;
+		if (out.length >= budget) {
+			partial = true;
+			locked = true;
+			break;
+		}
 		const pt = w.defaultAppearanceData?.fontSize ?? 0;
+		const flags = w.fieldFlags ?? 0;
+		const required = !!w.required || !!(flags & 2);
 		const base = {
 			...box,
 			name: w.fieldName,
+			required,
+			canClear: !required && !(w.radioButton && flags & (1 << 14)),
 			size: pt > 0 ? pt / view.height : undefined,
 		};
 		if (w.fieldType === "Tx")
@@ -323,22 +384,28 @@ async function readPageForm(
 				...base,
 				kind: "radio",
 				on: w.buttonValue ?? "",
-				initial: typeof w.fieldValue === "string" ? w.fieldValue : "",
+				initial:
+					typeof w.fieldValue === "string" && w.fieldValue !== "Off"
+						? w.fieldValue
+						: null,
 			});
-		else if (w.fieldType === "Ch")
+		else if (w.fieldType === "Ch") {
+			const initial = Array.isArray(w.fieldValue)
+				? w.fieldValue[0]
+				: w.fieldValue;
 			out.push({
 				...base,
 				kind: "choice",
 				options: (w.options ?? []).map((o) => [o.exportValue, o.displayValue]),
-				initial: Array.isArray(w.fieldValue)
-					? String(w.fieldValue[0] ?? "")
-					: String(w.fieldValue ?? ""),
+				initial: typeof initial === "string" ? initial : null,
 			});
-		else if (w.fieldType === "Sig")
+		} else if (w.fieldType === "Sig")
 			out.push({ ...base, kind: "signature", initial: "" });
 		// A kind not filled in here is left to the picture too.
-		else locked = true;
-		if (out.length >= budget) break;
+		else {
+			locked = true;
+			partial = true;
+		}
 	}
 	if (out.some((field) => field.kind === "text")) {
 		// Which side a label is on, to keep it in sight while its box is
@@ -350,7 +417,7 @@ async function readPageForm(
 		for (const field of out)
 			if (field.kind === "text") field.labelRight = labelOnRight(lines, field);
 	}
-	return { size, fields: out, locked };
+	return { size, fields: out, locked, partial };
 }
 
 /** A picture of a mark the PDF's standard font cannot write (a tick,
@@ -412,11 +479,15 @@ async function picture(
  */
 export function FillSign({
 	doc,
+	fileSize,
+	source,
 	name,
 	password,
 	canMark,
 	signed = false,
+	checkingSignatures = false,
 	protection = null,
+	localMarksExcluded = false,
 	startPage = 0,
 	signNow = false,
 	startAt,
@@ -424,12 +495,17 @@ export function FillSign({
 	onSaved,
 }: {
 	doc: PDFDocumentProxy;
+	fileSize?: number;
+	source?: Reopen;
 	name: string;
 	password?: string;
 	/** The file's author allows more than its form to be filled. */
 	canMark: boolean;
 	/** The file has a digital signature, which a copy will not keep. */
 	signed?: boolean;
+	checkingSignatures?: boolean;
+	/** Viewer highlights and notes are separate from this editor's additions. */
+	localMarksExcluded?: boolean;
 	/** What a copy will not keep of the file's password or limits. */
 	protection?: Protection | null;
 	/** The page to open at, from 0. */
@@ -450,8 +526,11 @@ export function FillSign({
 }) {
 	const [form, setForm] = useState<Form | null>(null);
 	const fields = form?.fields ?? null;
-	const [values, setValues] = useState<Record<string, string | boolean>>({});
+	const [values, setValues] = useState<Record<string, FieldValue["value"]>>({});
+	const [checking, setChecking] = useState(false);
 	const [items, setItems] = useState<Item[]>([]);
+	const [moving, setMoving] = useState<string | null>(null);
+	const [loadingPicture, setLoadingPicture] = useState(false);
 	const [tool, setTool] = useState<Tool | null>(null);
 	// The mark just put on the page for the reader to place: a tap on the
 	// page moves it there, once.
@@ -485,7 +564,7 @@ export function FillSign({
 	const target = useRef<Field | null>(null);
 	const [leaving, setLeaving] = useState(false);
 	const [saving, setSaving] = useState<"ask" | "busy" | null>(null);
-	const [flatten, setFlatten] = useState(false);
+	const [flattenRequested, setFlatten] = useState(false);
 	const [ink, setInk] = useState<Ink>("blue");
 	// The face of typed text and dates, for the whole document as the ink
 	// is. A line the face cannot write stays in Plain.
@@ -530,7 +609,12 @@ export function FillSign({
 			if (count <= 0) {
 				if (live) {
 					setSizes([]);
-					setForm({ fields: [], locked: new Set(), scanned: new Set() });
+					setForm({
+						fields: [],
+						locked: new Set(),
+						scanned: new Set(),
+						partial: false,
+					});
 				}
 				return;
 			}
@@ -541,9 +625,11 @@ export function FillSign({
 			const firstInfo = await readPageForm(doc, first, 2000).catch(() => ({
 				size: [600, 800] as [number, number],
 				fields: [] as Field[],
-				locked: false,
+				locked: true,
+				partial: true,
 			}));
 			if (!live) return;
+			let partial = firstInfo.partial;
 			foundFields.push(...firstInfo.fields);
 			if (firstInfo.locked) locked.add(first);
 			scanned.add(first);
@@ -554,6 +640,7 @@ export function FillSign({
 			setSizes(out);
 			setForm({
 				fields: [...foundFields],
+				partial,
 				locked: new Set(locked),
 				scanned: new Set(scanned),
 			});
@@ -565,6 +652,7 @@ export function FillSign({
 				setSizes([...out]);
 				setForm({
 					fields: [...foundFields],
+					partial,
 					locked: new Set(locked),
 					scanned: new Set(scanned),
 				});
@@ -579,10 +667,12 @@ export function FillSign({
 				).catch(() => ({
 					size: firstInfo.size,
 					fields: [] as Field[],
-					locked: false,
+					locked: true,
+					partial: true,
 				}));
 				if (!live) return;
 				out[p] = info.size;
+				partial ||= info.partial;
 				if (info.fields.length) foundFields.push(...info.fields);
 				if (info.locked) locked.add(p);
 				scanned.add(p);
@@ -594,7 +684,9 @@ export function FillSign({
 			}
 			flush();
 		})().catch(() => {
-			if (live) setForm({ fields: [], locked: new Set(), scanned: new Set() });
+			if (!live) return;
+			const pages = new Set(Array.from({ length: doc.numPages }, (_, i) => i));
+			setForm({ fields: [], locked: pages, scanned: pages, partial: true });
 		});
 		loadSignatures()
 			.then((list) => live && setSignatures(list))
@@ -704,13 +796,19 @@ export function FillSign({
 		return map;
 	}, [fieldsByPage, sizes, pageWidth]);
 
-	const value = (f: Field) => values[f.name] ?? f.initial;
+	const hasAnswer = (name: string) =>
+		Object.prototype.hasOwnProperty.call(values, name);
+	const value = (f: Field) => (hasAnswer(f.name) ? values[f.name] : f.initial);
 	const changedFields = useMemo<FieldValue[]>(() => {
 		if (!fields) return [];
 		const seen = new Set<string>();
 		const out: FieldValue[] = [];
 		for (const f of fields) {
-			if (seen.has(f.name) || !(f.name in values)) continue;
+			if (
+				seen.has(f.name) ||
+				!Object.prototype.hasOwnProperty.call(values, f.name)
+			)
+				continue;
 			seen.add(f.name);
 			if (values[f.name] !== f.initial)
 				out.push({ name: f.name, value: values[f.name] });
@@ -721,9 +819,12 @@ export function FillSign({
 	// A digital signature to add when saving: one that shows has its
 	// place on a page.
 	const signing = !!digital && (!digital.visible || !!digitalItem);
-	// A PDF already signed takes the digital signature alone, so the
-	// earlier one stays valid.
+	// Append only. This does not verify any earlier signatures.
 	const onlyDigital = !!digital && (digital.signed || signed);
+	// A canceled dialog can be followed by reverting every field and
+	// saving just a mark. Never apply an option the reader can no longer see.
+	const canFlatten = changedFields.length > 0 && !onlyDigital && !form?.partial;
+	const flatten = canFlatten && flattenRequested;
 	const othersPending =
 		onlyDigital &&
 		(items.some((item) => item.kind !== "digital") || changedFields.length > 0);
@@ -761,7 +862,8 @@ export function FillSign({
 		if (unsaved) setLeaving(true);
 		else onClose();
 	}, [unsaved, onClose]);
-	useLeaveGuard(unsaved, (go) => {
+	useLeaveGuard(unsaved || saving === "busy", (go, cancel) => {
+		if (savingRef.current) return cancel?.();
 		leaveTo.current = go;
 		setLeaving(true);
 	});
@@ -869,11 +971,23 @@ export function FillSign({
 	 * straight away, with "Change" for another one. */
 	const opening = useRef(false);
 	const pickKept = async (kind: Kept, into: Field | null = null) => {
+		if (opening.current || savingRef.current) return;
+		opening.current = true;
+		setLoadingPicture(true);
+		try {
+			await choosePicture(kind, into);
+		} finally {
+			opening.current = false;
+			if (alive.current) setLoadingPicture(false);
+		}
+	};
+	const choosePicture = async (kind: Kept, into: Field | null) => {
 		const stamp = kind === "stamp";
 		if (kind === "sign" && !into) {
 			const shown = spotInView()?.page;
 			await readSignLines(shown);
 			await findSignPage(shown);
+			if (!alive.current) return;
 		}
 		const used = lastUsed.current[kind];
 		const kept = stamp
@@ -885,13 +999,10 @@ export function FillSign({
 			return;
 		}
 		if (kept.length === 1) {
-			if (opening.current) return;
-			opening.current = true;
 			const [only] = kept;
 			const src = await (stamp ? loadStampPicture : loadSignaturePicture)(
 				only.id,
 			).catch(() => null);
-			opening.current = false;
 			if (!alive.current) return;
 			if (src) {
 				const picture = { ...only, src };
@@ -1504,8 +1615,7 @@ export function FillSign({
 
 	/** The copy signed with the digital ID. A PDF not signed yet is
 	 * filled in and marked as usual first; one already signed keeps its
-	 * bytes as they are, and the signature is added after them, so the
-	 * earlier one stays valid. */
+	 * bytes as they are, and the signature is appended. */
 	const signCopy = async (held: Chosen, original: Uint8Array) => {
 		const { signPdf, prepareSigningCopy } = await import("@/lib/sign");
 		// One time for the caption and the signature.
@@ -1554,8 +1664,8 @@ export function FillSign({
 		});
 	};
 
-	/** Forget one. Its picture is let go only once the Undo toast has
-	 * gone; Undo puts it back where it was. The digital signature's
+	/** Forget one. Undo holds the picture only in memory, and puts it
+	 * back where it was. The digital signature's
 	 * chooser lists signatures, as "sign" does. */
 	const forgetKept = async (kind: Kept | "digital", id: string) => {
 		if (forgettingRef.current) return;
@@ -1639,12 +1749,36 @@ export function FillSign({
 
 	/** Something to say or ask before the copy is made. Otherwise Save
 	 * saves: the file's name is asked for by the system, or said after. */
-	const asks = signing || signed || !!protection || changedFields.length > 0;
+	const asks =
+		signing ||
+		signed ||
+		!!protection ||
+		changedFields.length > 0 ||
+		form?.partial ||
+		localMarksExcluded;
+	const reviewId = useId();
+	const discovering = checkingSignatures || form?.scanned.size !== doc.numPages;
+	const placing = !!(moving || loadingPicture || (digital && !signing));
+	const revision = useMemo(
+		() => ({ items, values, ink, face, digital, flatten }),
+		[items, values, ink, face, digital, flatten],
+	);
+	const latest = useRef(revision);
+	latest.current = revision;
 	const save = async () => {
-		if (savingRef.current) return;
+		if (
+			savingRef.current ||
+			opening.current ||
+			discovering ||
+			placing ||
+			othersPending
+		)
+			return;
+		if (signing && !heldId.current) return;
 		savingRef.current = true;
 		setSaving("busy");
 		const held = signing ? heldId.current : null;
+		setChecking(false);
 		try {
 			// pdf.js holds the file's bytes (the ones read were handed to it).
 			const original = await doc.getData();
@@ -1664,10 +1798,16 @@ export function FillSign({
 				copyName(name, signedCopy ? t("signed") : t("filled in")),
 				bytes,
 				"application/pdf",
+				[source],
 			);
 			if (!alive.current) return;
 			if (!saved) {
 				setSaving(asks ? "ask" : null);
+				return;
+			}
+			if (revision !== latest.current) {
+				setSaving(null);
+				toast(t("Copy saved. Your latest changes still need saving."));
 				return;
 			}
 			// Signed: the ID is let go at once.
@@ -1695,13 +1835,17 @@ export function FillSign({
 			toast(
 				err instanceof ToolError && err.reason === "password"
 					? t("This PDF's password is needed to save a copy")
-					: err instanceof ToolError && err.reason === "fields"
-						? t("Some fields couldn't be filled in, so no copy was saved")
-						: held
-							? t("Couldn't sign the copy")
-							: t(
-									"Couldn't save a copy. Try another folder, or free some space.",
-								),
+					: err instanceof ToolError && err.reason === "flatten"
+						? t(
+								"Couldn’t flatten the form. Try again or keep the fields editable.",
+							)
+						: err instanceof ToolError && err.reason === "fields"
+							? `${t("Some fields couldn't be filled in, so no copy was saved")} · ${err.message}`
+							: held
+								? t("Couldn't sign the copy")
+								: t(
+										"Couldn't save a copy. Try another folder, or free some space.",
+									),
 			);
 		} finally {
 			savingRef.current = false;
@@ -1956,12 +2100,20 @@ export function FillSign({
 			</button>
 		</div>
 	);
+	const cancelSave = () => {
+		if (savingRef.current) return;
+		setChecking(false);
+		setSaving(null);
+	};
 	const saveWord = signing ? t("Save a signed copy") : t("Save a copy");
 	const saveButton = (
 		<Button
 			onClick={() => (asks ? setSaving("ask") : void save())}
-			disabled={!dirty || saving === "busy"}
-			aria-busy={saving === "busy" || undefined}
+			disabled={!dirty || discovering || placing || saving === "busy"}
+			aria-busy={
+				saving === "busy" || discovering || loadingPicture || undefined
+			}
+			title={checkingSignatures ? t("Checking signatures") : undefined}
 			data-testid="fill-save"
 		>
 			{/* A phone's bar beside the title has no room for the longer
@@ -2094,18 +2246,26 @@ export function FillSign({
 					"Move it with the arrow keys, change its size with + and −, or remove it with Delete.",
 				)}
 			</p>
-			{(!compact ||
+			{(form?.partial ||
+				!compact ||
 				(!markBar && (othersPending || (digital && !digital.visible)))) && (
 				<div
 					className={s.fillHint}
 					data-testid="fill-guidance"
-					data-warning={othersPending || undefined}
+					data-warning={othersPending || form?.partial || undefined}
 				>
 					<Info size={17} aria-hidden="true" />
 					<p aria-live="polite" data-testid="fill-hint">
+						{form?.partial && (
+							<span data-testid="fill-partial">
+								{t(
+									"Some form fields couldn’t be read. Check every page before saving.",
+								)}{" "}
+							</span>
+						)}
 						{othersPending
 							? t(
-									"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.",
+									"Only a digital signature can be appended. Remove your other changes first.",
 								)
 							: floating && floating === selected
 								? placingHint
@@ -2247,11 +2407,13 @@ export function FillSign({
 							string,
 							Array<{ f: Field; i: number }>
 						>();
+						const radioTab = new Map<string, number>();
 						if (pageFields) {
 							for (let i = 0; i < pageFields.length; i++) {
 								const f = pageFields[i];
 								if (f.kind === "radio") {
 									const existing = radioGroups.get(f.name);
+									if (!existing || f.on === value(f)) radioTab.set(f.name, i);
 									if (existing) existing.push({ f, i });
 									else {
 										const group = [{ f, i }];
@@ -2305,8 +2467,11 @@ export function FillSign({
 										<div
 											key={`radio-${slot.name}`}
 											role="radiogroup"
+											aria-label={slot.name}
+											aria-required={slot.group.some(({ f }) => f.required)}
 											data-radio-group={slot.name}
 											style={{ display: "contents" }}
+											onKeyDown={onlyDigital ? undefined : stepRadio}
 										>
 											{slot.group.map(({ f, i }) => (
 												<FieldInput
@@ -2314,6 +2479,7 @@ export function FillSign({
 													locked={onlyDigital}
 													field={f}
 													value={value(f)}
+													tabIndex={radioTab.get(f.name) === i ? 0 : -1}
 													reach={reach?.[i]}
 													pageHeight={pageHeight}
 													onChange={(v) =>
@@ -2328,6 +2494,10 @@ export function FillSign({
 									<PlacedItem
 										key={item.id}
 										item={item}
+										canDrag={
+											saving !== "busy" && (!moving || moving === item.id)
+										}
+										setMoving={setMoving}
 										pageWidth={pageWidth}
 										pageHeight={pageHeight}
 										ink={INKS[ink]}
@@ -2614,21 +2784,22 @@ export function FillSign({
 				<Dialog
 					open
 					title={saveWord}
-					onClose={() => saving !== "busy" && setSaving(null)}
+					onClose={cancelSave}
 					testId="fill-save-ask"
 					actions={
 						<>
 							<Button
 								variant="ghost"
 								disabled={saving === "busy"}
-								onClick={() => setSaving(null)}
+								onClick={cancelSave}
 							>
 								{t("Cancel")}
 							</Button>
 							<Button
 								onClick={save}
-								disabled={saving === "busy" || (signing && othersPending)}
+								disabled={saving === "busy" || placing || othersPending}
 								aria-busy={saving === "busy" || undefined}
+								aria-describedby={reviewId}
 								data-testid="fill-save-go"
 							>
 								{saving !== "busy"
@@ -2640,42 +2811,99 @@ export function FillSign({
 						</>
 					}
 				>
-					<p className={s.hint}>
-						{t("A new PDF is made; the file you opened stays as it was.")}
-					</p>
-					{signing && digital ? (
-						<>
+					<ExportSummary
+						id={reviewId}
+						total={doc.numPages}
+						fields={
+							form?.partial
+								? "possible"
+								: canFlatten
+									? flatten
+										? "flattened"
+										: "kept"
+									: undefined
+						}
+						marks={
+							onlyDigital
+								? 0
+								: items.filter(
+										(item) =>
+											item.kind !== "digital" &&
+											(item.src ||
+												item.text?.trim() ||
+												item.kind === "check" ||
+												item.kind === "cross"),
+									).length
+						}
+						localMarksExcluded={localMarksExcluded}
+					>
+						{signing && digital ? (
 							<p className={s.hint} data-testid="fill-signed-as">
 								{t(
 									"Signed as {name}. There's no timestamp: the time comes from this device's clock.",
 									{ name: digital.id.summary.name },
 								)}
 							</p>
-							{onlyDigital && (
-								<p className={s.hint}>
-									{othersPending
-										? t(
-												"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.",
-											)
-										: t(
-												"The earlier signature stays valid: only your digital signature is added.",
-											)}
-								</p>
+						) : (
+							<CopyWarnings signed={signed} protection={protection} />
+						)}
+						{onlyDigital && (
+							<p className={s.hint}>
+								{othersPending
+									? t(
+											"Only a digital signature can be appended. Remove your other changes first.",
+										)
+									: t(
+											"Your signature will be appended. Earlier signatures may be invalid or untrusted.",
+										)}
+							</p>
+						)}
+					</ExportSummary>
+					<p className={s.hint}>
+						{t("A new PDF is made; the file you opened stays as it was.")}
+					</p>
+					{onlyDigital && (
+						<>
+							<Button
+								variant="ghost"
+								aria-expanded={checking}
+								disabled={saving === "busy"}
+								onClick={() => setChecking((open) => !open)}
+								data-testid="fill-check-signatures"
+							>
+								{t("Check signatures")}
+							</Button>
+							{checking && (
+								<Suspense
+									fallback={<Spinner label={t("Checking signatures")} />}
+								>
+									<Signatures
+										read={() => doc.getData()}
+										size={fileSize ?? 0}
+										password={password}
+									/>
+								</Suspense>
 							)}
 						</>
-					) : (
-						<CopyWarnings signed={signed} protection={protection} />
 					)}
-					{changedFields.length > 0 && !onlyDigital && (
+					{form?.partial && (
+						<p className={s.hint}>
+							{t(
+								"Some form fields couldn’t be read. Check every page before saving.",
+							)}
+						</p>
+					)}
+					{canFlatten && (
 						<label className={s.keep}>
 							<input
 								type="checkbox"
 								checked={flatten}
+								disabled={saving === "busy"}
 								onChange={(e) => setFlatten(e.target.checked)}
 								data-testid="fill-flatten"
 							/>
 							{t(
-								"Make the form's answers part of the page, so they can't be changed",
+								"Flatten the form by removing interactive fields and drawing answers on the page",
 							)}
 						</label>
 					)}
@@ -2764,6 +2992,7 @@ const at = (b: FieldBox): CSSProperties => ({
 function FieldInput({
 	field,
 	value,
+	tabIndex,
 	pageHeight,
 	onChange,
 	onSign,
@@ -2773,9 +3002,10 @@ function FieldInput({
 	onTyped,
 }: {
 	field: Field;
-	value: string | boolean;
+	value: FieldValue["value"];
+	tabIndex?: number;
 	pageHeight: number;
-	onChange: (value: string | boolean) => void;
+	onChange: (value: FieldValue["value"]) => void;
 	onSign?: () => void;
 	/** Not to be changed now (a signed PDF takes the digital signature
 	 * alone). */
@@ -2844,14 +3074,17 @@ function FieldInput({
 					id={id}
 					type="button"
 					role={field.kind === "check" ? "checkbox" : "radio"}
+					tabIndex={tabIndex}
 					aria-checked={on}
-					aria-label={label}
+					aria-label={field.kind === "radio" ? `${label} · ${field.on}` : label}
 					className={`${s.fieldBox} ${field.kind === "radio" ? s.fieldRadio : ""}`}
 					style={at(field)}
 					disabled={locked}
-					onClick={() =>
-						onChange(field.kind === "check" ? !on : on ? "" : (field.on ?? ""))
-					}
+					onClick={() => {
+						if (field.kind === "check") onChange(!on);
+						else if (!on && field.on) onChange(field.on);
+						else if (on && field.canClear) onChange(null);
+					}}
 					data-testid="fill-field"
 				>
 					{on && (
@@ -2864,7 +3097,10 @@ function FieldInput({
 			</>
 		);
 	}
-	if (field.kind === "choice")
+	if (field.kind === "choice") {
+		let off = "";
+		while (field.initial === off || field.options?.some(([v]) => v === off))
+			off += "-";
 		return (
 			<>
 				{around}
@@ -2872,13 +3108,22 @@ function FieldInput({
 					id={id}
 					className={s.fieldText}
 					style={{ ...at(field), fontSize: font }}
-					value={String(value)}
+					value={value === null ? off : String(value)}
 					aria-label={label}
+					aria-required={field.required}
 					disabled={locked}
-					onChange={(e) => onChange(e.target.value)}
+					onChange={(e) =>
+						onChange(e.target.value === off ? null : e.target.value)
+					}
 					data-testid="fill-field"
 				>
-					<option value="" />
+					<option value={off} disabled={!field.canClear}>
+						{value !== null && field.canClear ? t("Clear") : ""}
+					</option>
+					{typeof field.initial === "string" &&
+						!field.options?.some(([v]) => v === field.initial) && (
+							<option value={field.initial}>{field.initial}</option>
+						)}
 					{field.options?.map(([v, text]) => (
 						<option key={v} value={v}>
 							{text}
@@ -2887,6 +3132,7 @@ function FieldInput({
 				</select>
 			</>
 		);
+	}
 	const Tag = field.multiline ? "textarea" : "input";
 	return (
 		<>
@@ -2924,6 +3170,8 @@ function FieldInput({
 /** A mark on a page: dragged to move, by its corner to resize. */
 function PlacedItem({
 	item,
+	canDrag,
+	setMoving,
 	label,
 	caption,
 	describedBy,
@@ -2941,6 +3189,8 @@ function PlacedItem({
 	onText,
 }: {
 	item: Item;
+	canDrag: boolean;
+	setMoving: (id: string | null) => void;
 	/** What it is, said aloud ("Signature", the words typed). */
 	label: string;
 	/** A digital signature's words under its picture. */
@@ -2966,6 +3216,7 @@ function PlacedItem({
 	onText: (text: string) => void;
 }) {
 	const drag = useRef<{
+		id: number;
 		mode: "move" | "size";
 		x: number;
 		y: number;
@@ -3025,6 +3276,7 @@ function PlacedItem({
 	};
 
 	const start = (mode: "move" | "size") => (e: React.PointerEvent) => {
+		if (!canDrag || e.button !== 0) return;
 		if (fixed) {
 			e.stopPropagation();
 			onSelect();
@@ -3033,11 +3285,7 @@ function PlacedItem({
 		if (editing && mode === "move") return;
 		e.stopPropagation();
 		// One finger at a time moves it; a second one is the page's.
-		if (drag.current || tap.current) {
-			drop();
-			tap.current = null;
-			return;
-		}
+		if (drag.current || tap.current) return;
 		// A finger on a mark not picked yet may be scrolling the page: it
 		// is picked if the press ends as a tap, and only then can be dragged.
 		if (e.pointerType === "touch" && !selected && mode === "move") {
@@ -3050,16 +3298,28 @@ function PlacedItem({
 			return;
 		}
 		e.preventDefault();
-		e.currentTarget.setPointerCapture(e.pointerId);
+		try {
+			e.currentTarget.setPointerCapture(e.pointerId);
+		} catch {
+			return;
+		}
 		drag.current = {
+			id: e.pointerId,
 			mode,
 			x: e.clientX,
 			y: e.clientY,
 			from: item,
 			to: null,
 		};
+		setMoving(item.id);
 		onSelect();
 	};
+	useEffect(
+		() => () => {
+			if (drag.current) setMoving(null);
+		},
+		[setMoving],
+	);
 	// Two fingers zoom the page: what the first had begun to move goes
 	// back to where it was.
 	useEffect(() => {
@@ -3067,6 +3327,7 @@ function PlacedItem({
 		const second = (e: TouchEvent) => {
 			if (e.touches.length < 2 || !drag.current) return;
 			drag.current = null;
+			setMoving(null);
 			show("", 1);
 		};
 		document.addEventListener("touchstart", second, {
@@ -3075,7 +3336,7 @@ function PlacedItem({
 		});
 		return () =>
 			document.removeEventListener("touchstart", second, { capture: true });
-	}, [selected]);
+	}, [selected, setMoving]);
 
 	/** While it is dragged only this element moves, by its transform: the
 	 * pages and their fields are not drawn again until it is let go. */
@@ -3091,6 +3352,7 @@ function PlacedItem({
 	const drop = () => {
 		const to = drag.current?.to;
 		drag.current = null;
+		setMoving(null);
 		if (to) onChange(to);
 	};
 	// The place kept and the transform change in one paint.
@@ -3100,7 +3362,7 @@ function PlacedItem({
 	}, [item.x, item.y, item.w, item.h]);
 	const move = (e: React.PointerEvent) => {
 		const d = drag.current;
-		if (!d) return;
+		if (!d || d.id !== e.pointerId) return;
 		const du = (e.clientX - d.x) / pageWidth;
 		const dv = (e.clientY - d.y) / pageHeight;
 		if (!d.to && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) return;
@@ -3125,12 +3387,20 @@ function PlacedItem({
 	};
 	const end = (e: React.PointerEvent) => {
 		const pressed = tap.current;
-		tap.current = null;
 		if (pressed) {
+			if (pressed.id !== e.pointerId) return;
+			tap.current = null;
 			if (e.type === "pointerup" && isTap(pressed, e)) onSelect();
 			return;
 		}
 		const d = drag.current;
+		if (!d || d.id !== e.pointerId) return;
+		if (e.type !== "pointerup") {
+			drag.current = null;
+			setMoving(null);
+			show("", 1);
+			return;
+		}
 		drop();
 		// A tap on placed text edits it.
 		if (
@@ -3191,6 +3461,7 @@ function PlacedItem({
 			onPointerMove={move}
 			onPointerUp={end}
 			onPointerCancel={end}
+			onLostPointerCapture={end}
 			data-testid="fill-item"
 			data-item={item.id}
 		>

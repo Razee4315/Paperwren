@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type ExpectedValue, StoreChanged } from "../serializedWriter";
 import {
 	createStoredValue,
 	flushAllStores,
+	flushMarksForBackup,
 	onStoreFailed,
+	readStoredRecord,
 	registerFlush,
+	registerMarksFlush,
+	withDocumentWrites,
 } from "../storedValue";
 
 const store = new Map<string, unknown>();
@@ -18,9 +23,15 @@ vi.mock("../backend", () => ({
 			if (failGet) throw new Error("read failed");
 			return store.has(key) ? store.get(key) : null;
 		},
-		storeSet: async (key: string, value: unknown) => {
+		storeSet: async (key: string, value: unknown, expected?: ExpectedValue) => {
 			setSpy(key, value);
 			if (failSet) throw new Error("write failed");
+			if (
+				expected &&
+				JSON.stringify(expected.value) !==
+					JSON.stringify(store.get(key) ?? null)
+			)
+				throw new StoreChanged(key);
 			if (value === null || value === undefined) store.delete(key);
 			else store.set(key, value);
 		},
@@ -46,6 +57,88 @@ describe("createStoredValue", () => {
 
 	afterEach(() => {
 		vi.useRealTimers();
+	});
+
+	it("accepts native property ordering but still checks page order", async () => {
+		const record = await readStoredRecord("pages", (raw) => raw);
+		await record.replace({
+			rows: [{ z: 1, a: 2 }, 3],
+			name: "File",
+			hint: undefined,
+		});
+		store.set("pages", { name: "File", rows: [{ a: 2, z: 1 }, 3] });
+		await record.assertCurrent();
+		store.set("pages", { name: "File", rows: [3, { a: 2, z: 1 }] });
+		await expect(record.assertCurrent()).rejects.toBeInstanceOf(StoreChanged);
+	});
+
+	it("checks the raw record even when normalization hides a change", async () => {
+		const key = "document";
+		const missing = await readStoredRecord(key, normalize);
+		store.set(key, { count: 1, revision: "a" });
+		await expect(missing.replace(normalize(null))).rejects.toBeInstanceOf(
+			StoreChanged,
+		);
+		const record = await readStoredRecord(key, normalize);
+		await record.assertCurrent();
+		store.set(key, { count: 1, revision: "b" });
+		await expect(record.assertCurrent()).rejects.toBeInstanceOf(StoreChanged);
+		expect(setSpy).toHaveBeenCalledTimes(1);
+		await expect(record.replace(normalize(null))).rejects.toBeInstanceOf(
+			StoreChanged,
+		);
+		expect(store.get(key)).toEqual({ count: 1, revision: "b" });
+	});
+
+	it("advances the record only after a successful write", async () => {
+		const key = "document";
+		const record = await readStoredRecord(key, normalize);
+		const next = normalize({ count: 1 });
+		failSet = true;
+		await expect(record.replace(next)).rejects.toThrow("write failed");
+		expect(record.value).toEqual(normalize(null));
+		failSet = false;
+		await record.replace(next);
+		expect(record.value).toEqual(next);
+		await record.replace(normalize({ count: 2 }));
+		await record.assertCurrent();
+		expect(store.get(key)).toEqual(record.value);
+	});
+
+	it("flushes only PDF marks for a backup and includes them on exit", async () => {
+		const elsewhere = vi.fn(async () => true);
+		const flush = vi.fn(async (backup?: boolean) => !backup);
+		const stopOther = registerFlush(elsewhere);
+		const stopMarks = registerMarksFlush(flush);
+		try {
+			expect(await flushMarksForBackup()).toBe(false);
+			expect(elsewhere).not.toHaveBeenCalled();
+			expect(flush).toHaveBeenCalledWith(true);
+			expect(await flushAllStores()).toBe(true);
+			expect(flush).toHaveBeenCalledTimes(2);
+			expect(elsewhere).toHaveBeenCalledTimes(1);
+			flush.mockRejectedValueOnce(new Error("disk full"));
+			expect(await flushMarksForBackup()).toBe(false);
+		} finally {
+			stopMarks();
+			stopOther();
+		}
+		expect(await flushMarksForBackup()).toBe(true);
+		expect(flush).toHaveBeenCalledTimes(3);
+	});
+
+	it("finishes a failed document operation before the next one", async () => {
+		const order: string[] = [];
+		const first = withDocumentWrites(async () => {
+			order.push("body");
+			await Promise.resolve();
+			order.push("list");
+			throw new Error("write failed");
+		});
+		const next = withDocumentWrites(async () => order.push("retry"));
+		await expect(first).rejects.toThrow("write failed");
+		await expect(next).resolves.toBe(3);
+		expect(order).toEqual(["body", "list", "retry"]);
 	});
 
 	it("treats a missing key (null) as initial defaults and opens the write gate", async () => {
@@ -139,6 +232,42 @@ describe("createStoredValue", () => {
 		stop();
 	});
 
+	it("never publishes or retries a refused clear in the next commit", async () => {
+		const key = "overlapping_commits";
+		store.set(key, { count: 4, label: "before" });
+		const sv = createStoredValue({ key, initial: normalize(null), normalize });
+		await sv.load();
+		const seen: number[] = [];
+		const stop = sv.value.subscribe(() => seen.push(sv.value.get().count));
+		setSpy.mockImplementationOnce(() => {
+			throw new Error("full");
+		});
+		const clear = sv.commit((v) => ({ ...v, count: 0 }));
+		const rename = sv.commit((v) => ({ ...v, label: "after" }));
+		const restart = flushAllStores();
+		await expect(clear).rejects.toThrow("not kept");
+		await rename;
+		expect(await restart).toBe(false);
+		expect(seen).toEqual([4]);
+		expect(store.get(key)).toEqual({ count: 4, label: "after" });
+		expect(await flushAllStores()).toBe(true);
+		stop();
+	});
+
+	it("commits earlier edits first and leaves newer edits in order", async () => {
+		const key = "ordered_commit";
+		const sv = createStoredValue({ key, initial: normalize(null), normalize });
+		await sv.load();
+		sv.edit((v) => ({ ...v, count: 5 }));
+		const double = sv.commit((v) => ({ ...v, count: v.count * 2 }));
+		sv.edit((v) => ({ ...v, count: v.count + 1 }));
+		await double;
+		expect(store.get(key)).toMatchObject({ count: 10 });
+		expect(sv.value.get().count).toBe(11);
+		expect(await sv.flush()).toBe(true);
+		expect(store.get(key)).toMatchObject({ count: 11 });
+	});
+
 	it("rolls back a failed commit and rejects if load failed", async () => {
 		failGet = true;
 		const svFail = createStoredValue({
@@ -181,6 +310,21 @@ describe("flushAllStores", () => {
 	const writesOf = (key: string) =>
 		setSpy.mock.calls.filter(([written]) => written === key).length;
 
+	it("blocks restart until an unread store can keep a queued edit", async () => {
+		const sv = createStoredValue({
+			key: "queued_before_load",
+			initial: { count: 0, label: "init" },
+			normalize,
+		});
+		sv.edit((v) => ({ ...v, count: 7 }));
+		failGet = true;
+		expect(await flushAllStores()).toBe(false);
+		expect(store.has("queued_before_load")).toBe(false);
+		failGet = false;
+		expect(await flushAllStores()).toBe(true);
+		expect(store.get("queued_before_load")).toMatchObject({ count: 7 });
+	});
+
 	it("writes what waits in every store now, not after its delay", async () => {
 		const sv = createStoredValue({
 			key: "flush_all_now",
@@ -214,7 +358,7 @@ describe("flushAllStores", () => {
 		const stopThrown = registerFlush(async () => {
 			throw new Error("gone");
 		});
-		// Never rejects: an update installing goes on.
+		// The caller must stop the restart on false.
 		await expect(flushAllStores()).resolves.toBe(false);
 
 		stopLost();

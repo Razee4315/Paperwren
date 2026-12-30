@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { CELL_STRIDE, cellCoords, cellKey } from "@/lib/cellPack";
+import { capturePositions, positionCapture } from "@/lib/positionCapture";
+import type { GridCell } from "@/lib/workbookModel";
 import { describe, expect, it, vi } from "vitest";
 import {
+	COPY_BYTES,
+	COPY_CELLS,
 	type Sheet,
 	arrange,
 	headerRows,
@@ -12,6 +16,9 @@ import {
 	rangeOf,
 	rangeStats,
 	rangeText,
+	rangeValues,
+	sheetPosition,
+	stepCell,
 	styleCss,
 	textWidth,
 	toNumber,
@@ -49,6 +56,102 @@ const sheet = sheetOf([
 ]);
 
 describe("spreadsheet ranges", () => {
+	it("keeps the last sheet coordinates when the grid disappears before idle", () => {
+		const capture = positionCapture();
+		const publish = vi.fn();
+		const grid = { scrollLeft: 122, scrollTop: 300 };
+		const scroll = () => {
+			const at = sheetPosition(grid, 2, 1.25);
+			capture.schedule(() => publish(at));
+		};
+		scroll();
+		grid.scrollTop = 521;
+		scroll();
+		grid.scrollTop = grid.scrollLeft = 0;
+		expect(publish).not.toHaveBeenCalled();
+		capturePositions();
+		capturePositions();
+		expect(publish).toHaveBeenCalledOnce();
+		expect(publish).toHaveBeenCalledWith({
+			kind: "sheet",
+			sheet: 2,
+			top: 521,
+			left: 122,
+			zoom: 1.25,
+		});
+	});
+
+	it("moves past a merge from each directional edge", () => {
+		const merge = { r0: 1, r1: 3, c0: 1, c1: 2 };
+		const start = { r: 1, c: 1 };
+		expect(stepCell(start, [0, 1], merge)).toEqual({ r: 1, c: 3 });
+		expect(stepCell(start, [1, 0], merge)).toEqual({ r: 4, c: 1 });
+		expect(stepCell(start, [0, -1], merge)).toEqual({ r: 1, c: 0 });
+		expect(stepCell(start, [-1, 0], merge)).toEqual({ r: 0, c: 1 });
+		expect(stepCell(start, [0, 1])).toEqual({ r: 1, c: 2 });
+	});
+
+	it("refuses a sparse rectangle before looking at even one cell", () => {
+		const sparse = sheetOf([["x"]]);
+		const get = vi.spyOn(sparse.cells, "get");
+		expect(rangeText(sparse, { r0: 0, c0: 0, r1: 999999, c1: 499 })).toBeNull();
+		expect(
+			rangeText(sparse, { r0: 0, c0: 0, r1: COPY_CELLS, c1: 0 }),
+		).toBeNull();
+		expect(get).not.toHaveBeenCalled();
+	});
+
+	it("counts UTF-8 bytes and separators without truncating output", () => {
+		const data = sheetOf([["界".repeat(Math.floor(COPY_BYTES / 3)), "", ""]]);
+		expect(rangeText(data, { r0: 0, c0: 0, r1: 0, c1: 2 })).toBeNull();
+		expect(
+			rangeText(sheetOf([["a", "", "b"]]), {
+				r0: 0,
+				r1: 0,
+				c0: 0,
+				c1: 2,
+			}),
+		).toBe("a\t\tb");
+	});
+
+	it("uses raw numeric values for totals and charts, preserving copy text", () => {
+		const data: Sheet = {
+			...sheetOf([["1", "1", "0012"]]),
+			typed: true,
+			cells: new Map<number, GridCell>([
+				[key(0, 0), { value: "1", number: 1.4 }],
+				[key(0, 1), { value: "1", number: 1.4, formula: "=A1" }],
+				[key(0, 2), { value: "0012" }],
+			]),
+		};
+		const range = { r0: 0, c0: 0, r1: 0, c1: 2 };
+		expect(rangeStats(data, range)).toEqual({ count: 2, sum: 2.8 });
+		expect(rangeStats(data, { ...range, r1: 999999 })?.sum).toBe(2.8);
+		expect(rangeText(data, range)).toBe("1\t1\t0012");
+		expect(rangeValues([data], "S!A1:B1")).toEqual(["1.4", "1.4"]);
+		expect(rangeValues([data], "S!D1", false)).toEqual(["0012"]);
+		data.cells = new Map<number, GridCell>([
+			[key(0, 0), { value: "1", number: 1.4 }],
+			[key(0, 1), { value: "", noCachedResult: true }],
+		]);
+		expect(rangeStats(data, range)?.unavailable).toBe(true);
+	});
+
+	it("sorts equal-looking values by number and keeps text IDs separate", () => {
+		const data: Sheet = {
+			...sheetOf([["1"], ["1"], ["001"], [""]]),
+			typed: true,
+			cells: new Map<number, GridCell>([
+				[key(0, 0), { value: "1", number: 1.4 }],
+				[key(1, 0), { value: "1", number: 1.2 }],
+				[key(2, 0), { value: "001" }],
+				[key(3, 0), { value: "", number: 0 }],
+			]),
+		};
+		const sorted = arrange(data, { sort: { col: 0, dir: 1 } });
+		expect(sorted.rowOrigins).toEqual([3, 1, 0, 2]);
+	});
+
 	it("orders a range whichever way it was dragged", () => {
 		expect(rangeOf({ r: 3, c: 2 }, { r: 1, c: 0 })).toEqual({
 			r0: 1,
@@ -137,8 +240,6 @@ describe("cell looks", () => {
 	});
 });
 
-import { rangeValues } from "./sheetHelpers";
-
 describe("chart ranges read from the sheet", () => {
 	it("resolves a formula to the cells it names, numbers normalised", () => {
 		expect(rangeValues([sheet], "S!$B$2:$B$4")).toEqual(["10", "2", "0.5"]);
@@ -150,6 +251,13 @@ describe("chart ranges read from the sheet", () => {
 	it("answers null for other sheets and non-range formulas", () => {
 		expect(rangeValues([sheet], "Other!A1:A3")).toBeNull();
 		expect(rangeValues([sheet], "SUM(A1:A3)")).toBeNull();
+	});
+
+	it("refuses hidden or oversized chart ranges before expanding a sparse grid", () => {
+		const sparse = { ...sheet, rows: 1_000_000, cols: 16_384 };
+		expect(rangeValues([sparse], "S!XFE1:XFE999999")).toBeNull();
+		expect(rangeValues([sparse], "S!A1:XFD1")).toBeNull();
+		expect(rangeValues([sheet], "S!C1:C4")).toBeNull();
 	});
 });
 

@@ -5,16 +5,22 @@
  * desktop capability carries), so it reads in the app's language and
  * the Rust shell needs nothing for it.
  *
- * An item that has keys does not act itself: it presses them, and
- * whichever part of the app listens for those keys (App, the viewer on
- * top, its find bar) answers as it does to the keyboard. So a command
- * has one meaning however it is asked for. The webview hears a shortcut
- * before the menu bar does, which leaves the menu the clicks, and the
- * keys the app had no use for (⌘W on Home closes the window).
+ * A click invokes the action, independently of the keys assigned to it.
+ * Only supported command combinations become native accelerators. Plain
+ * keys stay in the webview, so they can still type into a field.
  */
 
+import { ownsKeys } from "@/ui/Overlay";
 import { toggleFullscreen } from "./fullscreen";
 import { language, t } from "./i18n";
+import {
+	NEW_WINDOW_KEYS,
+	type ShortcutId,
+	hintFor,
+	invokeShortcut,
+	primaryKey,
+	whoHas,
+} from "./shortcuts";
 
 type MenuApi = typeof import("@tauri-apps/api/menu");
 type Item = Awaited<ReturnType<MenuApi["MenuItem"]["new"]>>;
@@ -61,15 +67,37 @@ async function build(actions: MenuActions) {
 	const native = (item: NonNullable<Native>["item"], text?: string) =>
 		PredefinedMenuItem.new({ item, text: text && title(text) });
 	const line = () => native("Separator");
-	const item = (text: string, accelerator: string, action: () => void) =>
-		MenuItem.new({ text: title(text), accelerator, action });
+	const item = (
+		text: string,
+		accelerator: string | undefined,
+		action: () => void,
+	) => MenuItem.new({ text: title(text), accelerator, action });
+	const command = (id: ShortcutId, text: string) => {
+		const key = primaryKey(id);
+		const accelerator =
+			key && /^Ctrl\+(?:Alt\+)?(?:Shift\+)?[A-Z0-9=-]$/.test(key)
+				? key.replace("Ctrl+", "Cmd+")
+				: undefined;
+		const hint = !accelerator && hintFor(id);
+		return MenuItem.new({
+			text: hint ? `${title(text)} (${hint})` : title(text),
+			accelerator,
+			action: () => {
+				if (editingKeys || !ownsKeys()) return;
+				if (!invokeShortcut(id) && id === "close") closeWindow();
+			},
+		});
+	};
 	const all = <T>(items: Array<Promise<T>>) => Promise.all(items);
 
 	// What only a document can answer: off while none is open.
-	const print = await item(`${t("Print")}…`, "Cmd+P", () => press("p"));
-	const zoomIn = await item(t("Zoom in"), "Cmd+=", () => press("="));
-	const zoomOut = await item(t("Zoom out"), "Cmd+-", () => press("-"));
-	const fit = await item(t("Fit"), "Cmd+0", () => press("0"));
+	const print = await command("print", `${t("Print")}…`);
+	const zoomIn = await command("zoomIn", t("Zoom in"));
+	const zoomOut = await command("zoomOut", t("Zoom out"));
+	const fit = await command("zoomReset", t("Fit"));
+	const open = await command("open", `${t("Open file")}…`);
+	const close = await command("close", t("Close"));
+	const find = await command("find", `${t("Find")}…`);
 
 	const app = await Submenu.new({
 		text: "Paperwren",
@@ -90,13 +118,15 @@ async function build(actions: MenuActions) {
 	const file = await Submenu.new({
 		text: title(t("File")),
 		items: [
-			await item(t("New window"), "Cmd+Shift+N", actions.newWindow),
-			await item(`${t("Open file")}…`, "Cmd+O", () => press("o")),
+			await item(
+				t("New window"),
+				whoHas(NEW_WINDOW_KEYS) ? undefined : "Cmd+Shift+N",
+				actions.newWindow,
+			),
+			open,
 			await line(),
 			// An open document closes; with none, the window does.
-			await item(t("Close"), "Cmd+W", () => {
-				if (!press("w")) closeWindow();
-			}),
+			close,
 			print,
 		],
 	});
@@ -114,7 +144,7 @@ async function build(actions: MenuActions) {
 				if (!press("a")) document.execCommand("selectAll");
 			}),
 			line(),
-			item(`${t("Find")}…`, "Cmd+F", () => press("f")),
+			Promise.resolve(find),
 		]),
 	});
 	const view = await Submenu.new({
@@ -124,7 +154,9 @@ async function build(actions: MenuActions) {
 			zoomOut,
 			fit,
 			await line(),
-			await item(t("Full screen"), "Ctrl+Cmd+F", toggleFullscreen),
+			await item(t("Full screen"), "Ctrl+Cmd+F", () => {
+				if (ownsKeys()) toggleFullscreen();
+			}),
 		],
 	});
 	const windows = await Submenu.new({
@@ -136,15 +168,22 @@ async function build(actions: MenuActions) {
 	});
 
 	const menu = await Menu.new({ items: [app, file, edit, view, windows] });
-	return { menu, windows, forDocument: [print, zoomIn, zoomOut, fit] };
+	return {
+		menu,
+		windows,
+		global: [open, close, find],
+		forDocument: [print, zoomIn, zoomOut, fit],
+	};
 }
 
 let current: {
 	menu: Menu;
 	windows: Awaited<ReturnType<MenuApi["Submenu"]["new"]>>;
+	global: Item[];
 	forDocument: Item[];
 } | null = null;
 let viewing = false;
+let editingKeys = false;
 let latest = 0;
 
 /** The menu bar is the app's, and each window builds its own, whose
@@ -170,9 +209,12 @@ function followFocus() {
 		});
 }
 
-function apply() {
+function apply(documentOnly = false) {
+	if (!documentOnly)
+		for (const item of current?.global ?? [])
+			item.setEnabled(!editingKeys).catch(() => {});
 	for (const item of current?.forDocument ?? [])
-		item.setEnabled(viewing).catch(() => {});
+		item.setEnabled(viewing && !editingKeys).catch(() => {});
 }
 
 /** Put the menu bar up, in the language now in use. Call again when the
@@ -198,5 +240,12 @@ export function installMenu(actions: MenuActions) {
 /** Whether a document is open, for the items only one can answer. */
 export function setMenuViewing(on: boolean) {
 	viewing = on;
+	apply(true);
+}
+
+/** Leave reassignable keys to the editor, including combinations that
+ * would normally be handled by the native menu before the webview. */
+export function setMenuEditing(on: boolean) {
+	editingKeys = on;
 	apply();
 }

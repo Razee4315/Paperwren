@@ -8,9 +8,10 @@ import {
 import { isDesktop } from "@/lib/env";
 import { type FormatKind, kindOf } from "@/lib/formats";
 import { compareNames, isolate, language, locale, msg, t } from "@/lib/i18n";
-import { keys } from "@/lib/keys";
 import { folderOf, sharedNames } from "@/lib/recents";
 import { samplePdf } from "@/lib/sample";
+import { NEW_WINDOW_KEYS, hintFor, whoHas } from "@/lib/shortcuts";
+import { pictureAlias } from "@/lib/siblings";
 import { loadThumb, watchThumb } from "@/lib/thumbs";
 import { relativeTime } from "@/lib/time";
 import { traceMark } from "@/lib/trace";
@@ -26,6 +27,7 @@ import {
 import type { Findable, ToolId } from "@/screens/tools/toolList";
 import { MAX_FOLDERS, useFolders } from "@/state/folders";
 import { pickedAlias, useRecents } from "@/state/recents";
+import { useSetting } from "@/state/settings";
 import {
 	EmptyScene,
 	FileBadge,
@@ -327,6 +329,36 @@ export function Home({
 	}, [away]);
 	const isAway = away && hidden;
 	const { entries, ready, togglePin, remove, restore, settle } = useRecents();
+	const removing = useRef(false);
+	const removeHistory = async (id: string) => {
+		if (removing.current) return;
+		removing.current = true;
+		try {
+			const previous = await remove(id);
+			setMenuFor(null);
+			const undo = () => {
+				void restore(previous).catch(() =>
+					toast(t("Couldn't save that change on this device"), {
+						label: t("Try again"),
+						run: undo,
+					}),
+				);
+			};
+			toast(t("Removed from Recent files"), {
+				label: t("Undo"),
+				run: undo,
+				onExpire: () => settle(previous),
+			});
+		} catch {
+			toast(t("Couldn't save that change on this device"), {
+				label: t("Try again"),
+				run: () => void removeHistory(id),
+			});
+		} finally {
+			removing.current = false;
+		}
+	};
+	const keepRecents = useSetting("keepRecents");
 	// The first screen is on show (PAPERWREN_TRACE, lib/trace.ts).
 	useEffect(() => traceMark("Home ready"), []);
 	const [query, setQuery] = useState("");
@@ -353,8 +385,8 @@ export function Home({
 	// to show: most readers never add one.
 	const hasFolders = folders.length > 0;
 	useEffect(() => {
-		if (hasFolders) void loadFolderList().catch(() => {});
-	}, [hasFolders]);
+		if (!away && hasFolders) void loadFolderList().catch(() => {});
+	}, [away, hasFolders]);
 	const [place, setPlace] = useState<string | null>(null);
 	const [foldersOpen, setFoldersOpen] = useState(false);
 	const scroll = useRef<HTMLElement>(null);
@@ -362,14 +394,6 @@ export function Home({
 		setFoldersOpen(false);
 		setPlace(id);
 		scroll.current?.scrollTo(0, 0);
-	};
-	const forget = (folder: Folder) => {
-		removeFolder(folder.id);
-		if (place === folder.id) showPlace(null);
-		if (folders.length === 1) setFoldersOpen(false);
-		toast(
-			t("Removed “{name}”. Its files are untouched.", { name: folder.name }),
-		);
 	};
 	const activeFolder = folders.find((f) => f.id === place) ?? null;
 	const canBrowse = backend.canBrowseFolders();
@@ -381,6 +405,27 @@ export function Home({
 		};
 	}, []);
 	const browsingRef = useRef(false);
+	const forget = async (folder: Folder) => {
+		if (browsingRef.current) return;
+		browsingRef.current = true;
+		try {
+			await removeFolder(folder.id);
+			if (!alive.current) return;
+			setPlace((current) => (current === folder.id ? null : current));
+			if (folders.length === 1) setFoldersOpen(false);
+			toast(
+				t("Removed “{name}”. Its files are untouched.", { name: folder.name }),
+			);
+		} catch {
+			if (alive.current)
+				toast(t("Couldn't save that change on this device"), {
+					label: t("Try again"),
+					run: () => void forget(folder),
+				});
+		} finally {
+			browsingRef.current = false;
+		}
+	};
 	const openingFolderFile = useRef(false);
 	const openFolderFile = async (request: OpenRequest) => {
 		if (openingFolderFile.current) return;
@@ -388,8 +433,14 @@ export function Home({
 		try {
 			const picked = await pickedAlias(request, entries);
 			if (!alive.current) return;
-			if (picked) onOpenRecent(picked);
-			else onOpenRequest(request);
+			if (picked) {
+				pictureAlias(request.id, {
+					...request,
+					id: picked.id,
+					reopen: picked.reopen,
+				});
+				onOpenRecent(picked);
+			} else onOpenRequest(request);
 		} finally {
 			openingFolderFile.current = false;
 		}
@@ -413,7 +464,10 @@ export function Home({
 			})
 			.catch(() => {
 				if (alive.current)
-					toast(t("Couldn't show your folders. Please try again."));
+					toast(t("Couldn't show your folders. Please try again."), {
+						label: t("Try again"),
+						run: browse,
+					});
 			})
 			.finally(() => {
 				browsingRef.current = false;
@@ -451,8 +505,19 @@ export function Home({
 		[entries],
 	);
 
-	const shown = filterInForce(filter, counts);
-	const q = query.trim().toLowerCase();
+	const hasAny = entries.length > 0;
+	const choices = hasChoice(counts);
+	const shown = choices ? filterInForce(filter, counts) : "all";
+	// A saved folder has its own search. Keep the Home query for the
+	// return to Recents, without changing the folder layout or results.
+	const q = !activeFolder && hasAny ? query.trim().toLowerCase() : "";
+	// Keep searches when a viewer covers Home. Once controls disappear,
+	// don't reapply a stale filter when a new document arrives.
+	useEffect(() => {
+		if (!ready) return;
+		if (!hasAny) setQuery("");
+		if (shown !== filter) setFilter(shown);
+	}, [ready, hasAny, filter, shown]);
 	const { visible, pinned, recent } = useMemo(() => {
 		const list = entries.filter(
 			(e) =>
@@ -476,7 +541,7 @@ export function Home({
 	}, [entries, shown, q, sort]);
 	const seeking = !!q;
 	useEffect(() => {
-		if (!seeking || toolList) return;
+		if (away || !seeking || toolList) return;
 		let live = true;
 		loadToolList()
 			.then((list) => live && setToolList(list))
@@ -484,7 +549,7 @@ export function Home({
 		return () => {
 			live = false;
 		};
-	}, [seeking, toolList]);
+	}, [away, seeking, toolList]);
 	const found: Findable[] =
 		seeking && toolList
 			? toolList
@@ -546,19 +611,18 @@ export function Home({
 		/>
 	);
 
-	const hasAny = entries.length > 0;
-	// Nothing found: no families to choose between either.
-	const chips = hasChoice(counts) && !(seeking && !visible.length);
+	const chips = choices && (shown !== "all" || !seeking || !!visible.length);
 	// On a phone the families have the whole width: beside these only two
 	// of them fitted.
 	const actionsBelow = !chips || !isDesktop;
 	const emptyHome = !activeFolder && ready && !hasAny;
+	const openKeys = isDesktop ? hintFor("open") : undefined;
 	const openButton = (className: string, size: number) => (
 		<button
 			type="button"
 			className={className}
 			onClick={onOpenFile}
-			title={isDesktop ? `${t("Open file")} (${keys("Ctrl+O")})` : undefined}
+			title={openKeys ? `${t("Open file")} (${isolate(openKeys)})` : undefined}
 			aria-label={t("Open file")}
 			data-testid="open-file"
 		>
@@ -588,7 +652,7 @@ export function Home({
 				{onNewWindow && (
 					<IconButton
 						label={t("New window")}
-						shortcut="Ctrl+Shift+N"
+						shortcut={whoHas(NEW_WINDOW_KEYS) ? undefined : NEW_WINDOW_KEYS}
 						onClick={onNewWindow}
 						data-testid="new-window"
 					>
@@ -762,9 +826,9 @@ export function Home({
 							<EmptyScene />
 							<h2 className={s.emptyTitle}>{t("Open any document")}</h2>
 							<p className={s.emptyBody}>
-								{t(
-									"Fast, private and offline. Everything you open shows up here.",
-								)}
+								{keepRecents
+									? t("Your recent files will appear here.")
+									: t("Recent file history is off.")}
 							</p>
 							{/* With nothing to scroll past, a phone's button sits with
 							    the words it answers, not on top of them. */}
@@ -792,9 +856,14 @@ export function Home({
 							</div>
 							{isDesktop && (
 								<p className={s.emptyBody} data-testid="drop-tip">
-									{keys(
-										t("Drop a file anywhere on this window, or press Ctrl+O."),
-									)}
+									{openKeys
+										? t(
+												"Drop a file anywhere on this window, or press {key}.",
+												{
+													key: openKeys,
+												},
+											)
+										: t("Drop a file anywhere on this window.")}
 								</p>
 							)}
 							<p className={s.privacy}>
@@ -1036,16 +1105,7 @@ export function Home({
 							icon={<Trash2 size={20} />}
 							danger
 							hint={t("The file itself is not deleted")}
-							onClick={() => {
-								const previous = remove(menuFor.id);
-								setMenuFor(null);
-								// Its copy is kept for as long as the Undo is up.
-								toast(t("Removed from Recent files"), {
-									label: t("Undo"),
-									run: () => restore(previous),
-									onExpire: () => settle(previous),
-								});
-							}}
+							onClick={() => void removeHistory(menuFor.id)}
 							testId="menu-remove"
 						>
 							{t("Remove from recents")}

@@ -9,13 +9,14 @@ import {
 import { t } from "@/lib/i18n";
 import { jsonTree } from "@/lib/jsonTree";
 import { drawMaths, markdownFor } from "@/lib/markdownMath";
-import { sheet } from "@/lib/print";
+import { PrintCancelled } from "@/lib/print";
 import { hintFor } from "@/lib/shortcuts";
+import { askingReader } from "@/lib/taskFeedback";
 import { ENCODINGS, decodeText } from "@/lib/text";
 import { textBlocks } from "@/lib/textBlocks";
 import { prettyXml } from "@/lib/xml";
 import { useSetting, useUpdateSetting } from "@/state/settings";
-import { Button, IconButton, Sheet, SheetItem } from "@/ui";
+import { Button, Dialog, IconButton, Sheet, SheetItem } from "@/ui";
 import DOMPurify from "dompurify";
 import {
 	ChevronsDownUp,
@@ -55,6 +56,7 @@ import {
 	usePaged,
 	useSideways,
 } from "./paged";
+import { printableText } from "./printContent";
 import { domSpeech } from "./speechSources";
 import type { ViewerProps } from "./types";
 import { useDomFind } from "./useDomFind";
@@ -192,6 +194,10 @@ export default function TextView({
 		return formatValidJson(raw);
 	}, [raw, kind, tree, treeShown]);
 	const [all, setAll] = useState(text.length <= CHUNK);
+	const [askingPrint, setAskingPrint] = useState(false);
+	const answerPrint = useRef<((yes: boolean) => void) | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: cancel when the preview changes or closes.
+	useEffect(() => () => answerPrint.current?.(false), [active, text]);
 	const [zoom, commit] = useZoomLevel(position);
 	// Markdown can be read as it was written, too.
 	const [source, setSource] = useState(false);
@@ -475,11 +481,25 @@ export default function TextView({
 					)}
 				</>
 			)}
-			onPrint={(root) => {
-				const clone = content.current?.cloneNode(true) as HTMLElement | null;
-				if (!clone) return;
-				clone.style.zoom = "";
-				root.appendChild(sheet(clone, s.printed));
+			onPrint={async (root) => {
+				if (!active || answerPrint.current) throw new PrintCancelled();
+				const partial = !treeShown && shown.length < text.length;
+				if (partial) {
+					const yes = await askingReader(
+						() =>
+							new Promise<boolean>((resolve) => {
+								answerPrint.current = resolve;
+								setAskingPrint(true);
+							}),
+					);
+					answerPrint.current = null;
+					setAskingPrint(false);
+					if (!yes) throw new PrintCancelled();
+				}
+				if (!content.current) throw new PrintCancelled();
+				root.appendChild(
+					printableText(content.current, partial ? text : undefined),
+				);
 			}}
 			pager={
 				<>
@@ -601,6 +621,28 @@ export default function TextView({
 					</div>
 				)}
 			</div>
+			<Dialog
+				open={askingPrint}
+				title={t("Print the full text?")}
+				onClose={() => answerPrint.current?.(false)}
+				actions={
+					<>
+						<Button
+							variant="ghost"
+							onClick={() => answerPrint.current?.(false)}
+						>
+							{t("Cancel")}
+						</Button>
+						<Button onClick={() => answerPrint.current?.(true)}>
+							{t("Print")}
+						</Button>
+					</>
+				}
+			>
+				{t(
+					"Only part of this file is visible. Printing will include the full file as plain text, including any Markdown.",
+				)}
+			</Dialog>
 			<Sheet
 				open={outlineOpen}
 				title={t("Contents")}

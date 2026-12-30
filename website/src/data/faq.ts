@@ -5,7 +5,7 @@ export const FAQ = [
 	},
 	{
 		q: "Does it need an internet connection?",
-		a: "No. Everything works offline. The Android app does not even request the internet permission, so it works the same on a plane as it does at home. On Windows and macOS, Paperwren can check GitHub for a new version when it starts, but only if you allow it.",
+		a: "No. Reading and editing work offline. Android has no internet permission. On Windows, macOS and Linux, Paperwren checks GitHub at startup only if you agree. GitHub sees your IP address. You can turn checks off or check manually under Updates in Settings.",
 	},
 	{
 		q: "Is Paperwren a free alternative to Adobe Acrobat Reader?",
@@ -21,15 +21,15 @@ export const FAQ = [
 	},
 	{
 		q: "Is my signature stored anywhere?",
-		a: "Only on your device, and only if you ask Paperwren to keep it for next time. It is never uploaded: Paperwren sends nothing about you or your files anywhere. You can delete a kept signature whenever you sign.",
+		a: "Only on your device, and only if you ask Paperwren to keep it for next time. Delete a kept signature when you sign or in Settings. Copies of PDFs you signed still contain your signature.",
 	},
 	{
 		q: "Where are my files stored?",
-		a: "Files you open stay where they are. On desktop and when you pick files on Android, Paperwren reads them directly in place without duplicating them. Only when another Android app shares a temporary file that cannot be reopened later does Paperwren keep a private copy (capped at 250 MB in total), and you can clear those copies in Settings at any time.",
+		a: "Paperwren normally reads documents where they are. Android may grant access only until the app closes. Text shared from another app becomes a private text file. Clear that text and copies saved by earlier versions with Delete stored copies in Settings.",
 	},
 	{
-		q: "Why is the Android app an APK instead of a Play Store listing?",
-		a: "Paperwren is currently published on GitHub Releases, built automatically from the public source code. Your phone will ask once whether your browser may install apps. Paperwren itself still asks for nothing.",
+		q: "How do I install the Android APK?",
+		a: "Choose the Android APK from Paperwren's GitHub Releases page and open the downloaded file. Your phone may ask whether the browser or files app can install apps.",
 	},
 	{
 		q: "Does it work on Huawei phones?",

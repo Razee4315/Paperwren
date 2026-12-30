@@ -1,5 +1,9 @@
 # Morning Report — Paperwren v1.10.0
 
+> Historical measurements and release steps for v1.10.0 only. Follow the
+> [current release guide](docs/development.md#builds-and-releases) for signing,
+> publication, website updates and Play promotion.
+
 Date: 2026-11-22
 
 ## 1. Release & Rollback Summary

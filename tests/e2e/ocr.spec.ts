@@ -243,6 +243,19 @@ test.describe("read text", () => {
 		expect(readFileSync(await file.path(), "utf-8")).toContain(
 			"Paperwren test page 2 of 3",
 		);
+
+		// Native text needs no language change or second OCR run to narrow
+		// an already finished result. The next export follows that scope.
+		await page.getByTestId("read-scope-this").click();
+		const result = page.getByTestId("read-result");
+		await expect(result.locator("article")).toHaveCount(1);
+		const one = page.waitForEvent("download");
+		await page.getByTestId("read-save-text").click();
+		const content = readFileSync(await (await one).path(), "utf-8");
+		expect(content).toContain("Paperwren test page 1 of 3");
+		expect(content).not.toContain("Paperwren test page 2 of 3");
+		await page.getByTestId("read-scope-all").click();
+		await expect(result.locator("article")).toHaveCount(3);
 	});
 
 	test("stopping keeps what was read and asks nothing", async ({ page }) => {

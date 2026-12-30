@@ -152,14 +152,20 @@ export function goToPlace(el: HTMLElement, place: Place) {
 		mean(el, place);
 		return;
 	}
-	const was = part.style.contentVisibility;
-	part.style.contentVisibility = "visible";
-	const pin = () => {
+	holdPart(el, part, () => {
 		const box = part.getBoundingClientRect();
 		const off = box.top + within * box.height - el.getBoundingClientRect().top;
 		if (Math.abs(off) > 1) el.scrollTop += off;
 		mean(el, place);
-	};
+	});
+}
+
+/** Lay out the destination before measuring it. As nearby chapters
+ * replace their estimated heights, follow the same spot until the
+ * reader takes over. */
+function holdPart(el: HTMLElement, part: HTMLElement, pin: () => void) {
+	const was = part.style.contentVisibility;
+	part.style.contentVisibility = "visible";
 	pin();
 	let left = HOLD_FRAMES;
 	let frame = 0;
@@ -171,7 +177,7 @@ export function goToPlace(el: HTMLElement, place: Place) {
 		for (const kind of MOVES) el.removeEventListener(kind, stop);
 	};
 	const hold = () => {
-		if (isPaged(el) || !el.clientHeight) return stop();
+		if (isPaged(el) || !el.clientHeight || !el.contains(part)) return stop();
 		pin();
 		if (--left > 0) frame = requestAnimationFrame(hold);
 		else stop();
@@ -239,12 +245,30 @@ export function shownBand(el: HTMLElement) {
  * under the bar, or the page it starts on. */
 export function jumpTo(el: HTMLElement, target: Element, offset = 12) {
 	holding.get(el)?.();
-	const rect = target.getBoundingClientRect();
 	if (isPaged(el)) {
+		const rect = target.getBoundingClientRect();
 		el.scrollLeft = pageAt(el, rect.left) * el.clientWidth;
 		return;
 	}
-	el.scrollTop += rect.top - shownBand(el).top - offset;
+	const pin = () => {
+		const off = target.getBoundingClientRect().top - shownBand(el).top - offset;
+		if (Math.abs(off) > 1) el.scrollTop += off;
+	};
+	// An EPUB link can point deep inside a skipped chapter. Find the
+	// direct child of this book even if the chapter has nested sections.
+	const book = partsOf.get(el)?.()[0]?.parentElement;
+	if (book) {
+		let part: Element | null = target;
+		while (part && part.parentElement !== book) part = part.parentElement;
+		if (
+			part instanceof HTMLElement &&
+			part.style.contentVisibility === "auto"
+		) {
+			holdPart(el, part, pin);
+			return;
+		}
+	}
+	pin();
 }
 
 /** Where a layout that was just taken down had its reader. */

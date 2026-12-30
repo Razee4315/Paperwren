@@ -34,7 +34,7 @@ const schema = [
 		screenshot: ["light-home", "sign", "light-view-xlsx"].map((n) => new URL(shot(n).src, Astro.site).href),
 		releaseNotes: new URL(url("/whats-new/"), Astro.site).href,
 		operatingSystem: "Android, Windows, macOS, Linux",
-		softwareVersion: SITE.version,
+		softwareVersion: SITE.date ? SITE.version : undefined,
 		datePublished: SITE.date,
 		offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 		license: "https://opensource.org/licenses/MIT",
@@ -140,6 +140,8 @@ const schema = [
 		border-top: 0;
 	}
 	.card {
+		--ink-2: #2b392e;
+		--pine: #173f32;
 		position: relative;
 		display: grid;
 		align-content: start;

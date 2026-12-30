@@ -10,6 +10,7 @@ export type OpenFailure =
 	| "not_found"
 	| "permission"
 	| "busy"
+	| "too_large"
 	| "unreadable"
 	| "empty"
 	| "corrupt"
@@ -125,6 +126,8 @@ export function explainFailure(err: unknown, damaged: string): string {
 
 /** A tool's short word when a file it was given could not be read. */
 export function unreadNote(err: unknown, name: string): string {
+	if (err instanceof OpenError && err.failure === "too_large")
+		return failureCopy("too_large", name).message;
 	return engineFault(err)
 		? t(
 				"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.",
@@ -178,6 +181,14 @@ export function failureCopy(failure: OpenFailure, name: string): FailureCopy {
 					: t(
 							"This file is open in another app that won't share it. Close it there, then try again.",
 						),
+				action: null,
+			};
+		case "too_large":
+			return {
+				title: t("This is a large file"),
+				message: t(
+					"This file exceeds the 250 MiB limit for reading a whole file. Try a smaller copy.",
+				),
 				action: null,
 			};
 		case "unreadable":

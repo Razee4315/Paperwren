@@ -2,6 +2,7 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { levelFormats, renderDocx } from "./docxRender";
+import { printWordCharts } from "./printContent";
 
 const NS = [
 	'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"',
@@ -58,6 +59,7 @@ async function render(
 		{ breakPages: true, renderFootnotes: true, renderEndnotes: true },
 		paper,
 	);
+	if (paper) await printWordCharts(charts);
 	for (const style of root.querySelectorAll("style")) style.remove();
 	return { root, charts: charts.length };
 }
@@ -115,6 +117,13 @@ describe("text docx-preview passes over", () => {
 });
 
 describe("numbers a Word file asks for", () => {
+	it("preserves each section's own cached page count", async () => {
+		const { root } = await render(
+			para(field("SECTIONPAGES", "2")) +
+				para(`<w:fldSimple w:instr="SECTIONPAGES">${run("3")}</w:fldSimple>`),
+		);
+		expect(said(root)).toBe("23");
+	});
 	const breakPage = '<w:r><w:br w:type="page"/></w:r>';
 	it("gives each page its own number", async () => {
 		const { root } = await render(
@@ -225,6 +234,9 @@ describe("drawings docx-preview leaves out", () => {
 			],
 		);
 		expect(charts).toBe(1);
+		expect(
+			root.querySelectorAll('svg[data-testid="slide-chart"]'),
+		).toHaveLength(1);
 		expect(
 			[...root.querySelectorAll(".pw-unavailable")].map((e) => e.textContent),
 		).toEqual(["Chart preview unavailable", "A drawing here can't be shown."]);

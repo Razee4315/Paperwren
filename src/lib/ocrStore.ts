@@ -4,8 +4,11 @@
  */
 
 import { backend } from "./backend";
+import { clearDocuments, recoverClear } from "./documentClear";
 import { LANGUAGES, type Language } from "./i18n";
 import type { ReadLine } from "./ocr";
+import { onStoreChanged } from "./storeSync";
+import { readStoredRecord, withDocumentWrites } from "./storedValue";
 
 export interface KeptRead {
 	language: Language;
@@ -51,83 +54,137 @@ const LIST_KEY = "reads_v1";
 /** A snapshot of cleared OCR reads, for Settings Undo. */
 export type ReadSnapshot = Array<{ key: string; read: KeptRead }>;
 
-/** The list as last read or written: each page read saves, and the
- * list is not read from the store again for every one. */
-let known: string[] | null = null;
-/** Index updates wait their turn so concurrent saves and clears do not race. */
-let listing: Promise<unknown> = Promise.resolve();
-
-const readList = async (): Promise<string[]> => {
-	if (known) return known;
-	const list = await backend.storeGet(LIST_KEY);
-	const valid = Array.isArray(list)
-		? list.filter(
-				(key): key is string =>
-					typeof key === "string" && /^[0-9a-f]{32}$/.test(key),
-			)
-		: [];
-	// A write made while this was reading is the newer list.
-	known ??= valid;
-	return known;
-};
-
-function changeList(edit: (list: string[]) => string[]): Promise<string[]> {
-	const run = listing.then(async () => {
-		const next = edit(await readList());
-		await backend.storeSet(LIST_KEY, next);
-		known = next;
-		return next;
+const id = /^[0-9a-f]{32}$/;
+const readList = () =>
+	readStoredRecord(LIST_KEY, (raw): string[] => {
+		if (raw === null) return [];
+		if (
+			!Array.isArray(raw) ||
+			raw.some((k) => typeof k !== "string" || !id.test(k))
+		)
+			throw new Error("Invalid text index");
+		return [...new Set(raw)];
 	});
-	listing = run.catch(() => {});
-	return run;
+
+function recordOf(key: string) {
+	if (!id.test(key)) throw new Error("Invalid scan");
+	return readStoredRecord(storeKey(key), (raw): KeptRead | null => {
+		if (raw === null) return null;
+		const kept = validRead(raw);
+		if (
+			!kept ||
+			Object.keys(kept.pages).length !==
+				Object.keys((raw as KeptRead).pages).length
+		)
+			throw new Error("Invalid saved text");
+		return kept;
+	});
 }
 
-export const loadRead = async (key: string) =>
-	validRead(await backend.storeGet(storeKey(key)).catch(() => null));
+const cleared = new Set<() => void>();
+/** Clear affects every open scan. A remote Undo changes just the
+ * restored body, without advancing the deletion generation. */
+export function onReadsCleared(listener: () => void, key?: string) {
+	cleared.add(listener);
+	const stop = key ? onStoreChanged(storeKey(key), listener) : undefined;
+	return () => {
+		cleared.delete(listener);
+		stop?.();
+	};
+}
+function notify() {
+	for (const listener of cleared) listener();
+}
+onStoreChanged("reads_clear_v1", notify);
 
-export async function saveRead(key: string, read: KeptRead | null) {
-	if (read) {
-		await backend.storeSet(storeKey(key), read);
-		await changeList((list) => [key, ...list.filter((other) => other !== key)]);
-	} else {
-		await changeList((list) => list.filter((other) => other !== key));
-		await backend.storeSet(storeKey(key), null);
-	}
+export function readSnapshot(key: string) {
+	return withDocumentWrites(async () => ({
+		generation: await recoverClear("reads"),
+		read: (await recordOf(key)).value,
+	}));
 }
 
-/** How many documents have text kept. */
-export const readCount = async () => (await readList()).length;
+export const loadRead = async (key: string) => (await readSnapshot(key)).read;
 
-/** Forget everything read from scans. Returns a snapshot for Undo. */
-export async function clearReads(): Promise<ReadSnapshot> {
-	const keys = await readList();
-	const snapshot: ReadSnapshot = [];
-	for (const key of keys) {
-		const read = await loadRead(key);
-		if (read) snapshot.push({ key, read });
+async function writeRead(
+	key: string,
+	read: KeptRead | null,
+	generation: number,
+	undo = false,
+) {
+	const index = await readList();
+	const record = await recordOf(key);
+	const previous = record.value;
+	if (undo && previous) return false;
+	const list = index.value.filter((other) => other !== key);
+	if (generation !== (await recoverClear("reads"))) return false;
+	await record.replace(read);
+	try {
+		await index.replace(read ? [key, ...list] : list);
+	} catch (error) {
+		await record.replace(previous);
+		throw error;
 	}
-	for (const key of keys) await backend.storeSet(storeKey(key), null);
-	await changeList(() => []);
-	return snapshot;
+	return true;
 }
 
-/** Bring back previously cleared OCR reads (for Settings Undo). */
-export async function restoreReads(snapshot: ReadSnapshot): Promise<number> {
-	if (!snapshot.length) return 0;
-	const written: string[] = [];
-	for (const { key, read } of snapshot) {
-		if (!/^[0-9a-f]{32}$/.test(key)) continue;
-		const clean = validRead(read);
-		if (!clean) continue;
-		await backend.storeSet(storeKey(key), clean);
-		written.push(key);
-	}
-	if (written.length) {
-		const added = new Set(written);
-		await changeList((list) => [
-			...written,
-			...list.filter((key) => !added.has(key)),
-		]);
-	}
-	return written.length;
+export function saveRead(
+	key: string,
+	read: KeptRead | null,
+	generation?: number,
+) {
+	return withDocumentWrites(async () => {
+		const current = await recoverClear("reads");
+		if (generation !== undefined && current !== generation) return false;
+		return writeRead(key, read, current);
+	});
+}
+
+async function records() {
+	const generation = await recoverClear("reads");
+	const index = await readList();
+	const found = await backend.documentKeys?.("read_");
+	const keys = new Set([...index.value, ...(found ?? [])]);
+	return { generation, index, keys };
+}
+
+export const readCount = () =>
+	withDocumentWrites(async () => (await records()).keys.size);
+
+export function clearReads(): Promise<ReadSnapshot> {
+	return withDocumentWrites(async () => {
+		const { generation, index, keys } = await records();
+		const bodies = [];
+		const snapshot: ReadSnapshot = [];
+		for (const key of keys) {
+			const record = await recordOf(key);
+			if (!record.value) throw new Error("Missing saved text");
+			snapshot.push({ key, read: record.value });
+			bodies.push({ key, record });
+		}
+		await clearDocuments("reads", generation, index, bodies);
+		notify();
+		return snapshot;
+	});
+}
+
+/** A read made after Clear takes priority over Undo. */
+export function restoreReads(snapshot: ReadSnapshot): Promise<number> {
+	return withDocumentWrites(async () => {
+		const generation = await recoverClear("reads");
+		let count = 0;
+		try {
+			for (const { key, read } of snapshot) {
+				if (
+					id.test(key) &&
+					validRead(read) &&
+					(await writeRead(key, read, generation, true))
+				)
+					count++;
+			}
+			return count;
+		} finally {
+			if (count) notify();
+		}
+	});
 }

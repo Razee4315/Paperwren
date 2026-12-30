@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	type CropChoice,
 	type Share,
+	autoFor,
 	boxByHand,
 	cleanCrop,
 	clearBoxes,
@@ -110,16 +111,31 @@ describe("Auto for some pages", () => {
 			pages: { 4: C, 5: C },
 		};
 		expect(clearBoxes(choice, "odd", 5)).toEqual({
-			auto: true,
+			auto: false,
+			odd: null,
 			all: A,
 			pages: { 4: C },
 		});
 		expect(clearBoxes(choice, "page", 4)).toEqual({
-			auto: true,
+			auto: false,
 			all: A,
 			odd: B,
-			pages: { 5: C },
+			pages: { 4: null, 5: C },
 		});
 		expect(clearBoxes(choice, "all", 1)).toEqual({ auto: true });
+	});
+
+	it("keeps explicit Auto distinct from inheritance after reopening", () => {
+		const initial = setBox({ auto: false, all: A }, "odd", 1, B);
+		const page = clearBoxes(initial, "page", 1);
+		const draft = clearBoxes(page, "even", 2);
+		const reopened = cleanCrop(JSON.parse(JSON.stringify(draft))) as CropChoice;
+		expect(boxByHand(reopened, 1)).toBeUndefined();
+		expect(autoFor(reopened, 1)).toBe(true);
+		expect(autoFor(reopened, 4)).toBe(true);
+		expect(boxByHand(reopened, 3)).toEqual(B);
+		expect(boxByHand(initial, 1)).toEqual(B);
+		const only = clearBoxes({ auto: false }, "page", 2);
+		expect(autoFor(only, 3)).toBe(false);
 	});
 });

@@ -69,8 +69,6 @@ export const ar: Table = {
 	"Removed “{name}”. Its files are untouched.":
 		"تمت إزالة “{name}”. لم تُمس ملفاته.",
 	"Open any document": "افتح أي مستند",
-	"Fast, private and offline. Everything you open shows up here.":
-		"سريع وخاص ويعمل دون اتصال. كل ما تفتحه يظهر هنا.",
 	"No ads · no accounts · no tracking": "بلا إعلانات · بلا حسابات · بلا تتبّع",
 	"Browse a folder": "تصفّح مجلدًا",
 	"Clear search": "مسح البحث",
@@ -90,8 +88,6 @@ export const ar: Table = {
 	"The file itself is not deleted": "الملف نفسه لا يُحذف",
 	"Remove from recents": "إزالة من الأخيرة",
 	"Looking through {name}": "جارٍ البحث في {name}",
-	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
-		"لم يعد Paperwren قادرًا على الوصول إلى “{name}”. ربما نُقل أو سُحب إذن الوصول إليه.",
 	"Try again": "إعادة المحاولة",
 	"Remove folder": "إزالة المجلد",
 	"Search {name}": "البحث في {name}",
@@ -101,7 +97,6 @@ export const ar: Table = {
 	"No files of this type here.": "لا توجد ملفات من هذا النوع هنا.",
 	"Showing the first {n} documents.": "تُعرض أول {n} مستند.",
 	"Meet Paperwren": "تعرّف على Paperwren",
-	"Opens everything": "يفتح كل شيء",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF و Word و Excel و PowerPoint و OpenDocument وكتب EPUB والقصص المصوّرة والصور والنصوص. حتى ملفات .doc و .ppt القديمة.",
 	"Pick a look": "اختر مظهرًا",
@@ -236,7 +231,6 @@ export const ar: Table = {
 		"المجموع {sum} · المتوسط {average} · العدد {count}",
 	"Copy value": "نسخ القيمة",
 	"Copy cells": "نسخ الخلايا",
-	"{rows} rows · {cols} columns": "{rows} صف · {cols} عمود",
 	"Opening spreadsheet": "جارٍ فتح جدول البيانات",
 	"Can't show this spreadsheet": "تعذّر عرض جدول البيانات هذا",
 	"Slide {n} of {total}": "الشريحة {n} من {total}",
@@ -265,8 +259,6 @@ export const ar: Table = {
 		"المستندات والكتب والصور والملفات النصية",
 	"Open a document": "فتح مستند",
 	"Choose a folder to browse": "اختر مجلدًا لتصفحه",
-	"No internet, no accounts, no ads. Your files never leave your device.":
-		"لا إنترنت ولا حسابات ولا إعلانات. ملفاتك لا تغادر جهازك أبدًا.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
 		"لكل سمة لونها الهادئ. «تلقائي» يتبع جهازك: فاتح نهارًا وداكن ليلًا.",
 	"Same as the device": "مثل الجهاز",
@@ -313,8 +305,6 @@ export const ar: Table = {
 	Copy: "نسخ",
 	"Select all": "تحديد الكل",
 	"Find this text": "البحث عن هذا النص",
-	"Drop a file anywhere on this window, or press Ctrl+O.":
-		"أفلت ملفًا في أي مكان من هذه النافذة، أو اضغط Ctrl+O.",
 	Keyboard: "لوحة المفاتيح",
 	"Open a file": "فتح ملف",
 	"Close the document": "إغلاق المستند",
@@ -503,8 +493,6 @@ export const ar: Table = {
 	"Keep it on this device for next time":
 		"احتفظ به على هذا الجهاز للمرة القادمة",
 	"Leave without saving?": "المغادرة دون حفظ؟",
-	"Make the form's answers part of the page, so they can't be changed":
-		"اجعل إجابات النموذج جزءًا من الصفحة كي لا يمكن تغييرها",
 	"New initials": "أحرف أولى جديدة",
 	"New signature": "توقيع جديد",
 	"Pick a picture": "اختر صورة",
@@ -717,8 +705,6 @@ export const ar: Table = {
 	"The next and the previous tab": "علامة التبويب التالية والسابقة",
 	Updates: "التحديثات",
 	"Check for updates automatically?": "التحقق من التحديثات تلقائيًا؟",
-	"When it starts, Paperwren can ask GitHub whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.":
-		"عند بدء التشغيل، يمكن لـ Paperwren أن يسأل GitHub عن صدور إصدار جديد. لا يُرسل أي شيء عنك أو عن ملفاتك. يمكنك تغيير ذلك من الإعدادات.",
 	"No thanks": "لا، شكرًا",
 	"Check automatically": "تحقق تلقائيًا",
 	"Paperwren {version} is available": "Paperwren {version} متاح",
@@ -890,13 +876,8 @@ export const ar: Table = {
 		"اكتب بلوحة المفاتيح أو بخط اليد. تبقى الملاحظات على هذا الجهاز وتُحفظ تلقائيًا.",
 	"No notes match your search": "لا توجد ملاحظات تطابق بحثك",
 	"New note": "ملاحظة جديدة",
-	"Notes go with the app if it is removed. Keep this file somewhere safe.":
-		"تُحذف الملاحظات مع التطبيق إذا أُزيل. احتفظ بهذا الملف في مكان آمن.",
-	"Back up all notes": "نسخ كل الملاحظات احتياطيًا",
 	"Bring back from a backup": "استعادة من نسخة احتياطية",
 	"Choose a file": "اختر ملفًا",
-	"The notes in the file are added to these. Where a note is in both, the one changed last is kept.":
-		"تُضاف الملاحظات الموجودة في الملف إلى هذه الملاحظات. وإذا وُجدت ملاحظة في الاثنين، يُحتفظ بالنسخة الأحدث تعديلًا.",
 	"Couldn't save this note": "تعذّر حفظ هذه الملاحظة",
 	"Add a drawing": "أضف رسمًا",
 	"Write by hand": "اكتب بخط اليد",
@@ -914,8 +895,6 @@ export const ar: Table = {
 	},
 	"Compress PDF": "ضغط ملف PDF",
 	"A smaller copy, easier to send": "نسخة أصغر، أسهل في الإرسال",
-	"Choose a PDF and how small to make it. Its pictures are stored again at a lower quality.":
-		"اختر ملف PDF وحدّد مدى تصغيره. تُحفظ صوره من جديد بجودة أقل.",
 	"How small": "مدى التصغير",
 	"Best quality": "أفضل جودة",
 	Balanced: "متوازن",
@@ -1059,8 +1038,6 @@ export const ar: Table = {
 	"Open the last document at start": "فتح آخر مستند عند البدء",
 	"Go back to what you were reading when the app opens":
 		"العودة إلى ما كنت تقرؤه عند فتح التطبيق",
-	"Files are read on this device. The recent list, your highlights and notes, your settings and copies of files you open live in private app storage and can be deleted above. Passwords are used once and never saved.":
-		"تُقرأ الملفات على هذا الجهاز. قائمة الملفات الأخيرة وتمييزاتك وملاحظاتك وإعداداتك ونسخ الملفات التي تفتحها تبقى في تخزين التطبيق الخاص ويمكن حذفها من الأعلى. كلمات المرور تُستخدم مرة واحدة ولا تُحفظ أبدًا.",
 	"What's new": "ما الجديد",
 	"Press Esc to leave full screen": "اضغط Esc للخروج من ملء الشاشة",
 	"Undo and redo a mark": "تراجع عن علامة أو أعدها",
@@ -1329,10 +1306,6 @@ export const ar: Table = {
 	"Signing…": "جارٍ التوقيع…",
 	"Signed as {name}. There's no timestamp: the time comes from this device's clock.":
 		"التوقيع باسم {name}. لا يوجد ختم زمني: الوقت مأخوذ من ساعة هذا الجهاز.",
-	"The earlier signature stays valid: only your digital signature is added.":
-		"يبقى التوقيع السابق صالحًا: يُضاف توقيعك الرقمي فقط.",
-	"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.":
-		"في ملف PDF موقَّع مسبقًا لا يمكن إضافة سوى التوقيع الرقمي، كي يبقى التوقيع السابق صالحًا. أزِل تغييراتك الأخرى أولًا.",
 	"The copy will open without a password. To lock it again, use Add a password.":
 		"ستُفتح النسخة دون كلمة مرور. لتقفلها مرة أخرى، استخدم «إضافة كلمة مرور».",
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
@@ -1632,8 +1605,6 @@ export const ar: Table = {
 		"حُفظ {n} من الأحرف الأولى، وهو الحد الأقصى. احذف واحدًا من القائمة لحفظ غيره.",
 	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
 		"حُفظ {n} من الأختام، وهو الحد الأقصى. احذف واحدًا من القائمة لحفظ غيره.",
-	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
-		"يحتفظ Paperwren بنسخة خاصة من الملفات التي تفتحها ليتمكن من فتحها لاحقًا. حذف النسخ يوفّر مساحة ولا يمس ملفاتك. قد تحتاج إلى اختيار بعض الملفات من جديد.",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"تعذّر البحث عن تحديثات. تأكد من اتصالك بالإنترنت، ثم حاول مرة أخرى.",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1749,4 +1720,161 @@ export const ar: Table = {
 	"No comments came with this PDF. Yours are here:":
 		"لم تأتِ تعليقات مع ملف PDF هذا. ملاحظاتك هنا:",
 	Found: "موجودة",
+	"This note changed elsewhere": "تغيّرت هذه الملاحظة في مكان آخر",
+	"Your edits are still here. Save a copy to keep them, or discard them to return to Notes.":
+		"لا تزال تعديلاتك هنا. احفظ نسخة للاحتفاظ بها، أو تجاهلها للعودة إلى الملاحظات.",
+	"Your edits are still here. Save a locked copy to keep them, or discard them to return to Notes.":
+		"لا تزال تعديلاتك هنا. احفظ نسخة مقفلة للاحتفاظ بها، أو تجاهلها للعودة إلى الملاحظات.",
+	"Couldn't bring back all notes. Some may already be in Notes.":
+		"تعذّرت استعادة كل الملاحظات. قد يكون بعضها موجودًا بالفعل في الملاحظات.",
+	"Couldn't load your notes": "تعذّر تحميل ملاحظاتك",
+	"Couldn't load your marks": "تعذّر تحميل علاماتك",
+	"Back up notes and PDF marks": "نسخ الملاحظات وعلامات PDF احتياطيًا",
+	"Locked notes stay locked. PDF files are left out.":
+		"تظل الملاحظات المقفلة مقفلة. لا تشمل النسخة الاحتياطية ملفات PDF.",
+	"PDFs with marks": "ملفات PDF التي تحتوي على علامات",
+	"No notes or PDF marks to back up yet.":
+		"لا توجد ملاحظات أو علامات PDF لنسخها احتياطيًا بعد.",
+	"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.":
+		"تعذّر إعداد النسخة الاحتياطية. تأكد من حفظ ملاحظاتك وعلامات PDF، ثم أعد المحاولة.",
+	"Keep editing or save a copy as a backup file. You can restore it from Notes.":
+		"تابع التعديل أو احفظ نسخة في ملف نسخ احتياطي. يمكنك استعادتها من الملاحظات.",
+	"Keep editing or save a locked copy as a backup file. You can restore it with your Notes password.":
+		"تابع التعديل أو احفظ نسخة مقفلة في ملف نسخ احتياطي. يمكنك استعادتها بكلمة مرور الملاحظات.",
+	"The backup adds notes and PDF marks. Newer changes on this device are kept.":
+		"تُضاف الملاحظات وعلامات PDF من النسخة الاحتياطية. تُحفظ التعديلات الأحدث على هذا الجهاز.",
+	"Marks restored for {n} PDFs": {
+		zero: "لم تُستعد علامات أي ملف PDF",
+		one: "استُعيدت علامات ملف PDF واحد",
+		two: "استُعيدت علامات ملفَّي PDF",
+		few: "استُعيدت علامات {n} ملفات PDF",
+		many: "استُعيدت علامات {n} ملف PDF",
+		other: "استُعيدت علامات {n} ملف PDF",
+	},
+	"Download started": "بدأ التنزيل",
+	"Download started. Check the file before discarding your edits.":
+		"بدأ التنزيل. تحقّق من الملف قبل تجاهل تعديلاتك.",
+	"Select a smaller range to copy.": "حدّد نطاقًا أصغر للنسخ.",
+	"Total unavailable": "المجموع غير متاح",
+	"All slides are hidden": "كل الشرائح مخفية",
+	"Presenting will show every hidden slide.":
+		"ستظهر كل الشرائح المخفية عند بدء العرض.",
+	"Show hidden slides": "إظهار الشرائح المخفية",
+	"{n} of {total}+": "{n} من {total}+",
+	"Print the full text?": "هل تريد طباعة النص كاملًا؟",
+	"Only part of this file is visible. Printing will include the full file as plain text, including any Markdown.":
+		"يظهر جزء فقط من الملف. ستتم طباعة الملف كاملًا كنص عادي، بما في ذلك أي تنسيق Markdown.",
+	"Assign unmatched older bookmarks to this file":
+		"ربط الإشارات المرجعية القديمة غير المطابقة بهذا الملف",
+	"Saving was interrupted. Check the destination before trying again.":
+		"توقف الحفظ. تحقق من الوجهة قبل المحاولة مرة أخرى.",
+	"The photo was interrupted. Take it again.":
+		"توقف التقاط الصورة. التقطها مرة أخرى.",
+	"Discard this camera photo?": "هل تريد تجاهل هذه الصورة الملتقطة بالكاميرا؟",
+	"This photo has no saved copy.": "لا توجد نسخة محفوظة من هذه الصورة.",
+	"Choose this folder again to restore access.":
+		"اختر هذا المجلد مرة أخرى لاستعادة الوصول.",
+	"Some folders could not be read.": "تعذرت قراءة بعض المجلدات.",
+	"Showing the last available list.": "تُعرض آخر قائمة متاحة.",
+	"Grant access again": "منح الوصول مجددًا",
+	"Pictures in this list": "الصور في هذه القائمة",
+	"Selection was interrupted. Choose again.": "توقف الاختيار. اختر مرة أخرى.",
+	"This file exceeds the 250 MiB limit for reading a whole file. Try a smaller copy.":
+		"يتجاوز هذا الملف حد قراءة ملف كامل البالغ 250 MiB. جرّب نسخة أصغر.",
+	"This deletes text shared with Paperwren and copies kept by earlier versions. Your original files stay where they are.":
+		"سيُحذف النص الذي شاركته مع Paperwren والنُسخ التي حفظتها الإصدارات السابقة. ستبقى ملفاتك الأصلية في مكانها.",
+	"Shortcut changed": "تم تغيير الاختصار",
+	"Drop a file anywhere on this window, or press {key}.":
+		"أفلت ملفًا في أي مكان من هذه النافذة، أو اضغط {key}.",
+	"Drop a file anywhere on this window.":
+		"أفلت ملفًا في أي مكان من هذه النافذة.",
+	"Not now": "ليس الآن",
+	"Watermark text": "نص العلامة المائية",
+	"Read your documents": "اقرأ مستنداتك",
+	"Fill in a form and sign it. Scan from pictures. Highlight words and add notes.":
+		"املأ نموذجًا ووقّعه. أنشئ مسحًا ضوئيًا من الصور. ميّز الكلمات وأضف ملاحظات.",
+	"Works offline. No accounts or ads.":
+		"يعمل دون اتصال. بلا حسابات أو إعلانات.",
+	"Your recent files will appear here.": "ستظهر ملفاتك الأخيرة هنا.",
+	"Recent file history is off.": "سجل الملفات الأخيرة متوقف.",
+	"Choose a PDF, then choose a size or keep the original pictures.":
+		"اختر ملف PDF، ثم حدّد الحجم أو احتفظ بالصور الأصلية.",
+	"This option may reduce picture quality.": "قد يقلّل هذا الخيار جودة الصور.",
+	"{n} rows": {
+		zero: "لا صفوف",
+		one: "صف واحد",
+		two: "صفّان",
+		few: "{n} صفوف",
+		many: "{n} صفًا",
+		other: "{n} صف",
+	},
+	"{n} columns": {
+		zero: "لا أعمدة",
+		one: "عمود واحد",
+		two: "عمودان",
+		few: "{n} أعمدة",
+		many: "{n} عمودًا",
+		other: "{n} عمود",
+	},
+	"Your files are read on this device. Clear recent files and PDF marks in Settings. Delete notes in Notes. Back up what you need before uninstalling. On a computer, app data may remain.":
+		"تُقرأ ملفاتك على هذا الجهاز. امسح قائمة الملفات الأخيرة وعلامات PDF من الإعدادات واحذف الملاحظات من قسم الملاحظات. انسخ ما تحتاج إليه احتياطيًا قبل إزالة التطبيق. قد تبقى بيانات التطبيق على الكمبيوتر.",
+	"Paperwren can check GitHub for updates at startup. GitHub sees your IP address. No document details are sent. You can change this in Settings.":
+		"يمكن لـ Paperwren البحث عن تحديثات على GitHub عند بدء التشغيل. يرى GitHub عنوان IP الخاص بك. لا تُرسل أي تفاصيل عن مستنداتك. يمكنك تغيير هذا في الإعدادات.",
+	"Turn on recent files to reopen the last document.":
+		"فعّل الملفات الحديثة لإعادة فتح آخر مستند.",
+	"Recognized text deleted": "تم حذف النص المتعرّف عليه",
+	"Delete recognized text from scans":
+		"حذف النص المتعرّف عليه من المستندات الممسوحة ضوئيًا",
+	"Some recent files may still be missing.":
+		"قد تظل بعض الملفات الحديثة مفقودة.",
+	"Copy saved. Your latest changes still need saving.":
+		"حُفظت النسخة. ما زالت تغييراتك الأخيرة بحاجة إلى الحفظ.",
+	"Couldn’t flatten the form. Try again or keep the fields editable.":
+		"تعذّر دمج النموذج في الصفحة. أعِد المحاولة أو أبقِ الحقول قابلة للتعديل.",
+	"Flatten the form by removing interactive fields and drawing answers on the page":
+		"دمج النموذج في الصفحة بإزالة الحقول التفاعلية ورسم الإجابات على الصفحة",
+	"Some form fields couldn’t be read. Check every page before saving.":
+		"تعذّرت قراءة بعض حقول النموذج. راجع كل صفحة قبل الحفظ.",
+	"Only a digital signature can be appended. Remove your other changes first.":
+		"لا يمكن إلحاق سوى توقيع رقمي. أزِل تغييراتك الأخرى أولًا.",
+	"Your signature will be appended. Earlier signatures may be invalid or untrusted.":
+		"سيُلحق توقيعك بالمستند. قد تكون التوقيعات السابقة غير صالحة أو غير موثوقة.",
+	"Check signatures": "التحقق من التوقيعات",
+	"Text won’t fit on this page. Shorten it before saving.":
+		"لا تتسع هذه الصفحة للنص. اختصره قبل الحفظ.",
+	"Include attachments in each PDF · {n}": "تضمين المرفقات في كل ملف PDF‏ · {n}",
+	"Document details such as title and author can stay in the copy.":
+		"قد تبقى تفاصيل المستند مثل العنوان والمؤلف في النسخة.",
+	"Camera details are removed. JPEG colour profiles stay.":
+		"تُزال تفاصيل الكاميرا وتبقى ملفات تعريف الألوان لصور JPEG.",
+	"Files not added · {n}": "الملفات التي لم تُضف · {n}",
+	"Original PDF": "ملف PDF الأصلي",
+	"Without marks": "بدون علامات",
+	"With marks": "مع العلامات",
+	"This file already has 500 bookmarks":
+		"يحتوي هذا الملف بالفعل على 500 إشارة مرجعية",
+	"Bookmarks changed elsewhere": "تغيّرت الإشارات المرجعية في مكان آخر",
+	"Tab {n} of {total}": "علامة التبويب {n} من {total}",
+	"Tab menu": "قائمة علامة التبويب",
+	"Move tab left": "نقل علامة التبويب إلى اليسار",
+	"Move tab right": "نقل علامة التبويب إلى اليمين",
+	"Couldn't finish cleaning up recent files.":
+		"تعذّر إكمال تنظيف الملفات الحديثة.",
+	"Restarting Paperwren": "جارٍ إعادة تشغيل Paperwren",
+	"The update is installed. Paperwren couldn't restart.":
+		"تم تثبيت التحديث. تعذّرت إعادة تشغيل Paperwren.",
+	"Close stored copies and other windows before deleting copies.":
+		"أغلق النسخ المخزّنة والنوافذ الأخرى قبل حذف النسخ.",
+	"One PDF per page": "ملف PDF لكل صفحة",
+	"Attachments per PDF": "المرفقات في كل ملف PDF",
+	"Form fields kept": "تبقى حقول النموذج",
+	"Form flattened": "تُدمج إجابات النموذج في الصفحة",
+	"Page marks": "علامات الصفحات",
+	"Your local highlights and notes won’t be added to this copy.":
+		"لن تُضاف التظليلات والملاحظات المحفوظة على جهازك إلى هذه النسخة.",
+	"Form answers on the included pages can stay in the copy.":
+		"قد تبقى إجابات النموذج في الصفحات المضمّنة في النسخة.",
+	"Attachments can stay in the copy.": "قد تبقى المرفقات في النسخة.",
+	"Other PDF readers may let people edit these marks.":
+		"قد تتيح تطبيقات PDF الأخرى تعديل هذه العلامات.",
 };

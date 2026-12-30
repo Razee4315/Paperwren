@@ -10,6 +10,7 @@
  * is the exception: with nothing over it, Back goes back to that app.
  */
 
+import { sameReopen } from "./recents";
 import type { OpenRequest } from "./types";
 
 export type Screen =
@@ -32,7 +33,7 @@ export const initialNav: NavState = {
 
 export type NavAction =
 	| { type: "push"; screen: Screen }
-	| { type: "pop" }
+	| { type: "pop"; expected?: Screen }
 	| { type: "replace"; screen: Screen }
 	/** Show these screens over Home, and nothing else (a desktop's tab
 	 * changing: the one document on show, or none). */
@@ -49,6 +50,11 @@ export function navReducer(state: NavState, action: NavAction): NavState {
 				? state
 				: { ...state, screens: [...state.screens, action.screen] };
 		case "pop":
+			if (
+				action.expected &&
+				state.screens[state.screens.length - 1] !== action.expected
+			)
+				return state;
 			return state.screens.length > 1
 				? { ...state, screens: state.screens.slice(0, -1) }
 				: state;
@@ -86,9 +92,14 @@ export function navReducer(state: NavState, action: NavAction): NavState {
 function sameScreen(a: Screen, b: Screen): boolean {
 	if (a.kind !== b.kind) return false;
 	if (a.kind === "viewer" && b.kind === "viewer")
-		return a.request.id === b.request.id;
+		return sameReopen(a.request.reopen, b.request.reopen);
 	if (a.kind === "tools" && b.kind === "tools")
-		return a.tool === b.tool && a.file?.id === b.file?.id;
+		return (
+			a.tool === b.tool &&
+			(a.file && b.file
+				? sameReopen(a.file.reopen, b.file.reopen)
+				: a.file === b.file)
+		);
 	return true;
 }
 

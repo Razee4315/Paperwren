@@ -3,6 +3,17 @@ import { PDFDocument } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
 import { boot, longPdf, openFixture, openPageView } from "./helpers";
 
+/** These cases reopen the first Recent. Wait for the saved position
+ * after closing, including the last change made just before Back. */
+function firstPosition(page: Page) {
+	return page.evaluate(() => {
+		const [row] = JSON.parse(
+			localStorage.getItem("paperwren.recents_v2") ?? "[]",
+		);
+		return row?.position;
+	});
+}
+
 /** The colour at the middle of the first copied picture of a PDF page. */
 const pictureMiddle = (page: Page) =>
 	page
@@ -101,12 +112,13 @@ test.describe("on a desktop", () => {
 					const [a, b] = pages.map((el) =>
 						Math.round(el.getBoundingClientRect().top),
 					);
-					return a === b;
+					return pages.length >= 2 && a === b;
 				});
 		await expect.poll(paired).toBe(true);
-		// Let the position be saved, then start again.
-		await page.waitForTimeout(800);
 		await page.getByTestId("viewer-back").click();
+		await expect
+			.poll(() => firstPosition(page))
+			.toMatchObject({ kind: "pdf", spread: true });
 		await page.reload();
 		await page
 			.getByTestId("recent")
@@ -616,8 +628,10 @@ test("crop margins fills the screen with text, cuts nothing and is remembered", 
 		expect(Math.abs(p.width - pages[0].width)).toBeLessThan(2);
 		expect(p.cut).toBe(false);
 	}
-	await page.waitForTimeout(600);
 	await page.getByTestId("viewer-back").click();
+	await expect
+		.poll(() => firstPosition(page))
+		.toMatchObject({ kind: "pdf", crop: { auto: true } });
 	await page.getByTestId("recent").first().getByRole("button").first().click();
 	await expect(counter).toHaveText("1 / 4", { timeout: 20_000 });
 	await expect.poll(lineHeight).toBeGreaterThan(before * 1.5);
@@ -702,8 +716,10 @@ test("crop by hand: a box for odd pages, another for even pages, remembered", as
 	await expect(page.getByTestId("crop-pages")).toHaveCount(0);
 
 	// Closed and opened again, the pages keep their boxes.
-	await page.waitForTimeout(800);
 	await page.getByTestId("viewer-back").click();
+	await expect
+		.poll(() => firstPosition(page))
+		.toMatchObject({ kind: "pdf", crop: expect.any(Object) });
 	await page.getByTestId("recent").first().getByRole("button").first().click();
 	await expect(page.getByTestId("pdf-page")).toHaveText(/\/ 4/, {
 		timeout: 20_000,
@@ -747,8 +763,10 @@ test.describe("pages turned sideways", () => {
 		await page.keyboard.press("ArrowLeft");
 		await expect(count).toHaveText(/^2 of /);
 		// The place is kept: back to the shelf and in again.
-		await page.waitForTimeout(700);
 		await page.getByTestId("viewer-back").click();
+		await expect
+			.poll(() => firstPosition(page))
+			.toMatchObject({ kind: "scroll" });
 		await page.getByText("book.epub").first().click();
 		await expect(page.getByTestId("paged-count")).toHaveText(/^2 of /, {
 			timeout: 20_000,
@@ -866,14 +884,38 @@ test.describe("bookmarks", () => {
 test.describe("bookmarks on a desktop", () => {
 	test.use({ viewport: { width: 1280, height: 800 } });
 
+	test("closing before the slide position timer keeps the latest slide", async ({
+		page,
+	}) => {
+		await boot(page, { settings_v2: { rememberPosition: true } }, "?desktop");
+		await openFixture(page, "sample.pptx");
+		const field = page.getByTestId("slide-page-field");
+		await expect(field).toBeVisible();
+		await page.keyboard.press("ArrowRight");
+		await expect(field).toHaveValue("2");
+		await page.keyboard.press("Control+w");
+		await expect(field).toHaveCount(0);
+		await page
+			.getByTestId("recent")
+			.first()
+			.getByRole("button")
+			.first()
+			.click();
+		await expect(field).toHaveValue("2");
+	});
+
 	test("Ctrl+D adds one, and the side panel lists them", async ({ page }) => {
 		await boot(page, {}, "?desktop");
 		await openFixture(page, "sample.pptx");
-		await expect(page.getByTestId("slide-page-field")).toBeVisible({
-			timeout: 20_000,
-		});
+		const field = page.getByTestId("slide-page-field");
+		await expect(field).toBeVisible({ timeout: 20_000 });
+		await expect(field).toHaveValue("1");
 		await page.keyboard.press("ArrowRight");
-		await expect(page.getByTestId("slide-page-field")).toHaveValue("2");
+		await expect(field).toHaveValue("2");
+		await page.keyboard.press("PageDown");
+		await expect(field).toHaveValue("3");
+		await page.keyboard.press("ArrowLeft");
+		await expect(field).toHaveValue("2");
 		await page.keyboard.press("Control+d");
 		await page.getByTestId("side-toggle").click();
 		await page.getByTestId("side-tab-bookmarks").click();
@@ -882,7 +924,7 @@ test.describe("bookmarks on a desktop", () => {
 		await page.getByTestId("slides-scroll").click();
 		await page.keyboard.press("Home");
 		await page.getByTestId("bookmark").getByRole("button").first().click();
-		await expect(page.getByTestId("slide-page-field")).toHaveValue("2");
+		await expect(field).toHaveValue("2");
 	});
 });
 
@@ -921,15 +963,15 @@ test.describe("books", () => {
 		await expect
 			.poll(() =>
 				page
-					.locator("#pw-c2")
+					.locator('[id$="pw-c2"]')
 					.evaluate((el) => Math.round(el.getBoundingClientRect().top)),
 			)
 			.toBeLessThan(160);
 
 		// A note's link leads to the note.
-		await page.locator("#pw-c1").scrollIntoViewIfNeeded();
-		await page.locator('a[href="#pw-c4-n1"]').click();
-		await expect(page.locator("#pw-c4-n1")).toBeInViewport();
+		await page.locator('[id$="pw-c1"]').scrollIntoViewIfNeeded();
+		await page.locator('a[href$="pw-c4-n1"]').click();
+		await expect(page.locator('[id$="pw-c4-n1"]')).toBeInViewport();
 
 		await page.getByTestId("epub-find").click();
 		await page.getByTestId("find-input").fill("hedge");
@@ -1003,6 +1045,38 @@ function fakeSpeech() {
 }
 
 test.describe("read aloud", () => {
+	test("the reading aids reflow and both show a check in More", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 375, height: 640 });
+		await page.addInitScript(fakeSpeech);
+		await boot(page);
+		await openFixture(page, "features/book.epub");
+		await expect(page.getByTestId("epub-scroll")).toContainText("Spring", {
+			timeout: 20_000,
+		});
+		const more = page.getByTestId("file-more");
+		await more.click();
+		await page.getByTestId("read-aloud-start").click();
+		await page.getByTestId("read-aloud-pause").click();
+		await more.click();
+		await page.getByTestId("auto-scroll-start").click();
+		await page.getByTestId("auto-scroll-pause").click();
+		const a = await page.getByTestId("read-aloud").boundingBox();
+		const b = await page.getByTestId("auto-scroll").boundingBox();
+		if (!a || !b) throw new Error("missing reading controls");
+		expect(b.y + b.height).toBeLessThanOrEqual(a.y);
+		await more.click();
+		for (const id of ["read-aloud-start", "auto-scroll-start"]) {
+			const tile = page.getByTestId(id);
+			await expect(tile).toHaveAttribute("aria-pressed", "true");
+			await expect(tile.locator("svg.lucide-check")).toBeVisible();
+		}
+		await page.keyboard.press("Escape");
+		await page.getByTestId("read-aloud-stop").click();
+		await page.getByTestId("auto-scroll-stop").click();
+	});
+
 	test("reads a book from the place on show, sentence by sentence", async ({
 		page,
 	}) => {
@@ -1012,7 +1086,7 @@ test.describe("read aloud", () => {
 		await expect(page.getByTestId("epub-scroll")).toContainText("Spring", {
 			timeout: 20_000,
 		});
-		await page.locator("#pw-c1").scrollIntoViewIfNeeded();
+		await page.locator('[id$="pw-c1"]').scrollIntoViewIfNeeded();
 		await page.getByTestId("file-more").click();
 		await page.getByTestId("read-aloud-start").click();
 		await expect(page.getByTestId("read-aloud")).toBeVisible();
@@ -1128,7 +1202,32 @@ test.describe("reading on a phone", () => {
 			.locator("header")
 			.evaluate((h) => h.hasAttribute("inert"));
 
-	test("the volume keys and the sides of the screen turn pages", async ({
+	test("a contact list keeps native volume and visible bars", async ({
+		page,
+	}) => {
+		await page.addInitScript(() => {
+			const target = window as unknown as {
+				__paperwrenAndroidExtras: Record<string, unknown>;
+				__volumeOn?: boolean;
+			};
+			target.__paperwrenAndroidExtras = {
+				volumeKeys: (on: boolean) => {
+					target.__volumeOn = on;
+				},
+			};
+		});
+		await boot(page, { settings_v2: { volumeKeys: true } }, "?touch");
+		await openFixture(page, "contacts-40.vcf");
+		await expect(page.getByTestId("contacts-scroll")).toBeVisible();
+		expect(
+			await page.evaluate(
+				() => !!(window as unknown as { __volumeOn?: boolean }).__volumeOn,
+			),
+		).toBe(false);
+		expect(await barsHidden(page)).toBe(false);
+	});
+
+	test("side taps scroll a book and volume keys turn its sideways pages", async ({
 		page,
 	}) => {
 		await page.addInitScript(() => {
@@ -1136,6 +1235,7 @@ test.describe("reading on a phone", () => {
 				__paperwrenAndroidExtras: Record<string, unknown>;
 				__volumeOn: boolean;
 			};
+			w.__volumeOn = false;
 			w.__paperwrenAndroidExtras = {
 				volumeKeys: (on: boolean) => {
 					w.__volumeOn = on;
@@ -1147,40 +1247,43 @@ test.describe("reading on a phone", () => {
 		await expect(page.getByTestId("epub-scroll")).toContainText("Spring", {
 			timeout: 20_000,
 		});
-		expect(
-			await page.evaluate(
+		const volumeOn = () =>
+			page.evaluate(
 				() => (window as unknown as { __volumeOn: boolean }).__volumeOn,
-			),
-		).toBe(true);
-		await page.evaluate(() =>
-			(
-				window as unknown as { __paperwrenVolumeKey: (d: number) => void }
-			).__paperwrenVolumeKey(1),
-		);
-		await expect
-			.poll(() => scrollTop(page, "epub-scroll"))
-			.toBeGreaterThan(300);
-		const after = await scrollTop(page, "epub-scroll");
+			);
+		// A scrolling book leaves volume alone. Side taps still scroll a screen.
+		expect(await volumeOn()).toBe(false);
 		await tap(page, "epub-scroll", 0.9);
 		await expect
 			.poll(() => scrollTop(page, "epub-scroll"))
-			.toBeGreaterThan(after + 300);
+			.toBeGreaterThan(300);
 		await tap(page, "epub-scroll", 0.1);
-		await expect
-			.poll(() => scrollTop(page, "epub-scroll"))
-			.toBeLessThan(after + 50);
+		await expect.poll(() => scrollTop(page, "epub-scroll")).toBeLessThan(50);
 		// The middle still shows and hides the bars.
 		await tap(page, "epub-scroll", 0.5);
 		await expect.poll(() => barsHidden(page)).toBe(true);
 		await tap(page, "epub-scroll", 0.5);
 		await expect.poll(() => barsHidden(page)).toBe(false);
+		// With actual pages, each volume press turns exactly one.
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("pages-sideways").click();
+		const count = page.getByTestId("paged-count");
+		await expect(count).toHaveText(/^1 of /);
+		await expect.poll(volumeOn).toBe(true);
+		const turn = (dir: 1 | -1) =>
+			page.evaluate((d) => {
+				const w = window as unknown as {
+					__paperwrenVolumeKey: (direction: number) => void;
+				};
+				w.__paperwrenVolumeKey(d);
+			}, dir);
+		await turn(1);
+		await expect(count).toHaveText(/^2 of /);
+		await turn(-1);
+		await expect(count).toHaveText(/^1 of /);
 		// Leaving the document gives the keys back to the volume.
 		await page.getByTestId("viewer-back").click();
-		expect(
-			await page.evaluate(
-				() => (window as unknown as { __volumeOn: boolean }).__volumeOn,
-			),
-		).toBe(false);
+		await expect.poll(volumeOn).toBe(false);
 	});
 
 	test("the bars go while reading on, and one tap brings them back", async ({
@@ -1450,6 +1553,24 @@ test.describe("reading on a phone", () => {
 			await page.getByTestId("file-fullscreen").click();
 		};
 
+		test("the keyboard can see and activate the show bars button", async ({
+			page,
+		}) => {
+			await boot(page);
+			await openFixture(page, "features/book.epub");
+			await expect(page.getByTestId("epub-scroll")).toContainText("Spring", {
+				timeout: 20_000,
+			});
+			await enter(page);
+			const reveal = page.getByTestId("show-bars");
+			await reveal.focus();
+			await expect(reveal).toBeFocused();
+			await expect(reveal).toHaveCSS("clip", "auto");
+			await expect(reveal).toHaveCSS("width", "44px");
+			await page.keyboard.press("Enter");
+			await expect.poll(() => barsHidden(page)).toBe(false);
+		});
+
 		test("hides every bar, a tap shows the app's, and Back leaves it first", async ({
 			page,
 		}) => {
@@ -1557,7 +1678,9 @@ test.describe("reading on a phone", () => {
 			await expect(page.getByTestId("pdf-page")).toHaveText("1 / 3", {
 				timeout: 20_000,
 			});
-			await page.waitForTimeout(400);
+			await expect(
+				page.locator('.page[data-page-number="1"] canvas').first(),
+			).toBeInViewport();
 			expect(await barsHidden(page)).toBe(false);
 			await expect(page.getByTestId("viewer")).not.toHaveAttribute(
 				"data-immersed",
@@ -1830,8 +1953,7 @@ test.describe("a phone held sideways", () => {
 		await page.setViewportSize({ width: 844, height: 390 });
 		await page.waitForTimeout(500);
 		await expect(counter).toHaveText("5 / 12");
-		await page.getByTestId("pdf-zoom-in").click();
-		await page.waitForTimeout(200);
+		await zoomAndWait(page, 5, 1);
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.waitForTimeout(40);
 		await page.setViewportSize({ width: 376, height: 812 });
@@ -1848,7 +1970,24 @@ test.describe("a phone held sideways", () => {
 			await page.getByTestId("file-more").click();
 			await page.getByTestId("pdf-page-view").click();
 			await page.getByTestId(viewId).click();
-			await page.waitForTimeout(200);
+			const scroller = page.getByTestId("pdf-scroll");
+			if (viewId === "page-view-down")
+				await expect(scroller).not.toHaveAttribute("data-flow");
+			else
+				await expect(scroller).toHaveAttribute(
+					"data-flow",
+					viewId.slice("page-view-".length),
+				);
+			// The reader corrects the page on the frame after changing flow.
+			await page.evaluate(
+				() =>
+					new Promise<void>((resolve) =>
+						requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+					),
+			);
+			await expect(
+				scroller.locator('.page[data-page-number="5"]'),
+			).toBeInViewport();
 			await expect(counter).toHaveText("5 / 12");
 		}
 	});
@@ -1944,7 +2083,6 @@ test.describe("pictures and code", () => {
 		await page.getByTestId("picture-jump-input").fill("3");
 		await page.getByTestId("picture-jump-go").click();
 		await expect(counter).toHaveText("3 / 3");
-		await page.waitForTimeout(500);
 		await page.getByTestId("viewer-back").click();
 		await expect(page.getByTestId("recent").first()).toContainText("Page 3");
 		await page
@@ -2101,7 +2239,7 @@ test.describe("tabs on a desktop", () => {
 		await expect(page.getByTestId("tab-strip")).toHaveCount(0);
 	});
 
-	test("files dropped together open a tab each", async ({ page }) => {
+	test("files opened one by one keep their own tab", async ({ page }) => {
 		await boot(page, {}, "?desktop");
 		await openFixture(page, "sample.pdf");
 		await expect(page.getByTestId("pdf-page-field")).toHaveValue("1", {
@@ -2115,6 +2253,46 @@ test.describe("tabs on a desktop", () => {
 			"sample.pdf",
 			"sample.txt",
 		]);
+	});
+
+	test("mixed drops keep order and tabs move by key and drag", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await boot(page, {}, "?desktop");
+		await page.evaluate(() => {
+			const data = new DataTransfer();
+			data.items.add(new File(["First file"], "first.txt"));
+			data.items.add(new File(["# Second file"], "second.md"));
+			data.items.add(new File(["Last file"], "last.txt"));
+			for (const type of ["dragenter", "dragover", "drop"]) {
+				document.body.dispatchEvent(
+					new DragEvent(type, {
+						dataTransfer: data,
+						bubbles: true,
+						cancelable: true,
+					}),
+				);
+			}
+		});
+		const tabs = page.getByTestId("tab");
+		await expect(tabs).toHaveText(["first.txt", "second.md", "last.txt"]);
+		const shown = page.getByTestId("text-scroll").filter({ visible: true });
+		await expect(shown).toContainText("Last file");
+		await page.keyboard.press("Control+Shift+PageUp");
+		await expect(tabs).toHaveText(["first.txt", "last.txt", "second.md"]);
+		const first = await tabs.first().boundingBox();
+		const last = await tabs.last().boundingBox();
+		if (!first || !last) throw new Error("Missing tab");
+		const middle = first.y + first.height / 2;
+		await page.mouse.move(first.x + first.width / 2, middle);
+		await page.mouse.down();
+		await page.mouse.move(last.x + last.width * 0.8, middle, {
+			steps: 20,
+		});
+		await page.mouse.up();
+		await expect(tabs).toHaveText(["last.txt", "second.md", "first.txt"]);
+		await expect(shown).toContainText("First file");
 	});
 	test("a tab shown again is just as it was left: nothing drawn again, no entrance (#84)", async ({
 		page,
@@ -2185,6 +2363,28 @@ test.describe("tabs on a desktop", () => {
 		await expect.poll(pageWidth).toBeLessThan(wide);
 		expect(await pageWidth()).toBeLessThanOrEqual(960);
 	});
+	test("the active tab moves with taps and respects either end", async ({
+		page,
+	}) => {
+		await boot(page, {}, "?desktop&frame");
+		await openFixture(page, "sample.pdf");
+		await expect(page.getByTestId("pdf-page-field")).toHaveValue("1", {
+			timeout: 20_000,
+		});
+		await openMore(page, "sample.txt");
+		const tabs = page.getByTestId("tab");
+		await expect(tabs).toHaveText(["sample.pdf", "sample.txt"]);
+		await page.getByTestId("tab-actions").click();
+		await expect(page.getByTestId("tab-move-right")).toBeDisabled();
+		await page.getByTestId("tab-move-left").click();
+		await expect(tabs).toHaveText(["sample.txt", "sample.pdf"]);
+		await expect(page.getByTestId("toast")).toContainText("Tab 1 of 2");
+		await tabs.first().getByRole("tab").press("Shift+F10");
+		await expect(page.getByTestId("tab-move-left")).toBeDisabled();
+		await page.getByTestId("tab-move-right").click();
+		await expect(tabs).toHaveText(["sample.pdf", "sample.txt"]);
+	});
+
 	test("tabs drag into another order, move with keys, and have a menu (#79)", async ({
 		page,
 	}) => {
@@ -2211,6 +2411,15 @@ test.describe("tabs on a desktop", () => {
 			"",
 		);
 		await page.mouse.move(second.x + second.width - 10, y, { steps: 8 });
+		// A second pointer lifted over the row does not finish the drag.
+		await tabs.nth(1).dispatchEvent("pointerup", {
+			pointerType: "touch",
+			pointerId: 51,
+		});
+		await expect(page.getByTestId("tab-strip")).toHaveAttribute(
+			"data-dragging",
+			"",
+		);
 		await page.mouse.up();
 		await expect(tabs).toHaveText(["sample.docx", "sample.pdf", "sample.txt"]);
 		await expect(page.getByTestId("tab-strip")).not.toHaveAttribute(
@@ -2480,8 +2689,10 @@ test.describe("reading font", () => {
 	}) => {
 		await boot(page, { settings_v2: { readingFont: "sans" } });
 		await openFixture(page, "features/book.epub");
-		await expect(page.locator("#pw-c1")).toBeVisible({ timeout: 20_000 });
-		expect(await face(page, "#pw-c1 p")).toContain("Manrope");
+		await expect(page.locator('[id$="pw-c1"]')).toBeVisible({
+			timeout: 20_000,
+		});
+		expect(await face(page, '[id$="pw-c1"] p')).toContain("Manrope");
 		await page.getByTestId("viewer-back").click();
 
 		await page.getByTestId("open-settings").click();
@@ -2579,6 +2790,17 @@ test("save a cropped copy matches the screen and leaves the opened file unchange
 		.toBeCloseTo(box.width / box.height, 2);
 });
 
+// The old canvas may already intersect the viewport before the zoom.
+async function zoomAndWait(page: Page, number: number, steps: number) {
+	const sheet = page.locator(`.page[data-page-number="${number}"]`);
+	const width = () => sheet.evaluate((el) => el.getBoundingClientRect().width);
+	await expect(sheet).toBeInViewport();
+	const before = await width();
+	for (let i = 0; i < steps; i++) await page.getByTestId("pdf-zoom-in").click();
+	await expect.poll(width).toBeGreaterThan(before);
+	await expect(sheet.locator("canvas").first()).toBeInViewport();
+}
+
 test.describe("with reduced motion", () => {
 	test.use({ contextOptions: { reducedMotion: "reduce" } });
 
@@ -2595,8 +2817,7 @@ test.describe("with reduced motion", () => {
 		await page.keyboard.type("7");
 		await page.keyboard.press("Enter");
 		await expect(counter).toHaveText("7 / 12");
-		for (let i = 0; i < 4; i++) await page.getByTestId("pdf-zoom-in").click();
-		await page.waitForTimeout(300);
+		await zoomAndWait(page, 7, 4);
 		await expect(counter).toHaveText("7 / 12");
 	});
 });

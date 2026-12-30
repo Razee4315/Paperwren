@@ -13,8 +13,10 @@
 //!   document a script (`notes.txt` to `notes.bat`): the system would
 //!   run it when it is opened.
 
+use std::collections::HashMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::error::{AppError, AppResult, ErrorKind};
 use crate::open;
@@ -203,6 +205,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
+#[cfg(not(unix))]
 fn same_canonical_file(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(x), Ok(y)) => x == y,
@@ -216,7 +219,185 @@ fn same_canonical_file(a: &Path, b: &Path) -> bool {
 /// either slash, a link). A place where no file is yet is never one.
 #[cfg_attr(mobile, allow(dead_code))]
 pub fn is_open(path: &Path, open: &[String]) -> bool {
-    open.iter().any(|o| same_canonical_file(path, Path::new(o)))
+    let real = path.canonicalize().ok();
+    #[cfg(unix)]
+    let target = path.metadata().ok();
+    open.iter().any(|o| {
+        let source = Path::new(o);
+        if path == source {
+            return true;
+        }
+        let Some(real) = &real else { return false };
+        if real == source || source.canonicalize().as_ref().ok() == Some(real) {
+            return true;
+        }
+        // Hard links have distinct canonical names. Match the file ID as
+        // well, without changing the directory-entry rules for rename.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            target.as_ref().is_some_and(|a| {
+                source
+                    .metadata()
+                    .is_ok_and(|b| a.dev() == b.dev() && a.ino() == b.ino())
+            })
+        }
+        #[cfg(windows)]
+        {
+            same_file::is_same_file(path, source).unwrap_or(false)
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            false
+        }
+    })
+}
+
+fn invalid_paths() -> AppError {
+    AppError::new(ErrorKind::Path, "invalid list of open files")
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Transfer {
+    path: String,
+    real: String,
+    seen: bool,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+struct WindowLease {
+    published: Option<Vec<String>>,
+    transfers: Vec<Transfer>,
+}
+
+type WindowPaths = HashMap<String, WindowLease>;
+
+/// A window without a valid snapshot blocks replacement. We also retain
+/// resolved names so moving a symlink does not release its original target.
+#[derive(Clone, Default)]
+pub struct Leases(Arc<Mutex<WindowPaths>>);
+
+impl Leases {
+    pub fn watch(&self, label: &str) {
+        if let Ok(mut windows) = self.0.lock() {
+            windows.entry(label.to_owned()).or_default();
+        }
+    }
+
+    /// Install the destination's lease before its page exists. The empty
+    /// snapshot sent on startup says nothing about tabs still in transit.
+    pub fn handoff(&self, label: &str, files: Vec<(String, String)>) -> AppResult<()> {
+        let mut windows = self.0.lock().map_err(|_| invalid_paths())?;
+        let lease = windows.entry(label.to_owned()).or_default();
+        lease
+            .transfers
+            .extend(files.into_iter().map(|(path, real)| Transfer {
+                path,
+                real,
+                seen: false,
+            }));
+        Ok(())
+    }
+
+    pub fn forget(&self, label: &str) {
+        if let Ok(mut windows) = self.0.lock() {
+            windows.remove(label);
+        }
+    }
+
+    pub fn publish(&self, label: &str, bytes: &[u8]) -> AppResult<()> {
+        // Never put a window back after it has closed.
+        {
+            let mut windows = self.0.lock().map_err(|_| invalid_paths())?;
+            let Some(lease) = windows.get_mut(label) else {
+                return Ok(());
+            };
+            lease.published = None;
+        }
+        let (mut paths, reported) = resolved_paths(bytes)?;
+        let mut windows = self.0.lock().map_err(|_| invalid_paths())?;
+        if let Some(lease) = windows.get_mut(label) {
+            // Only a snapshot naming the actual tab acknowledges it. Keep
+            // its checked target, even if a link moves, until a subsequent
+            // snapshot drops the tab or the native window closes.
+            lease.transfers.retain_mut(|file| {
+                let present = paths[..reported].contains(&file.path);
+                if file.seen && !present {
+                    return false;
+                }
+                file.seen = present;
+                if !present {
+                    paths.push(file.path.clone());
+                }
+                if !paths.contains(&file.real) {
+                    paths.push(file.real.clone());
+                }
+                true
+            });
+            lease.published = Some(paths);
+        }
+        Ok(())
+    }
+
+    /// Resolving a mapped drive can take seconds. Do not block a native
+    /// window opening or closing while checking it. Refuse to commit if
+    /// a window changed its list while those checks were in progress.
+    fn confirm(&self, path: &Path, open: &[String]) -> AppResult<MutexGuard<'_, WindowPaths>> {
+        let snapshot = self.0.lock().map_err(|_| invalid_paths())?.clone();
+        for lease in snapshot.values() {
+            if is_open(path, lease.published.as_ref().ok_or_else(invalid_paths)?) {
+                return Err(open_file());
+            }
+        }
+        if is_open(path, open) {
+            return Err(open_file());
+        }
+        let windows = self.0.lock().map_err(|_| invalid_paths())?;
+        if *windows != snapshot {
+            return Err(invalid_paths());
+        }
+        Ok(windows)
+    }
+
+    /// Stage first, then check all windows immediately before committing.
+    /// Never hold the registry across the picker or a large staged write.
+    pub fn write(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        open: &[String],
+        new_file: bool,
+    ) -> AppResult<()> {
+        if new_file {
+            return write_new_copy(path, bytes);
+        }
+        let staged = write_beside(path, bytes);
+        let held = match self.confirm(path, open) {
+            Ok(held) => held,
+            Err(err) => {
+                if let Ok(tmp) = staged {
+                    let _ = std::fs::remove_file(tmp);
+                }
+                return Err(err);
+            }
+        };
+        // A failed staging attempt can only fall back to exclusive
+        // creation. That cannot replace another window's file.
+        if staged.is_err() {
+            drop(held);
+        }
+        write_copy_with(
+            path,
+            bytes,
+            |_, _| staged,
+            |from, to| std::fs::rename(from, to),
+        )?;
+        Ok(())
+    }
+}
+
+pub fn open_file() -> AppError {
+    AppError::new(ErrorKind::IsOpen, "that is a file you have open")
 }
 
 /// Write a copy the reader asked for at `path`: into a file of its own
@@ -226,8 +407,8 @@ pub fn is_open(path: &Path, open: &[String]) -> bool {
 /// exists and staging or renaming fails, the error is returned without
 /// truncating the existing file. Only when `path` does not exist and
 /// staging beside it fails is exclusive creation attempted.
-#[cfg_attr(mobile, allow(dead_code))]
-pub fn write_copy(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+#[cfg(test)]
+fn write_copy(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     write_copy_with(path, bytes, write_beside, |from, to| {
         std::fs::rename(from, to)
     })
@@ -254,6 +435,19 @@ where
             write_new(path, bytes)
         }
     }
+}
+
+/// Backups always need a fresh name. Exclusive creation also protects
+/// a file another window saved after the picker closed.
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn write_new_copy(path: &Path, bytes: &[u8]) -> AppResult<()> {
+    write_new(path, bytes).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::AlreadyExists {
+            AppError::new(ErrorKind::Exists, "a file has that name")
+        } else {
+            err.into()
+        }
+    })
 }
 
 /// Exclusively create `path`, removing the partial file if writing or
@@ -306,12 +500,31 @@ fn write_beside(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
     Ok(tmp)
 }
 
-/// The open files in the `x-open` header, once decoded: one path a line.
-pub fn open_paths(list: &str) -> Vec<String> {
-    list.lines()
-        .filter(|l| !l.is_empty())
-        .map(str::to_owned)
-        .collect()
+/// A source can contain newlines on Unix. Reject malformed input as a
+/// whole so a broken header cannot silently turn protection off.
+pub fn open_paths(bytes: &[u8]) -> AppResult<Vec<String>> {
+    Ok(resolved_paths(bytes)?.0)
+}
+
+fn resolved_paths(bytes: &[u8]) -> AppResult<(Vec<String>, usize)> {
+    let mut paths: Vec<String> = serde_json::from_slice(bytes).map_err(|_| invalid_paths())?;
+    let reported = paths.len();
+    for i in 0..reported {
+        let source = Path::new(&paths[i]);
+        if paths[i].contains('\0') || !source.is_absolute() || !open::on_this_computer(source) {
+            return Err(invalid_paths());
+        }
+        if let Ok(real) = source.canonicalize() {
+            if real != source {
+                paths.push(
+                    real.into_os_string()
+                        .into_string()
+                        .map_err(|_| invalid_paths())?,
+                );
+            }
+        }
+    }
+    Ok((paths, reported))
 }
 
 /// The extension of a suggested file name, for the dialog's filter.
@@ -329,10 +542,7 @@ mod tests {
     use std::fs;
 
     fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "paperwren-save-{tag}-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("paperwren-save-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -341,7 +551,9 @@ mod tests {
     #[test]
     fn names_are_checked() {
         assert_eq!(valid_name("  Report 2026.pdf ").unwrap(), "Report 2026.pdf");
-        for bad in ["", " ", "..", "a/b.pdf", "a\\b.pdf", "a:b.pdf", "x.pdf.", "nul.txt", "CON"] {
+        for bad in [
+            "", " ", "..", "a/b.pdf", "a\\b.pdf", "a:b.pdf", "x.pdf.", "nul.txt", "CON",
+        ] {
             assert!(valid_name(bad).is_err(), "{bad:?} should be refused");
         }
         assert!(valid_name(&"a".repeat(300)).is_err());
@@ -436,13 +648,38 @@ mod tests {
     }
 
     #[test]
+    fn a_backup_never_replaces_an_earlier_copy() {
+        let dir = scratch("backup");
+        let target = dir.join("notes.json");
+        write_new_copy(&target, b"all notes").unwrap();
+        let err = write_new_copy(&target, b"one note").unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Exists);
+        assert_eq!(fs::read(&target).unwrap(), b"all notes");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_backup_never_follows_a_dangling_link() {
+        let dir = scratch("backup-link");
+        let target = dir.join("missing.json");
+        let link = dir.join("notes.json");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let err = write_new_copy(&link, b"one note").unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Exists);
+        assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
+        assert!(!target.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn never_saves_over_an_open_file() {
         let dir = scratch("open");
         let a = dir.join("open.pdf");
         fs::write(&a, b"%PDF-1.4 a").unwrap();
         let gone = dir.join("gone.pdf");
-        let open = open_paths(&format!("{}\n\n{}\n", a.display(), gone.display()));
-        assert_eq!(open.len(), 2);
+        let open = open_paths(&serde_json::to_vec(&[&a, &gone]).unwrap()).unwrap();
+        assert!(open.len() >= 2);
 
         assert!(is_open(&a, &open));
         // The same file, written another way.
@@ -452,6 +689,130 @@ mod tests {
         assert!(!is_open(&dir.join("other.pdf"), &open));
         assert!(!is_open(&dir.join("new.pdf"), &open));
         assert!(!is_open(&a, &[]));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_cannot_replace_another_name_for_a_leased_file() {
+        let dir = scratch("hard-link");
+        let source = dir.join("original.pdf");
+        let alias = dir.join("also.pdf");
+        fs::write(&source, b"original").unwrap();
+        fs::hard_link(&source, &alias).unwrap();
+        let leases = Leases::default();
+        leases.watch("other");
+        leases
+            .publish("other", &serde_json::to_vec(&[&source]).unwrap())
+            .unwrap();
+        let err = leases.write(&alias, b"copy", &[], false).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::IsOpen);
+        assert_eq!(fs::read(&alias).unwrap(), b"original");
+        assert_eq!(fs::read(&source).unwrap(), b"original");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_move_stays_leased_between_the_source_tab_closing_and_the_new_tab_opening() {
+        let dir = scratch("moving");
+        let file = dir.join("document.pdf");
+        let other = dir.join("unrelated.pdf");
+        fs::write(&file, b"original").unwrap();
+        let lease = Leases::default();
+        let path = file.to_str().unwrap().to_owned();
+        let real = file.canonicalize().unwrap().to_str().unwrap().to_owned();
+        let tab = serde_json::to_vec(&[&path]).unwrap();
+        let another = serde_json::to_vec(&[&other]).unwrap();
+        lease.watch("from");
+        lease.publish("from", &tab).unwrap();
+        lease.handoff("to", vec![(path, real)]).unwrap();
+        lease.publish("to", b"[]").unwrap();
+        lease.watch("to");
+        lease.publish("from", b"[]").unwrap();
+        let replace = || lease.write(&file, b"copy", &[], false);
+        assert_eq!(replace().unwrap_err().kind, ErrorKind::IsOpen);
+        lease.write(&other, b"other", &[], false).unwrap();
+        lease.publish("to", &another).unwrap();
+        assert_eq!(replace().unwrap_err().kind, ErrorKind::IsOpen);
+        lease.publish("to", &tab).unwrap();
+        assert_eq!(replace().unwrap_err().kind, ErrorKind::IsOpen);
+        assert_eq!(fs::read(&file).unwrap(), b"original");
+        lease.publish("to", b"[]").unwrap();
+        replace().unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"copy");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_moved_link_retains_its_checked_target_during_and_after_handoff() {
+        let dir = scratch("moving-link");
+        let original = dir.join("original.pdf");
+        let link = dir.join("tab.pdf");
+        let next = dir.join("new.pdf");
+        fs::write(&original, b"original").unwrap();
+        fs::write(&next, b"other").unwrap();
+        std::os::unix::fs::symlink(&original, &link).unwrap();
+        let lease = Leases::default();
+        let path = link.to_str().unwrap().to_owned();
+        let real = link.canonicalize().unwrap().to_str().unwrap().to_owned();
+        lease.handoff("to", vec![(path, real)]).unwrap();
+        fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&next, &link).unwrap();
+        lease.publish("to", b"[]").unwrap();
+        let replace = || lease.write(&original, b"copy", &[], false);
+        assert_eq!(replace().unwrap_err().kind, ErrorKind::IsOpen);
+        lease
+            .publish("to", &serde_json::to_vec(&[&link]).unwrap())
+            .unwrap();
+        assert_eq!(replace().unwrap_err().kind, ErrorKind::IsOpen);
+        assert_eq!(fs::read(&original).unwrap(), b"original");
+        lease.forget("to");
+        replace().unwrap();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn leases_are_checked_after_the_picker_and_end_at_window_close() {
+        let dir = scratch("leases");
+        let path = dir.join("Résumé.pdf");
+        fs::write(&path, b"original").unwrap();
+        let held = Leases::default();
+        held.watch("A");
+        held.watch("B");
+        held.publish("B", b"[]").unwrap();
+        let picked_in_b = open_paths(b"[]").unwrap();
+        let sources = serde_json::to_vec(&[&path]).unwrap();
+        held.publish("A", &sources).unwrap();
+        let replace = || held.write(&path, b"copy", &picked_in_b, false);
+        assert_eq!(replace().unwrap_err().kind, ErrorKind::IsOpen);
+        assert!(held.publish("A", b"[null]").is_err());
+        assert!(replace().is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        held.forget("A");
+        held.publish("A", &sources).unwrap();
+        replace().unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"copy");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_transient_source_can_include_line_breaks_and_aliases() {
+        let dir = scratch("transient");
+        let source = dir.join("one\ntwo.pdf");
+        let alias = dir.join("alias.pdf");
+        fs::write(&source, b"original").unwrap();
+        std::os::unix::fs::symlink(&source, &alias).unwrap();
+        let paths = open_paths(&serde_json::to_vec(&[&alias]).unwrap()).unwrap();
+        fs::remove_file(alias).unwrap();
+        let err = Leases::default()
+            .write(&source, b"copy", &paths, false)
+            .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::IsOpen);
+        assert_eq!(fs::read(&source).unwrap(), b"original");
+        assert!(open_paths(b"relative.pdf").is_err());
+        assert!(open_paths(br#"["relative.pdf"]"#).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -563,17 +924,12 @@ mod tests {
         assert_eq!(fs::read(&target).unwrap(), b"%PDF-1.4 original");
 
         // Rename fails: staged temp file is removed, existing destination stays intact.
-        let err = write_copy_with(
-            &target,
-            b"%PDF-1.4 replacement",
-            write_beside,
-            |_, _| {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::PermissionDenied,
-                    "locked",
-                ))
-            },
-        )
+        let err = write_copy_with(&target, b"%PDF-1.4 replacement", write_beside, |_, _| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "locked",
+            ))
+        })
         .unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
         assert_eq!(fs::read(&target).unwrap(), b"%PDF-1.4 original");

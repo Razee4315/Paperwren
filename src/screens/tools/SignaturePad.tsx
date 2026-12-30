@@ -16,6 +16,8 @@ import {
 	Info,
 	Maximize,
 	Minimize,
+	Minus,
+	Plus,
 	Redo2,
 	Undo2,
 } from "lucide-react";
@@ -31,6 +33,7 @@ import {
 import "@/styles/signature-fonts.css";
 import { InkChoice } from "./InkChoice";
 import s from "./Tools.module.css";
+import { markPointer } from "./markPointer";
 import {
 	type PenSample,
 	type PenStroke,
@@ -105,7 +108,7 @@ export function SignaturePad({
 	const [penWidth, setPenWidth] = useState(2.6);
 	const [typed, setTyped] = useState("");
 	const [hand, setHand] = useState(0);
-	const [keep, setKeep] = useState(!full);
+	const [keep, setKeep] = useState(false);
 	const [name, setName] = useState("");
 	const nameId = useId();
 	const [drawn, setDrawn] = useState(false);
@@ -159,10 +162,8 @@ export function SignaturePad({
 		frame: number;
 		tail: [number, number, number, number] | null;
 	} | null>(null);
-	const activePointer = useRef<number | null>(null);
-	// A second finger came down while drawing: the stroke is dropped and
-	// nothing more is drawn until the fingers are lifted.
-	const dropped = useRef(false);
+	const [pointer] = useState(markPointer);
+	const [inking, setInking] = useState(false);
 	const baseSize = useRef<{ w: number; h: number } | null>(null);
 	const view = useRef({ scale: 1, x: 0, y: 0 });
 	const expandButton = useRef<HTMLButtonElement>(null);
@@ -286,7 +287,7 @@ export function SignaturePad({
 		const over = wet.current?.getContext("2d");
 		if (!d) return;
 		d.frame = 0;
-		if (!stroke || !ctx || !over || dropped.current) return;
+		if (!stroke || !ctx || !over) return;
 		d.next = drawPieces(ctx, stroke, ink, onCanvas(), d.next);
 		dryTail();
 		d.tail = drawTail(over, stroke, ink, onCanvas(), d.ahead);
@@ -307,6 +308,13 @@ export function SignaturePad({
 		cancelAnimationFrame(d.frame);
 		redraw();
 		drawing.current = null;
+		setInking(false);
+	};
+	const discardStroke = () => {
+		if (!drawing.current) return;
+		strokes.current.pop();
+		setDrawn(strokes.current.length > 0);
+		lift();
 	};
 	useEffect(
 		() => () => {
@@ -408,7 +416,7 @@ export function SignaturePad({
 		};
 	}, []);
 	const done = async () => {
-		if (finishing.current) return;
+		if (finishing.current || drawing.current) return;
 		finishing.current = true;
 		setBusy(true);
 		try {
@@ -428,7 +436,7 @@ export function SignaturePad({
 				initials: initials || undefined,
 				name: name.trim() || undefined,
 			};
-			if (alive.current) onDone(signature, keep);
+			if (alive.current) onDone(signature, keep && !full);
 		} catch {
 			toast(t("Couldn't save a copy. Try another folder, or free some space."));
 		} finally {
@@ -515,7 +523,7 @@ export function SignaturePad({
 						</Button>
 						<Button
 							onClick={done}
-							disabled={busy || !ready}
+							disabled={busy || inking || !ready}
 							aria-busy={busy}
 							data-testid="signature-done"
 						>
@@ -554,6 +562,7 @@ export function SignaturePad({
 								aria-selected={way === value}
 								aria-controls={`${tabsId}-panel`}
 								className={s.way}
+								disabled={busy || inking}
 								onClick={() => setWay(value)}
 								data-testid={`signature-${value}`}
 							>
@@ -641,26 +650,18 @@ export function SignaturePad({
 								className={s.pad}
 								aria-label={t("Sign here")}
 								onPointerDown={(e) => {
-									if (activePointer.current !== null) {
-										// Two fingers: not a signature. What the first began
-										// is taken back.
-										if (
-											e.pointerType === "touch" &&
-											e.pointerId !== activePointer.current &&
-											!dropped.current
-										) {
-											dropped.current = true;
-											strokes.current.pop();
-											setDrawn(strokes.current.length > 0);
-											lift();
-										}
+									if (e.button !== 0 || busy) return;
+									const action = pointer.begin(e.pointerId, e.pointerType);
+									if (action === "ignore") return;
+									if (action === "pinch") return discardStroke();
+									try {
+										e.currentTarget.setPointerCapture(e.pointerId);
+									} catch {
+										pointer.end(e.pointerId);
 										return;
 									}
-									if (e.button !== 0) return;
-									dropped.current = false;
-									activePointer.current = e.pointerId;
-									e.currentTarget.setPointerCapture(e.pointerId);
 									undone.current = [];
+									setInking(true);
 									setCanRedo(false);
 									drawing.current = {
 										box: e.currentTarget.getBoundingClientRect(),
@@ -679,12 +680,7 @@ export function SignaturePad({
 								}}
 								onPointerMove={(e) => {
 									const d = drawing.current;
-									if (
-										!d ||
-										activePointer.current !== e.pointerId ||
-										dropped.current
-									)
-										return;
+									if (!d || !pointer.owns(e.pointerId)) return;
 									follow(e.nativeEvent);
 									// One step ahead only: further is a guess that shows.
 									d.ahead = (e.nativeEvent.getPredictedEvents?.() ?? [])
@@ -693,15 +689,15 @@ export function SignaturePad({
 									askFrame();
 								}}
 								onPointerUp={(e) => {
-									if (activePointer.current !== e.pointerId || dropped.current)
-										return;
+									if (!pointer.end(e.pointerId)) return;
 									follow(e.nativeEvent);
 									lift();
 								}}
+								onPointerCancel={(e) => {
+									if (pointer.end(e.pointerId)) discardStroke();
+								}}
 								onLostPointerCapture={(e) => {
-									if (activePointer.current !== e.pointerId) return;
-									activePointer.current = null;
-									lift();
+									if (pointer.end(e.pointerId)) discardStroke();
 								}}
 								data-testid="signature-canvas"
 							/>
@@ -720,7 +716,7 @@ export function SignaturePad({
 						>
 							<Button
 								variant="ghost"
-								disabled={!drawn}
+								disabled={inking || !drawn}
 								onClick={() => {
 									const line = strokes.current.pop();
 									if (line) undone.current.push(line);
@@ -736,7 +732,7 @@ export function SignaturePad({
 							</Button>
 							<Button
 								variant="ghost"
-								disabled={!canRedo}
+								disabled={inking || !canRedo}
 								data-testid="signature-redo"
 								aria-label={t("Redo")}
 								title={t("Redo")}
@@ -752,7 +748,7 @@ export function SignaturePad({
 							</Button>
 							<Button
 								variant="ghost"
-								disabled={!drawn}
+								disabled={inking || !drawn}
 								onClick={() => {
 									strokes.current = [];
 									undone.current = [];
@@ -778,6 +774,7 @@ export function SignaturePad({
 						<input
 							className={s.field}
 							value={typed}
+							disabled={busy}
 							onChange={(e) => setTyped(e.target.value)}
 							placeholder={initials ? t("Your initials") : t("Your name")}
 							aria-label={initials ? t("Your initials") : t("Your name")}
@@ -893,7 +890,7 @@ export function SignaturePad({
 							<input
 								type="checkbox"
 								checked={keep && !full}
-								disabled={!!full}
+								disabled={busy || !!full}
 								aria-describedby={full ? `${nameId}-full` : undefined}
 								onChange={(e) => setKeep(e.target.checked)}
 								data-testid="signature-keep"
@@ -957,7 +954,7 @@ function PhotoTrim({
 	onTrim: (trim: Trim | null) => void;
 }) {
 	const box = useRef<HTMLDivElement>(null);
-	const from = useRef<[number, number] | null>(null);
+	const from = useRef<{ id: number; point: [number, number] } | null>(null);
 	// The box being dragged: the picture is only worked on once it is let go.
 	const [dragging, setDragging] = useState<Trim | null>(null);
 	const url = useMemo(() => source.toDataURL("image/jpeg", 0.7), [source]);
@@ -970,7 +967,22 @@ function PhotoTrim({
 		];
 	};
 	const [x0, y0, x1, y1] = dragging ?? trim ?? [0, 0, 1, 1];
-	const letGo = (keep: boolean) => {
+	const edges: Trim = [x0, y0, x1, y1];
+	const labels = [
+		t("Left edge"),
+		t("Top edge"),
+		t("Right edge"),
+		t("Bottom edge"),
+	];
+	const adjust = (edge: number, step: number) => {
+		const next: Trim = [...edges];
+		const low = edge < 2 ? 0 : edges[edge - 2] + 0.02;
+		const high = edge < 2 ? edges[edge + 2] - 0.02 : 1;
+		next[edge] = Math.min(high, Math.max(low, edges[edge] + step));
+		return next;
+	};
+	const letGo = (id: number, keep: boolean) => {
+		if (from.current?.id !== id) return;
 		from.current = null;
 		if (keep && dragging) onTrim(dragging);
 		setDragging(null);
@@ -986,13 +998,18 @@ function PhotoTrim({
 				}}
 				data-testid="signature-trim"
 				onPointerDown={(e) => {
+					if (e.button !== 0 || from.current) return;
 					e.preventDefault();
-					from.current = place(e);
-					e.currentTarget.setPointerCapture(e.pointerId);
+					try {
+						e.currentTarget.setPointerCapture(e.pointerId);
+						from.current = { id: e.pointerId, point: place(e) };
+					} catch {
+						from.current = null;
+					}
 				}}
 				onPointerMove={(e) => {
-					const start = from.current;
-					if (!start) return;
+					if (from.current?.id !== e.pointerId) return;
+					const start = from.current.point;
 					const [x, y] = place(e);
 					const wide = Math.abs(x - start[0]) > 0.02;
 					const tall = Math.abs(y - start[1]) > 0.02;
@@ -1004,8 +1021,9 @@ function PhotoTrim({
 							Math.max(y, start[1]),
 						]);
 				}}
-				onPointerUp={() => letGo(true)}
-				onPointerCancel={() => letGo(false)}
+				onPointerUp={(e) => letGo(e.pointerId, true)}
+				onPointerCancel={(e) => letGo(e.pointerId, false)}
+				onLostPointerCapture={(e) => letGo(e.pointerId, false)}
 			>
 				<img src={url} alt="" draggable={false} />
 				<span
@@ -1021,6 +1039,38 @@ function PhotoTrim({
 			<p className={s.hint}>
 				{t("Drag around your signature to leave out the rest.")}
 			</p>
+			<details className={s.trimSteps} data-testid="signature-trim-steps">
+				<summary>{t("Check the edges")}</summary>
+				{labels.map((label, i) => (
+					<div key={label}>
+						<span>{label}</span>
+						<IconButton
+							label={`${label} − 1%`}
+							disabled={!!dragging || adjust(i, -0.01)[i] >= edges[i]}
+							onClick={() => onTrim(adjust(i, -0.01))}
+						>
+							<Minus size={16} />
+						</IconButton>
+						<output aria-label={label} aria-live="polite" dir="ltr">
+							{Math.round(edges[i] * 100)}%
+						</output>
+						<IconButton
+							label={`${label} + 1%`}
+							disabled={!!dragging || adjust(i, 0.01)[i] <= edges[i]}
+							onClick={() => onTrim(adjust(i, 0.01))}
+						>
+							<Plus size={16} />
+						</IconButton>
+					</div>
+				))}
+				<Button
+					variant="secondary"
+					disabled={!trim}
+					onClick={() => onTrim(null)}
+				>
+					{t("No crop")}
+				</Button>
+			</details>
 		</div>
 	);
 }

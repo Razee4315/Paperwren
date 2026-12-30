@@ -22,6 +22,8 @@
 //!
 //! A phone has one window: none of this runs there.
 
+#[cfg(desktop)]
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
@@ -68,6 +70,10 @@ pub fn target_of(focused: &str, open: &[String]) -> Option<String> {
 pub struct Windows {
     focused: Mutex<String>,
     made: AtomicU32,
+    #[cfg(desktop)]
+    creating: Mutex<()>,
+    #[cfg(desktop)]
+    updating: AtomicBool,
 }
 
 impl Default for Windows {
@@ -75,12 +81,35 @@ impl Default for Windows {
         Self {
             focused: Mutex::new(MAIN.to_owned()),
             made: AtomicU32::new(0),
+            #[cfg(desktop)]
+            creating: Mutex::new(()),
+            #[cfg(desktop)]
+            updating: AtomicBool::new(false),
         }
     }
 }
 
 #[cfg_attr(mobile, allow(dead_code))]
 impl Windows {
+    #[cfg(desktop)]
+    fn count(&self, reserve: Option<bool>, read: impl FnOnce() -> usize) -> usize {
+        // A failed install must always release its reservation, even if
+        // another command is checking whether it can create a window.
+        if reserve == Some(false) {
+            self.updating.store(false, Ordering::Release);
+            return read();
+        }
+        // Never wait for a webview being built on the event loop.
+        let Ok(_guard) = self.creating.try_lock() else {
+            return 0;
+        };
+        let count = read();
+        if reserve == Some(true) && (count != 1 || self.updating.swap(true, Ordering::AcqRel)) {
+            return 0;
+        }
+        count
+    }
+
     pub fn focus(&self, label: &str) {
         let mut focused = self.focused.lock().unwrap_or_else(|e| e.into_inner());
         if *focused != label {
@@ -110,7 +139,8 @@ impl Windows {
 
 /// Open another window, with `files` (the reader's documents, by path)
 /// as its first tabs. Each must be a document the app may read, as for
-/// any hand-off (open.rs); any other is dropped. A computer only.
+/// any hand-off (open.rs). Refuse the whole move on a failure so the
+/// original tab stays open. A computer only.
 ///
 /// Async: a window made from a synchronous command on Windows can
 /// deadlock the event loop.
@@ -124,16 +154,15 @@ pub async fn new_window(
     {
         let check = app.clone();
         let files = crate::blocking(move || {
-            Ok(files
-                .into_iter()
-                .take(MAX_FILES)
-                .filter(|file| {
-                    crate::open::checked(file)
-                        .is_ok_and(|found| crate::not_private(&check, &found.real, true).is_ok())
-                })
-                .collect::<Vec<_>>())
+            checked_tabs(files, |path| crate::not_private(&check, path, true))
         })
         .await?;
+        let windows = app.state::<Windows>();
+        // Keep the reservation until the new window is visible to the count.
+        let _guard = windows.creating.try_lock().map_err(|_| no_window("busy"))?;
+        if windows.updating.load(Ordering::Acquire) {
+            return Err(no_window("update in progress"));
+        }
         open_window(&app, webview.label(), files)
     }
     #[cfg(not(desktop))]
@@ -146,14 +175,15 @@ pub async fn new_window(
 /// How many windows are open: the page offers "Install and restart"
 /// only while it is the one.
 #[tauri::command]
-pub fn window_count(app: tauri::AppHandle) -> usize {
+pub fn window_count(app: tauri::AppHandle, reserve: Option<bool>) -> usize {
     #[cfg(desktop)]
     {
-        app.webview_windows().len()
+        let windows = app.state::<Windows>();
+        windows.count(reserve, || app.webview_windows().len())
     }
     #[cfg(not(desktop))]
     {
-        let _ = app;
+        let _ = (app, reserve);
         1
     }
 }
@@ -164,9 +194,26 @@ pub fn several<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.webview_windows().len() > 1
 }
 
-#[cfg(not(desktop))]
-pub fn several<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> bool {
-    false
+/// Keep the window count stable for the whole cleanup, including
+/// the time spent deleting files on the blocking worker.
+pub fn with_single_window<T>(
+    _app: &tauri::AppHandle,
+    clean: impl FnOnce() -> AppResult<T>,
+) -> AppResult<T> {
+    #[cfg(desktop)]
+    {
+        let windows = _app.state::<Windows>();
+        let busy = || {
+            crate::error::AppError::new(crate::error::ErrorKind::IsOpen, "another window is open")
+        };
+        let _guard = windows.creating.try_lock().map_err(|_| busy())?;
+        if _app.webview_windows().len() != 1 || windows.updating.load(Ordering::Acquire) {
+            return Err(busy());
+        }
+        clean()
+    }
+    #[cfg(not(desktop))]
+    clean()
 }
 
 /// The window documents handed to the app go to (`target_of`); `main`
@@ -196,9 +243,11 @@ pub fn store_written<R: Runtime>(app: &AppHandle<R>, from: &str, key: &str) {
     if !several(app) {
         return;
     }
-    let _ = app.emit_filter(STORE_EVENT, StoreChange { key, from }, |target| {
-        matches!(target, EventTarget::WebviewWindow { label } if label != from)
-    });
+    let _ = app.emit_filter(
+        STORE_EVENT,
+        StoreChange { key, from },
+        |target| matches!(target, EventTarget::WebviewWindow { label } if label != from),
+    );
 }
 
 /// Hear what every window does that the app keeps track of: it was
@@ -208,6 +257,7 @@ pub fn store_written<R: Runtime>(app: &AppHandle<R>, from: &str, key: &str) {
 pub fn watch<R: Runtime>(window: &WebviewWindow<R>) {
     let app = window.app_handle().clone();
     let label = window.label().to_owned();
+    app.state::<crate::save::Leases>().watch(&label);
     #[cfg(windows)]
     let (minimizing, hidden) = (window.clone(), std::sync::atomic::AtomicBool::new(false));
     window.on_window_event(move |event| {
@@ -218,6 +268,7 @@ pub fn watch<R: Runtime>(window: &WebviewWindow<R>) {
                 }
             }
             tauri::WindowEvent::Destroyed => {
+                app.state::<crate::save::Leases>().forget(&label);
                 if let Some(waiting) = app.try_state::<crate::waiting::Waiting>() {
                     waiting.forget(&label);
                 }
@@ -269,10 +320,33 @@ fn hide_while_minimized<R: Runtime>(
     }
 }
 
+#[cfg(desktop)]
+fn checked_tabs(
+    files: Vec<String>,
+    allowed: impl Fn(&std::path::Path) -> AppResult<()>,
+) -> AppResult<Vec<(String, String)>> {
+    if files.len() > MAX_FILES {
+        return Err(no_window("too many documents"));
+    }
+    files
+        .into_iter()
+        .map(|path| {
+            let checked = crate::open::checked(&path)?;
+            allowed(&checked.real)?;
+            let real = checked
+                .real
+                .into_os_string()
+                .into_string()
+                .map_err(|_| no_window("invalid document path"))?;
+            Ok((path, real))
+        })
+        .collect()
+}
+
 /// Make the window: from the configuration's entry, under a new label,
 /// with its documents waiting for it before its page can ask.
 #[cfg(desktop)]
-fn open_window(app: &AppHandle, from: &str, files: Vec<String>) -> AppResult<()> {
+fn open_window(app: &AppHandle, from: &str, files: Vec<(String, String)>) -> AppResult<()> {
     let windows = app
         .try_state::<Windows>()
         .ok_or_else(|| no_window("windows are not tracked"))?;
@@ -289,13 +363,18 @@ fn open_window(app: &AppHandle, from: &str, files: Vec<String>) -> AppResult<()>
     // Shown once it is placed and painted (placement.rs).
     config.visible = false;
 
+    // The new page may publish its initial snapshot during construction.
+    let names = files.iter().map(|(path, _)| path.clone()).collect();
+    let leases = app.state::<crate::save::Leases>();
+    leases.handoff(&label, files)?;
     let waiting = app.state::<crate::waiting::Waiting>();
-    waiting.add(&label, files);
+    waiting.add(&label, names);
     let made = tauri::WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.build());
     let window = match made {
         Ok(window) => window,
         Err(err) => {
             waiting.forget(&label);
+            leases.forget(&label);
             return Err(err.into());
         }
     };
@@ -345,6 +424,36 @@ mod tests {
 
     fn labels(list: &[&str]) -> Vec<String> {
         list.iter().map(|l| (*l).to_owned()).collect()
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn moving_documents_rejects_the_entire_request_if_one_cannot_be_opened() {
+        let file = std::env::temp_dir().join(format!("paperwren-tab-{}.pdf", std::process::id()));
+        std::fs::write(&file, b"original").unwrap();
+        let path = file.to_str().unwrap().to_owned();
+        let checked = checked_tabs(vec![path.clone()], |_| Ok(())).unwrap();
+        assert_eq!(checked.len(), 1);
+        assert_eq!(checked[0].0, path);
+        assert!(checked_tabs(vec![path.clone()], |_| Err(no_window("private"))).is_err());
+        assert!(checked_tabs(vec![path.clone(); MAX_FILES + 1], |_| Ok(())).is_err());
+        assert!(checked_tabs(vec![path, "relative.pdf".into()], |_| Ok(())).is_err());
+        assert!(checked_tabs(Vec::new(), |_| Ok(())).unwrap().is_empty());
+        let _ = std::fs::remove_file(file);
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn reservation_releases_even_during_a_new_window_check() {
+        let windows = Windows::default();
+        assert_eq!(windows.count(Some(true), || 2), 0);
+        assert_eq!(windows.count(Some(true), || 1), 1);
+        assert_eq!(windows.count(Some(true), || 1), 0);
+        let guard = windows.creating.lock().unwrap();
+        assert_eq!(windows.count(None, || 1), 0);
+        assert_eq!(windows.count(Some(false), || 1), 1);
+        drop(guard);
+        assert_eq!(windows.count(Some(true), || 1), 1);
     }
 
     #[test]

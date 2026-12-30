@@ -864,8 +864,8 @@ async function readCharts(
 	const accents = ["4f81bd", "c0504d", "9bbb59", "8064a2", "4bacc6", "f79646"];
 	const out: DocxChart[] = [];
 	found.forEach(({ xml, w, h }, i) => {
-		const host = root.querySelector<HTMLElement>(`.pw-chart-${i}`);
-		if (!host) return;
+		const hosts = root.querySelectorAll<HTMLElement>(`.pw-chart-${i}`);
+		if (!hosts.length) return;
 		let chart: Chart | null = null;
 		try {
 			chart = xml
@@ -882,12 +882,14 @@ async function readCharts(
 		} catch {
 			chart = null;
 		}
-		if (chart && w > 0 && h > 0) out.push({ host, chart, w, h });
-		else {
-			host.classList.add("pw-unavailable");
-			host.textContent = xml
-				? t("Chart preview unavailable")
-				: t("A drawing here can't be shown.");
+		for (const host of hosts) {
+			if (chart && w > 0 && h > 0) out.push({ host, chart, w, h });
+			else {
+				host.classList.add("pw-unavailable");
+				host.textContent = xml
+					? t("Chart preview unavailable")
+					: t("A drawing here can't be shown.");
+			}
 		}
 	});
 	return out;

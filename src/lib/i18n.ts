@@ -69,8 +69,12 @@ export async function loadLanguage(lang: Language): Promise<void> {
 const RTL: Language[] = ["ur", "ar"];
 const HINT_KEY = "paperwren.lang";
 
-const supported = (code: string | null | undefined): Language | null =>
-	LANGUAGES.find(([lang]) => code?.toLowerCase().startsWith(lang))?.[0] ?? null;
+function supported(code: string | null | undefined): Language | null {
+	// Compare the complete primary subtag. For example, arn is Mapudungun,
+	// so it shouldn't switch the whole interface to Arabic and RTL.
+	const primary = code?.split(/[-_]/, 1)[0]?.toLowerCase();
+	return LANGUAGES.find(([lang]) => lang === primary)?.[0] ?? null;
+}
 
 /** The language to use for a setting: the chosen one, or the first of
  * the phone's languages that Paperwren speaks. */

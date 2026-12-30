@@ -1,4 +1,5 @@
-import { LANGUAGES, loadLanguage, setLanguage } from "@/lib/i18n";
+import { LANGUAGES, loadLanguage, setLanguage, t } from "@/lib/i18n";
+import { standardText } from "@/lib/pdfTools";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ALSO, TOOLS, findTools } from "./toolList";
 
@@ -9,6 +10,21 @@ beforeAll(() => Promise.all(LANGUAGES.map(([lang]) => loadLanguage(lang))));
 afterEach(() => setLanguage("en"));
 
 describe("findTools", () => {
+	it.each(LANGUAGES)("finds actions and valid examples in %s", (lang) => {
+		setLanguage(lang);
+		for (const label of ["Signature", "Initials", "Stamp", "Date"]) {
+			const hits = findTools(TOOLS, t(label), false);
+			expect(hits.some((x) => x.id === "sign")).toBe(true);
+		}
+		const sample = t("DRAFT");
+		expect(standardText(sample)).toBe(true);
+		expect(t("A word such as DRAFT across every page")).toContain(sample);
+		const hint = t(
+			"Choose a PDF and enter a word, such as DRAFT, to put across every page.",
+		);
+		expect(hint).toContain(sample);
+	});
+
 	it.each([
 		["sign", "sign"],
 		["signature", "sign"],

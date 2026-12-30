@@ -2,6 +2,7 @@ import type { FileFormat } from "@/lib/formats";
 import { locale, t } from "@/lib/i18n";
 import { scrollBehavior } from "@/lib/motion";
 import { readOfficeMeta } from "@/lib/officeMeta";
+import { usePositionCapture } from "@/lib/positionCapture";
 import { matches } from "@/lib/shortcuts";
 import type { Position } from "@/lib/types";
 import { useSetting } from "@/state/settings";
@@ -20,6 +21,7 @@ import {
 	goToPlace,
 	isPaged,
 	readPlace,
+	readRatio,
 	restAt,
 	setParts,
 	shownBand,
@@ -527,6 +529,7 @@ export function useScrollMemory(
 	parts?: () => ArrayLike<HTMLElement>,
 ) {
 	const partsRef = useRef(parts);
+	const capture = usePositionCapture();
 	partsRef.current = parts;
 	const remember = useSetting("rememberPosition");
 	const restored = useRef(false);
@@ -548,29 +551,28 @@ export function useScrollMemory(
 	useEffect(() => {
 		const el = scroller.current;
 		if (!ready || !el) return;
-		let timer = 0;
-		const save = () => {
-			// Behind another tab nothing has a size to measure.
-			if (!el.clientHeight) return;
-			const place = restAt(el);
-			if (!remember) return;
-			onPositionRef.current({
-				kind: "scroll",
-				...place,
-				zoom: zoomRef.current,
-			});
-		};
 		const onScroll = () => {
+			if (!el.clientHeight) return;
 			unrest(el);
-			window.clearTimeout(timer);
-			timer = window.setTimeout(save, 400);
+			// A tab may have lost its layout before cleanup. Keep a cheap
+			// fallback and inspect individual chapters only when at rest.
+			const ratio = remember ? readRatio(el) : 0;
+			capture.schedule(() => {
+				const place = el.clientHeight ? restAt(el) : { ratio };
+				if (remember)
+					onPositionRef.current({
+						kind: "scroll",
+						...place,
+						zoom: zoomRef.current,
+					});
+			});
 		};
 		el.addEventListener("scroll", onScroll, { passive: true });
 		return () => {
-			window.clearTimeout(timer);
+			capture.cancel();
 			el.removeEventListener("scroll", onScroll);
 		};
-	}, [ready, scroller, remember]);
+	}, [ready, scroller, remember, capture]);
 }
 
 /** A bookmark's name: the words at the top of the screen. */

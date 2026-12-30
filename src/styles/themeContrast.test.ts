@@ -41,18 +41,31 @@ describe.each(["light", "sepia", "dark", "plain-light", "plain-dark"])(
 	(name) => {
 		const tokens = theme(name);
 
-		it.each(["--text", "--text-2", "--text-3", "--accent", "--success"])(
-			"%s reads on its surfaces",
-			(ink) => {
-				for (const surface of ["--bg", "--surface", "--surface-2"]) {
-					expect(tokens[ink], ink).toBeDefined();
-					expect(
-						contrast(tokens[ink], tokens[surface]),
-						`${ink} on ${surface}`,
-					).toBeGreaterThanOrEqual(4.5);
-				}
-			},
-		);
+		it.each([
+			"--text",
+			"--text-2",
+			"--text-3",
+			"--accent",
+			"--success",
+			"--code-keyword",
+			"--code-string",
+			"--code-number",
+			"--code-comment",
+			"--code-title",
+			"--code-type",
+			"--code-attr",
+			"--code-meta",
+			"--code-add",
+			"--code-del",
+		])("%s reads on its surfaces", (ink) => {
+			for (const surface of ["--bg", "--surface", "--surface-2"]) {
+				expect(tokens[ink], ink).toBeDefined();
+				expect(
+					contrast(tokens[ink], tokens[surface]),
+					`${ink} on ${surface}`,
+				).toBeGreaterThanOrEqual(4.5);
+			}
+		});
 
 		it("keeps the accent readable on its soft background", () => {
 			expect(

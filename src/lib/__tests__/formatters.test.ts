@@ -1,5 +1,34 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { compareNames, formatDate } from "../i18n";
+import { paperScale } from "../measure";
+import { relativeTime } from "../time";
+
+describe("the device's region and calendar", () => {
+	it("uses the supplied region and keeps unknown regions metric", () => {
+		for (const tag of ["en-US", "es-US", "en-Latn-US-u-nu-latn"]) {
+			expect(paperScale(tag)).toEqual({ unit: "in", perPoint: 1 / 72 });
+		}
+		for (const tag of ["en-GB", "en", "fr", "", "en-x-US"]) {
+			expect(paperScale(tag)).toEqual({ unit: "cm", perPoint: 2.54 / 72 });
+		}
+	});
+
+	it("uses calendar days across both daylight-saving transitions", () => {
+		vi.stubEnv("TZ", "America/New_York");
+		try {
+			const spring = new Date(2024, 2, 11, 0, 10).getTime();
+			const fall = new Date(2024, 10, 3, 23, 50).getTime();
+			expect(relativeTime(new Date(2024, 2, 10, 12).getTime(), spring)).toBe(
+				"Yesterday",
+			);
+			expect(relativeTime(new Date(2024, 10, 2, 12).getTime(), fall)).toBe(
+				"Yesterday",
+			);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+});
 
 describe("the kept formatters", () => {
 	it("orders names as a person counts them, whatever their case", () => {

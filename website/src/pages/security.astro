@@ -8,12 +8,12 @@ const points = [
 		p: "The Android build script removes every permission the app template adds, including internet access, and fails the build if one is left. The app's system info page shows none.",
 	},
 	{
-		h: "No way to reach the network",
-		p: "Besides having no internet permission, the app's content security policy only allows connections to itself. There is no analytics, ads or crash SDK among its dependencies: just document engines (pdf.js, docx-preview, SheetJS) and small helpers. On Windows and macOS, Tauri's updater checks GitHub for a new version only if you allow it, and installs only an update signed with the key built into the app.",
+		h: "Read offline, choose when to check for updates",
+		p: "The document viewer works offline. On Windows, macOS and Linux, the desktop updater checks GitHub at startup only if you agree. You can change that choice or check manually in Settings. GitHub sees your IP address. Your files stay on your device.",
 	},
 	{
-		h: "Files are read, never changed",
-		p: "The app reads documents and never changes them or runs anything in them. It writes only when you ask: a copy a tool made, saved where you pick in the system's own save screen, or a file you rename. On Windows and macOS those two writes are made by the app's native side, which checks the name; the web layer that shows documents still has read-only access. On Android, reading is limited to files you picked or shared and the app's own private copies, and saving goes through the system's save screen, which needs no permission.",
+		h: "You choose what to save",
+		p: "Opening a document leaves it unchanged. Tools save a copy where you choose. On a computer the native app handles saving and renaming. On Android, the system lets you select files and folders without granting access to all your files.",
 	},
 	{
 		h: "Documents are treated as untrusted",
@@ -21,10 +21,10 @@ const points = [
 	},
 	{
 		h: "Private copies stay private",
-		p: "Files are copied into storage only Paperwren can read, named by a hash of their content, and every path is validated so nothing is read or written outside that folder.",
+		p: "Android documents normally open in place. Shared text becomes a text file in the app’s private storage. Use Delete stored copies in Settings to clear these files and copies saved by earlier versions.",
 	},
 	{
-		h: "Nothing rides along in backups",
+		h: "Android cloud backup is off",
 		p: "Android cloud backup is disabled. PDF passwords live in memory only and are never stored.",
 	},
 ];
@@ -32,7 +32,7 @@ const points = [
 
 <Doc
 	title="Security"
-	description="How Paperwren keeps its promises: no Android permissions, no network access, files never changed without asking, and source code anyone can read."
+	description="How Paperwren reads documents offline, handles optional desktop updates and saves the copies you choose."
 	label="Security"
 	heading="Promises you can <em>check.</em>"
 	path="/security/"
@@ -60,7 +60,7 @@ const points = [
 	<p>
 		Releases are built by GitHub Actions from the public repository after lint,
 		type checks, unit tests and Rust tests pass. Download them only from <a class="link" href={SITE.releases} rel="noopener">GitHub Releases</a>.
-		Updates on Windows and macOS are installed only if they carry the key built into the app.
+		The desktop updater verifies the download’s signature against the public key built into Paperwren.
 	</p>
 
 	<h2>Report a vulnerability</h2>

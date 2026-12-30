@@ -123,8 +123,10 @@ function androidSpeaker(): Speaker | null {
 		else wait.reject(new Error(outcome));
 	};
 	const stopAll = () => {
+		const hadRequest = waiting.size > 0;
 		for (const wait of waiting.values()) wait.reject(new Stopped());
 		waiting.clear();
+		if (hadRequest) bridge.stopSpeaking?.();
 	};
 	return {
 		say(text, lang, rate) {
@@ -140,7 +142,6 @@ function androidSpeaker(): Speaker | null {
 		},
 		stop() {
 			stopAll();
-			bridge.stopSpeaking?.();
 		},
 	};
 }

@@ -107,12 +107,16 @@ export async function unseal(
 
 export function isSealed(raw: unknown): raw is Sealed {
 	const box = raw as Partial<Sealed> | null;
+	// Check the envelope before an unopened backup can replace a local
+	// record. Only opening it with the password can verify its contents.
 	return (
 		!!box &&
 		typeof box.iv === "string" &&
 		typeof box.data === "string" &&
-		box.iv.length > 0 &&
-		box.data.length > 0
+		/^[A-Za-z0-9+/]{16}$/.test(box.iv) &&
+		box.data.length >= 24 &&
+		box.data.length % 4 === 0 &&
+		/^[A-Za-z0-9+/]+={0,2}$/.test(box.data)
 	);
 }
 
@@ -143,6 +147,7 @@ export function validLock(raw: unknown): LockInfo | null {
 export const sameLock = (a: LockInfo, b: LockInfo) =>
 	a.salt === b.salt &&
 	a.iterations === b.iterations &&
+	a.verifier.iv === b.verifier.iv &&
 	a.verifier.data === b.verifier.data;
 
 /** A new lock for `password`, and its key. */
@@ -162,11 +167,14 @@ export async function openLock(
 	password: string,
 ): Promise<CryptoKey | null> {
 	const key = await deriveKey(password, fromBase64(lock.salt), lock.iterations);
+	return (await keyOpensLock(key, lock)) ? key : null;
+}
+
+/** A recovery copy must carry the lock for the key sealing it. */
+export async function keyOpensLock(key: CryptoKey, lock: LockInfo) {
 	try {
-		return (await unseal(key, lock.verifier, VERIFIER_DATA)) === VERIFIER
-			? key
-			: null;
+		return (await unseal(key, lock.verifier, VERIFIER_DATA)) === VERIFIER;
 	} catch {
-		return null;
+		return false;
 	}
 }

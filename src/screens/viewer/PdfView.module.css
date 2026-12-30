@@ -351,6 +351,32 @@
 }
 /* The print question: all of it, this page, or some pages. On a phone
  * held upright each choice has a row of its own, as wide as the dialog. */
+.printMode {
+	grid-column: 1 / -1;
+	border: none;
+	padding: 0;
+	margin: 0;
+	min-width: 0;
+}
+.printMode legend {
+	position: absolute;
+	clip-path: inset(50%);
+}
+.printMode label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+}
+.printMode input:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 3px;
+}
+@media (forced-colors: active) {
+	.printMode input:checked {
+		outline: 2px solid Highlight;
+	}
+}
 .printAsk {
 	display: grid;
 	gap: 8px;

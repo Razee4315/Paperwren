@@ -11,8 +11,8 @@ gsap.registerPlugin(ScrollTrigger);
 ScrollTrigger.config({ ignoreMobileResize: true });
 
 const EXPO = "expo.out";
-const $$ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) =>
-	Array.from(root.querySelectorAll<T & Element>(sel)) as T[];
+const $$ = <T extends Element = HTMLElement>(sel: string) =>
+	Array.from(document.querySelectorAll<T>(sel));
 
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
 	document.documentElement.dataset.moving = "";
@@ -22,9 +22,7 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
 		headings();
 		reveals();
 		formatCards();
-		strike();
-		parallax();
-		odometers();
+		scaleWindows();
 		ScrollTrigger.refresh();
 	});
 }
@@ -37,14 +35,16 @@ function smoothScroll() {
 	lenis.on("scroll", ScrollTrigger.update);
 	gsap.ticker.add((t) => lenis.raf(t * 1000));
 	gsap.ticker.lagSmoothing(0);
-	for (const a of $$<HTMLAnchorElement>('a[href*="#"]')) {
+	// Let the browser move focus for skip links and keyboard navigation.
+	for (const a of $$<HTMLAnchorElement>('a[href*="#"]:not(.skip)')) {
 		a.addEventListener("click", (e) => {
+			if (!e.detail || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 			const u = new URL(a.href);
-			if (u.pathname !== location.pathname || !u.hash) return;
-			const target = document.querySelector(u.hash);
+			if (u.origin !== location.origin || u.pathname !== location.pathname || !u.hash) return;
+			const target = document.getElementById(u.hash.slice(1));
 			if (!target) return;
 			e.preventDefault();
-			lenis.scrollTo(target as HTMLElement, { offset: -60, duration: 1.4 });
+			lenis.scrollTo(target, { offset: -68, duration: 1.4 });
 			history.pushState(null, "", u.hash);
 		});
 	}
@@ -82,63 +82,8 @@ function reveals() {
 	});
 }
 
-/** The signature move: every obstacle is struck through as you
- * scroll, the list falls away, and one line is left. */
-function strike() {
-	const section = document.querySelector<HTMLElement>("[data-strike]");
-	if (!section) return;
-	const items = $$(".strike-item", section);
-	const final = section.querySelector("[data-strike-final]");
-	const tl = gsap.timeline({
-		scrollTrigger: {
-			trigger: section,
-			start: "top top",
-			end: "bottom center",
-			toggleActions: "play none none none",
-			invalidateOnRefresh: true,
-		},
-	});
-	for (const item of items) {
-		tl.to(item.querySelector("path"), { strokeDashoffset: 0, duration: 0.18, ease: "power2.inOut" }).to(
-			item.querySelector(".t"),
-			{ color: "#8f887b", x: 6, duration: 0.5, ease: "power1.out" },
-			"<0.45",
-		);
-	}
-	tl.to(items, {
-		y: 80,
-		rotate: (i) => (i % 2 ? 3 : -2.5),
-		autoAlpha: 0,
-		stagger: 0.06,
-		duration: 0.9,
-		ease: "power2.in",
-	}, "+=0.4");
-	if (final) {
-		tl.fromTo(
-			final.querySelectorAll("[data-final-part]"),
-			{ y: 70, autoAlpha: 0 },
-			{ y: 0, autoAlpha: 1, stagger: 0.15, duration: 1.1, ease: EXPO },
-			"-=0.25",
-		);
-	}
-	tl.to({}, { duration: 0.6 });
-}
-
-/** Elements drift against the scroll at their own speed. */
-function parallax() {
-	for (const el of $$("[data-speed]")) {
-		const speed = Number(el.dataset.speed) || 0.1;
-		const trigger = el.closest("[data-parallax-root]") ?? el;
-		gsap.fromTo(
-			el,
-			{ yPercent: speed * 100 },
-			{
-				yPercent: -speed * 100,
-				ease: "none",
-				scrollTrigger: { trigger, start: "top bottom", end: "bottom top", scrub: true },
-			},
-		);
-	}
+/** Grow the desktop preview as it reaches the middle of the screen. */
+function scaleWindows() {
 	for (const el of $$("[data-scale]")) {
 		gsap.fromTo(
 			el,
@@ -147,32 +92,6 @@ function parallax() {
 				scale: 1,
 				ease: "none",
 				scrollTrigger: { trigger: el, start: "top bottom", end: "center 55%", scrub: true },
-			},
-		);
-	}
-	const heroFade = document.querySelector("[data-hero-exit]");
-	if (heroFade) {
-		gsap.to(heroFade, {
-			y: -80,
-			autoAlpha: 0.2,
-			ease: "none",
-			scrollTrigger: { trigger: heroFade, start: "top top", end: "bottom top", scrub: true },
-		});
-	}
-}
-
-/** Digits roll down to zero when the ledger row enters. */
-function odometers() {
-	for (const strip of $$(".odo-strip")) {
-		const n = strip.children.length;
-		gsap.fromTo(
-			strip,
-			{ yPercent: 0 },
-			{
-				yPercent: (-(n - 1) / n) * 100,
-				duration: 2.2,
-				ease: "expo.inOut",
-				scrollTrigger: { trigger: strip, start: "top 85%", once: true },
 			},
 		);
 	}

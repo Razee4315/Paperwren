@@ -43,9 +43,71 @@ test("the camera keeps each photo until Done", async ({ page }) => {
 	await page.getByTestId("scan-finish").click();
 	await expect(session).toBeHidden();
 	await expect(page.getByTestId("scan-page")).toHaveCount(2);
+	await page.getByTestId("scan-remove").first().click();
+	await page.getByTestId("scan-discard-go").click();
+	await expect(page.getByTestId("scan-page")).toHaveCount(1);
+	await page.getByTestId("scan-remove").click();
+	await page.getByTestId("scan-discard").getByText("Cancel").click();
+	await expect(page.getByTestId("scan-page")).toHaveCount(1);
 	await page.getByTestId("tools-back").click();
 	await page.getByTestId("leave-discard").click();
 	await expect(page.getByTestId("tool-scan")).toBeVisible();
+});
+
+test("transparent scans have white paper and antialiased ink", async ({
+	page,
+}) => {
+	await boot(page, {}, "?touch");
+	await page.getByTestId("open-tools").click();
+	await page.getByTestId("tool-scan").click();
+	const png = await page.evaluate(() => {
+		const canvas = document.createElement("canvas");
+		canvas.width = 320;
+		canvas.height = 480;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) throw new Error("Cannot draw the scan fixture");
+		ctx.fillStyle = "rgba(0,0,0,0.5)";
+		ctx.fillRect(160, 0, 160, 480);
+		return canvas.toDataURL().split(",")[1];
+	});
+	await page.getByTestId("scan-photos-input").setInputFiles({
+		name: "transparent.png",
+		mimeType: "image/png",
+		buffer: Buffer.from(png, "base64"),
+	});
+	await page.getByTestId("scan-whole").click();
+	await page.getByTestId("scan-next").click();
+	await page.getByTestId("scan-look-original").click();
+	await expect
+		.poll(() =>
+			page.getByTestId("scan-preview").evaluate((node) => {
+				const canvas = node as HTMLCanvasElement;
+				const ctx = canvas.getContext("2d");
+				if (!ctx) throw new Error("Cannot read the scan preview");
+				return [0.25, 0.75].map((x) =>
+					Math.round(
+						ctx.getImageData(canvas.width * x, canvas.height / 2, 1, 1)
+							.data[0] / 10,
+					),
+				);
+			}),
+		)
+		.toEqual([26, 13]);
+});
+
+test("returning to scan edges invalidates a delayed look", async ({ page }) => {
+	await boot(page, {}, "?touch");
+	await page.getByTestId("open-tools").click();
+	await page.getByTestId("tool-scan").click();
+	await page
+		.getByTestId("scan-photos-input")
+		.setInputFiles("fixtures/sample.png");
+	for (const control of ["scan-edges", "scan-back"]) {
+		await page.getByTestId("scan-next").click();
+		await page.getByTestId(control).click();
+		await page.waitForTimeout(550);
+		await expect(page.getByTestId("scan-next")).toBeVisible();
+	}
 });
 
 test.describe("rename", () => {
@@ -486,6 +548,131 @@ async function saveCopy(page: Page) {
 }
 
 test.describe("fill & sign", () => {
+	test("the review predicts which answers remain editable in the copy", async ({
+		page,
+	}) => {
+		const original = await PDFDocument.create();
+		const sheet = original.addPage([500, 600]);
+		const field = original.getForm().createTextField("Reference");
+		field.addToPage(sheet, { x: 60, y: 450, width: 240, height: 36 });
+		field.setText("Draft");
+		const source = await original.save();
+		await boot(page);
+		await page.getByTestId("home-tool-sign").click();
+		await addFile(page, source, "editable.pdf");
+		const reference = page.getByTestId("fill-sign").getByLabel("Reference");
+		await reference.fill("Final");
+		await reference.blur();
+		await page.getByTestId("fill-save").click();
+		const review = page
+			.getByTestId("fill-save-ask")
+			.getByTestId("export-summary");
+		const option = page.getByTestId("fill-flatten");
+		await expect(option).not.toBeChecked();
+		await expect(review).toContainText("Form fields kept");
+		await option.check();
+		await expect(review).toContainText("Form flattened");
+		await expect(review).not.toContainText("Form fields kept");
+		await option.uncheck();
+		await expect(review).toContainText("Form fields kept");
+		await option.check();
+		const download = page.waitForEvent("download");
+		await page.getByTestId("fill-save-go").click();
+		const bytes = readFileSync(await (await download).path());
+		const copy = await PDFDocument.load(bytes);
+		expect(copy.getForm().getFields()).toHaveLength(0);
+		expect((await texts(new Uint8Array(bytes)))[0].text).toContain("Final");
+		const before = await PDFDocument.load(source);
+		expect(before.getForm().getTextField("Reference").getText()).toBe("Draft");
+	});
+
+	test("a canceled flatten choice cannot flatten a later mark-only copy", async ({
+		page,
+	}) => {
+		await boot(page);
+		await page.getByTestId("home-tool-sign").click();
+		await addFile(page, "features/form.pdf");
+		const editor = page.getByTestId("fill-sign");
+		const name = editor.getByLabel("fullname");
+		const initial = await name.inputValue();
+		await name.fill("Ayesha");
+		await page.getByTestId("fill-save").click();
+		await page.getByTestId("fill-flatten").check();
+		await page
+			.getByTestId("fill-save-ask")
+			.getByRole("button", { name: "Cancel" })
+			.click();
+		await name.fill(initial);
+		await name.blur();
+		await expect(page.getByTestId("fill-save")).toBeDisabled();
+		await pickTool(page, "check");
+		await editor
+			.getByTestId("fill-page")
+			.first()
+			.click({ position: { x: 90, y: 65 } });
+		const mark = editor.getByTestId("fill-item");
+		const box = await mark.boundingBox();
+		if (!box) throw new Error("Missing check mark");
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(box.x + 50, box.y + 50);
+		await expect(page.getByTestId("fill-save")).toBeDisabled();
+		await mark.dispatchEvent("pointercancel", {
+			pointerId: 88,
+			pointerType: "touch",
+		});
+		await expect(page.getByTestId("fill-save")).toBeDisabled();
+		await page.mouse.up();
+		await expect(page.getByTestId("fill-save")).toBeEnabled();
+		const copy = await PDFDocument.load((await saveCopy(page)).bytes);
+		expect(copy.getForm().getTextField("fullname").getText() ?? "").toBe(
+			initial,
+		);
+	});
+
+	test("optional prefilled choices can be cleared from the keyboard", async ({
+		page,
+	}) => {
+		const source = await PDFDocument.create();
+		const sheet = source.addPage([500, 600]);
+		const form = source.getForm();
+		const radio = form.createRadioGroup("size");
+		radio.enableOffToggling();
+		radio.addOptionToPage("Small", sheet, {
+			x: 20,
+			y: 500,
+			width: 20,
+			height: 20,
+		});
+		radio.addOptionToPage("Large", sheet, {
+			x: 80,
+			y: 500,
+			width: 20,
+			height: 20,
+		});
+		radio.select("Small");
+		const pick = form.createDropdown("plan");
+		pick.addOptions(["Monthly", "Yearly"]);
+		pick.addToPage(sheet, { x: 20, y: 450, width: 120, height: 24 });
+		pick.select("Yearly");
+		await boot(page);
+		await page.getByTestId("home-tool-sign").click();
+		await addFile(page, await source.save(), "choices.pdf");
+		const group = page.getByRole("radiogroup", { name: "size" });
+		const options = group.getByRole("radio");
+		await expect(options.first()).toBeChecked();
+		await options.first().press("ArrowRight");
+		await expect(options.last()).toBeChecked();
+		await options.last().press("Space");
+		await expect(options.last()).not.toBeChecked();
+		await page.getByLabel("plan").selectOption("");
+		const result = (
+			await PDFDocument.load((await saveCopy(page)).bytes)
+		).getForm();
+		expect(result.getRadioGroup("size").getSelected()).toBeUndefined();
+		expect(result.getDropdown("plan").getSelected()).toEqual([]);
+	});
+
 	test("desktop signing keeps its controls above the page and adapts to narrow windows", async ({
 		page,
 	}, testInfo) => {
@@ -638,6 +825,7 @@ test.describe("fill & sign", () => {
 		await expect(
 			page.getByRole("button", { name: "Thin pen", exact: true }),
 		).toHaveAttribute("aria-pressed", "true");
+		await page.getByTestId("signature-keep").check();
 		await page.getByTestId("signature-done").click();
 		// Inspect the saved image itself: four separate blue strokes, with the
 		// two medium strokes equally thick despite being drawn at different zooms.
@@ -723,11 +911,40 @@ test.describe("fill & sign", () => {
 		await expect
 			.poll(async () => (await canvas.boundingBox())?.height)
 			.toBeGreaterThan(100);
+		await page.getByTestId("signature-keep").check();
 		await page.getByTestId("signature-done").click();
 		await expect(page.getByTestId("signature-pad")).toHaveCount(0);
 		const [kept] = await keptSignatures(page);
 		expect(kept.initials).toBe(true);
 		expect(Math.max(kept.w, kept.h)).toBeGreaterThan(1000);
+	});
+
+	test("a stray touch cannot remove the stroke already on the signature pad", async ({
+		page,
+	}) => {
+		await boot(page);
+		await page.getByTestId("home-tool-sign").click();
+		await addFile(page, "features/form.pdf");
+		await pickTool(page, "initials");
+		const pad = page.getByTestId("signature-canvas");
+		const box = await pad.boundingBox();
+		if (!box) throw new Error("No signature canvas");
+		await page.mouse.move(box.x + 40, box.y + 40);
+		await page.mouse.down();
+		await page.mouse.move(box.x + 80, box.y + 60);
+		for (const event of ["pointerdown", "pointercancel"])
+			await pad.dispatchEvent(event, {
+				pointerType: "touch",
+				pointerId: 88,
+				button: 0,
+			});
+		await page.mouse.move(box.x + 120, box.y + 40);
+		await page.mouse.up();
+		const undo = page.getByTestId("signature-undo");
+		await expect(undo).toBeEnabled();
+		await undo.click();
+		await expect(undo).toBeDisabled();
+		await expect(page.getByTestId("signature-done")).toBeDisabled();
 	});
 
 	test("a phone signature fills the screen, keeps its shape on rotation, and supports redo", async ({
@@ -804,6 +1021,7 @@ test.describe("fill & sign", () => {
 		await expect(page.getByTestId("signature-done")).toBeDisabled();
 		await expect(page.getByTestId("signature-redo")).toBeDisabled();
 		await sign(page);
+		await page.getByTestId("signature-keep").check();
 		await page.getByTestId("signature-done").click();
 		await expect(page.getByTestId("fill-item")).toHaveCount(1);
 		const [kept] = await keptSignatures(page);
@@ -899,11 +1117,16 @@ test.describe("fill & sign", () => {
 			.toBeLessThan(12);
 		await editor.getByLabel("agree").click();
 		await editor.getByLabel("plan").selectOption("Yearly");
-		await editor.getByLabel("size").nth(1).click();
+		const sizes = editor.getByRole("radiogroup", { name: "size" });
+		await sizes
+			.getByRole("radio", { name: /^size · / })
+			.nth(1)
+			.click();
 
 		// The file's signature field: drawn once, kept for next time.
 		await editor.getByTestId("fill-sign-here").click();
 		await sign(page);
+		await page.getByTestId("signature-keep").check();
 		await page.getByTestId("signature-done").click();
 		await expect(editor.getByTestId("fill-item")).toHaveCount(1);
 		await expect(editor.getByTestId("fill-sign-here")).toHaveCount(0);
@@ -1108,7 +1331,7 @@ test.describe("fill & sign", () => {
 		);
 		expect(Math.min(...sizes)).toBeLessThan(38);
 		await page.getByTestId("signature-name").fill("Ayesha Khan");
-		await page.getByTestId("signature-keep").uncheck();
+		await expect(page.getByTestId("signature-keep")).not.toBeChecked();
 		await page.getByTestId("signature-done").click();
 		const box = await editor.getByTestId("fill-page").first().boundingBox();
 		if (!box) throw new Error("no page");
@@ -1257,7 +1480,7 @@ test.describe("fill & sign by touch", () => {
 		await editor.getByTestId("fill-tool-sign").click();
 		await page.getByTestId("signature-type").click();
 		await page.getByTestId("signature-name").fill("Ayesha Khan");
-		await page.getByTestId("signature-keep").uncheck();
+		await expect(page.getByTestId("signature-keep")).not.toBeChecked();
 		await page.getByTestId("signature-done").click();
 
 		const pages = editor.getByTestId("fill-pages");
@@ -1331,6 +1554,7 @@ test.describe("fill & sign by touch", () => {
 		await expect(button).toHaveText("Sign", { timeout: 20_000 });
 		await button.tap();
 		await sign(page);
+		await page.getByTestId("signature-keep").check();
 		await page.getByTestId("signature-done").tap();
 		const editor = page.getByTestId("fill-sign");
 		await expect(editor.getByTestId("fill-item")).toHaveCount(1);
@@ -1339,6 +1563,7 @@ test.describe("fill & sign by touch", () => {
 		const saves = async () => {
 			const download = page.waitForEvent("download");
 			await page.getByTestId("fill-save").tap();
+			await expect(page.getByTestId("fill-save-ask")).toHaveCount(0);
 			expect((await download).suggestedFilename()).toBe("lease (signed).pdf");
 			await expect(editor).toHaveCount(0);
 		};
@@ -1662,6 +1887,14 @@ test.describe("PDF tools", () => {
 		await expect(page.getByTestId("tools").getByRole("status")).toContainText(
 			"Saved as sample (merged).pdf",
 		);
+		await page.getByTestId("tool-file-up").nth(1).click();
+		await expect(page.getByText("Saved as sample (merged).pdf")).toHaveCount(0);
+		await addFile(page, "features/extras.pdf");
+		await expect(page.getByTestId("tool-export-details")).toContainText(
+			"Attachments 1",
+		);
+		await page.getByTestId("tool-file-remove").last().click();
+		await expect(page.getByTestId("tool-export-details")).toHaveCount(0);
 	});
 
 	test("pages are organized from inside a PDF", async ({ page }) => {
@@ -1768,6 +2001,68 @@ test.describe("PDF tools", () => {
 		await expect(bar.getByRole("button", { name: "Select all" })).toBeFocused();
 	});
 
+	test("page extraction omits attachments unless explicitly included", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, "extract");
+		await addFile(page, "features/extras.pdf");
+		await page.getByTestId("tool-pages-field").fill("1");
+		const choice = page.getByTestId("tool-attachments");
+		await expect(choice).not.toBeChecked();
+		const review = page.getByTestId("export-summary");
+		const details = review.getByTestId("tool-export-details");
+		const summary = details.locator("summary");
+		await expect(summary).toContainText("Attachments 0");
+		await expect(details).not.toHaveAttribute("open");
+		await summary.press("Enter");
+		await expect(details).toHaveAttribute("open", "");
+		await expect(details.locator("p").last()).toBeVisible();
+		await summary.press("Space");
+		await expect(details).not.toHaveAttribute("open");
+		const first = await runTool(page);
+		const plain = await pdfjs.getDocument({ data: first.bytes }).promise;
+		try {
+			expect(plain.numPages).toBe(1);
+			expect(Object.keys((await plain.getAttachments()) ?? {})).toEqual([]);
+		} finally {
+			await plain.destroy();
+		}
+		await choice.check();
+		await expect(summary).toContainText("Attachments 1");
+		const second = await runTool(page);
+		const attached = await pdfjs.getDocument({ data: second.bytes }).promise;
+		try {
+			expect(Object.keys((await attached.getAttachments()) ?? {})).toEqual([
+				"notes.txt",
+			]);
+		} finally {
+			await attached.destroy();
+		}
+		await page.getByTestId("tool-pages-field").fill("1, 1");
+		await page.getByTestId("tool-each").check();
+		await expect(summary).toContainText("2 pages · 1, 1");
+		await expect(summary).toContainText("ZIP");
+		await expect(summary).toContainText("Attachments per PDF 1");
+		const { unzipSync } = await import("fflate");
+		const files = Object.values(unzipSync((await runTool(page)).bytes));
+		expect(files).toHaveLength(2);
+		for (const data of files) {
+			const part = await pdfjs.getDocument({ data }).promise;
+			try {
+				expect(part.numPages).toBe(1);
+				expect(Object.keys((await part.getAttachments()) ?? {})).toEqual([
+					"notes.txt",
+				]);
+			} finally {
+				await part.destroy();
+			}
+		}
+		await page.getByTestId("tool-pages-field").fill("0");
+		await expect(review).toHaveCount(0);
+		await expect(page.getByTestId("tool-go")).toBeDisabled();
+	});
+
 	test("pages are extracted, or split one to a file", async ({ page }) => {
 		await boot(page);
 		await openTool(page, "extract");
@@ -1775,18 +2070,28 @@ test.describe("PDF tools", () => {
 		await page.getByTestId("tool-pages-field").fill("9");
 		await expect(page.getByTestId("tool-go")).toBeDisabled();
 		await expect(page.getByText("The document has 3 pages")).toBeVisible();
-		await page.getByTestId("tool-pages-field").fill("3, 1");
+		await page.getByTestId("tool-pages-field").fill("-");
+		await expect(page.getByTestId("tool-go")).toBeDisabled();
+		await page.getByTestId("tool-pages-field").fill("٣، ١ – ٢");
+		await expect(page.getByTestId("tool-page-summary")).toHaveText(
+			"3 pages · 3, 1–2",
+		);
 		const some = await runTool(page);
 		expect(
 			(await texts(some.bytes)).map((p) => p.text.match(/page (\d)/)?.[1]),
-		).toEqual(["3", "1"]);
-		await page.getByTestId("tool-pages-field").fill("");
+		).toEqual(["3", "1", "2"]);
+		await page.getByTestId("tool-pages-field").fill("1 - 3, 1");
 		await page.getByTestId("tool-each").check();
+		const review = page.getByTestId("export-summary");
+		await expect(review).toContainText("4 pages · 1–3, 1");
+		await expect(review).toContainText("ZIP · One PDF per page");
+		await expect(review.locator("details")).toHaveCount(0);
 		const all = await runTool(page);
 		expect(all.name).toBe("sample (pages).zip");
 		const { unzipSync } = await import("fflate");
 		const parts = unzipSync(all.bytes);
 		expect(Object.keys(parts).sort()).toEqual([
+			"sample - page 1 (2).pdf",
 			"sample - page 1.pdf",
 			"sample - page 2.pdf",
 			"sample - page 3.pdf",
@@ -1844,6 +2149,8 @@ test.describe("PDF tools", () => {
 			"broken.heic isn't a picture",
 		);
 		await expect(page.getByTestId("tool-file")).toHaveCount(3);
+		await expect(page.getByTestId("tool-go")).toBeDisabled();
+		await page.getByTestId("tool-missing").getByText("Skip").click();
 		await page.getByTestId("tool-paper-fit").click();
 		const made = await runTool(page);
 		expect(made.name).toBe("photo (pictures).pdf");
@@ -1974,6 +2281,27 @@ test.describe("PDF tools", () => {
 		]);
 	});
 
+	test("a pending final PDF blocks an otherwise ready merge", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, "merge");
+		await nextPicks(page, [
+			fixtureFile("sample.pdf"),
+			fixtureFile("features/form.pdf"),
+			fixtureFile("viewer-regressions/locked.pdf"),
+		]);
+		await page.getByTestId("tool-add").click();
+		await expect(page.getByTestId("tool-password")).toBeVisible();
+		await expect(listed(page)).toHaveText(["sample.pdf", "form.pdf"]);
+		await expect(page.getByTestId("tool-go")).toBeDisabled();
+		await page.getByTestId("tool-password").fill("wren");
+		await page.getByTestId("tool-unlock").click();
+		const result = await texts((await runTool(page)).bytes);
+		expect(result).toHaveLength(7);
+		expect(result[5].text).toContain("Locked fixture, page 1");
+	});
+
 	test("a file that is not a PDF is said and skipped, the rest of the pick still comes in", async ({
 		page,
 	}) => {
@@ -1995,6 +2323,8 @@ test.describe("PDF tools", () => {
 			"pictures.pdf",
 		]);
 		await expect(page.getByText("8 pages in all")).toBeVisible();
+		await expect(page.getByTestId("tool-go")).toBeDisabled();
+		await page.getByTestId("tool-missing").getByText("Skip").click();
 		const out = await runTool(page);
 		expect(out.name).toBe("sample (merged).pdf");
 		const pages = await texts(out.bytes);
@@ -2022,8 +2352,8 @@ test.describe("PDF tools", () => {
 		await expect(listed(page)).toHaveText(["sample.pdf", "form.pdf"]);
 		await expect(page.getByTestId("tool-add")).toHaveText("Add PDFs");
 
-		await nextPicks(page, [fixtureFile("viewer-regressions/locked.pdf")]);
-		await page.getByTestId("tool-add").click();
+		await expect(page.getByTestId("tool-go")).toBeDisabled();
+		await page.getByTestId("tool-missing").getByText("Try again").click();
 		await page.getByTestId("tool-password").fill("sparrow");
 		await page.getByTestId("tool-unlock").click();
 		await expect(page.getByText("That password didn't work")).toBeVisible();
@@ -2031,13 +2361,13 @@ test.describe("PDF tools", () => {
 		await page.getByTestId("tool-unlock").click();
 		await expect(listed(page)).toHaveText([
 			"sample.pdf",
-			"form.pdf",
 			"locked.pdf",
+			"form.pdf",
 		]);
 		await expect(page.getByText("7 pages in all")).toBeVisible();
 		const pages = await texts((await runTool(page)).bytes);
 		expect(pages).toHaveLength(7);
-		expect(pages[5].text).toContain("Locked fixture, page 1");
+		expect(pages[3].text).toContain("Locked fixture, page 1");
 	});
 
 	test("a copy of a protected PDF is said to open without its password, before it is saved", async ({
@@ -2057,6 +2387,9 @@ test.describe("PDF tools", () => {
 		await page.getByTestId("tool-password").fill("wren");
 		await page.getByTestId("tool-unlock").click();
 		await expect(listed(page)).toHaveText(["sample.pdf", "locked.pdf"]);
+		const review = page.getByTestId("export-summary");
+		await expect(review).toContainText("5 pages in all");
+		await expect(review.getByTestId("copy-note")).toBeVisible();
 		await expect(note).toHaveText(
 			"The copy will open without a password. To lock it again, use Add a password.",
 		);
@@ -2315,6 +2648,9 @@ test.describe("PDF tools", () => {
 		});
 		await expect(page.getByTestId("tool-add")).toHaveText("Add pictures");
 		await expect(listed(page).last()).toHaveText("page 200.png");
+		await expect(page.getByTestId("tool-go")).toBeDisabled();
+		await page.getByTestId("tool-missing").getByText("Skip").click();
+		await expect(page.getByTestId("tool-go")).toBeEnabled();
 		const seen = await page.evaluate(
 			() => (window as unknown as { seen: string[] }).seen,
 		);
@@ -2367,7 +2703,14 @@ test.describe("PDF tools", () => {
 		const photos = await photoPdf(2);
 		expect(photos.length).toBeGreaterThan(2_000_000);
 		await addFile(page, photos, "photos.pdf");
+		await page.getByTestId("compress-way-lossless").click();
+		await expect(page.getByTestId("compress-mode-hint")).toContainText(
+			"No picture is changed",
+		);
 		await page.getByTestId("compress-size-200k").click();
+		await expect(page.getByTestId("compress-mode-hint")).toContainText(
+			"may reduce picture quality",
+		);
 		await expect(page.getByTestId("compress-size-200k")).toHaveAttribute(
 			"aria-checked",
 			"true",
@@ -2571,6 +2914,7 @@ test("kept signatures move to their own keys, each with its own name, and a fail
 		await page.getByTestId("signature-new").click();
 		await page.getByTestId("signature-type").click();
 		await page.getByTestId("signature-name").fill(typed);
+		await page.getByTestId("signature-keep").check();
 		if (label) await page.getByTestId("signature-label").fill(label);
 		await page.getByTestId("signature-done").click();
 		await expect(page.getByTestId("signature-pad")).toHaveCount(0);
@@ -2664,6 +3008,33 @@ test("a tall kept signature stands over its name, not on it", async ({
 	expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
 });
 
+test("deleting the ninth signature clears the disappearing search", async ({
+	page,
+}) => {
+	await boot(page, {
+		...Object.fromEntries(
+			Array.from({ length: 9 }, (_, i) => [
+				`sig_f${i}`,
+				"data:image/png;base64,iVBORw0KGgo=",
+			]),
+		),
+		signatures_v2: Array.from({ length: 9 }, (_, i) => ({
+			id: `f${i}`,
+			w: 10,
+			h: 4,
+			name: i === 3 ? "Bank" : `Home ${i}`,
+			created: 9 - i,
+		})),
+	});
+	await page.getByTestId("home-tool-sign").click();
+	await addFile(page, "features/form.pdf");
+	await page.getByTestId("fill-sign").getByTestId("fill-tool-sign").click();
+	await page.getByTestId("kept-search").fill("bank");
+	await page.getByTestId("signature-kept").press("Delete");
+	await expect(page.getByTestId("kept-search")).toHaveCount(0);
+	await expect(page.getByTestId("signature-kept")).toHaveCount(8);
+});
+
 test("a full list of signatures says how to make room, and the chooser can be searched", async ({
 	page,
 }) => {
@@ -2720,7 +3091,7 @@ test("a full list of signatures says how to make room, and the chooser can be se
 	await pickTool(page, "initials");
 	await expect(page.getByTestId("signature-pad")).toBeVisible();
 	await expect(page.getByTestId("signature-full")).toHaveCount(0);
-	await expect(page.getByTestId("signature-keep")).toBeChecked();
+	await expect(page.getByTestId("signature-keep")).not.toBeChecked();
 });
 
 /** Hand the next digital ID picked a fixture of fixtures/digital-id. */
@@ -2958,8 +3329,8 @@ function expectSameBox(
 
 /** Everything the app keeps in the browser: both storages, and every
  * record of every database (blobs by their size). */
-async function kept(page: Page) {
-	return page.evaluate(async () => {
+async function kept(page: Page, probes: string[]) {
+	return page.evaluate(async (probes) => {
 		const out: string[] = [];
 		for (const store of [localStorage, sessionStorage])
 			for (let i = 0; i < store.length; i++) {
@@ -2967,33 +3338,79 @@ async function kept(page: Page) {
 				out.push(`${key}=${store.getItem(key)}`);
 			}
 		for (const { name } of await indexedDB.databases()) {
-			if (!name) continue;
+			if (name === undefined) continue;
+			out.push(name);
 			const db = await new Promise<IDBDatabase>((resolve, reject) => {
 				const open = indexedDB.open(name);
 				open.onsuccess = () => resolve(open.result);
 				open.onerror = () => reject(open.error);
 			});
 			for (const store of Array.from(db.objectStoreNames)) {
+				out.push(store);
 				const all = await new Promise<unknown[]>((resolve, reject) => {
-					const read = db.transaction(store).objectStore(store).getAll();
-					read.onsuccess = () => resolve(read.result);
+					const entries: unknown[] = [];
+					const read = db.transaction(store).objectStore(store).openCursor();
+					read.onsuccess = () => {
+						const cursor = read.result;
+						if (!cursor) return resolve(entries);
+						entries.push([cursor.key, cursor.value]);
+						cursor.continue();
+					};
 					read.onerror = () => reject(read.error);
 				});
 				for (const value of all)
 					out.push(
-						`${name}/${store}:${
-							value instanceof Blob
-								? `blob ${value.size}`
-								: JSON.stringify(value)
-						}`,
+						JSON.stringify(value, (_, item) => {
+							if (item instanceof File) return `${item.name} blob ${item.size}`;
+							if (item instanceof Blob) return `blob ${item.size}`;
+							if (item instanceof Map || item instanceof Set) return [...item];
+							if (item instanceof ArrayBuffer || ArrayBuffer.isView(item))
+								return `blob ${item.byteLength}`;
+							return item;
+						}),
 					);
 			}
 			db.close();
 		}
-		if ("caches" in window) out.push(`caches:${(await caches.keys()).length}`);
-		return out;
-	});
+		if ("caches" in window) {
+			for (const name of await caches.keys()) {
+				out.push(name);
+				const cache = await caches.open(name);
+				for (const request of await cache.keys()) out.push(request.url);
+				for (const response of await cache.matchAll())
+					out.push(`${response.url} blob ${(await response.blob()).size}`);
+			}
+		}
+		// Playwright traces must never capture a dump of these stores.
+		return out.some((value) => probes.some((probe) => value.includes(probe)));
+	}, probes);
 }
+
+test("the storage check detects a blob inside a saved record", async ({
+	page,
+}) => {
+	await boot(page);
+	expect(await kept(page, ['"blob 4"', "key-only-probe"])).toBe(false);
+	await page.evaluate(async () => {
+		await new Promise<void>((resolve, reject) => {
+			const db = indexedDB.open("privacy-probe");
+			db.onupgradeneeded = () => db.result.createObjectStore("files");
+			db.onerror = () => reject(db.error);
+			db.onsuccess = () => {
+				const tx = db.result.transaction("files", "readwrite");
+				tx.objectStore("files").put({ blob: new Blob(["test"]) }, "probe");
+				tx.objectStore("files").put(null, "key-only-probe");
+				tx.oncomplete = () => {
+					db.result.close();
+					resolve();
+				};
+				tx.onabort = () => reject(tx.error);
+			};
+		});
+	});
+	expect(await kept(page, ['"blob 4"'])).toBe(true);
+	expect(await kept(page, ["key-only-probe"])).toBe(true);
+});
 
 /** Choose a digital ID in Fill & sign: a wrong password first, then the
  * right one, and the summary of whose it is. */
@@ -3069,12 +3486,12 @@ async function viewSigned(
 	await expect(page.getByTestId("pdf-page")).toHaveText(`/ ${pages}`, {
 		timeout: 20_000,
 	});
-	if (pageNo > 1) {
-		const target = page.locator(`[data-page-number="${pageNo}"]`).first();
-		if (await target.count()) await target.scrollIntoViewIfNeeded();
-	}
-	// The pages are drawn a moment after they are laid out.
-	await page.waitForTimeout(1500);
+	const target = page.locator(`.page[data-page-number="${pageNo}"]`).first();
+	await target.scrollIntoViewIfNeeded();
+	await expect(target.locator("canvas").first()).toBeVisible({
+		timeout: 20_000,
+	});
+	await expect(target).toHaveAttribute("data-loaded", "true");
 	await page.screenshot({ path: test.info().outputPath(`${shot}.png`) });
 	expect(errors).toEqual([]);
 }
@@ -3249,11 +3666,14 @@ test.describe("sign with a digital ID", () => {
 		);
 
 		// Nothing of the ID or its password is kept by the app.
-		const store = (await kept(page)).join("\n");
-		expect(store).not.toContain("wrénøß");
-		expect(store).not.toContain(JSON.stringify("wrénøß").slice(1, -1));
-		expect(store).not.toContain(`blob ${id.length}`);
-		expect(store).not.toContain("rsa-unicode");
+		expect(
+			await kept(page, [
+				"wrénøß",
+				JSON.stringify("wrénøß").slice(1, -1),
+				`blob ${id.length}`,
+				"rsa-unicode",
+			]),
+		).toBe(false);
 
 		// And it is let go: signing again asks for an ID from the start.
 		await page.getByTestId("tool-go").click();
@@ -3444,7 +3864,7 @@ test.describe("sign with a digital ID", () => {
 		for (const kind of ["sign", "text", "check"])
 			await expect(editor.getByTestId(`fill-tool-${kind}`)).toBeDisabled();
 		await expect(page.getByTestId("fill-hint")).toHaveText(
-			"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.",
+			"Only a digital signature can be appended. Remove your other changes first.",
 		);
 		await page.getByTestId("fill-save").click();
 		await expect(page.getByTestId("fill-save-go")).toBeDisabled();
@@ -3454,8 +3874,9 @@ test.describe("sign with a digital ID", () => {
 		await expect(editor.getByTestId("fill-item")).toHaveCount(0);
 		await page.getByTestId("fill-save").click();
 		await expect(page.getByTestId("fill-save-ask")).toContainText(
-			"The earlier signature stays valid: only your digital signature is added.",
+			"Your signature will be appended. Earlier signatures may be invalid or untrusted.",
 		);
+		await expect(page.getByTestId("fill-check-signatures")).toBeVisible();
 		const download = page.waitForEvent("download");
 		await page.getByTestId("fill-save-go").click();
 		const bytes = new Uint8Array(readFileSync(await (await download).path()));

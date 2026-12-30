@@ -1,20 +1,20 @@
 # Unused Tauri commands (plan D)
 
-`src-tauri/tauri.conf.json` enables `build.removeUnusedCommands`. The installed
-CLI schema (2.12.0) and locked Rust sources (Tauri 2.12.5, tauri-build 2.7.4,
-tauri-plugin 2.7.2) support it. See the official
+`src-tauri/tauri.conf.json` enables `build.removeUnusedCommands`. The lockfiles
+pin the CLI to 2.12.6, Tauri to 2.12.7, tauri-build to 2.7.6 and tauri-plugin
+to 2.7.4. See the official
 [size guide](https://v2.tauri.app/concept/size/#remove-unused-commands) and
 [configuration reference](https://v2.tauri.app/reference/config/#buildconfig).
 The CLI activates command filtering during a production build; plain Cargo does
 not activate it just by reading this setting.
 
-Inventory below refers to the source at this commit. Only capabilities, the
-shared build configuration and this document change. Platform overlays
+The tables record the original permission review. Platform overlays
 `tauri.windows.conf.json`, `tauri.macos.conf.json` and `tauri.android.conf.json`
-do not replace the shared build setting or capabilities. There are exactly two
-capability files: desktop (Windows/macOS/Linux) and mobile (Android/iOS), both
-limited to the `main` window. Desktop keeps its existing shared platform coverage;
-permissions used on one desktop OS are not newly granted to another capability.
+do not replace the shared build setting or capabilities.
+[Desktop](../src-tauri/capabilities/desktop.json) grants the same commands to
+`main` and `doc-*` windows on Windows, macOS and Linux so a new document window
+works like the first. [Mobile](../src-tauri/capabilities/mobile.json) covers
+only `main` on Android and iOS.
 
 ## Desktop permission mapping
 
@@ -45,7 +45,7 @@ pictures. No command or path access is added.
 | `core:window:allow-set-background-color` | unchanged | `src/lib/windowBackground.ts:67`, Windows theme changes. |
 | `core:webview:allow-print` | unchanged | `src/lib/print.ts:231`, `window.print()`; Tauri's macOS `src/webview/scripts/print.js:6` invokes the command. |
 | `dialog:allow-open` | unchanged | `src/lib/backend.ts:1265,1280,1368`, document/picture/multiple-file/folder picker. |
-| `updater:default` | `updater:allow-check`, `updater:allow-download-and-install` | `src/lib/updates.ts:51,103`. SDK `downloadAndInstall` invokes the combined command directly; separate download/install are unused. |
+| `updater:default` | `updater:allow-check`, `updater:allow-download`, `updater:allow-install` | `src/lib/updates.ts` checks pending writes again between download and installation. |
 | `process:allow-restart` | unchanged | `src/lib/updates.ts:81`, relaunch after installing. |
 | scoped `fs:default` | scoped `fs:allow-read-file` with identical explicit allow paths | `src/lib/backend.ts:1172`, document bytes, only where the app's `read_document` refuses a path by its own rules (see "Desktop reads since #107"). Removes mkdir and unused read/open/seek/watch/etc. commands plus implicit grants to app directories. |
 | `fs:default` nested deny rules | `fs:deny-webview-data-linux`, `fs:deny-webview-data-windows`, scoped `fs:scope` deny (`$APPDATA/store`, `$APPDATA/store/**`) | Security invariants: protect Linux WebKit data, Windows EBWebView data, and the app's private JSON store (`$APPDATA/store/**`). These are scope-only denies, not command grants. |
@@ -93,9 +93,9 @@ Since this change, a file picked with "Open file" is opened where it is, as a
 
 All other inherited core grants are removed. No updater/process plugins are
 registered on mobile. Android's picker, folder, print, save and other extras use
-the existing native JavaScript bridge rather than Tauri plugin commands. Mobile
-never had set-title/stat/read-dir grants; none are added for dormant fallback
-calls. Native mobile bridge and platform configuration are untouched.
+the native JavaScript bridge. Mobile still has no set-title, stat or read-dir
+grants. Changes to Android folder reads and bridge validation do not add
+Tauri commands or expand these scopes.
 
 ## Custom commands and direct Rust calls
 
@@ -105,16 +105,16 @@ keeps all app handlers when no app manifest exists. No build.rs change is needed
 
 | Registered command | Frontend call |
 | --- | --- |
-| `store_get`, `store_set` | `src/lib/backend.ts:1734,1735` |
+| `store_get`, `store_set` | `src/lib/backend.ts` lists document IDs through `store_get`. A stale value makes `store_set` return false. |
 | `imports_stats`, `imports_clear`, `imports_remove`, `imports_prune` | `src/lib/backend.ts:1736,1737,1739,1742` |
 | `list_folder` | `src/lib/backend.ts:1073` |
 | `read_file_range`, `file_size`, `close_file_range` | `src/lib/pdfRange.ts:103,95,124` |
 | `read_document`, `document_info`, `files_beside` | `src/lib/backend.ts:1171,1162,1473` (desktop only; #107) |
 | `launch_files` | `src/lib/backend.ts:1420` (answers `{ files, refused }`) |
 | `open_external`, `reveal_in_folder` | `src/lib/backend.ts:1553,1556` |
-| `rename_file`, `save_as` | `src/lib/backend.ts:1643,1628` |
+| `rename_file`, `save_as` | `src/lib/backend.ts` uses `x-new-file` to refuse existing backup names. `x-lease-only` updates each window's open files without writing. Saves send a JSON list in `x-open` and recheck all windows before replacing a file. |
 | `trace_enabled`, `trace_mark` | `src/lib/trace.ts:22,40` |
-| `new_window`, `window_count` | `src/lib/windows.ts:58,74` (desktop only; #109) |
+| `new_window`, `window_count` | `src/lib/windows.ts` can reserve a single desktop window while installing. |
 
 Rust registers dialog/fs, the navigation guard, and (on desktop)
 single-instance/updater/process at `src-tauri/src/lib.rs:1199-1209`.

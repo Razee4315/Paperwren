@@ -56,6 +56,15 @@ export function isOpened(x: number, y: number, threshold: number) {
  return y > threshold && y > Math.abs(x) * .8;
 }
 
+/** The lowest compact card has only 25 px above the heading. Leave
+ * room for its peg to dip, and keep both thresholds above tap jitter. */
+export function pullLimits(width: number, top: number, height: number, available: number) {
+ const compact = width <= 600;
+ const maxY = compact ? 290 - top - height : Math.min(210, available - top - height - 20);
+ const release = Math.max(10, Math.min(compact ? 48 : 95, maxY * .6));
+ return { maxY, release, open: release * .84 };
+}
+
 /** What the flying wren (scripts/wren.ts) needs to perch on a hanging file. */
 export type Hanger = {
  /** False while the file is falling, held, hidden or reduced motion is on. */
@@ -88,7 +97,9 @@ export function initTethers(root: HTMLElement) {
  /** Where its peg holds the line now: lower while something pulls on it. */
  const peg = (n: Node) => n.rest + n.dip;
  const syncXY = (n: Node) => { n.x = n.r * Math.sin(n.th); n.y = n.r * Math.cos(n.th) - n.length + n.dip; };
+ const cancelHolds: Array<() => void> = [];
  const measure = () => {
+  for (const cancel of cancelHolds) cancel();
   width = root.clientWidth;
   nodes.forEach(n => {
    n.left = n.el.offsetLeft; n.top = n.el.offsetTop;
@@ -103,9 +114,9 @@ export function initTethers(root: HTMLElement) {
   draw();
  };
  const limits = (n: typeof nodes[number]) => {
-  const travel = width < 600 ? 65 : 220;
+  const travel = width <= 600 ? 65 : 220;
   return { minX: Math.max(-travel, 8 - n.left), maxX: Math.min(travel, width - n.left - n.w0 - 8),
-   minY: n.rest + 14 - n.top, maxY: width < 600 ? 290 - n.top - n.h : Math.min(210, root.clientHeight - n.top - n.h - 20) };
+   minY: n.rest + 14 - n.top, ...pullLimits(width, n.top, n.h, root.clientHeight) };
  };
  const draw = () => {
   nodes.forEach(n => {
@@ -215,7 +226,10 @@ export function initTethers(root: HTMLElement) {
   draw(); frame = requestAnimationFrame(tick);
  };
  const start = () => { if (!frame && visible && !document.hidden && !reduced.matches) { previous = 0; frame = requestAnimationFrame(tick); } };
- const stop = () => { cancelAnimationFrame(frame); frame = 0; previous = 0; };
+ const stop = () => {
+  for (const cancel of cancelHolds) cancel();
+  cancelAnimationFrame(frame); frame = 0; previous = 0;
+ };
  measure();
  hangers.length = 0;
  for (const n of nodes) hangers.push({
@@ -245,11 +259,13 @@ export function initTethers(root: HTMLElement) {
  }
  for (const n of nodes) {
   n.el.addEventListener('pointerdown', event => {
-   if (event.button !== 0 || n.pointer !== -1 || reduced.matches) return;
+   if (event.button !== 0 || n.pointer !== -1) return;
+   n.el.dataset.dragged = 'false';
+   if (reduced.matches) return;
    n.pointer = event.pointerId; n.delay = 0; n.falling = false;
    n.startX = n.lastX = event.clientX; n.startY = n.lastY = event.clientY;
    n.lastTime = event.timeStamp; n.dragVX = n.dragVY = 0;
-   n.el.dataset.dragged = 'false'; n.el.dataset.dragging = '';
+   n.el.dataset.dragging = '';
    n.el.setPointerCapture(event.pointerId);
    start();
   });
@@ -262,10 +278,9 @@ export function initTethers(root: HTMLElement) {
    n.dragVX = clamp((n.x - oldX) / dt, -1400, 1400); n.dragVY = clamp((n.y - oldY) / dt, -1400, 1400);
    if (Math.hypot(event.clientX - n.startX, event.clientY - n.startY) > 5) n.el.dataset.dragged = 'true';
    n.lastX = event.clientX; n.lastY = event.clientY; n.lastTime = event.timeStamp;
-   if (isOverstretched(n.x, n.y - n.dip, n.length, width < 600 ? 48 : 95)) {
-    n.el.dataset.dragged = 'true';
+   if (n.el.dataset.dragged === 'true' && isOverstretched(n.x, n.y - n.dip, n.length, b.release)) {
     // Pulled down like a light cord, the file opens; any other way it springs back.
-    if (isOpened(n.x, n.y - n.dip, width < 600 ? 40 : 80)) n.el.dispatchEvent(new CustomEvent('file-open', { bubbles: true }));
+    if (isOpened(n.x, n.y - n.dip, b.open)) n.el.dispatchEvent(new CustomEvent('file-open', { bubbles: true }));
     release(true);
    }
    draw();
@@ -285,9 +300,10 @@ export function initTethers(root: HTMLElement) {
    if (n.el.hasPointerCapture(pointer)) n.el.releasePointerCapture(pointer);
    start();
   };
-  n.el.addEventListener('pointerup', () => release());
-  n.el.addEventListener('pointercancel', () => release(true));
-  n.el.addEventListener('lostpointercapture', () => release(true));
+  cancelHolds.push(() => release(true));
+  n.el.addEventListener('pointerup', e => { if (n.pointer === e.pointerId) release(); });
+  n.el.addEventListener('pointercancel', e => { if (n.pointer === e.pointerId) release(true); });
+  n.el.addEventListener('lostpointercapture', e => { if (n.pointer === e.pointerId) release(true); });
   n.el.addEventListener('keydown', event => {
    if (event.key === 'Escape') release(true);
    if (event.key === 'Enter' || event.key === ' ') n.el.dataset.dragged = 'false';

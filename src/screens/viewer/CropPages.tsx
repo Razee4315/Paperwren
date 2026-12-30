@@ -12,26 +12,31 @@ import {
 	type CropChoice,
 	type CropScope,
 	MIN_SHARE,
+	autoFor,
 	boxByHand,
 	clearBoxes,
 	cropOn,
 	setBox,
+	usesAuto,
 } from "@/lib/crop";
 import { copyName } from "@/lib/fileName";
 import { msg, t } from "@/lib/i18n";
 import { type Protection, cropCopy } from "@/lib/pdfTools";
+import type { Reopen } from "@/lib/types";
 import { useLeaveGuard } from "@/state/leave";
 import { Button, Dialog, IconButton, Spinner, Switch, toast } from "@/ui";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import {
 	type KeyboardEvent,
 	type PointerEvent,
 	useEffect,
+	useId,
 	useRef,
 	useState,
 } from "react";
 import { CopyWarnings } from "../tools/CopyWarnings";
+import { ExportSummary } from "../tools/ExportSummary";
 import { useFit, usePainted } from "../tools/scan/Corners";
 import s from "./CropPages.module.css";
 import {
@@ -176,6 +181,7 @@ interface Drag {
 
 export function CropPages({
 	doc,
+	source,
 	choice,
 	page,
 	rotation,
@@ -188,6 +194,7 @@ export function CropPages({
 	onSaved,
 }: {
 	doc: PDFDocumentProxy;
+	source?: Reopen;
 	name: string;
 	password?: string;
 	signed: boolean;
@@ -213,13 +220,23 @@ export function CropPages({
 		};
 	}, []);
 	const [askSigned, setAskSigned] = useState(false);
+	const reviewId = useId();
 	const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
 	const total = doc.numPages;
 	const [n, setN] = useState(() => clamp(page, 1, total));
 	const [initial] = useState<CropChoice>(() => choice ?? { auto: true });
-	const [draft, setDraft] = useState<CropChoice>(initial);
+	const [draft, showDraft] = useState<CropChoice>(initial);
+	const [previous, setPrevious] = useState<CropChoice | null>(null);
+	const setDraft = (change: (choice: CropChoice) => CropChoice) => {
+		if (savingRef.current) return;
+		setPrevious(draft);
+		showDraft(change(draft));
+	};
 	const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
-	useLeaveGuard(dirty, (go) => setLeaving({ go }));
+	useLeaveGuard(dirty || saving, (go, cancel) => {
+		if (savingRef.current) return cancel?.();
+		setLeaving({ go });
+	});
 	const [scope, setScope] = useState<CropScope>("all");
 	const [drawn, setDrawn] = useState<Drawn | null>(null);
 	const [rect, setRect] = useState<Rect | null>(null);
@@ -228,7 +245,9 @@ export function CropPages({
 	const autos = useRef(new Map<boolean, Promise<AutoCrop>>());
 
 	const go = (to: number) => {
+		if (savingRef.current || drag.current) return;
 		const next = clamp(to, 1, total);
+		setRect(null);
 		setN(next);
 		// A box for one side of a book follows the page to its side.
 		setScope((was) =>
@@ -265,9 +284,10 @@ export function CropPages({
 		let live = true;
 		const share = boxByHand(draft, n);
 		const bare = !!draft.bare;
+		if (autoFor(draft, n)) setRect(null);
 		const box: Promise<Box> = share
 			? Promise.resolve(fromShare(share, drawn.full))
-			: draft.auto
+			: autoFor(draft, n)
 				? (() => {
 						let auto = autos.current.get(bare);
 						if (!auto) {
@@ -294,16 +314,16 @@ export function CropPages({
 	};
 
 	const save = async () => {
-		if (savingRef.current) return;
+		if (savingRef.current || drag.current) return;
 		savingRef.current = true;
 		setSaving(true);
 		try {
 			let auto = autos.current.get(!!draft.bare);
-			if (draft.auto && !auto) {
+			if (usesAuto(draft) && !auto) {
 				auto = autoCrop(doc, draft.bare);
 				autos.current.set(!!draft.bare, auto);
 			}
-			const found = draft.auto ? await auto : null;
+			const found = usesAuto(draft) ? await auto : null;
 			const boxes: Array<Box | null> = [];
 			for (let n = 1; n <= total; n++) {
 				if (!alive.current) return;
@@ -311,7 +331,7 @@ export function CropPages({
 				boxes.push(
 					share
 						? fromShare(share, fullView(await ownPage(doc, n)))
-						: found
+						: found && autoFor(draft, n)
 							? await found.boxOf(n)
 							: null,
 				);
@@ -323,6 +343,7 @@ export function CropPages({
 				copyName(name, t("cropped")),
 				bytes,
 				"application/pdf",
+				[source],
 			);
 			if (!alive.current) return;
 			if (saved) {
@@ -343,6 +364,7 @@ export function CropPages({
 	const width = drawn?.image.width ?? 0;
 	const height = drawn?.image.height ?? 0;
 	const ready = !!drawn && drawn.n === n && !!rect;
+	const locked = saving || active !== null;
 
 	return (
 		<>
@@ -358,7 +380,18 @@ export function CropPages({
 				testId="crop-pages"
 				actions={
 					<div className={s.actions}>
-						<fieldset className={s.actionGroup} disabled={saving}>
+						<fieldset className={s.actionGroup} disabled={locked}>
+							<IconButton
+								label={t("Undo")}
+								disabled={!previous}
+								onClick={() => {
+									if (previous) showDraft(previous);
+									setPrevious(null);
+								}}
+								data-testid="crop-undo"
+							>
+								<Undo2 size={18} />
+							</IconButton>
 							<Button
 								variant="ghost"
 								onClick={() =>
@@ -382,7 +415,7 @@ export function CropPages({
 						<div className={s.saveGroup}>
 							<Button
 								variant="secondary"
-								disabled={!ready || saving}
+								disabled={!ready || locked}
 								aria-busy={saving || undefined}
 								onClick={() =>
 									signed || protection ? setAskSigned(true) : void save()
@@ -392,7 +425,7 @@ export function CropPages({
 								{saving ? t("Saving…") : t("Save a cropped copy")}
 							</Button>
 							<Button
-								disabled={saving}
+								disabled={locked}
 								onClick={() => onDone(cropOn(draft) ? draft : null)}
 								data-testid="crop-done"
 							>
@@ -409,6 +442,7 @@ export function CropPages({
 							rect={rect}
 							active={active}
 							onDown={(which, e, at) => {
+								if (drag.current || savingRef.current) return;
 								drag.current = {
 									which,
 									from: at,
@@ -433,11 +467,14 @@ export function CropPages({
 							}}
 							onUp={(e) => {
 								if (drag.current?.id !== e.pointerId) return;
+								const start = drag.current.start;
 								drag.current = null;
 								setActive(null);
-								commit(rect);
+								if (e.type === "pointerup") commit(rect);
+								else setRect(start);
 							}}
 							onKey={(which, e) => {
+								if (savingRef.current || drag.current) return;
 								const step =
 									Math.max(width, height) * (e.shiftKey ? 0.02 : 0.004);
 								const by: Record<string, [number, number]> = {
@@ -465,7 +502,7 @@ export function CropPages({
 							<IconButton
 								label={t("Previous page")}
 								onClick={() => go(n - 1)}
-								disabled={n <= 1}
+								disabled={locked || n <= 1}
 								data-testid="crop-prev"
 							>
 								<ChevronLeft size={20} className="pw-flip" />
@@ -476,13 +513,13 @@ export function CropPages({
 							<IconButton
 								label={t("Next page")}
 								onClick={() => go(n + 1)}
-								disabled={n >= total}
+								disabled={locked || n >= total}
 								data-testid="crop-next"
 							>
 								<ChevronRight size={20} className="pw-flip" />
 							</IconButton>
 						</div>
-						<fieldset className={s.scopes} disabled={!ready}>
+						<fieldset className={s.scopes} disabled={!ready || locked}>
 							<legend className={s.legend}>{t("Apply to")}</legend>
 							{SCOPES.map(([value, label]) => (
 								<button
@@ -499,6 +536,7 @@ export function CropPages({
 						</fieldset>
 						<Switch
 							label={t("Leave out headers and page numbers")}
+							disabled={locked}
 							checked={!!draft.bare}
 							onChange={(on) =>
 								setDraft((d) => {
@@ -522,6 +560,7 @@ export function CropPages({
 							{t("Cancel")}
 						</Button>
 						<Button
+							aria-describedby={reviewId}
 							onClick={() => {
 								setAskSigned(false);
 								void save();
@@ -532,7 +571,9 @@ export function CropPages({
 					</>
 				}
 			>
-				<CopyWarnings signed={signed} protection={protection} />
+				<ExportSummary id={reviewId} total={doc.numPages}>
+					<CopyWarnings signed={signed} protection={protection} />
+				</ExportSummary>
 			</Dialog>
 			<Dialog
 				open={leaving !== null}
@@ -642,6 +683,7 @@ function CropStage({
 						onPointerMove={(e) => onMove(e, toImage(e))}
 						onPointerUp={onUp}
 						onPointerCancel={onUp}
+						onLostPointerCapture={onUp}
 						data-testid="crop-stage"
 					>
 						<title>{t("What is kept of the page")}</title>

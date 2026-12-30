@@ -61,11 +61,12 @@ function textRun(like: Element, text: string): Element {
 	return run;
 }
 
-/** The token a field's result is replaced by, if it counts pages. */
+/** Keep Word's cached SECTIONPAGES value. Only NUMPAGES counts the
+ * whole document, and pagination here does not preserve all sections. */
 const pageToken = (instruction: string) =>
 	/^\s*PAGE\b/i.test(instruction)
 		? PAGE_TOKEN
-		: /^\s*(NUMPAGES|SECTIONPAGES)\b/i.test(instruction)
+		: /^\s*NUMPAGES\b/i.test(instruction)
 			? PAGES_TOKEN
 			: null;
 

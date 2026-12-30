@@ -2,6 +2,9 @@
   "name": "paperwren-website",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "^24.15.0"
+  },
   "scripts": {
     "dev": "astro dev",
     "build": "astro check && astro build",
@@ -11,7 +14,6 @@
     "@astrojs/check": "^0.9.10",
     "@astrojs/sitemap": "^3.7.4",
     "@fontsource-variable/manrope": "^5.3.0",
-    "@fontsource/instrument-serif": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "astro": "^7.3.5",
     "gsap": "^3.15.0",

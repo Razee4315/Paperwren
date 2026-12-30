@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { strToU8, zipSync } from "fflate";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as XLSX from "xlsx";
 import type { SlideElement } from "../pptx/parse";
-import { textDeck } from "./deck";
+import { materialize, presentationStart, textDeck } from "./deck";
 import { listMarker, parseDoc } from "./doc";
 import type { RichBlock, RichPara, RichTable } from "./model";
 import { length, parseOdp, parseOdt } from "./odf";
@@ -18,6 +18,54 @@ import { parsePpt } from "./ppt";
 
 const bytes = (name: string) =>
 	new Uint8Array(readFileSync(`fixtures/${name}`));
+
+describe("showing slides", () => {
+	it("skips hidden first, middle and final slides before the first frame", () => {
+		const slides = [true, false, true, false, true].map((hidden) => ({
+			hidden,
+			elements: [],
+			background: "white",
+		}));
+		expect(slides.map((_, i) => presentationStart(slides, i))).toEqual([
+			1, 1, 3, 3, 3,
+		]);
+		expect(presentationStart([slides[0]], 0)).toBeNull();
+	});
+
+	it("retains shared master artwork and releases each URL once", () => {
+		const create = vi.fn(() => "blob:logo");
+		const revoke = vi.fn();
+		vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: revoke });
+		try {
+			const logo: SlideElement = {
+				kind: "image",
+				src: "media:0",
+				x: 0,
+				y: 0,
+				w: 10,
+				h: 10,
+				rot: 0,
+				flipH: false,
+				flipV: false,
+			};
+			const raw = textDeck([[], []]);
+			raw.media.push({ bytes: new Uint8Array([1]), type: "image/png" });
+			for (const slide of raw.slides) slide.elements.push(logo);
+			for (let i = 0; i < 2; i++) {
+				const deck = materialize(raw);
+				for (const slide of deck.slides)
+					expect(slide.elements[0]).toMatchObject({ src: "blob:logo" });
+				deck.dispose();
+				deck.dispose();
+				expect(logo.src).toBe("media:0");
+			}
+			expect(create).toHaveBeenCalledTimes(2);
+			expect(revoke).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
 
 function lookup(name: string) {
 	const cfb = XLSX.CFB.read(bytes(name), { type: "array" });

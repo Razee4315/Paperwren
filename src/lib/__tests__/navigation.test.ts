@@ -17,6 +17,22 @@ const req: OpenRequest = {
 };
 
 describe("navReducer", () => {
+	it("keeps two paths distinct even when a legacy id collides", () => {
+		const first = navReducer(initialNav, {
+			type: "push",
+			screen: { kind: "viewer", request: req, key: 1 },
+		});
+		const second = navReducer(first, {
+			type: "push",
+			screen: {
+				kind: "viewer",
+				request: { ...req, reopen: { kind: "path", path: "/b.pdf" } },
+				key: 2,
+			},
+		});
+		expect(second.screens).toHaveLength(3);
+	});
+
 	it("stacks viewers and pops back to Home", () => {
 		let s: NavState = navReducer(initialNav, {
 			type: "push",

@@ -14,6 +14,70 @@ async function openBytes(page: Page, bytes: Uint8Array, name: string) {
 	await page.getByTestId("open-file").click();
 }
 
+async function hiddenDeck(page: Page, hide: number[]) {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await boot(page, {}, "?desktop&frame");
+	const files = unzipSync(
+		new Uint8Array(readFileSync("fixtures/viewer-regressions/effects.pptx")),
+	);
+	for (const n of hide) {
+		const path = `ppt/slides/slide${n}.xml`;
+		files[path] = strToU8(
+			strFromU8(files[path]).replace(
+				/<p:sld\b([^>]*)>/,
+				(_, attrs: string) =>
+					`<p:sld show="0"${attrs.replace(/\sshow="[^"]*"/, "")}>`,
+			),
+		);
+	}
+	await openBytes(page, zipSync(files), "private.pptx");
+	await expect(page.getByTestId("slide-page-field")).toHaveValue("1", {
+		timeout: 20_000,
+	});
+}
+
+for (const trigger of ["F5", "button"]) {
+	test(`${trigger} starts with a visible slide on the first paint`, async ({
+		page,
+	}) => {
+		await hiddenDeck(page, [1]);
+		await page.evaluate(() => {
+			const observer = new MutationObserver(() => {
+				const counter = document.querySelector(
+					'[data-testid="present-counter"]',
+				);
+				if (!counter?.textContent) return;
+				document.body.dataset.firstSlide = counter.textContent;
+				observer.disconnect();
+			});
+			observer.observe(document.body, { childList: true, subtree: true });
+		});
+		if (trigger === "F5") await page.keyboard.press("F5");
+		else await page.getByTestId("slides-present").click();
+		await expect(page.locator("body")).toHaveAttribute(
+			"data-first-slide",
+			"2 / 3",
+		);
+		await expect(page.getByTestId("present-counter")).toHaveText("2 / 3");
+	});
+}
+
+test("a deck with no visible slides requires confirmation", async ({
+	page,
+}) => {
+	await hiddenDeck(page, [1, 2, 3]);
+	await page.getByTestId("slides-present").click();
+	const consent = page.getByRole("button", { name: "Show hidden slides" });
+	await expect(consent).toBeVisible();
+	await expect(page.getByTestId("present")).toHaveCount(0);
+	await page.getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect(consent).toHaveCount(0);
+	await expect(page.getByTestId("present")).toHaveCount(0);
+	await page.getByTestId("slides-present").click();
+	await consent.click();
+	await expect(page.getByTestId("present-counter")).toHaveText("1 / 3");
+});
+
 test("picture opacity survives parsing and reaches the slide image", async ({
 	page,
 }) => {
@@ -73,7 +137,8 @@ test("legacy text can be decoded explicitly without changing the file", async ({
 test("dark app theme preserves authored spreadsheet colors and font size", async ({
 	page,
 }) => {
-	await boot(page, { settings: { theme: "dark" } });
+	await boot(page, { settings_v2: { theme: "dark" } });
+	await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 	await openFixture(page, "viewer-regressions/styled.xlsx");
 	const grid = page.getByTestId("sheet-grid");
 	await expect(grid).toBeVisible({ timeout: 20000 });
@@ -89,11 +154,57 @@ test("dark app theme preserves authored spreadsheet colors and font size", async
 	).toBe(true);
 });
 
+test("printing a partial preview requires consent and includes the tail", async ({
+	page,
+}) => {
+	await boot(page, { settings_v2: { theme: "dark" } });
+	await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+	await page.evaluate(() => {
+		window.print = () => {
+			document.body.dataset.printed = "yes";
+		};
+		window.__paperwrenTestFile = new File(
+			["line of text\n".repeat(80_000), "Last line of the file"],
+			"long.txt",
+		);
+	});
+	await page.getByTestId("open-file").click();
+	await expect(page.getByTestId("text-scroll")).toContainText("Show the rest");
+	const ask = async () => {
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("file-print").click();
+		const dialog = page.getByRole("dialog", { name: "Print the full text?" });
+		await expect(dialog).toBeVisible();
+		return dialog;
+	};
+	const dialog = await ask();
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.locator("body")).not.toHaveAttribute("data-printed", "yes");
+	await expect(page.locator("#pw-print pre")).toHaveCount(0);
+	const confirm = await ask();
+	await confirm.getByRole("button", { name: "Print", exact: true }).click();
+	await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+	const paper = page.locator('#pw-print [data-theme="light"] pre');
+	expect(
+		await paper.evaluate((el) =>
+			el.textContent?.endsWith("Last line of the file"),
+		),
+	).toBe(true);
+	await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+	await expect(page.getByTestId("text-scroll")).toContainText("Show the rest");
+});
+
 test("printing Word from Reading view restores the authored paper width", async ({
 	page,
 }) => {
-	await boot(page, { settings: { readingView: true } });
+	await boot(page, { settings_v2: { readingView: true } });
 	await openFixture(page, "viewer-regressions/multipage.docx");
+	await expect(page.getByTestId("doc-reading-button")).toHaveAttribute(
+		"aria-pressed",
+		"true",
+		{ timeout: 20_000 },
+	);
 	await expect(
 		page.getByTestId("doc-scroll").locator("section.docx").first(),
 	).toBeVisible({ timeout: 20000 });

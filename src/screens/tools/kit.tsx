@@ -1,10 +1,15 @@
-import { type SavedFile, backend, requestForSaved } from "@/lib/backend";
+import {
+	type PickedFile,
+	type SavedFile,
+	backend,
+	requestForSaved,
+} from "@/lib/backend";
 import { unreadNote } from "@/lib/errors";
 import { byName } from "@/lib/fileName";
 import { formatFromName } from "@/lib/formats";
 import { t, tn } from "@/lib/i18n";
 import { scrollBehavior } from "@/lib/motion";
-import { holdOpen } from "@/lib/openFiles";
+import { holdOpen, holdSources } from "@/lib/openFiles";
 import { openPdf } from "@/lib/pdfEngine";
 import type { Protection } from "@/lib/pdfTools";
 import { copyNote } from "@/lib/protection";
@@ -41,6 +46,8 @@ import { useKeepSaved } from "./saved";
 
 /** A file a tool works on, read into memory. */
 export interface ToolFile {
+	attachments?: number;
+	hasForm?: boolean;
 	key: number;
 	name: string;
 	bytes: Uint8Array;
@@ -107,10 +114,26 @@ function usePassword() {
 export function useToolFiles(
 	takes: Takes,
 	initial?: OpenRequest,
-	{ several = false }: { several?: boolean } = {},
+	{
+		several = false,
+		countAttachments = false,
+		rewrites = true,
+	}: {
+		several?: boolean;
+		countAttachments?: boolean;
+		rewrites?: boolean;
+	} = {},
 ) {
 	const [files, setFiles] = useState<ToolFile[]>([]);
 	const [busy, setBusy] = useState(false);
+	const [selecting, setSelecting] = useState(false);
+	const signatures = useSignedNames(
+		files,
+		takes === "pdf" && rewrites && (!several || !selecting),
+	);
+	type Missing = { ready: PickedFile; index: number; name?: string };
+	const [missing, setMissing] = useState<Missing[]>([]);
+	const [excess, setExcess] = useState(0);
 	/** Files of one pick coming in, one after another. */
 	const [adding, setAdding] = useState<{ done: number; total: number } | null>(
 		null,
@@ -128,17 +151,35 @@ export function useToolFiles(
 
 	// What the tool works on is open: a copy it saves never goes over it.
 	const [owner] = useState(() => `tool-files-${++lists}`);
-	useEffect(() => {
+	const opening = useRef(new Map<number, () => void>());
+	useLayoutEffect(() => {
 		holdOpen(
 			owner,
 			files.map((f) => f.reopen),
 		);
-		return () => holdOpen(owner, []);
+		for (const { key } of files) {
+			opening.current.get(key)?.();
+			opening.current.delete(key);
+		}
 	}, [owner, files]);
+	useLayoutEffect(() => {
+		const pending = opening.current;
+		return () => {
+			holdOpen(owner, []);
+			for (const release of pending.values()) release();
+			pending.clear();
+		};
+	}, [owner]);
 
 	const adopt = useCallback(
-		async (request: OpenRequest) => {
+		async (request: OpenRequest, index?: number) => {
 			setBusy(true);
+			// Keep a managed original safe during decoding and password
+			// prompts, until the file list takes over or this read fails.
+			const key = ++keys;
+			const release = holdSources([request.reopen]);
+			opening.current.set(key, release);
+			let accepted = false;
 			try {
 				const bytes = new Uint8Array(await backend.read(request.reopen));
 				if (!alive.current) return;
@@ -156,7 +197,7 @@ export function useToolFiles(
 					return;
 				}
 				const file: ToolFile = {
-					key: ++keys,
+					key,
 					name: request.name,
 					bytes,
 					reopen: request.reopen,
@@ -184,9 +225,11 @@ export function useToolFiles(
 					let wrong = false;
 					for (;;) {
 						try {
-							const info = await pdfInfo(bytes, tried);
+							const info = await pdfInfo(bytes, tried, countAttachments);
 							if (!alive.current) return;
 							file.pages = info.pages;
+							file.attachments = info.attachments;
+							file.hasForm = info.hasForm;
 							file.password = tried;
 							file.protection = pdfProtection({
 								password: tried,
@@ -206,14 +249,26 @@ export function useToolFiles(
 						}
 					}
 				}
-				if (alive.current) setFiles((list) => [...list, file]);
+				if (alive.current) {
+					accepted = true;
+					setFiles((list) => {
+						const next = [...list];
+						next.splice(index ?? list.length, 0, file);
+						return next;
+					});
+					return true;
+				}
 			} catch (err) {
 				if (alive.current) toast(unreadNote(err, request.name));
 			} finally {
+				if (!accepted) {
+					opening.current.delete(key);
+					release();
+				}
 				if (alive.current) setBusy(false);
 			}
 		},
-		[takes, password.ask],
+		[takes, password.ask, countAttachments],
 	);
 
 	const given = useRef(false);
@@ -224,36 +279,55 @@ export function useToolFiles(
 		}
 	}, [initial, adopt]);
 
-	const add = async () => {
-		if (picking.current || busy) return;
+	const add = async (retry = false) => {
+		if (picking.current || busy || (!retry && (missing.length || excess)))
+			return;
 		picking.current = true;
+		setSelecting(true);
 		try {
 			if (!several) {
 				const picked = await backend.pickFile();
 				if (picked && alive.current) await adopt(picked);
 				return;
 			}
-			const picked = await backend.pickFiles({ pictures: takes === "image" });
-			if (!alive.current) return;
-			if (picked.length > MOST_AT_ONCE)
-				toast(t("Only the first {n} were added", { n: MOST_AT_ONCE }));
-			const taken = picked.slice(0, MOST_AT_ONCE);
-			// In the order picked; one that can't be read is said and
-			// skipped, the others still come in. Those past the most are
-			// never made ready, so nothing of them is copied in.
-			for (const [i, ready] of taken.entries()) {
+			let taken = missing;
+			if (!retry) {
+				const picked = await backend.pickFiles({ pictures: takes === "image" });
 				if (!alive.current) return;
-				if (taken.length > 1) setAdding({ done: i + 1, total: taken.length });
-				const req = await ready();
-				if (!alive.current) return;
-				await adopt(req);
+				if (picked.length > MOST_AT_ONCE)
+					toast(t("Only the first {n} were added", { n: MOST_AT_ONCE }));
+				setExcess(Math.max(0, picked.length - MOST_AT_ONCE));
+				taken = picked.slice(0, MOST_AT_ONCE).map((ready, i) => ({
+					ready,
+					index: files.length + i,
+				}));
 			}
+			// Remember original slots until the reader explicitly skips missing
+			// inputs. Retrying never appends a recovered first file at the end.
+			const failed: Missing[] = [];
+			for (const [i, entry] of taken.entries()) {
+				if (!alive.current) return;
+				setAdding({ done: i + 1, total: taken.length });
+				let request: OpenRequest | undefined;
+				try {
+					request = await entry.ready();
+					if (!alive.current) return;
+					if (await adopt(request, entry.index - failed.length)) continue;
+				} catch {
+					// A lazy platform read failed before it supplied a name.
+				}
+				failed.push({ ...entry, name: request?.name ?? entry.name });
+			}
+			if (alive.current) setMissing(failed);
 		} catch {
 			if (alive.current)
 				toast(t("Couldn't show your files. Please try again."));
 		} finally {
 			picking.current = false;
-			if (alive.current) setAdding(null);
+			if (alive.current) {
+				setAdding(null);
+				setSelecting(false);
+			}
 		}
 	};
 	const sortByName = () => setFiles((list) => byName(list));
@@ -270,11 +344,21 @@ export function useToolFiles(
 		setFiles((list) => list.filter((f) => f.key !== key));
 	return {
 		files,
-		busy: busy || adding !== null,
+		...signatures,
+		busy: busy || selecting || adding !== null,
+		blocked:
+			busy || selecting || adding !== null || !!(missing.length || excess),
+		missing,
+		excess,
+		skip: () => {
+			setMissing([]);
+			setExcess(0);
+		},
+		retry: () => add(true),
 		adding,
 		takes,
 		several,
-		add,
+		add: () => add(),
 		move,
 		remove,
 		sortByName,
@@ -307,7 +391,7 @@ export function FileList({
 }) {
 	const { files, busy, add, move, remove, adding, sortByName } = kit;
 	const handleRemove = onRemove ?? remove;
-	const locked = busy || disabled;
+	const locked = kit.blocked || disabled;
 	const onPicked = useContext(FilePicked);
 	const any = files.length > 0 || busy;
 	useEffect(() => {
@@ -316,6 +400,27 @@ export function FileList({
 	}, [any, onPicked]);
 	return (
 		<div className={s.files} aria-busy={busy}>
+			{!busy && (kit.missing.length > 0 || kit.excess > 0) && (
+				<div data-testid="tool-missing">
+					<p role="alert" className={s.error}>
+						{t("Files not added · {n}", { n: kit.missing.length + kit.excess })}{" "}
+						<bdi>
+							{kit.missing
+								.map((file) => file.name)
+								.filter(Boolean)
+								.join(", ")}
+						</bdi>
+					</p>
+					{kit.missing.length > 0 && (
+						<Button variant="secondary" onClick={kit.retry} disabled={disabled}>
+							{t("Try again")}
+						</Button>
+					)}
+					<Button variant="ghost" onClick={kit.skip} disabled={disabled}>
+						{t("Skip")}
+					</Button>
+				</div>
+			)}
 			{several && files.length > 0 && (
 				<div className={s.fileHeading}>
 					<Check size={16} />
@@ -427,7 +532,17 @@ export function FileList({
 }
 
 /** Run a tool and save what it made, saying how it went. */
-export function useRun(onOpen?: (request: OpenRequest) => void) {
+export function useRun(
+	onOpen?: (request: OpenRequest) => void,
+	revision?: string,
+	files?: Array<Pick<ToolFile, "reopen">>,
+) {
+	// Tools without a custom draft still need to invalidate the old
+	// result when their file is removed or replaced with a namesake.
+	const snapshot =
+		revision ?? files?.map((f) => ("key" in f ? f.key : "")).join(",");
+	const current = useRef(snapshot);
+	current.current = snapshot;
 	const [running, setRunning] = useState(false);
 	const inFlight = useRef(false);
 	const alive = useRef(true);
@@ -441,6 +556,7 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 		null,
 	);
 	const [error, setError] = useState("");
+	const completed = useRef(snapshot);
 	const keepSaved = useKeepSaved();
 	const run = async (
 		make: () => Promise<{
@@ -449,7 +565,7 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 			mime: string;
 		} | null>,
 	): Promise<SavedFile | null> => {
-		if (inFlight.current) return null;
+		if (inFlight.current || current.current !== snapshot) return null;
 		inFlight.current = true;
 		setRunning(true);
 		setResult(null);
@@ -457,14 +573,21 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 		try {
 			const made = await make();
 			// The tool found nothing to save, and says so itself.
-			if (!made || !alive.current) return null;
-			const saved = await backend.saveFile(made.name, made.bytes, made.mime);
+			if (!made || !alive.current || current.current !== snapshot) return null;
+			const saved = await backend.saveFile(
+				made.name,
+				made.bytes,
+				made.mime,
+				files?.map((f) => f.reopen),
+			);
 			if (saved) keepSaved(saved, made.bytes.length);
-			if (!alive.current) return saved;
+			if (!alive.current || current.current !== snapshot) return null;
+			completed.current = snapshot;
 			setResult(saved ? { ...saved, size: made.bytes.length } : null);
 			return saved;
 		} catch (err) {
-			if (!alive.current) return null;
+			if (!alive.current || current.current !== snapshot) return null;
+			completed.current = snapshot;
 			const said = err as { reason?: unknown; file?: unknown } | null;
 			const message =
 				err instanceof Error && said?.reason === "password"
@@ -497,7 +620,7 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 	// It was made with the choices as they were: change one, and it is no
 	// longer what the button would make.
 	useEffect(() => {
-		if (!result) return;
+		if (!result || revision !== undefined) return;
 		const changed = (e: Event) => {
 			const at = e.target as Element | null;
 			if (e.type === "change" || at?.closest?.("[role=radio],[role=switch]"))
@@ -509,23 +632,25 @@ export function useRun(onOpen?: (request: OpenRequest) => void) {
 			document.removeEventListener("change", changed);
 			document.removeEventListener("click", changed);
 		};
-	}, [result]);
-	const feedback = result ? (
-		<SavedCard
-			ref={outcome as RefObject<HTMLOutputElement>}
-			saved={result}
-			size={result.size}
-			onOpen={onOpen}
-		/>
-	) : error ? (
-		<p
-			ref={outcome as RefObject<HTMLParagraphElement>}
-			className={s.error}
-			role="alert"
-		>
-			{error}
-		</p>
-	) : null;
+	}, [result, revision]);
+	const currentResult = completed.current === snapshot;
+	const feedback =
+		currentResult && result ? (
+			<SavedCard
+				ref={outcome as RefObject<HTMLOutputElement>}
+				saved={result}
+				size={result.size}
+				onOpen={onOpen}
+			/>
+		) : currentResult && error ? (
+			<p
+				ref={outcome as RefObject<HTMLParagraphElement>}
+				className={s.error}
+				role="alert"
+			>
+				{error}
+			</p>
+		) : null;
 	return { running, run, feedback };
 }
 
@@ -768,46 +893,63 @@ export function CopyNote({ files }: { files: ToolFile[] }) {
 	);
 }
 
-/** Whether a file's bytes hold a digital signature, once looked at to
- * the end. Kept with the bytes, so a list that changes does not look at
- * the same file again. */
-const signedBytes = new WeakMap<Uint8Array, boolean>();
-
-/** The names of the files picked that carry a digital signature. Looked
- * for in slices, so a large file does not hold up the panel. */
-function useSignedNames(files: ToolFile[]): string[] {
-	const [names, setNames] = useState<string[]>([]);
+/** A fast save must not outrun the warning. Keep the panel and preview
+ * usable during the sliced scan, and remember only completed file keys. */
+export function useSignedNames(files: ToolFile[], enabled: boolean) {
+	const [checked, setChecked] = useState(new Map<number, boolean>());
+	const checkingSignatures =
+		enabled && files.some((file) => !checked.has(file.key));
 	useEffect(() => {
+		if (!checkingSignatures) return;
 		let live = true;
+		let name = files[0].name;
 		(async () => {
-			const found: string[] = [];
+			const { digitallySignedSliced } = await import("@/lib/pdfTools");
+			const next = new Map<number, boolean>();
 			for (const file of files) {
-				let signed = signedBytes.get(file.bytes);
-				if (signed === undefined) {
-					const { digitallySignedSliced } = await import("@/lib/pdfTools");
-					signed = await digitallySignedSliced(file.bytes, () => !live);
-					// Stopped part way: not an answer to keep.
-					if (!live) return;
-					signedBytes.set(file.bytes, signed);
-				}
-				if (signed && !found.includes(file.name)) found.push(file.name);
+				name = file.name;
+				const signed =
+					checked.get(file.key) ??
+					(await digitallySignedSliced(file.bytes, () => !live));
+				if (!live) return;
+				next.set(file.key, signed);
 			}
-			if (live) setNames(found);
-		})().catch(() => {});
+			if (live) setChecked(next);
+		})().catch((error) => {
+			if (live)
+				toast(unreadNote(error, name), {
+					label: t("Try again"),
+					run: () => {
+						if (live) setChecked((previous) => new Map(previous));
+					},
+				});
+		});
 		return () => {
 			live = false;
 		};
-	}, [files]);
-	return names;
+	}, [files, checkingSignatures, checked]);
+	const signedNames = [
+		...new Set(
+			files.filter((file) => checked.get(file.key)).map((file) => file.name),
+		),
+	];
+	return { checkingSignatures, signedNames };
 }
 
 /** A copy of a digitally signed PDF no longer matches its signature:
  * said before the tool runs, once for each such file. The file itself
  * is not touched, and stays signed. */
-export function SignedNote({ files }: { files: ToolFile[] }) {
-	const names = useSignedNames(files);
+export function SignedNote({
+	names,
+	checking,
+}: { names: string[]; checking: boolean }) {
 	return (
 		<>
+			{checking && (
+				<p className={s.hint}>
+					<output>{t("Checking signatures")}</output>
+				</p>
+			)}
 			{names.map((name) => (
 				<p key={name} className={s.copyNote} data-testid="signed-note">
 					{t(
@@ -824,11 +966,13 @@ export function SignedNote({ files }: { files: ToolFile[] }) {
  * be pressed it stays on the screen, however long the choices above it. */
 export function Go({
 	label,
+	describedBy,
 	disabled,
 	running,
 	onClick,
 }: {
 	label: string;
+	describedBy?: string;
 	disabled: boolean;
 	running: boolean;
 	onClick: () => void;
@@ -839,6 +983,7 @@ export function Go({
 				onClick={onClick}
 				disabled={disabled || running}
 				aria-busy={running || undefined}
+				aria-describedby={describedBy}
 				data-testid="tool-go"
 			>
 				{running ? t("Working…") : label}

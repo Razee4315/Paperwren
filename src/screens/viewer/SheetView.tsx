@@ -2,12 +2,13 @@ import { hasRtl } from "@/lib/bidi";
 import { explainFailure } from "@/lib/errors";
 import { ANY_MATCH, type FindOptions, matches } from "@/lib/find";
 import { fitWhenSettled } from "@/lib/fullscreen";
-import { formatNumber, t } from "@/lib/i18n";
+import { formatNumber, t, tn } from "@/lib/i18n";
 import { type Chart, readChart } from "@/lib/pptx/chart";
 import { hintFor } from "@/lib/shortcuts";
 
 import { CellStore, cellCoords } from "@/lib/cellPack";
 import type { PackedParseResult } from "@/lib/parseWorker";
+import { usePositionCapture } from "@/lib/positionCapture";
 import {
 	DEFAULT_COL_WIDTH,
 	HEADER_HEIGHT,
@@ -90,6 +91,8 @@ import {
 	rangeStats,
 	rangeText,
 	rangeValues,
+	sheetPosition,
+	stepCell,
 	styleCss,
 	textWidth,
 } from "./sheetHelpers";
@@ -414,17 +417,18 @@ export default function SheetView({
 	}, []);
 	const copySelection = useCallback(() => {
 		if (!sheet || !range) return;
+		const text = rangeText(sheet, range);
+		if (text === null) {
+			toast(t("Select a smaller range to copy."));
+			return;
+		}
 		if (single) {
-			const value = sheet.cells.get(key(range.r0, range.c0))?.value;
-			if (value) copy(value);
+			if (text) copy(text);
 			return;
 		}
 		const rows = range.r1 - range.r0 + 1;
 		const cols = range.c1 - range.c0 + 1;
-		copy(
-			rangeText(sheet, range),
-			t("Copied {rows} × {cols} cells", { rows, cols }),
-		);
+		copy(text, t("Copied {rows} × {cols} cells", { rows, cols }));
 	}, [sheet, range, single, copy]);
 
 	const setWidth = useCallback(
@@ -518,8 +522,8 @@ export default function SheetView({
 				);
 				if (doc.getElementsByTagName("parsererror").length) continue;
 				// A chart with no stored values reads its ranges from the sheets.
-				const chart = readChart(doc, colors, (formula) =>
-					rangeValues(parsed ?? [], formula),
+				const chart = readChart(doc, colors, (formula, numeric) =>
+					rangeValues(parsed ?? [], formula, numeric ?? false),
 				);
 				if (chart) out.set(object, chart);
 			} catch {
@@ -564,6 +568,14 @@ export default function SheetView({
 		() => (sheet && range && !single ? rangeStats(sheet, range) : null),
 		[sheet, range, single],
 	);
+	const totals = stats?.unavailable
+		? t("Total unavailable")
+		: stats &&
+			t("Sum {sum} · Average {average} · Count {count}", {
+				sum: format(stats.sum),
+				average: format(stats.sum / stats.count),
+				count: stats.count,
+			});
 	// What a screen reader says as the selection moves. The grid is drawn
 	// a window at a time, so its cells can't be walked one by one: the
 	// cell (or range) the keys reach is said instead, as the bar shows it.
@@ -587,12 +599,7 @@ export default function SheetView({
 							rows: range.r1 - range.r0 + 1,
 							cols: range.c1 - range.c0 + 1,
 						}),
-						stats &&
-							t("Sum {sum} · Average {average} · Count {count}", {
-								sum: format(stats.sum),
-								average: format(stats.sum / stats.count),
-								count: stats.count,
-							}),
+						totals,
 					]
 						.filter(Boolean)
 						.join(", ");
@@ -715,11 +722,7 @@ export default function SheetView({
 									})}
 									{stats && (
 										<span className={s.formula} data-testid="range-stats">
-											{t("Sum {sum} · Average {average} · Count {count}", {
-												sum: format(stats.sum),
-												average: format(stats.sum / stats.count),
-												count: stats.count,
-											})}
+											{totals}
 										</span>
 									)}
 								</>
@@ -765,10 +768,10 @@ export default function SheetView({
 				) : (
 					<span className={s.size}>
 						{sheet
-							? t("{rows} rows · {cols} columns", {
-									rows: sheet.rows,
-									cols: sheet.cols,
-								})
+							? [
+									tn(sheet.rows, "{n} row", "{n} rows"),
+									tn(sheet.cols, "{n} column", "{n} columns"),
+								].join(" · ")
 							: ""}
 					</span>
 				)}
@@ -1226,7 +1229,7 @@ const SheetGrid = memo(function SheetGrid({
 	const [view, setView] = useState({ top: 0, left: 0, w: 400, h: 600 });
 	const scroller = useRef<HTMLDivElement>(null);
 	const surface = useRef<HTMLDivElement>(null);
-	const restored = useRef(false);
+	const restored = useRef<Sheet | null>(null);
 	const shownRef = useRef(shown);
 	shownRef.current = shown;
 	const awayResized = useRef(false);
@@ -1292,7 +1295,18 @@ const SheetGrid = memo(function SheetGrid({
 			scroller.current?.focus({ preventScroll: true });
 	}, [active]);
 
-	const saveTimer = useRef(0);
+	const capture = usePositionCapture();
+	const queuePosition = useCallback(
+		(el: HTMLElement) => {
+			if (!rememberPosition) return;
+			const at = sheetPosition(el, index, zoomRef.current);
+			capture.schedule(() => onPosition(at));
+		},
+		[rememberPosition, index, onPosition, capture],
+	);
+	useLayoutEffect(() => {
+		if (!rememberPosition) capture.cancel();
+	}, [rememberPosition, capture]);
 	const viewRef = useRef(view);
 	viewRef.current = view;
 	const scrollFrame = useRef(0);
@@ -1332,23 +1346,10 @@ const SheetGrid = memo(function SheetGrid({
 				scrollFrame.current = 0;
 				syncView();
 			});
-		if (!rememberPosition) return;
-		window.clearTimeout(saveTimer.current);
-		saveTimer.current = window.setTimeout(
-			() =>
-				onPosition({
-					kind: "sheet",
-					sheet: index,
-					top: el.scrollTop,
-					left: el.scrollLeft,
-					zoom: zoomRef.current,
-				}),
-			400,
-		);
+		queuePosition(el);
 	};
 	useEffect(
 		() => () => {
-			window.clearTimeout(saveTimer.current);
 			cancelAnimationFrame(scrollFrame.current);
 		},
 		[],
@@ -1425,6 +1426,8 @@ const SheetGrid = memo(function SheetGrid({
 	// (or at the cell a cross-sheet find is heading for).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs per sheet switch only
 	useLayoutEffect(() => {
+		if (restored.current === sheet) return;
+		capture.cancel();
 		const el = scroller.current;
 		if (!el) return;
 		if (!restored.current && position?.kind === "sheet" && rememberPosition) {
@@ -1434,7 +1437,7 @@ const SheetGrid = memo(function SheetGrid({
 			el.scrollTop = 0;
 			el.scrollLeft = 0;
 		}
-		restored.current = true;
+		restored.current = sheet;
 		const target = pendingRef.current;
 		pendingRef.current = null;
 		setAnchor(target);
@@ -1442,6 +1445,16 @@ const SheetGrid = memo(function SheetGrid({
 		if (target) reveal(target.r, target.c, STRIP_ROOM);
 		setView((v) => ({ ...v, top: el.scrollTop, left: el.scrollLeft }));
 	}, [sheet]);
+
+	// Switching between two sheets at the origin or zooming there need
+	// not produce a scroll event. Capture after the grid has been reset.
+	const lastView = useRef({ index, zoom });
+	useLayoutEffect(() => {
+		if (lastView.current.index === index && lastView.current.zoom === zoom)
+			return;
+		lastView.current = { index, zoom };
+		if (scroller.current) queuePosition(scroller.current);
+	}, [index, zoom, queuePosition]);
 
 	const win = computeVisibleWindow({
 		rows: sheet.rows,
@@ -1569,7 +1582,7 @@ const SheetGrid = memo(function SheetGrid({
 		if (delta)
 			to = mod
 				? dataEdge(base, delta[0], delta[1])
-				: { r: base.r + delta[0], c: base.c + delta[1] };
+				: stepCell(base, delta, mergeAt(base.r, base.c));
 		else if (e.altKey) return;
 		else if (e.key === "Home") to = mod ? { r: 0, c: 0 } : { r: base.r, c: 0 };
 		else if (e.key === "End")
@@ -1581,16 +1594,19 @@ const SheetGrid = memo(function SheetGrid({
 		else if (e.key === "Enter")
 			// Enter goes down a cell and Shift+Enter up, as when reading
 			// down a column in a spreadsheet program.
-			to = {
-				r: (anchor?.r ?? 0) + (e.shiftKey ? -1 : 1),
-				c: anchor?.c ?? 0,
-			};
+			to = stepCell(
+				anchor ?? { r: 0, c: 0 },
+				[e.shiftKey ? -1 : 1, 0],
+				anchor ? mergeAt(anchor.r, anchor.c) : undefined,
+			);
 		else return;
 		e.preventDefault();
 		const r = Math.min(sheet.rows - 1, Math.max(0, to.r));
 		const c = Math.min(sheet.cols - 1, Math.max(0, to.c));
-		select(r, c, e.shiftKey && e.key !== "Enter");
-		reveal(r, c);
+		const extend = e.shiftKey && e.key !== "Enter";
+		const destination = extend ? undefined : mergeAt(r, c);
+		select(r, c, extend);
+		reveal(destination?.r0 ?? r, destination?.c0 ?? c);
 	};
 
 	// --- pointer: click, shift-click, drag a range, drag its handle ---

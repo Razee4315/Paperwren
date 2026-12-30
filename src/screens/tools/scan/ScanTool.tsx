@@ -1,5 +1,5 @@
-import { backend } from "@/lib/backend";
-import { isDesktop, isTouch } from "@/lib/env";
+import { backend, takeScanPhoto } from "@/lib/backend";
+import { hasCamera } from "@/lib/env";
 import { unreadNote } from "@/lib/errors";
 import { t, tn } from "@/lib/i18n";
 import { SCAN_MARK, scansToPdf } from "@/lib/pdfTools";
@@ -8,7 +8,7 @@ import { scaleQuad } from "@/lib/scan/geometry";
 import { type Photo, ScanJob, decodePhoto, photoScale } from "@/lib/scan/job";
 import type { OpenRequest } from "@/lib/types";
 import { useLeaveGuard } from "@/state/leave";
-import { Button, IconButton, Switch, toast } from "@/ui";
+import { Button, Dialog, IconButton, Switch, toast } from "@/ui";
 import {
 	ArrowLeft,
 	ArrowRight,
@@ -35,6 +35,7 @@ import { type EditResult, type PageSetup, ScanEditor } from "./ScanEditor";
 
 interface ScanPage extends PageSetup {
 	key: number;
+	captured?: boolean;
 	/** The photo as it was taken or chosen. */
 	source: Blob;
 	state: "working" | "ready" | "failed";
@@ -67,9 +68,6 @@ function scanName(): string {
 	return `${t("Scan")} ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.pdf`;
 }
 
-/** The phone's camera is offered where there is one to hand over to. */
-const hasCamera = isTouch && !isDesktop;
-
 /**
  * Paper to PDF: photograph each page (or choose photos already taken),
  * check its edges and pick its look, then save the pages as one PDF.
@@ -99,8 +97,20 @@ export function ScanTool({
 	} | null>(null);
 	const [paper, setPaper] = useState<"fit" | "a4" | "letter">("fit");
 	const [mark, setMarkState] = useState(markSetting);
-	const { running, run, feedback } = useRun(onOpen);
+	// Finishing a queued render changes no user choice. Editing, removing
+	// or reordering pages invalidates an export, even during the picker.
+	const revision = JSON.stringify([
+		paper,
+		mark,
+		pages.map((p) => [p.key, p.version]),
+	]);
+	const { running, run, feedback } = useRun(
+		onOpen,
+		revision,
+		file ? [file] : undefined,
+	);
 	const [capturing, setCapturing] = useState(false);
+	const [discard, setDiscard] = useState<number | null>(null);
 	const photos = useRef<HTMLInputElement>(null);
 	const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -174,9 +184,10 @@ export function ScanTool({
 	/** Several photos at once: each found, straightened and cleaned by
 	 * itself, to be checked afterwards with a tap. */
 	const addMany = useCallback(
-		(files: Blob[]) => {
+		(files: Blob[], captured = false) => {
 			const added = files.map<ScanPage>((source) => ({
 				key: ++keys,
+				captured,
 				source,
 				quad: [
 					{ x: 0, y: 0 },
@@ -232,6 +243,30 @@ export function ScanTool({
 		},
 		[renderNow, update, setPages],
 	);
+
+	const addCaptures = useCallback(
+		(files: Blob[]) => addMany(files, true),
+		[addMany],
+	);
+	const resumed = useRef(false);
+	const [recovering, setRecovering] = useState(
+		() => !!window.__paperwrenAndroidExtras?.recoveredPhoto?.(),
+	);
+	useEffect(() => {
+		if (!recovering || resumed.current) return;
+		resumed.current = true;
+		void takeScanPhoto(true)
+			.then((photo) => {
+				if (photo && alive.current) addCaptures([photo]);
+			})
+			.catch(() => {
+				if (alive.current)
+					toast(t("The photo was interrupted. Take it again."));
+			})
+			.finally(() => {
+				if (alive.current) setRecovering(false);
+			});
+	}, [recovering, addCaptures]);
 
 	const take = (list: FileList | null) => {
 		const files = [...(list ?? [])].filter(
@@ -329,39 +364,27 @@ export function ScanTool({
 	const failed = pages.some((p) => p.state === "failed");
 	// Pages or export options changed since the last saved PDF are asked
 	// about before leaving the tool.
+	// The snapshot must not keep a removed camera original or PDF pages alive.
 	const [savedSnapshot, setSavedSnapshot] = useState<{
-		pages: ScanPage[];
-		paper: typeof paper;
-		mark: boolean;
+		pages: WeakSet<ScanPage>;
+		revision: string;
 	} | null>(null);
-	const dirty =
-		pages.length > 0 &&
-		(!savedSnapshot ||
-			savedSnapshot.pages !== pages ||
-			savedSnapshot.paper !== paper ||
-			savedSnapshot.mark !== mark);
-	useLeaveGuard(dirty);
+	const dirty = pages.length > 0 && savedSnapshot?.revision !== revision;
+	useLeaveGuard(dirty || recovering);
 
 	const save = async () => {
-		let exported: {
-			pages: ScanPage[];
-			paper: typeof paper;
-			mark: boolean;
-		} | null = null;
+		if (recovering) return;
+		const exported = new WeakSet<ScanPage>();
 		const saved = await run(async () => {
-			// Wait for pages still being made.
-			for (;;) {
-				const before = queue.current;
-				await before;
-				if (before === queue.current) break;
-			}
-			if (!alive.current) return null;
+			const before = queue.current;
+			await before;
+			if (!alive.current || before !== queue.current) return null;
 			const ready = pagesRef.current;
 			if (!ready.length || ready.some((p) => !p.jpeg || p.state !== "ready"))
 				throw new Error("pages not ready");
 			// Capture the exact revision going into the PDF so any edit made
 			// during PDF generation or saving keeps the leave guard dirty.
-			exported = { pages: ready, paper, mark };
+			for (const page of ready) exported.add(page);
 			const scans = await Promise.all(
 				ready.map(async (p) => ({
 					bytes: new Uint8Array(await (p.jpeg as Blob).arrayBuffer()),
@@ -381,7 +404,7 @@ export function ScanTool({
 			};
 		});
 		// Mark saved only once the PDF has actually been saved.
-		if (saved && exported && alive.current) setSavedSnapshot(exported);
+		if (saved && alive.current) setSavedSnapshot({ pages: exported, revision });
 	};
 
 	const inputs = (
@@ -390,7 +413,7 @@ export function ScanTool({
 				<CaptureSession
 					count={pages.length}
 					thumbnail={pages[pages.length - 1]?.thumb}
-					onPhotos={addMany}
+					onPhotos={addCaptures}
 					onDone={() => setCapturing(false)}
 				/>
 			)}
@@ -430,13 +453,18 @@ export function ScanTool({
 						</p>
 						<div className={s.buttons}>
 							{hasCamera && (
-								<Button onClick={openCamera} data-testid="scan-camera">
+								<Button
+									onClick={openCamera}
+									disabled={recovering}
+									data-testid="scan-camera"
+								>
 									<Camera size={18} />
 									{t("Take a photo")}
 								</Button>
 							)}
 							<Button
 								variant={hasCamera ? "secondary" : "primary"}
+								disabled={recovering}
 								onClick={openPhotos}
 								data-testid="scan-photos"
 							>
@@ -538,7 +566,11 @@ export function ScanTool({
 									</IconButton>
 									<IconButton
 										label={t("Remove page {n}", { n: i + 1 })}
-										onClick={() => remove(p.key)}
+										onClick={() => {
+											if (p.captured && !savedSnapshot?.pages.has(p))
+												setDiscard(p.key);
+											else remove(p.key);
+										}}
 										data-testid="scan-remove"
 									>
 										<Trash2 size={17} />
@@ -549,7 +581,11 @@ export function ScanTool({
 						<div className={s.addTile}>
 							<span>{t("Add a page")}</span>
 							{hasCamera && (
-								<button type="button" onClick={openCamera}>
+								<button
+									type="button"
+									onClick={openCamera}
+									disabled={recovering}
+								>
 									<Camera size={17} />
 									{t("Camera")}
 								</button>
@@ -557,6 +593,7 @@ export function ScanTool({
 							<button
 								type="button"
 								onClick={openPhotos}
+								disabled={recovering}
 								data-testid="scan-add-photos"
 							>
 								<Images size={17} />
@@ -596,6 +633,34 @@ export function ScanTool({
 				</>
 			)}
 			{feedback}
+			{discard !== null && (
+				<Dialog
+					open
+					alert
+					title={t("Discard this camera photo?")}
+					onClose={() => setDiscard(null)}
+					testId="scan-discard"
+					actions={
+						<>
+							<Button variant="ghost" onClick={() => setDiscard(null)}>
+								{t("Cancel")}
+							</Button>
+							<Button
+								variant="danger"
+								data-testid="scan-discard-go"
+								onClick={() => {
+									remove(discard);
+									setDiscard(null);
+								}}
+							>
+								{t("Discard")}
+							</Button>
+						</>
+					}
+				>
+					{t("This photo has no saved copy.")}
+				</Dialog>
+			)}
 			{pages.length > 0 && (
 				<Go
 					label={
@@ -603,7 +668,7 @@ export function ScanTool({
 							? tn(working, "Finishing {n} page…", "Finishing {n} pages…")
 							: t("Save PDF")
 					}
-					disabled={!pages.length || failed}
+					disabled={recovering || !pages.length || failed}
 					running={running}
 					onClick={save}
 				/>

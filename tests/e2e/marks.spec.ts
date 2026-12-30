@@ -1,13 +1,29 @@
 import { readFileSync } from "node:fs";
 import { PDFDict, PDFDocument, PDFName } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
-import { boot, longPdf, openFixture } from "./helpers";
+import { boot, longPdf, openFixture, pickTool } from "./helpers";
 
 async function openReader(page: Page) {
 	await openFixture(page, "sample.pdf");
 	await expect(
 		page.locator('.page[data-page-number="1"] .textLayer span').first(),
 	).toBeVisible({ timeout: 20_000 });
+}
+
+// The index is committed after the body. Reload only once both exist.
+async function waitForHighlight(page: Page) {
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const [row] = JSON.parse(
+					localStorage.getItem("paperwren.marks_v1") ?? "[]",
+				);
+				if (!row) return null;
+				const body = localStorage.getItem(`paperwren.marks_${row.key}`);
+				return body && JSON.parse(body).marks[0]?.kind;
+			}),
+		)
+		.toBe("highlight");
 }
 
 /** Drag across a line of the page (the first by default), as a mouse does. */
@@ -24,6 +40,122 @@ async function selectLine(page: Page, which = 0) {
 }
 
 test.describe("marking while reading", () => {
+	test("Fill & sign warns about the local highlight and leaves it on the source", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openReader(page);
+		await selectLine(page);
+		await page.getByTestId("selection-color").first().click();
+		const highlight = page.locator(".pw-marks-under rect");
+		await expect(highlight).toHaveCount(1);
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("pdf-fill-sign").click();
+		await pickTool(page, "check");
+		const editor = page.getByTestId("fill-sign");
+		await editor
+			.getByTestId("fill-page")
+			.first()
+			.click({
+				position: { x: 90, y: 65 },
+			});
+		await expect(editor.getByTestId("fill-item")).toHaveCount(1);
+		await page.getByTestId("fill-save").click();
+		const review = page
+			.getByTestId("fill-save-ask")
+			.getByTestId("export-summary");
+		await expect(review).toContainText("Page marks 1");
+		await expect(review.locator("details")).not.toHaveAttribute("open");
+		await expect(
+			review.getByText(
+				"Your local highlights and notes won’t be added to this copy.",
+			),
+		).toBeVisible();
+		const saved = page.waitForEvent("download");
+		await page.getByTestId("fill-save-go").click();
+		const doc = await PDFDocument.load(
+			readFileSync(await (await saved).path()),
+		);
+		expect(doc.getPage(0).node.Annots()?.size() ?? 0).toBe(0);
+		await expect(editor).toHaveCount(0);
+		await waitForHighlight(page);
+		await page.reload();
+		await expect(page.getByTestId("home")).toBeVisible();
+		await openReader(page);
+		await expect(highlight).toHaveCount(1);
+	});
+
+	test("print offers the original and defaults to visible marks only", async ({
+		page,
+	}) => {
+		await boot(page, {}, "?desktop");
+		await openReader(page);
+		await selectLine(page);
+		await page.getByTestId("selection-color").first().click();
+		await expect(page.locator(".pw-marks-under rect")).toHaveCount(1);
+		await page.keyboard.press("Control+p");
+		await expect(page.getByTestId("print-with-marks")).toBeChecked();
+		await page.getByTestId("print-original").check();
+		await expect(page.getByTestId("print-with-marks")).not.toBeChecked();
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("print-range")).toHaveCount(0);
+		await page.getByTestId("side-toggle").click();
+		await page.getByTestId("side-tab-highlights").click();
+		await page.getByRole("button", { name: "Hide highlights" }).click();
+		await page.keyboard.press("Control+p");
+		await expect(page.getByTestId("print-original")).toBeChecked();
+		await expect(page.getByTestId("print-with-marks")).not.toBeChecked();
+		await page.keyboard.press("Escape");
+	});
+
+	test("a failed first read keeps the highlight and merges a new note on Retry", async ({
+		page,
+	}) => {
+		await boot(page, {}, "?desktop");
+		await openReader(page);
+		await selectLine(page);
+		await page.getByTestId("selection-color").first().click();
+		await expect
+			.poll(() =>
+				page.evaluate(() => localStorage.getItem("paperwren.marks_v1")),
+			)
+			.toContain("sample.pdf");
+		const key = await page.evaluate(() => {
+			const rows = JSON.parse(
+				localStorage.getItem("paperwren.marks_v1") ?? "[]",
+			);
+			return `paperwren.marks_${rows[0].key}`;
+		});
+		const saved = await page.evaluate((key) => localStorage.getItem(key), key);
+		await page.reload();
+		await expect(page.getByTestId("home")).toBeVisible();
+		await page.evaluate((key) => {
+			const get = Storage.prototype.getItem;
+			Storage.prototype.getItem = function (name) {
+				if (name === key && !sessionStorage.allowMarks)
+					throw new Error("Storage unavailable");
+				return get.call(this, name);
+			};
+		}, key);
+		await openReader(page);
+		await page.getByTestId("side-toggle").click();
+		await page.getByTestId("side-tab-highlights").click();
+		const panel = page.getByTestId("marks-panel");
+		await expect(panel).toContainText("Couldn't load your marks");
+		await expect(panel.getByTestId("marks-empty")).toHaveCount(0);
+		await panel.getByTestId("doc-note").fill("Pending text");
+		await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+		expect(await page.evaluate((key) => localStorage[key], key)).toBe(saved);
+
+		await page.evaluate(() => sessionStorage.setItem("allowMarks", "1"));
+		await panel.getByRole("button", { name: "Try again" }).click();
+		await expect(panel.getByTestId("mark-card")).toHaveCount(1);
+		await expect(panel.getByTestId("doc-note")).toHaveValue("Pending text");
+		await expect
+			.poll(() => page.evaluate((key) => JSON.parse(localStorage[key]), key))
+			.toMatchObject({ note: "Pending text", marks: [{ kind: "highlight" }] });
+	});
+
 	test("a highlight is made in one click and comes back", async ({ page }) => {
 		await boot(page, {}, "?desktop");
 		await openReader(page);
@@ -32,8 +164,7 @@ test.describe("marking while reading", () => {
 		await expect(page.locator(".pw-marks-under rect")).toHaveCount(1);
 		await expect(page.getByTestId("selection-bar")).toHaveCount(0);
 
-		// Time to be written, then a fresh start.
-		await page.waitForTimeout(800);
+		await waitForHighlight(page);
 		await page.reload();
 		await expect(page.getByTestId("home")).toBeVisible();
 		await openReader(page);

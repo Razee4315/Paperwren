@@ -5,7 +5,7 @@
  * regenerated on demand; never put user documents here.
  * Run: node scripts/make-viewer-fixtures.mjs
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as XLSX from "xlsx";
@@ -14,11 +14,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dir = join(root, "fixtures", "viewer-regressions");
 mkdirSync(dir, { recursive: true });
 
-// ---------- XLSX: unequal column widths, wide sparse range ----------
-// Drives the header/cell alignment regression (XLS-01): header and
-// body edges must agree at many horizontal offsets, including after
-// a column resize, so widths must be unequal and content must reach
-// far to the right.
+// SheetJS's ESM entry point has no filesystem adapter by default.
+function writeWorkbook(book, name) {
+	const bytes = XLSX.write(book, { bookType: "xlsx", type: "array" });
+	writeFileSync(join(dir, name), new Uint8Array(bytes));
+}
 
 // ---------- DOCX: narrow page whose fit scale is exactly 1 ----------
 // DOC-01 acceptance: a document that fits at 100% must reach the
@@ -128,6 +128,7 @@ function makeMultipageDocx() {
 	console.log("fixtures/viewer-regressions/multipage.docx written");
 }
 
+// The alignment test scrolls far to the right and resizes unequal columns.
 function makeGridAlignXlsx() {
 	const wb = XLSX.utils.book_new();
 	const widths = [72, 140, 61, 220, 96, 48, 180, 96, 133, 250, 96, 96];
@@ -143,7 +144,7 @@ function makeGridAlignXlsx() {
 	const ws = XLSX.utils.aoa_to_sheet(data);
 	ws["!cols"] = widths.map((wpx) => ({ wpx }));
 	XLSX.utils.book_append_sheet(wb, ws, "Align");
-	XLSX.writeFile(wb, join(dir, "grid-align.xlsx"));
+	writeWorkbook(wb, "grid-align.xlsx");
 	console.log("fixtures/viewer-regressions/grid-align.xlsx written");
 }
 
@@ -160,7 +161,7 @@ function makeMergeXlsx() {
 	ws["!cols"] = [{ wpx: 120 }, { wpx: 90 }, { wpx: 90 }, { wpx: 90 }];
 	ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 3 } }];
 	XLSX.utils.book_append_sheet(wb, ws, "Merges");
-	XLSX.writeFile(wb, join(dir, "merges.xlsx"));
+	writeWorkbook(wb, "merges.xlsx");
 	console.log("fixtures/viewer-regressions/merges.xlsx written");
 }
 
@@ -202,7 +203,14 @@ function makeWidePdf() {
 	console.log("fixtures/viewer-regressions/wide-fit.pdf written");
 }
 
+// The tracked manifest also describes cases supplied by other generators.
+// Stop on a missing or invalid manifest instead of silently losing those.
+const path = join(dir, "manifest.json");
+const previous = JSON.parse(readFileSync(path, "utf8"));
+if (!previous || typeof previous !== "object" || Array.isArray(previous))
+	throw new Error("Invalid viewer fixture manifest");
 const manifest = {
+	...previous,
 	"grid-align.xlsx": {
 		tests:
 			"XLS-01/XLS-02 header/cell edge alignment at multiple scroll offsets, unequal widths, column resize",
@@ -223,14 +231,10 @@ const manifest = {
 			"PDF-02 fit -> manual conversion preserves a fit scale far below 0.5",
 	},
 };
-writeFileSync(
-	join(dir, "manifest.json"),
-	`${JSON.stringify(manifest, null, 2)}\n`,
-);
-console.log("fixtures/viewer-regressions/manifest.json written");
-
 makeGridAlignXlsx();
 makeMergeXlsx();
 makeNarrowDocx();
 makeMultipageDocx();
 makeWidePdf();
+writeFileSync(path, `${JSON.stringify(manifest, null, "\t")}\n`);
+console.log("fixtures/viewer-regressions/manifest.json written");

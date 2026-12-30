@@ -54,6 +54,10 @@ function photoPixels(
 	const ctx = canvas.getContext("2d", { willReadFrequently: true });
 	if (!ctx) throw new Error("no canvas");
 	ctx.imageSmoothingQuality = "high";
+	// The viewfinder uses white paper. Composite before resampling so
+	// translucent antialiasing has the same colours in every saved look.
+	ctx.fillStyle = "#fff";
+	ctx.fillRect(0, 0, width, height);
 	ctx.drawImage(source, box.x, box.y, box.w, box.h, 0, 0, width, height);
 	const { data } = ctx.getImageData(0, 0, width, height);
 	return { data, width, height };

@@ -70,8 +70,6 @@ export const ru: Table = {
 	"Removed “{name}”. Its files are untouched.":
 		"«{name}» убрана. Её файлы не тронуты.",
 	"Open any document": "Откройте любой документ",
-	"Fast, private and offline. Everything you open shows up here.":
-		"Быстро, приватно и офлайн. Всё, что вы откроете, появится здесь.",
 	"No ads · no accounts · no tracking":
 		"Без рекламы · без аккаунтов · без слежки",
 	"Browse a folder": "Просмотреть папку",
@@ -93,8 +91,6 @@ export const ru: Table = {
 	"The file itself is not deleted": "Сам файл не удаляется",
 	"Remove from recents": "Убрать из недавних",
 	"Looking through {name}": "Просматривается {name}",
-	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
-		"Paperwren больше не может получить доступ к «{name}». Возможно, папку переместили или доступ к ней отозван.",
 	"Try again": "Повторить",
 	"Remove folder": "Убрать папку",
 	"Search {name}": "Поиск в {name}",
@@ -104,7 +100,6 @@ export const ru: Table = {
 	"No files of this type here.": "Здесь нет файлов этого типа.",
 	"Showing the first {n} documents.": "Показаны первые документы: {n}.",
 	"Meet Paperwren": "Знакомьтесь: Paperwren",
-	"Opens everything": "Открывает всё",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, книги EPUB, комиксы, изображения и текст. Даже старые файлы .doc и .ppt.",
 	"Pick a look": "Выберите оформление",
@@ -239,7 +234,6 @@ export const ru: Table = {
 		"Сумма {sum} · Среднее {average} · Количество {count}",
 	"Copy value": "Копировать значение",
 	"Copy cells": "Копировать ячейки",
-	"{rows} rows · {cols} columns": "Строк: {rows} · столбцов: {cols}",
 	"Opening spreadsheet": "Открывается таблица",
 	"Can't show this spreadsheet": "Не удаётся показать эту таблицу",
 	"Slide {n} of {total}": "Слайд {n} из {total}",
@@ -268,8 +262,6 @@ export const ru: Table = {
 		"Документы, книги, изображения и текстовые файлы",
 	"Open a document": "Открыть документ",
 	"Choose a folder to browse": "Выберите папку для просмотра",
-	"No internet, no accounts, no ads. Your files never leave your device.":
-		"Без интернета, без аккаунтов, без рекламы. Ваши файлы никогда не покидают устройство.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
 		"У каждой темы свой спокойный цвет. Авто следует за устройством: Светлый днём, Тёмный ночью.",
 	"Same as the device": "Как на устройстве",
@@ -317,8 +309,6 @@ export const ru: Table = {
 	Copy: "Копировать",
 	"Select all": "Выделить всё",
 	"Find this text": "Найти этот текст",
-	"Drop a file anywhere on this window, or press Ctrl+O.":
-		"Перетащите файл в любое место этого окна или нажмите Ctrl+O.",
 	Keyboard: "Клавиатура",
 	"Open a file": "Открыть файл",
 	"Close the document": "Закрыть документ",
@@ -412,7 +402,7 @@ export const ru: Table = {
 	"Number every page": "Пронумеровать каждую страницу",
 	Watermark: "Водяной знак",
 	"A word such as DRAFT across every page":
-		"Слово вроде ЧЕРНОВИК на каждой странице",
+		"Слово вроде DRAFT на каждой странице",
 	"Add a password": "Добавить пароль",
 	"A copy that asks for a password to open":
 		"Копия, которая запрашивает пароль при открытии",
@@ -422,7 +412,7 @@ export const ru: Table = {
 	"Add the watermark": "Добавить водяной знак",
 	"All of them": "Все",
 	"Choose a PDF": "Выбрать PDF",
-	DRAFT: "ЧЕРНОВИК",
+	DRAFT: "DRAFT",
 	"Each page is saved as a PDF of its own, together in a ZIP file.":
 		"Каждая страница сохраняется как отдельный PDF, все вместе в ZIP-файле.",
 	"Picture size": "Размер фото",
@@ -507,8 +497,6 @@ export const ru: Table = {
 	"Keep it on this device for next time":
 		"Оставить на этом устройстве на следующий раз",
 	"Leave without saving?": "Выйти без сохранения?",
-	"Make the form's answers part of the page, so they can't be changed":
-		"Сделать ответы формы частью страницы, чтобы их нельзя было изменить",
 	"New initials": "Новые инициалы",
 	"New signature": "Новая подпись",
 	"Pick a picture": "Выбрать изображение",
@@ -720,8 +708,6 @@ export const ru: Table = {
 	"The next and the previous tab": "Следующая и предыдущая вкладка",
 	Updates: "Обновления",
 	"Check for updates automatically?": "Проверять обновления автоматически?",
-	"When it starts, Paperwren can ask GitHub whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.":
-		"При запуске Paperwren может спросить у GitHub, вышла ли новая версия. Ничего о вас или ваших файлах не отправляется. Это можно изменить в настройках.",
 	"No thanks": "Нет, спасибо",
 	"Check automatically": "Проверять автоматически",
 	"Paperwren {version} is available": "Доступна версия Paperwren {version}",
@@ -764,7 +750,7 @@ export const ru: Table = {
 	"Choose a PDF, then choose where and how the page numbers appear.":
 		"Выберите PDF, затем укажите, где и как будут отображаться номера страниц.",
 	"Choose a PDF and enter a word, such as DRAFT, to put across every page.":
-		"Выберите PDF и введите слово, например ЧЕРНОВИК, чтобы разместить его на каждой странице.",
+		"Выберите PDF и введите слово, например DRAFT, чтобы разместить его на каждой странице.",
 	"Choose a PDF and set a password for the new copy.":
 		"Выберите PDF и задайте пароль для новой копии.",
 	"Choose a locked PDF and enter its current password to save an unlocked copy.":
@@ -901,13 +887,8 @@ export const ru: Table = {
 		"Печатайте или пишите от руки. Заметки хранятся на этом устройстве и сохраняются сами.",
 	"No notes match your search": "Заметок по вашему запросу не найдено",
 	"New note": "Новая заметка",
-	"Notes go with the app if it is removed. Keep this file somewhere safe.":
-		"Если удалить приложение, заметки пропадут вместе с ним. Храните этот файл в надёжном месте.",
-	"Back up all notes": "Сделать резервную копию всех заметок",
 	"Bring back from a backup": "Восстановить из резервной копии",
 	"Choose a file": "Выбрать файл",
-	"The notes in the file are added to these. Where a note is in both, the one changed last is kept.":
-		"Заметки из файла добавятся к этим. Если заметка есть и там и там, останется та, что менялась последней.",
 	"Couldn't save this note": "Не удалось сохранить эту заметку",
 	"Add a drawing": "Добавить рисунок",
 	"Write by hand": "Писать от руки",
@@ -923,8 +904,6 @@ export const ru: Table = {
 	},
 	"Compress PDF": "Сжать PDF",
 	"A smaller copy, easier to send": "Копия поменьше, её проще отправить",
-	"Choose a PDF and how small to make it. Its pictures are stored again at a lower quality.":
-		"Выберите PDF и насколько его уменьшить. Изображения в нём сохраняются заново в более низком качестве.",
 	"How small": "Насколько уменьшить",
 	"Best quality": "Лучшее качество",
 	Balanced: "Сбалансированно",
@@ -1060,8 +1039,6 @@ export const ru: Table = {
 	"Open the last document at start": "Открывать последний документ при запуске",
 	"Go back to what you were reading when the app opens":
 		"При запуске приложения вернуться к тому, что вы читали",
-	"Files are read on this device. The recent list, your highlights and notes, your settings and copies of files you open live in private app storage and can be deleted above. Passwords are used once and never saved.":
-		"Файлы читаются на этом устройстве. Список недавних, ваши выделения и заметки, ваши настройки и копии открытых файлов хранятся в закрытом хранилище приложения, и их можно удалить выше. Пароли используются один раз и никогда не сохраняются.",
 	"What's new": "Что нового",
 	"Press Esc to leave full screen":
 		"Нажмите Esc, чтобы выйти из полноэкранного режима",
@@ -1337,10 +1314,6 @@ export const ru: Table = {
 	"Signing…": "Подписание…",
 	"Signed as {name}. There's no timestamp: the time comes from this device's clock.":
 		"Подписант: {name}. Метки времени нет: время берётся из часов этого устройства.",
-	"The earlier signature stays valid: only your digital signature is added.":
-		"Прежняя подпись остаётся действительной: добавляется только ваша цифровая подпись.",
-	"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.":
-		"В уже подписанный PDF можно добавить только цифровую подпись, чтобы прежняя осталась действительной. Сначала уберите остальные изменения.",
 	"The copy will open without a password. To lock it again, use Add a password.":
 		"Копия откроется без пароля. Чтобы снова защитить её, используйте «Добавить пароль».",
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
@@ -1648,8 +1621,6 @@ export const ru: Table = {
 		"Сохранено инициалов: {n}, больше нельзя. Удалите одни из списка, чтобы сохранить новые.",
 	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
 		"Сохранено штампов: {n}, больше нельзя. Удалите один из списка, чтобы сохранить новый.",
-	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
-		"Paperwren хранит свои копии открытых файлов, чтобы открывать их позже. Удаление копий освобождает место и не затрагивает ваши файлы. Некоторые файлы, возможно, придётся выбрать снова.",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"Не удалось проверить обновления. Проверьте подключение к интернету и повторите.",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1771,4 +1742,158 @@ export const ru: Table = {
 	"No comments came with this PDF. Yours are here:":
 		"В этом PDF не было комментариев. Ваши находятся здесь:",
 	Found: "Есть",
+	"This note changed elsewhere": "Заметка изменена в другом месте",
+	"Your edits are still here. Save a copy to keep them, or discard them to return to Notes.":
+		"Ваши изменения по-прежнему здесь. Сохраните копию, чтобы их не потерять, или отмените изменения, чтобы вернуться в «Заметки».",
+	"Your edits are still here. Save a locked copy to keep them, or discard them to return to Notes.":
+		"Ваши изменения по-прежнему здесь. Сохраните защищённую копию, чтобы их не потерять, или отмените изменения, чтобы вернуться в «Заметки».",
+	"Couldn't bring back all notes. Some may already be in Notes.":
+		"Не удалось восстановить все заметки. Возможно, некоторые уже есть в «Заметках».",
+	"Couldn't load your notes": "Не удалось загрузить ваши заметки",
+	"Couldn't load your marks": "Не удалось загрузить ваши пометки",
+	"Back up notes and PDF marks":
+		"Создать резервную копию заметок и пометок в PDF",
+	"Locked notes stay locked. PDF files are left out.":
+		"Заблокированные заметки останутся заблокированными. Сами PDF-файлы в копию не войдут.",
+	"PDFs with marks": "PDF с пометками",
+	"No notes or PDF marks to back up yet.":
+		"Пока нет заметок или пометок в PDF для резервного копирования.",
+	"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.":
+		"Не удалось подготовить резервную копию. Убедитесь, что заметки и пометки в PDF сохранены, и повторите попытку.",
+	"Keep editing or save a copy as a backup file. You can restore it from Notes.":
+		"Продолжайте редактирование или сохраните резервную копию в файл. Её можно восстановить в разделе «Заметки».",
+	"Keep editing or save a locked copy as a backup file. You can restore it with your Notes password.":
+		"Продолжайте редактирование или сохраните защищённую резервную копию в файл. Для восстановления нужен пароль заметок.",
+	"The backup adds notes and PDF marks. Newer changes on this device are kept.":
+		"Заметки и пометки в PDF из копии будут добавлены. Более новые изменения на этом устройстве сохранятся.",
+	"Marks restored for {n} PDFs": {
+		one: "Восстановлены пометки для {n} PDF-файла",
+		few: "Восстановлены пометки для {n} PDF-файлов",
+		many: "Восстановлены пометки для {n} PDF-файлов",
+		other: "Восстановлены пометки для {n} PDF-файла",
+	},
+	"Download started": "Скачивание началось",
+	"Download started. Check the file before discarding your edits.":
+		"Скачивание началось. Проверьте файл, прежде чем отменять изменения.",
+	"Select a smaller range to copy.":
+		"Выберите меньший диапазон для копирования.",
+	"Total unavailable": "Сумма недоступна",
+	"All slides are hidden": "Все слайды скрыты",
+	"Presenting will show every hidden slide.":
+		"Во время показа будут видны все скрытые слайды.",
+	"Show hidden slides": "Показать скрытые слайды",
+	"{n} of {total}+": "{n} из {total}+",
+	"Print the full text?": "Напечатать весь текст?",
+	"Only part of this file is visible. Printing will include the full file as plain text, including any Markdown.":
+		"Видна лишь часть файла. Файл будет напечатан целиком как обычный текст, включая разметку Markdown.",
+	"Assign unmatched older bookmarks to this file":
+		"Привязать старые закладки без соответствия к этому файлу",
+	"Saving was interrupted. Check the destination before trying again.":
+		"Сохранение прервано. Перед повторной попыткой проверьте место сохранения.",
+	"The photo was interrupted. Take it again.":
+		"Съёмка прервана. Сделайте снимок ещё раз.",
+	"Discard this camera photo?": "Удалить этот снимок с камеры?",
+	"This photo has no saved copy.": "У этого снимка нет сохранённой копии.",
+	"Choose this folder again to restore access.":
+		"Выберите эту папку ещё раз, чтобы восстановить доступ.",
+	"Some folders could not be read.": "Не удалось прочитать некоторые папки.",
+	"Showing the last available list.": "Показан последний доступный список.",
+	"Grant access again": "Предоставить доступ снова",
+	"Pictures in this list": "Изображения в этом списке",
+	"Selection was interrupted. Choose again.":
+		"Выбор прерван. Выберите ещё раз.",
+	"This file exceeds the 250 MiB limit for reading a whole file. Try a smaller copy.":
+		"Размер файла превышает ограничение в 250 МиБ для чтения целиком. Попробуйте копию меньшего размера.",
+	"This deletes text shared with Paperwren and copies kept by earlier versions. Your original files stay where they are.":
+		"Будут удалены тексты, отправленные в Paperwren, и копии, сохранённые предыдущими версиями. Исходные файлы останутся на месте.",
+	"Shortcut changed": "Сочетание клавиш изменено",
+	"Drop a file anywhere on this window, or press {key}.":
+		"Перетащите файл в любое место этого окна или нажмите {key}.",
+	"Drop a file anywhere on this window.":
+		"Перетащите файл в любое место этого окна.",
+	"Not now": "Не сейчас",
+	"Watermark text": "Текст водяного знака",
+	"Read your documents": "Читайте документы",
+	"Fill in a form and sign it. Scan from pictures. Highlight words and add notes.":
+		"Заполняйте и подписывайте формы. Создавайте сканы из фотографий. Выделяйте слова и добавляйте заметки.",
+	"Works offline. No accounts or ads.":
+		"Работает офлайн. Без аккаунтов и рекламы.",
+	"Your recent files will appear here.": "Здесь появятся недавние файлы.",
+	"Recent file history is off.": "История недавних файлов отключена.",
+	"Choose a PDF, then choose a size or keep the original pictures.":
+		"Выберите PDF, затем укажите размер или оставьте исходные изображения.",
+	"This option may reduce picture quality.":
+		"Этот вариант может снизить качество изображений.",
+	"{n} rows": {
+		one: "{n} строка",
+		few: "{n} строки",
+		many: "{n} строк",
+		other: "{n} строки",
+	},
+	"{n} columns": {
+		one: "{n} столбец",
+		few: "{n} столбца",
+		many: "{n} столбцов",
+		other: "{n} столбца",
+	},
+	"Your files are read on this device. Clear recent files and PDF marks in Settings. Delete notes in Notes. Back up what you need before uninstalling. On a computer, app data may remain.":
+		"Файлы читаются на этом устройстве. Очистите список недавних файлов и пометки PDF в настройках. Удалите заметки в разделе «Заметки». Перед удалением приложения сохраните резервную копию нужных данных. На компьютере могут остаться данные приложения.",
+	"Paperwren can check GitHub for updates at startup. GitHub sees your IP address. No document details are sent. You can change this in Settings.":
+		"При запуске Paperwren может проверять обновления на GitHub. GitHub видит ваш IP-адрес. Сведения о документах не передаются. Выбор можно изменить в настройках.",
+	"Turn on recent files to reopen the last document.":
+		"Включите список недавних файлов, чтобы открывать последний документ.",
+	"Recognized text deleted": "Распознанный текст удалён",
+	"Delete recognized text from scans": "Удалить распознанный текст сканов",
+	"Some recent files may still be missing.":
+		"Некоторых недавних файлов всё ещё может не быть в списке.",
+	"Copy saved. Your latest changes still need saving.":
+		"Копия сохранена. Последние изменения ещё нужно сохранить.",
+	"Couldn’t flatten the form. Try again or keep the fields editable.":
+		"Не удалось объединить форму со страницей. Повторите попытку или оставьте поля доступными для изменения.",
+	"Flatten the form by removing interactive fields and drawing answers on the page":
+		"Удалить интерактивные поля формы и перенести ответы на страницу",
+	"Some form fields couldn’t be read. Check every page before saving.":
+		"Не удалось прочитать некоторые поля формы. Проверьте каждую страницу перед сохранением.",
+	"Only a digital signature can be appended. Remove your other changes first.":
+		"Можно добавить только цифровую подпись. Сначала отмените остальные изменения.",
+	"Your signature will be appended. Earlier signatures may be invalid or untrusted.":
+		"Ваша подпись будет добавлена в конец. Предыдущие подписи могут быть недействительными или ненадёжными.",
+	"Check signatures": "Проверить подписи",
+	"Text won’t fit on this page. Shorten it before saving.":
+		"Текст не помещается на странице. Сократите его перед сохранением.",
+	"Include attachments in each PDF · {n}":
+		"Включить вложения в каждый PDF · {n}",
+	"Document details such as title and author can stay in the copy.":
+		"В копии могут сохраниться сведения о документе, включая название и автора.",
+	"Camera details are removed. JPEG colour profiles stay.":
+		"Данные камеры удаляются. Цветовые профили JPEG сохраняются.",
+	"Files not added · {n}": "Не удалось добавить файлов · {n}",
+	"Original PDF": "Исходный PDF",
+	"Without marks": "Без пометок",
+	"With marks": "С пометками",
+	"This file already has 500 bookmarks": "В этом файле уже 500 закладок",
+	"Bookmarks changed elsewhere": "Закладки изменены в другом месте",
+	"Tab {n} of {total}": "Вкладка {n} из {total}",
+	"Tab menu": "Меню вкладки",
+	"Move tab left": "Переместить вкладку влево",
+	"Move tab right": "Переместить вкладку вправо",
+	"Couldn't finish cleaning up recent files.":
+		"Не удалось завершить очистку недавних файлов.",
+	"Restarting Paperwren": "Перезапуск Paperwren",
+	"The update is installed. Paperwren couldn't restart.":
+		"Обновление установлено. Не удалось перезапустить Paperwren.",
+	"Close stored copies and other windows before deleting copies.":
+		"Перед удалением копий закройте сохранённые копии и другие окна.",
+	"One PDF per page": "Отдельный PDF для каждой страницы",
+	"Attachments per PDF": "Вложений в каждом PDF",
+	"Form fields kept": "Поля формы сохранятся",
+	"Form flattened": "Ответы станут частью страницы",
+	"Page marks": "Пометки на страницах",
+	"Your local highlights and notes won’t be added to this copy.":
+		"Выделения и заметки, сохранённые на устройстве, не будут добавлены в эту копию.",
+	"Form answers on the included pages can stay in the copy.":
+		"В копии могут сохраниться ответы в формах на включённых страницах.",
+	"Attachments can stay in the copy.": "В копии могут сохраниться вложения.",
+	"Other PDF readers may let people edit these marks.":
+		"В других программах для чтения PDF эти пометки можно будет изменить.",
 };

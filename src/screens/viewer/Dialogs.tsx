@@ -94,8 +94,8 @@ function PageField({
 				}}
 				onFocus={(e) => {
 					setDraft(draft ?? shown);
-					const field = e.currentTarget;
-					requestAnimationFrame(() => field.select());
+					// A digit can follow G before the next frame.
+					e.currentTarget.select();
 				}}
 				onChange={(e) => {
 					setDraft(e.target.value);

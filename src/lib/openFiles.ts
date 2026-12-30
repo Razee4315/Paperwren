@@ -15,6 +15,15 @@ const held = new Map<string, string[]>();
  * housekeeping never deletes or gives back what is open. */
 const holding = new Map<string, Reopen[]>();
 const listeners = new Set<() => void>();
+let nextAction = 0;
+
+/** A file action may start from a closed Recent or a folder listing.
+ * Hold its sources from the first read until cancellation or completion. */
+export function holdSources(sources: Array<Reopen | undefined>) {
+	const owner = `action-${++nextAction}`;
+	holdOpen(owner, sources);
+	return () => holdOpen(owner, []);
+}
 
 /** The desktop paths among `reopens` (a phone's files are copies or
  * documents the system hands over: saving never reaches them). */
@@ -68,9 +77,12 @@ export function openBrowserKeys(): string[] {
 
 /** The Android documents open now: ones opened where they are, and the
  * originals of open copies. */
-export function openDocuments(): string[] {
+export function openDocuments(
+	sources: Array<Reopen | undefined> = [],
+): string[] {
 	const uris = new Set<string>();
-	for (const reopen of [...holding.values()].flat()) {
+	for (const reopen of [...holding.values(), sources].flat()) {
+		if (!reopen) continue;
 		if (reopen.kind === "uri") uris.add(reopen.uri);
 		else if (reopen.kind === "managed" && reopen.origin)
 			uris.add(reopen.origin);
@@ -79,10 +91,8 @@ export function openDocuments(): string[] {
 }
 
 /** Every file open in this window, each once. */
-export function openPaths(): string[] {
-	return pathsOf(
-		[...held.values()].flat().map((path) => ({ kind: "path", path })),
-	);
+export function openPaths(sources: Array<Reopen | undefined> = []): string[] {
+	return [...new Set([...held.values(), pathsOf(sources)].flat())];
 }
 
 /** The refusal the desktop side gives a save over an open file. */
@@ -130,8 +140,7 @@ export function saveRefused(note: string) {
 	notice(note);
 }
 
-/** The open files in a header value the desktop side reads: one path
- * per line, percent-encoded (a header holds no newline or non-ASCII). */
+/** A Unix file name can have line breaks. Keep boundaries in JSON. */
 export function openHeader(paths: string[]): string {
-	return encodeURIComponent(paths.join("\n"));
+	return encodeURIComponent(JSON.stringify(paths));
 }

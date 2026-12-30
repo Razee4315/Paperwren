@@ -5,7 +5,13 @@
  * in the app and an in-browser implementation in dev/tests.
  */
 
-import { isTauri } from "./env";
+import {
+	androidCall,
+	androidCallWithToken,
+	androidToken,
+	cancelAndroidCall,
+} from "./androidRequests";
+import { isDesktop, isTauri } from "./env";
 import { OpenError, classifyError } from "./errors";
 import {
 	storedFileClear,
@@ -20,17 +26,18 @@ import {
 	SCRIPT_EXTENSIONS,
 	extensionOf,
 	formatFromName,
-	isUnknownSize,
 	mimeOf,
 } from "./formats";
 import { compareNames, formatNumber, msg, t } from "./i18n";
 import {
 	OPEN_FILE,
+	holdSources,
 	openDocuments,
 	openHeader,
 	openPaths,
 	saveAsking,
 	saveRefused,
+	watchOpen,
 } from "./openFiles";
 import { idForReopen, managedRelPath } from "./recents";
 import {
@@ -40,7 +47,12 @@ import {
 	renameRefused,
 	renameWay,
 } from "./rename";
-import { createCheckedWriter } from "./serializedWriter";
+import {
+	type ExpectedValue,
+	StoreChanged,
+	createCheckedWriter,
+	sameStoredValue,
+} from "./serializedWriter";
 import { type DocumentInfo, asBytes, shellFirst } from "./shellFiles";
 import type { OpenRequest, Reopen } from "./types";
 
@@ -81,6 +93,8 @@ export interface Folder {
 	/** Stable identity: the path or tree URI. */
 	id: string;
 	name: string;
+	/** The provider or final write has not yet confirmed removal. */
+	releasing?: true;
 	source:
 		| { kind: "path"; path: string } // desktop
 		| { kind: "tree"; uri: string } // Android (Storage Access Framework)
@@ -96,6 +110,60 @@ export interface FolderFile {
 	/** Sub-folder inside the browsed folder ("" for its top level). */
 	folder: string;
 	request: OpenRequest;
+}
+
+export interface FolderListing {
+	status: "ready" | "empty" | "revoked" | "unavailable" | "partial";
+	files: FolderFile[];
+}
+
+type TreeFile = Omit<FolderFile, "request"> & { uri: string };
+type TreeReply = { status: FolderListing["status"]; files: TreeFile[] };
+
+export function treeListing(
+	reply: TreeReply | TreeFile[] | null,
+): FolderListing {
+	if (!reply) return { status: "unavailable", files: [] };
+	const rows = Array.isArray(reply) ? reply : reply.files;
+	const status = Array.isArray(reply)
+		? rows.length
+			? "ready"
+			: "empty"
+		: reply.status;
+	if (status === "revoked" || status === "unavailable")
+		return { status, files: [] };
+	if (!Array.isArray(rows) || !["ready", "empty", "partial"].includes(status))
+		return { status: "unavailable", files: [] };
+	const files: FolderFile[] = [];
+	const seen = new Set<string>();
+	for (const row of rows) {
+		if (
+			!row ||
+			typeof row.uri !== "string" ||
+			!row.uri.startsWith("content://") ||
+			seen.has(row.uri) ||
+			typeof row.name !== "string" ||
+			!row.name ||
+			typeof row.folder !== "string" ||
+			!Number.isFinite(row.size) ||
+			!Number.isFinite(row.modified)
+		)
+			continue;
+		seen.add(row.uri);
+		const { uri, ...file } = row;
+		files.push({
+			...file,
+			request: request(file.name, true, file.size, { kind: "uri", uri }),
+		});
+	}
+	const partial =
+		status === "partial" ||
+		rows.length !== files.length ||
+		(status === "empty") !== (files.length === 0);
+	return {
+		status: partial ? "partial" : status,
+		files,
+	};
 }
 
 /** A file the reader saved: its name, and where to open it again
@@ -126,6 +194,7 @@ const PICTURE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
 export type PickedFile = () => Promise<OpenRequest>;
 /** What a digital ID (a certificate with its private key) comes in. */
 const DIGITAL_ID_EXTENSIONS = ["pfx", "p12"];
+const ID_MAX_BYTES = 4 * 1024 * 1024;
 
 /** A digital ID the reader picked, read into memory. */
 export interface PickedDigitalId {
@@ -151,12 +220,11 @@ interface Backend {
 	/** True where the user can pick a folder to browse. */
 	canBrowseFolders(): boolean;
 	/** Ask for a folder. Null when the user cancels. */
-	pickFolder(): Promise<Folder | null>;
-	/** The documents in a folder (a few levels deep, bounded). Rejects
-	 * when the folder is gone or access to it was withdrawn. */
-	listFolder(folder: Folder): Promise<FolderFile[]>;
+	pickFolder(regrant?: string): Promise<Folder | null>;
+	/** An unreadable provider is distinct from a folder with no documents. */
+	listFolder(folder: Folder): Promise<FolderListing>;
 	/** Stop holding access to a folder the user removed. */
-	forgetFolder(folder: Folder): void;
+	forgetFolder(folder: Folder): boolean;
 	/** Files the system asks the app to open (desktop: a double-clicked
 	 * document, "Open with Paperwren"): the ones it was started with,
 	 * and on a Mac the ones that come while it runs. `refused` is told
@@ -165,6 +233,7 @@ interface Backend {
 	onOpenFiles(
 		open: (requests: OpenRequest[]) => void,
 		refused?: (names: string[]) => void,
+		launch?: (idle: boolean) => void,
 	): () => void;
 	/** The pictures in the folder a picture was opened from, itself
 	 * included, in name order. Empty where the folder cannot be read (a
@@ -178,14 +247,15 @@ interface Backend {
 	reveal(file: FileRef): Promise<void>;
 	/** Save bytes the app made (a filled-in form, pages put together)
 	 * as a new file, where the reader says. Null when they cancel. Never
-	 * over a file that is open (`open`, filled in from lib/openFiles): the
-	 * reader is told and asked again. */
+	 * over a file that is open: the reader is told and asked again. */
 	saveFile(
 		name: string,
 		bytes: Uint8Array,
 		mime: string,
-		open?: string[],
+		sources?: Array<Reopen | undefined>,
 	): Promise<SavedFile | null>;
+	/** A Notes backup must not replace an earlier one, even if it is closed. */
+	saveBackup(name: string, bytes: Uint8Array): Promise<SavedFile | null>;
 	/** Give the file a new name. On a desktop the file itself is
 	 * renamed in its folder; on Android a document whose provider lets
 	 * the app is renamed there. A copy the app holds (and a document
@@ -198,7 +268,7 @@ interface Backend {
 	 * when the access is held now; false where the system refused it, or
 	 * off Android. */
 	keepDocument(uri: string): Promise<boolean>;
-	releaseDocument(uri: string): void;
+	releaseDocument(uri: string): boolean;
 	/** Ask the host to print the page as it is laid out for print.
 	 * False when the host has no printing of its own (use window.print). */
 	printPage(jobName: string): Promise<boolean>;
@@ -210,20 +280,37 @@ interface Backend {
 	setTitle(title: string): void;
 	/** Provider display name of a content:// URI, or null. */
 	providerName(uri: string): string | null;
-	read(reopen: Reopen): Promise<ArrayBuffer>;
+	read(reopen: Reopen, signal?: AbortSignal): Promise<ArrayBuffer>;
 	/** When the file was last changed (ms), to notice another app
 	 * change it while it is open; null where that cannot be known. */
 	stamp(reopen: Reopen): Promise<number | null>;
 	storeGet(key: string): Promise<unknown>;
+	documentKeys(
+		prefix: "marks_" | "read_" | "note_" | "sig_" | "stamp_",
+	): Promise<string[]>;
 	/** Writes for one key land in the order made; one that fails rejects
 	 * (the next still runs), so a caller can say it was not kept. */
-	storeSet(key: string, value: unknown): Promise<void>;
+	storeSet(
+		key: string,
+		value: unknown,
+		expected?: ExpectedValue,
+	): Promise<void>;
 	importsStats(): Promise<ImportsStats>;
 	importsClear(): Promise<void>;
 	importsRemove(paths: string[]): Promise<void>;
 	/** Delete unreferenced copies and enforce the size cap. Returns the
 	 * referenced copies that had to be evicted. */
 	importsPrune(keep: string[]): Promise<string[]>;
+}
+
+interface RawBackend extends Omit<Backend, "saveFile" | "saveBackup"> {
+	saveFile(
+		name: string,
+		bytes: Uint8Array,
+		mime: string,
+		open: string[],
+		newFile: boolean,
+	): Promise<SavedFile | null>;
 }
 
 declare global {
@@ -262,6 +349,8 @@ declare global {
 			pickFolder(token: string): boolean;
 			takePhoto?(token: string): boolean;
 			releasePhoto?(token: string): void;
+			recoveredPhoto?(): string | null;
+			acceptPicker?(token: string): void;
 			/** Read `text` aloud with the system's text-to-speech, in an
 			 * on-device voice for `lang`; the outcome comes back through
 			 * window.__paperwrenSpoken(token, ...). False when there is no
@@ -276,7 +365,7 @@ declare global {
 			 * the volume again. Added after 1.1.4. */
 			volumeKeys?(on: boolean): void;
 			listFolder(treeUri: string, extensions: string, token: string): boolean;
-			releaseFolder(treeUri: string): void;
+			releaseFolder(treeUri: string): boolean;
 			/** Saving a copy: begin, the bytes in base64 pieces, then the
 			 * system's save screen; the answer comes back through
 			 * window.__paperwrenSaved(token, {name, uri, persisted} | "cancel" | "is_open" | null). */
@@ -287,7 +376,7 @@ declare global {
 				token: string,
 				name: string,
 				mime: string,
-				openUris?: string,
+				openUris: string,
 			): boolean;
 			/** Back on a file another app opened with Paperwren: back to
 			 * that app, ending Paperwren if that start began it (`started`).
@@ -317,6 +406,9 @@ declare global {
 			/** Read up to `length` bytes from `offset` as base64, or null when
 			 * the document cannot be read in pieces. Added after 1.8.1. */
 			readRange?(target: string, offset: number, length: number): string | null;
+			beginRead?(target: string, token: string, digitalId: boolean): boolean;
+			readPart?(token: string, offset: number, length: number): string | null;
+			endRead?(token: string): void;
 			/** Size in bytes of a document `readRange` can read, or -1 when
 			 * unknown. Added after 1.8.1. */
 			fileSize?(target: string): number;
@@ -335,6 +427,7 @@ declare global {
 		__paperwrenRenamed?: (token: string, result: unknown) => void;
 		__paperwrenPicked?: (token: string, result: unknown) => void;
 		__paperwrenPhoto?: (token: string, result: unknown) => void;
+		__paperwrenRead?: (token: string, result: unknown) => void;
 		__paperwrenSameDocument?: (token: string, result: unknown) => void;
 		__paperwrenFolder?: (
 			token: string,
@@ -342,13 +435,7 @@ declare global {
 		) => void;
 		__paperwrenFolderList?: (
 			token: string,
-			files: Array<{
-				uri: string;
-				name: string;
-				size: number;
-				modified: number;
-				folder: string;
-			}> | null,
+			files: TreeReply | TreeFile[] | null,
 		) => void;
 		/** MainActivity reports a hand-off that failed ("share", "print",
 		 * "open-with", "open"); the page says so in the reader's language
@@ -404,6 +491,7 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 
 // Let picked files go with the last tool, folder or recent that uses them.
 const liveFiles = new WeakMap<Reopen, File>();
+const browserKeys = new WeakMap<File, string>();
 const browserFolders = new Map<string, File[]>();
 
 /** Several files from the browser's own picker. */
@@ -506,7 +594,15 @@ function saveCopy(file: File) {
 }
 
 function adoptBrowserFile(file: File): OpenRequest {
-	const key = `${file.name}:${file.size}:${file.lastModified}`;
+	// Browser pickers hide the real path. Two copies, including pictures
+	// in separate subfolders, can share name, byte count and modified time.
+	let key = browserKeys.get(file);
+	if (!key) {
+		key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+			n.toString(16).padStart(2, "0"),
+		).join("");
+		browserKeys.set(file, key);
+	}
 	const reopen: Reopen = { kind: "browser", key };
 	liveFiles.set(reopen, file);
 	return request(file.name, true, file.size, reopen);
@@ -519,7 +615,7 @@ export function keepBrowserFile(reopen: Extract<Reopen, { kind: "browser" }>) {
 	if (file) void storedFilePut(reopen.key, file).catch(() => {});
 }
 
-const browserBackend: Backend = {
+const browserBackend: RawBackend = {
 	providerName: bridgeName,
 	setTitle(title) {
 		document.title = title;
@@ -557,6 +653,8 @@ const browserBackend: Backend = {
 				input.click();
 			}));
 		if (!file) return null;
+		if (file.size > ID_MAX_BYTES)
+			throw new OpenError("unreadable", "file too large");
 		return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
 	},
 	onFileDrop({ hover, drop }) {
@@ -623,20 +721,30 @@ const browserBackend: Backend = {
 				? browserFolders.get(folder.source.key)
 				: undefined;
 		if (!files) throw new OpenError("not_found");
-		return files
-			.filter((f) => formatFromName(f.name) !== "unknown")
-			.slice(0, FOLDER_LIMITS.files)
-			.map((f) => ({
-				name: f.name,
-				size: f.size,
-				modified: f.lastModified,
-				folder: f.webkitRelativePath.split("/").slice(1, -1).join("/"),
-				request: adoptBrowserFile(f),
-			}));
+		const recognized = files.filter(
+			(f) => formatFromName(f.name) !== "unknown",
+		);
+		const listed = recognized.slice(0, FOLDER_LIMITS.files).map((f) => ({
+			name: f.name,
+			size: f.size,
+			modified: f.lastModified,
+			folder: f.webkitRelativePath.split("/").slice(1, -1).join("/"),
+			request: adoptBrowserFile(f),
+		}));
+		return {
+			files: listed,
+			status:
+				recognized.length > listed.length
+					? "partial"
+					: listed.length
+						? "ready"
+						: "empty",
+		};
 	},
 	forgetFolder(folder) {
 		if (folder.source.kind === "browser")
 			browserFolders.delete(folder.source.key);
+		return true;
 	},
 	onOpenFiles() {
 		return () => {};
@@ -718,15 +826,34 @@ const browserBackend: Backend = {
 			throw new OpenError("unreadable", "file too large");
 		return blob.arrayBuffer();
 	},
-	async storeGet(key) {
-		try {
-			const raw = localStorage.getItem(`paperwren.${key}`);
-			return raw === null ? null : JSON.parse(raw);
-		} catch {
-			return null;
+	async documentKeys(prefix) {
+		const start = `paperwren.${prefix}`;
+		const pattern =
+			prefix === "note_"
+				? /^[a-z0-9]{1,40}$/
+				: prefix === "sig_" || prefix === "stamp_"
+					? /^[A-Za-z0-9_-]{1,40}$/
+					: /^[a-f0-9]{32}$/;
+		const ids: string[] = [];
+		for (let i = 0; i < localStorage.length; i++) {
+			const key = localStorage.key(i);
+			if (!key?.startsWith(start)) continue;
+			const id = key.slice(start.length);
+			if (pattern.test(id)) ids.push(id);
 		}
+		return ids;
 	},
-	async storeSet(key, value) {
+	async storeGet(key) {
+		const raw = localStorage.getItem(`paperwren.${key}`);
+		return raw === null ? null : JSON.parse(raw);
+	},
+	async storeSet(key, value, expected) {
+		if (expected) {
+			const raw = localStorage.getItem(`paperwren.${key}`);
+			const current = raw === null ? null : JSON.parse(raw);
+			if (!sameStoredValue(current, expected.value))
+				throw new StoreChanged(key);
+		}
 		// Null forgets the key, as the shell's store does.
 		if (value === null || value === undefined)
 			localStorage.removeItem(`paperwren.${key}`);
@@ -814,9 +941,6 @@ interface ManagedCopy {
 	size: number;
 }
 
-const importWaiters = new Map<string, (copy: ManagedCopy | null) => void>();
-let importToken = 0;
-
 /** A copy of large or cloud files can legitimately take a while; past
  * this the pick still opens, just without surviving a restart. */
 const IMPORT_TIMEOUT_MS = 120_000;
@@ -826,126 +950,62 @@ const IMPORT_TIMEOUT_MS = 120_000;
  * grant ends with the process, so the bare URI of a recent is dead
  * after the app is closed ("Paperwren can't reach this file any more"). Null when the copy is
  * not possible; the caller then falls back to the URI. */
-function importPicked(uri: string): Promise<ManagedCopy | null> {
+async function importPicked(uri: string): Promise<ManagedCopy | null> {
 	const bridge = window.__paperwrenAndroid;
-	if (!bridge?.importPicked) return Promise.resolve(null);
-	window.__paperwrenImported ??= (token, copy) => {
-		const done = importWaiters.get(token);
-		importWaiters.delete(token);
-		done?.(copy && typeof copy.path === "string" ? copy : null);
-	};
-	const token = `pick-${++importToken}`;
-	return new Promise((resolve) => {
-		const timer = window.setTimeout(() => {
-			importWaiters.delete(token);
-			resolve(null);
-		}, IMPORT_TIMEOUT_MS);
-		importWaiters.set(token, (copy) => {
-			window.clearTimeout(timer);
-			resolve(copy);
-		});
-		let started = false;
-		try {
-			started = bridge.importPicked(uri, token);
-		} catch {
-			// Bridge unavailable: fall through.
-		}
-		if (!started) {
-			window.clearTimeout(timer);
-			importWaiters.delete(token);
-			resolve(null);
-		}
-	});
-}
-
-/** One call into the Android bridge whose answer arrives later
- * through a window callback keyed by a token. Null on refusal or
- * after the bridge's own failure answer. */
-const androidWaiters = new Map<string, (value: unknown) => void>();
-let androidToken = 0;
-function androidCallWithToken<T>(
-	callback:
-		| "__paperwrenSameDocument"
-		| "__paperwrenPhoto"
-		| "__paperwrenFolder"
-		| "__paperwrenFolderList"
-		| "__paperwrenSaved"
-		| "__paperwrenRenamed"
-		| "__paperwrenPicked",
-	token: string,
-	start: () => boolean,
-): Promise<T | null> {
-	window[callback] ??= (replyToken: string, value: unknown) => {
-		const done = androidWaiters.get(replyToken);
-		androidWaiters.delete(replyToken);
-		done?.(value);
-	};
-	return new Promise((resolve) => {
-		androidWaiters.set(token, (value) => resolve((value as T) ?? null));
-		let started = false;
-		try {
-			started = start();
-		} catch {
-			// Bridge unavailable.
-		}
-		if (!started) {
-			androidWaiters.delete(token);
-			resolve(null);
-		}
-	});
-}
-
-function androidCall<T>(
-	callback:
-		| "__paperwrenFolder"
-		| "__paperwrenFolderList"
-		| "__paperwrenSaved"
-		| "__paperwrenRenamed"
-		| "__paperwrenPicked",
-	start: (token: string) => boolean,
-): Promise<T | null> {
-	const token = `${callback}-${++androidToken}`;
-	return androidCallWithToken(callback, token, () => start(token));
+	if (!bridge?.importPicked) return null;
+	const copy = await androidCall<ManagedCopy>(
+		"__paperwrenImported",
+		(token) => bridge.importPicked(uri, token),
+		IMPORT_TIMEOUT_MS,
+	);
+	return copy && typeof copy.path === "string" ? copy : null;
 }
 
 export async function sameAndroidDocument(first: string, second: string) {
 	const extras = window.__paperwrenAndroidExtras;
 	if (!extras?.sameDocument) return false;
-	const token = `same-${++androidToken}`;
 	// A slow provider must not block opening from the folder.
-	const timeout = window.setTimeout(() => {
-		androidWaiters.get(token)?.(false);
-		androidWaiters.delete(token);
-	}, 1000);
-	try {
-		return (
-			(await androidCallWithToken<boolean>(
-				"__paperwrenSameDocument",
-				token,
-				() => extras.sameDocument?.(first, second, token) ?? false,
-			)) === true
-		);
-	} finally {
-		window.clearTimeout(timeout);
-	}
+	return (
+		(await androidCall<boolean>(
+			"__paperwrenSameDocument",
+			(token) => extras.sameDocument?.(first, second, token) ?? false,
+			1000,
+		)) === true
+	);
 }
+
+let readingPhoto: string | undefined;
+let releasedPhoto: string | undefined;
 
 /** One camera result. The file belongs to the scanner only until its
  * bytes are in the queue. Cancellation keeps earlier pages. */
-export async function takeScanPhoto(): Promise<Blob | null> {
+export async function takeScanPhoto(recover = false): Promise<Blob | null> {
 	const extras = window.__paperwrenAndroidExtras;
-	const token = `photo-${++androidToken}`;
+	const pending = recover ? extras?.recoveredPhoto?.() : null;
+	if (recover && !pending) return null;
+	const prior: { token: string; uri: string } | null = pending
+		? JSON.parse(pending)
+		: null;
+	const token = prior?.token ?? androidToken("photo");
+	if (readingPhoto || token === releasedPhoto) return null;
+	readingPhoto = token;
 	try {
-		const uri = await androidCallWithToken<string>(
-			"__paperwrenPhoto",
-			token,
-			() => extras?.takePhoto?.(token) ?? false,
-		);
+		const uri =
+			prior?.uri ??
+			(await androidCallWithToken<string>(
+				"__paperwrenPhoto",
+				token,
+				() => extras?.takePhoto?.(token) ?? false,
+			));
 		if (uri === "") return null;
 		if (!uri?.startsWith("content://")) throw new OpenError("unreadable");
-		const bytes = await (await loadFs()).readFile(uri);
+		const bytes = extras?.beginRead
+			? await readUriBounded(uri)
+			: await (await loadFs()).readFile(uri);
 		return new Blob([bytes as BlobPart], { type: "image/jpeg" });
 	} finally {
+		readingPhoto = undefined;
+		releasedPhoto = token;
 		extras?.releasePhoto?.(token);
 	}
 }
@@ -1049,9 +1109,12 @@ function releaseAndroidDocument(uri: string) {
 	renamable.delete(uri);
 	try {
 		// Gives back any document's access, not only a folder's.
-		window.__paperwrenAndroidExtras?.releaseFolder?.(uri);
+		return (
+			window.__paperwrenAndroidExtras?.releaseFolder?.(uri) ??
+			!window.__paperwrenAndroid
+		);
 	} catch {
-		// Already released, or never held.
+		return false;
 	}
 }
 
@@ -1061,14 +1124,11 @@ function releaseAndroidDocument(uri: string) {
  * the main thread. Asking for them one file at a time froze the window
  * on Linux, where the fs plugin answers on the thread that draws it.
  */
-async function listDesktopFolder(root: string): Promise<FolderFile[]> {
-	let found: Array<{
-		path: string;
-		name: string;
-		folder: string;
-		size: number;
-		modified: number;
-	}>;
+async function listDesktopFolder(root: string): Promise<FolderListing> {
+	let found: {
+		files: Array<Omit<TreeFile, "uri"> & { path: string }>;
+		partial: boolean;
+	};
 	try {
 		found = await invoke("list_folder", {
 			path: root,
@@ -1081,7 +1141,7 @@ async function listDesktopFolder(root: string): Promise<FolderFile[]> {
 			String((err as { message?: string })?.message ?? err),
 		);
 	}
-	return found.map((file) => ({
+	const files = found.files.map((file) => ({
 		name: file.name,
 		size: file.size,
 		modified: file.modified,
@@ -1091,6 +1151,10 @@ async function listDesktopFolder(root: string): Promise<FolderFile[]> {
 			path: file.path,
 		}),
 	}));
+	return {
+		files,
+		status: found.partial ? "partial" : files.length ? "ready" : "empty",
+	};
 }
 
 /** The shell's word that files are waiting to be opened (lib.rs). */
@@ -1198,57 +1262,66 @@ async function requestForPath(path: string): Promise<OpenRequest> {
 	return request(name, true, size, { kind: "path", path });
 }
 
-/** Read an unknown-size Android content:// document in bounded pieces so
- * an oversized file stops at MAX_WHOLE_READ_BYTES instead of filling memory.
- * Returns null when the provider cannot serve range reads (e.g. a pipe),
- * letting the caller fall back to plugin-fs. */
-async function readUriBounded(
+/** A provider's metadata can be wrong, and pipes cannot be rewound.
+ * The shell checks the bound on the actual stream. Allocate only the
+ * final buffer and one decoded piece at a time. */
+export async function readUriBounded(
 	target: string,
-	extras: NonNullable<Window["__paperwrenAndroidExtras"]>,
-): Promise<ArrayBuffer | null> {
-	const readRange = extras.readRange;
-	if (!readRange) return null;
-	const PIECE = 1024 * 1024;
-	const chunks: Uint8Array[] = [];
-	let total = 0;
+	digitalId = false,
+	signal?: AbortSignal,
+): Promise<ArrayBuffer> {
+	const extras = window.__paperwrenAndroidExtras;
+	if (
+		!extras?.beginRead ||
+		!extras.readPart ||
+		!extras.endRead ||
+		signal?.aborted
+	)
+		throw new OpenError("unreadable");
+	const token = androidToken("read");
+	const stop = () => cancelAndroidCall(token);
+	signal?.addEventListener("abort", stop, { once: true });
 	try {
-		while (true) {
-			if (chunks.length > 0 && chunks.length % 4 === 0)
-				await new Promise<void>((r) => setTimeout(r, 0));
-			const encoded = readRange.call(extras, target, total, PIECE);
-			if (encoded == null) {
-				if (total === 0) return null;
+		const size = await androidCallWithToken<unknown>(
+			"__paperwrenRead",
+			token,
+			() => extras.beginRead?.(target, token, digitalId) ?? false,
+			IMPORT_TIMEOUT_MS,
+		);
+		if (signal?.aborted) throw new OpenError("unreadable");
+		if (size === "permission" || size === "not_found")
+			throw new OpenError(size);
+		const limit = digitalId ? ID_MAX_BYTES : MAX_WHOLE_READ_BYTES;
+		if (size === "too_large" || (typeof size === "number" && size > limit))
+			throw new OpenError(
+				digitalId ? "unreadable" : "too_large",
+				"file too large",
+			);
+		if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0)
+			throw new OpenError("unreadable");
+		const out = new Uint8Array(size);
+		const piece = 1024 * 1024;
+		for (let at = 0; at < size; at += piece) {
+			if (at > 0 && at % (4 * piece) === 0)
+				await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+			if (signal?.aborted) throw new OpenError("unreadable");
+			const length = Math.min(size - at, piece);
+			const encoded = extras.readPart(token, at, length);
+			if (!encoded || encoded.length > Math.ceil(length / 3) * 4)
 				throw new OpenError("unreadable");
-			}
-			if (encoded.length === 0) break;
-			const raw = atob(encoded);
-			const piece = new Uint8Array(raw.length);
-			for (let i = 0; i < raw.length; i++) piece[i] = raw.charCodeAt(i);
-			total += piece.byteLength;
-			if (total > MAX_WHOLE_READ_BYTES)
-				throw new OpenError("unreadable", "file too large");
-			chunks.push(piece);
-			if (piece.byteLength < PIECE) break;
+			const data = atob(encoded);
+			if (data.length !== length) throw new OpenError("unreadable");
+			for (let i = 0; i < length; i++) out[at + i] = data.charCodeAt(i);
 		}
+		if (signal?.aborted) throw new OpenError("unreadable");
+		return out.buffer;
 	} finally {
-		try {
-			extras.closeRange?.(target);
-		} catch {
-			// Ignore close errors on older shells.
-		}
+		signal?.removeEventListener("abort", stop);
+		extras.endRead(token);
 	}
-	if (chunks.length === 0) return new ArrayBuffer(0);
-	if (chunks.length === 1) return toArrayBuffer(chunks[0]);
-	const out = new Uint8Array(total);
-	let at = 0;
-	for (const chunk of chunks) {
-		out.set(chunk, at);
-		at += chunk.byteLength;
-	}
-	return out.buffer;
 }
 
-const tauriBackend: Backend = {
+const tauriBackend: RawBackend = {
 	providerName: bridgeName,
 	setTitle(title) {
 		document.title = title;
@@ -1306,10 +1379,17 @@ const tauriBackend: Backend = {
 		if (!picked || typeof picked !== "string") return null;
 		// Read straight into memory, a phone's content:// URI too: never
 		// through importPicked, which keeps a copy for the recent files.
-		const { readFile } = await import("@tauri-apps/plugin-fs");
 		let bytes: Uint8Array;
 		try {
-			bytes = await readFile(picked);
+			if (picked.startsWith("content://")) {
+				bytes = new Uint8Array(await readUriBounded(picked, true));
+			} else {
+				const { stat, readFile } = await loadFs();
+				const { size } = await stat(picked);
+				if (size < 0 || size > ID_MAX_BYTES) throw new OpenError("unreadable");
+				bytes = await readFile(picked);
+				if (bytes.length > ID_MAX_BYTES) throw new OpenError("unreadable");
+			}
 		} catch (err) {
 			throw new OpenError(classifyError(err), String(err));
 		}
@@ -1349,13 +1429,16 @@ const tauriBackend: Backend = {
 	canBrowseFolders() {
 		return window.__paperwrenAndroid ? !!window.__paperwrenAndroidExtras : true;
 	},
-	async pickFolder() {
+	async pickFolder(regrant) {
 		const extras = window.__paperwrenAndroidExtras;
 		if (extras) {
 			const picked = await androidCall<{ uri: string; name: string }>(
 				"__paperwrenFolder",
 				(token) => extras.pickFolder(token),
 			);
+			if (picked && regrant && picked.uri !== regrant)
+				throw new OpenError("permission");
+			// Home checks the record still exists before keeping access.
 			return picked
 				? {
 						id: picked.uri,
@@ -1382,34 +1465,22 @@ const tauriBackend: Backend = {
 			const extras = window.__paperwrenAndroidExtras;
 			const { uri } = folder.source;
 			if (!extras) throw new OpenError("unsupported");
-			const files = await androidCall<
-				Array<{
-					uri: string;
-					name: string;
-					size: number;
-					modified: number;
-					folder: string;
-				}>
-			>("__paperwrenFolderList", (token) =>
-				extras.listFolder(uri, PICKER_EXTENSIONS.join(","), token),
+			const listing = await androidCall<TreeReply | TreeFile[]>(
+				"__paperwrenFolderList",
+				(token) => extras.listFolder(uri, PICKER_EXTENSIONS.join(","), token),
+				IMPORT_TIMEOUT_MS,
 			);
-			if (!files) throw new OpenError("permission");
-			return files.map((f) => ({
-				name: f.name,
-				size: f.size,
-				modified: f.modified,
-				folder: f.folder,
-				request: request(f.name, true, f.size, { kind: "uri", uri: f.uri }),
-			}));
+			return treeListing(listing);
 		}
 		if (folder.source.kind !== "path") throw new OpenError("unsupported");
 		return listDesktopFolder(folder.source.path);
 	},
 	forgetFolder(folder) {
-		if (folder.source.kind === "tree")
-			window.__paperwrenAndroidExtras?.releaseFolder(folder.source.uri);
+		return (
+			folder.source.kind !== "tree" || releaseAndroidDocument(folder.source.uri)
+		);
 	},
-	onOpenFiles(open, refused) {
+	onOpenFiles(open, refused, launch) {
 		// Android delivers files through intents (see index.html).
 		if (window.__paperwrenAndroid) return () => {};
 		// The shell hands each waiting file over once, so a file is never
@@ -1419,6 +1490,7 @@ const tauriBackend: Backend = {
 		const take = () => {
 			invoke<{ files: string[]; refused: string[] }>("launch_files")
 				.then(({ files, refused: names }) => {
+					launch?.(!files.length && !names.length);
 					if (names.length)
 						refused?.(names.map((path) => path.split(/[\\/]/).pop() || path));
 					return Promise.all(files.map(requestForPath));
@@ -1426,7 +1498,7 @@ const tauriBackend: Backend = {
 				.then((requests) => {
 					if (requests.length) open(requests);
 				})
-				.catch(() => {});
+				.catch(() => launch?.(false));
 		};
 		// Files opened while the app runs (a double-click in Explorer or a
 		// file manager starts Paperwren again, and that start hands them
@@ -1555,13 +1627,13 @@ const tauriBackend: Backend = {
 	async reveal(file) {
 		await invoke("reveal_in_folder", { path: nativeTarget(file) });
 	},
-	async saveFile(name, bytes, mime, open = []) {
+	async saveFile(name, bytes, mime, open, newFile) {
 		const bridge = window.__paperwrenAndroidExtras;
 		if (window.__paperwrenAndroid) {
 			if (!bridge?.saveBegin || !bridge.saveChunk || !bridge.saveFinish)
 				throw new OpenError("unsupported");
 			const { saveBegin, saveChunk, saveFinish, saveAbort } = bridge;
-			const token = `__paperwrenSaved-${++androidToken}`;
+			const token = androidToken("__paperwrenSaved");
 			let begun = false;
 			try {
 				if (!saveBegin.call(bridge, token)) throw new OpenError("unreadable");
@@ -1593,22 +1665,13 @@ const tauriBackend: Backend = {
 				if (err instanceof OpenError) throw err;
 				throw new OpenError("unreadable", String(err));
 			}
-			const openList = open
-				.filter((u) => u.startsWith("content://"))
-				.join("\n");
+			const openList = JSON.stringify([
+				...new Set([...open, ...openDocuments()]),
+			]);
 			const answer = await androidCallWithToken<unknown>(
 				"__paperwrenSaved",
 				token,
-				() => {
-					if (openList) {
-						try {
-							return saveFinish.call(bridge, token, name, mime, openList);
-						} catch {
-							// Older Android shell only accepts the 3-argument signature.
-						}
-					}
-					return saveFinish.call(bridge, token, name, mime);
-				},
+				() => saveFinish.call(bridge, token, name, mime, openList),
 			);
 			if (answer === "cancel") return null;
 			if (answer === "is_open")
@@ -1621,16 +1684,22 @@ const tauriBackend: Backend = {
 				}
 				throw new OpenError("unreadable");
 			}
+			const result = answer as { claimAccess?: boolean; uri?: string };
+			if (result.claimAccess && result.uri)
+				return androidSaved(
+					{ ...result, persisted: await keepAndroidDocument(result.uri) },
+					name,
+				);
 			return androidSaved(answer, name);
 		}
 		// The shell refuses a place that is one of the open files (it alone
 		// sees where the reader picked before anything is written).
-		const path = await invoke<string | null>("save_as", bytes, {
-			headers: {
-				"x-name": encodeURIComponent(name),
-				"x-open": openHeader(open),
-			},
-		});
+		const headers: Record<string, string> = {
+			"x-name": encodeURIComponent(name),
+			"x-open": openHeader(open),
+		};
+		if (newFile) headers["x-new-file"] = "1";
+		const path = await invoke<string | null>("save_as", bytes, { headers });
 		if (!path) return null;
 		const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
 		return { name: path.slice(cut + 1), reopen: { kind: "path", path } };
@@ -1679,37 +1748,14 @@ const tauriBackend: Backend = {
 			) ?? false
 		);
 	},
-	async read(reopen) {
+	async read(reopen, signal) {
 		if (reopen.kind === "browser" || reopen.kind === "memory")
 			throw new OpenError("not_found");
 		const target = reopen.kind === "uri" ? reopen.uri : reopen.path;
 		try {
-			if (reopen.kind === "uri") {
-				const extras = window.__paperwrenAndroidExtras;
-				const reported = window.__paperwrenAndroid?.contentSize(target);
-				if (
-					typeof reported === "number" &&
-					Number.isFinite(reported) &&
-					reported > MAX_WHOLE_READ_BYTES
-				)
-					throw new OpenError("unreadable", "file too large");
-				// Unknown provider size (< 0): try bounded range reads first so
-				// an oversized document stops at MAX_WHOLE_READ_BYTES.
-				if (
-					(reported === undefined || isUnknownSize(reported)) &&
-					extras?.readRange
-				) {
-					const streamed = await readUriBounded(target, extras);
-					if (streamed) return streamed;
-				}
-			}
-			// A computer reads a path (or a managed copy) through the app's
-			// own command, which takes dot folders (#107); a phone reads
-			// content:// documents and its copies through the fs plugin.
-			const bytes =
-				reopen.kind !== "uri" && !window.__paperwrenAndroid
-					? await readPath(target)
-					: await (await loadFs()).readFile(target);
+			if (reopen.kind === "uri" || window.__paperwrenAndroid)
+				return await readUriBounded(target, false, signal);
+			const bytes = await readPath(target);
 			if (bytes.byteLength > MAX_WHOLE_READ_BYTES)
 				throw new OpenError("unreadable", "file too large");
 			return toArrayBuffer(bytes);
@@ -1732,7 +1778,16 @@ const tauriBackend: Backend = {
 		}
 	},
 	storeGet: (key) => invoke("store_get", { key }),
-	storeSet: (key, value) => invoke("store_set", { key, value }),
+	documentKeys: (key) =>
+		invoke<string[]>("store_get", { key, documents: true }),
+	async storeSet(key, value, expected) {
+		const written = await invoke<boolean>("store_set", {
+			key,
+			value,
+			expected,
+		});
+		if (expected && written !== true) throw new StoreChanged(key);
+	},
 	importsStats: () => invoke("imports_stats"),
 	importsClear: () => invoke("imports_clear"),
 	async importsRemove(paths) {
@@ -1748,8 +1803,28 @@ const tauriBackend: Backend = {
 
 const raw = isTauri ? tauriBackend : browserBackend;
 
-/** Writes per key are serialized so a slow write can never land
- * after a newer one. */
+// Publish complete snapshots in order. A window's last lease lives
+// until the next snapshot or the native window closes.
+if (isTauri && isDesktop) {
+	let pending = Promise.resolve();
+	let latest: string | undefined;
+	const publish = () => {
+		const snapshot = JSON.stringify(openPaths());
+		if (snapshot === latest) return;
+		latest = snapshot;
+		const paths = new TextEncoder().encode(snapshot);
+		pending = pending
+			.then(() =>
+				invoke<void>("save_as", paths, { headers: { "x-lease-only": "1" } }),
+			)
+			.catch(() => {
+				if (snapshot === latest) latest = undefined;
+			});
+	};
+	watchOpen(publish);
+	publish();
+}
+
 /** Files that live inside another one (a PDF's attachments), held for
  * this run only. */
 const held = new Map<string, File>();
@@ -1773,21 +1848,42 @@ export function requestForBytes(name: string, bytes: Uint8Array): OpenRequest {
 	return request(name, true, bytes.byteLength, { kind: "memory", key });
 }
 
+async function saveWithPicker(
+	name: string,
+	bytes: Uint8Array,
+	mime: string,
+	newFile: boolean,
+	sources?: Array<Reopen | undefined>,
+) {
+	// A closed Recent can be the source of an action. Protect it in
+	// other windows for the entire time this picker is in use, too.
+	const release = sources?.length ? holdSources(sources) : undefined;
+	try {
+		return await saveAsking(
+			(open) => raw.saveFile(name, bytes, mime, open, newFile),
+			saveRefused,
+			() =>
+				window.__paperwrenAndroid ? openDocuments(sources) : openPaths(sources),
+		);
+	} finally {
+		release?.();
+	}
+}
+
 export const backend: Backend = {
 	...raw,
-	storeSet: createCheckedWriter((key, value) => raw.storeSet(key, value)),
-	saveFile(name, bytes, mime) {
-		return saveAsking(
-			(open) => raw.saveFile(name, bytes, mime, open),
-			saveRefused,
-			() => (window.__paperwrenAndroid ? openDocuments() : openPaths()),
-		);
+	storeSet: createCheckedWriter(raw.storeSet),
+	saveFile(name, bytes, mime, sources) {
+		return saveWithPicker(name, bytes, mime, false, sources);
+	},
+	saveBackup(name, bytes) {
+		return saveWithPicker(name, bytes, "application/json", true);
 	},
 	stamp(reopen) {
 		return reopen.kind === "memory" ? Promise.resolve(null) : raw.stamp(reopen);
 	},
-	read(reopen) {
-		if (reopen.kind !== "memory") return raw.read(reopen);
+	read(reopen, signal) {
+		if (reopen.kind !== "memory") return raw.read(reopen, signal);
 		const file = held.get(reopen.key);
 		return file
 			? file.arrayBuffer()

@@ -84,7 +84,11 @@ export function KeptPicker({
 		entry,
 		label: keptLabel(kind, entry, i + 1),
 	}));
-	const words = query.trim().toLocaleLowerCase();
+	const canSearch = list.length > SEARCH_FROM;
+	useEffect(() => {
+		if (!canSearch) setQuery("");
+	}, [canSearch]);
+	const words = canSearch ? query.trim().toLocaleLowerCase() : "";
 	const shown = words
 		? labelled.filter(({ label }) => label.toLocaleLowerCase().includes(words))
 		: labelled;
@@ -96,7 +100,7 @@ export function KeptPicker({
 				: t("Search your signatures");
 	return (
 		<div className={s.keptPicker}>
-			{list.length > SEARCH_FROM && (
+			{canSearch && (
 				<label className={s.keptSearch}>
 					<Search size={18} aria-hidden="true" />
 					<input

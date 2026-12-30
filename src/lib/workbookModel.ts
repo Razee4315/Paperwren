@@ -40,6 +40,8 @@ type CellObject = XLSXNamespace.CellObject;
 
 export interface GridCell {
 	value: string;
+	/** Finite, unrounded numeric cell or cached formula result. */
+	number?: number;
 	/** Index into the result's `styles`; absent for the neutral look. */
 	style?: number;
 	formula?: string;
@@ -83,6 +85,8 @@ export interface MergeRange {
 
 export interface GridSheet {
 	name: string;
+	/** CSV/TSV has no stored types, unlike a workbook. */
+	typed?: boolean;
 	/** Visible row/column counts (hidden entries mapped out). */
 	rows: number;
 	cols: number;
@@ -265,11 +269,10 @@ function cellValue(cell: CellObject): {
 	value: string;
 	noCachedResult?: boolean;
 } {
-	const hasCached =
-		cell.w !== undefined || (cell.v !== undefined && !(cell.t === "z"));
+	const hasCached = cell.v != null && cell.t !== "z";
 	let value = "";
 	if (cell.t === "n") {
-		value = String(cell.w ?? cell.v);
+		value = String(cell.w ?? cell.v ?? "");
 	} else if (cell.t === "b") {
 		value = cell.v ? "TRUE" : "FALSE";
 	} else if (cell.t === "e") {
@@ -282,7 +285,7 @@ function cellValue(cell: CellObject): {
 		value = String(cell.v);
 	}
 	if (!hasCached && cell.f) {
-		return { value: "", noCachedResult: true };
+		return { value: cell.w ?? "", noCachedResult: true };
 	}
 	return { value };
 }
@@ -540,6 +543,7 @@ export function parseWorkbook(
 		wb = XLSX.read(data, {
 			type: typeof data === "string" ? "string" : "array",
 			cellStyles: true,
+			cellNF: typeof data !== "string",
 			...(sheetRows ? { sheetRows } : {}),
 		});
 	} catch (e) {
@@ -551,6 +555,19 @@ export function parseWorkbook(
 		wb as { Workbook?: { Sheets?: Array<{ Hidden?: number }> } }
 	).Workbook?.Sheets;
 	const sheets: GridSheet[] = [];
+	const typedValues = typeof data !== "string";
+	// SheetJS retains dates as serial numbers. Consult its formatting
+	// rules once per distinct format, including localized date formats.
+	const dates = new Map<string, boolean>();
+	const dateFormat = (format: CellObject["z"]) => {
+		if (typeof format !== "string" || format === "General") return false;
+		const known = dates.get(format);
+		if (known !== undefined) return known;
+		const ssf = XLSX.SSF as { is_date: (format: string) => boolean };
+		const date = ssf.is_date(format);
+		dates.set(format, date);
+		return date;
+	};
 	// On an unfilled cell "black" only restates the default ink; it
 	// must follow the app theme instead of going black on dark.
 	const styles = authored?.styles.map((s) => {
@@ -757,6 +774,14 @@ export function parseWorkbook(
 			const cell = ws[key] as CellObject | undefined;
 			if (!cell) continue;
 			const { value, noCachedResult } = cellValue(cell);
+			const numeric =
+				typedValues &&
+				cell.t === "n" &&
+				typeof cell.v === "number" &&
+				Number.isFinite(cell.v) &&
+				!dateFormat(cell.z)
+					? cell.v
+					: undefined;
 			if (cells.length >= MAX_POPULATED_CELLS) {
 				cut = vr;
 				break;
@@ -766,6 +791,7 @@ export function parseWorkbook(
 				vc,
 				{
 					value,
+					number: numeric,
 					noCachedResult,
 					formula: cell.f ? `=${cell.f}` : undefined,
 					style: typed(cell, value, styled(sheetStyles?.get(key))),
@@ -978,6 +1004,7 @@ export function parseWorkbook(
 
 		sheets.push({
 			name: sheetName,
+			typed: typedValues,
 			rows,
 			cols,
 			widths,

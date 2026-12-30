@@ -3,6 +3,7 @@ import {
 	type FileRef,
 	type Folder,
 	type FolderFile,
+	type FolderListing,
 	backend,
 	formatBytes,
 } from "@/lib/backend";
@@ -10,10 +11,11 @@ import { isDesktop } from "@/lib/env";
 import { type FolderNode, folderAt, folderTree } from "@/lib/folderTree";
 import { formatFromName, kindOf } from "@/lib/formats";
 import { compareNames, formatDate, isolate, language, t, tn } from "@/lib/i18n";
-import { rememberPictures } from "@/lib/siblings";
+import { forgetPictures, rememberPictures } from "@/lib/siblings";
 import type { OpenRequest } from "@/lib/types";
 import { useDelayed } from "@/lib/useDelayed";
 import { FileDetails, HandOffItems } from "@/screens/files/FileActions";
+import { regrantFolder } from "@/state/folders";
 import { useBackClose, useIsHomeTop } from "@/state/navigation";
 import { Button, FileBadge, IconButton, Sheet, SheetItem, Spinner } from "@/ui";
 import {
@@ -27,7 +29,14 @@ import {
 	RefreshCw,
 	SearchX,
 } from "lucide-react";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import {
+	Fragment,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import s from "./Home.module.css";
 import {
 	type KindFilter,
@@ -74,9 +83,8 @@ function storedView(): View {
 }
 
 type Listing =
-	| { state: "loading" }
-	| { state: "failed" }
-	| { state: "ready"; files: FolderFile[] };
+	| (FolderListing & { stale?: boolean })
+	| { status: "loading"; files: FolderFile[] };
 
 /** The documents inside a folder the user chose: newest first, with
  * the same search and type filters as recents. */
@@ -89,8 +97,14 @@ export function FolderList({
 	onOpen: (request: OpenRequest) => void;
 	onRemove: () => void;
 }) {
-	const [listing, setListing] = useState<Listing>({ state: "loading" });
-	const showLoader = useDelayed(listing.state === "loading");
+	const [listing, setListing] = useState<Listing>({
+		status: "loading",
+		files: [],
+	});
+	const showLoader = useDelayed(listing.status === "loading");
+	const lastGood = useRef<FolderFile[]>([]);
+	const version = useRef(0);
+	const pending = useRef(false);
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState<KindFilter>("all");
 	const [shownRows, setShownRows] = useState(FIRST);
@@ -113,26 +127,53 @@ export function FolderList({
 		setShownRows(FIRST);
 	};
 
-	const load = useCallback(() => {
-		let alive = true;
-		setListing({ state: "loading" });
-		backend
-			.listFolder(folder)
-			.then((files) => {
-				if (!alive) return;
+	const load = useCallback(
+		async (grant = false) => {
+			if (pending.current) return;
+			pending.current = true;
+			const request = ++version.current;
+			try {
+				if (grant && !(await regrantFolder(folder.id))) return;
+				if (version.current !== request) return;
+				setListing({ status: "loading", files: [] });
+				const { status, files } = await backend.listFolder(folder);
+				if (version.current !== request) return;
+				forgetPictures(folder.id);
+				if (
+					status === "unavailable" ||
+					status === "revoked" ||
+					(status === "partial" && !files.length)
+				) {
+					setListing({ status, files: lastGood.current, stale: true });
+					return;
+				}
 				files.sort(
 					(a, b) => b.modified - a.modified || compareNames(a.name, b.name),
 				);
-				setListing({ state: "ready", files });
-			})
-			.catch(() => alive && setListing({ state: "failed" }));
+				if (status !== "partial") lastGood.current = files;
+				setListing({ status, files });
+			} catch {
+				if (version.current !== request) return;
+				forgetPictures(folder.id);
+				setListing({
+					status: grant ? "revoked" : "unavailable",
+					files: lastGood.current,
+				});
+			} finally {
+				if (version.current === request) pending.current = false;
+			}
+		},
+		[folder],
+	);
+	useEffect(() => {
+		if (!folder.releasing) void load();
 		return () => {
-			alive = false;
+			version.current++;
+			pending.current = false;
 		};
-	}, [folder]);
-	useEffect(() => load(), [load]);
+	}, [folder.releasing, load]);
 	// The first rows are on screen: the rest of the page, a frame later.
-	const ready = listing.state === "ready";
+	const ready = listing.status !== "loading";
 	useEffect(() => {
 		if (!ready || shownRows >= PAGE) return;
 		const frame = requestAnimationFrame(() =>
@@ -141,7 +182,7 @@ export function FolderList({
 		return () => cancelAnimationFrame(frame);
 	}, [ready, shownRows]);
 
-	const files = listing.state === "ready" ? listing.files : [];
+	const files = listing.files;
 	const lang = language();
 	const formattedDates = useMemo(() => {
 		// Reformat if the interface language changes.
@@ -180,7 +221,17 @@ export function FolderList({
 	const onTop = useIsHomeTop();
 	useBackClose("folder-up", deeper && onTop, up);
 
-	if (listing.state === "loading")
+	if (folder.releasing)
+		return (
+			<div className={s.noMatch} data-testid="folder-release">
+				<p>{isolate(folder.name)}</p>
+				<Button variant="secondary" onClick={onRemove}>
+					{t("Remove this folder from Paperwren")}
+				</Button>
+			</div>
+		);
+
+	if (listing.status === "loading")
 		return (
 			<div className={s.noMatch} data-testid="folder-loading">
 				{showLoader && (
@@ -188,24 +239,33 @@ export function FolderList({
 				)}
 			</div>
 		);
-	if (listing.state === "failed")
-		return (
-			<div className={s.noMatch} data-testid="folder-failed">
-				<FolderX size={36} strokeWidth={1.5} />
-				{t(
-					"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.",
-					{ name: folder.name },
-				)}
-				<div className={s.placeActions}>
-					<Button variant="secondary" onClick={load}>
-						{t("Try again")}
-					</Button>
+	const revoked = listing.status === "revoked";
+	const stale = !!listing.stale || revoked || listing.status === "unavailable";
+	const warning = (stale || listing.status === "partial") && (
+		<div className={s.noMatch} data-testid="folder-failed">
+			<output>
+				{revoked
+					? t("Choose this folder again to restore access.")
+					: listing.status === "partial"
+						? t("Some folders could not be read.")
+						: t("Couldn't show your folders. Please try again.")}
+			</output>
+			{stale && files.length > 0 && (
+				<p>{t("Showing the last available list.")}</p>
+			)}
+			<div className={s.placeActions}>
+				<Button variant="secondary" onClick={() => void load(revoked)}>
+					{revoked ? t("Grant access again") : t("Try again")}
+				</Button>
+				{!files.length && (
 					<Button variant="danger" onClick={onRemove}>
 						{t("Remove folder")}
 					</Button>
-				</div>
+				)}
 			</div>
-		);
+		</div>
+	);
+	if (warning && !files.length) return warning;
 
 	const visible = scope.filter(
 		(f) =>
@@ -219,6 +279,7 @@ export function FolderList({
 
 	return (
 		<>
+			{warning}
 			<SearchField
 				value={query}
 				onChange={setQuery}
@@ -296,7 +357,7 @@ export function FolderList({
 							)}
 						</IconButton>
 					)}
-					<IconButton label={t("Look again")} onClick={load}>
+					<IconButton label={t("Look again")} onClick={() => void load()}>
 						<RefreshCw size={18} />
 					</IconButton>
 					<IconButton
@@ -354,12 +415,14 @@ export function FolderList({
 								<button
 									type="button"
 									className={s.rowMain}
+									disabled={stale}
 									onClick={() => {
 										// A picture can then step through the others beside it.
 										rememberPictures(
-											(browsing ? node.files : files).map(
+											(grouped ? node.files : visible).map(
 												(file) => file.request,
 											),
+											folder.id,
 										);
 										onOpen(row.request);
 									}}
@@ -384,6 +447,7 @@ export function FolderList({
 								</button>
 								<IconButton
 									label={t("More actions for {name}", { name: row.name })}
+									disabled={stale}
 									onClick={() => setMenuFor(row)}
 									data-testid="folder-file-more"
 								>

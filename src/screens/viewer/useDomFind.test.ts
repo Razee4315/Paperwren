@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { markRanges, unmarkRanges } from "@/lib/markRanges";
-import { describe, expect, it } from "vitest";
-import { findRanges } from "./useDomFind";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
+import { findMatches, findRanges, useDomFind } from "./useDomFind";
 
 function page(html: string): HTMLElement {
 	const root = document.createElement("div");
@@ -11,6 +13,25 @@ function page(html: string): HTMLElement {
 }
 
 describe("findRanges", () => {
+	it("excludes styles, scripts, hidden text and folded contents", () => {
+		const root = page(`<style>p{font-family:secret}</style>
+			<p hidden>secret</p><script>secret</script><i aria-hidden="true">secret</i>
+			<details><summary>shown</summary>secret</details>
+			<span style="display:none">secret</span>`);
+		expect(findRanges(root, "secret")).toHaveLength(0);
+		expect(findRanges(root, "shown")).toHaveLength(1);
+		root.replaceChildren(document.createTextNode("secret"));
+		expect(findRanges(root, "secret")[0].startContainer).toBe(root.firstChild);
+	});
+
+	it("reports a lower bound only when an additional match exists", () => {
+		const root = page("hit ".repeat(2000));
+		expect(findMatches(root, "hit").limited).toBe(false);
+		root.append("hit");
+		const result = findMatches(root, "hit");
+		expect(result.limited).toBe(true);
+		expect(result.ranges).toHaveLength(2000);
+	});
 	it("finds a word that a document split across formatting runs", () => {
 		const root = page(
 			"<p><span>The Qua</span><b>rter</b><span>ly report</span></p>",
@@ -73,6 +94,56 @@ describe("findRanges", () => {
 		expect(last.startContainer.nodeValue).toBe("w63 ");
 		expect(last.endOffset).toBe(3);
 	});
+});
+
+it("rebuilds the active match after a relayout of the same host", async () => {
+	vi.useFakeTimers();
+	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+	const highlights = new Map<string, { ranges: Range[] }>();
+	vi.stubGlobal("CSS", { highlights });
+	vi.stubGlobal(
+		"Highlight",
+		class {
+			ranges: Range[];
+			constructor(...ranges: Range[]) {
+				this.ranges = ranges;
+			}
+		},
+	);
+	const host = { current: page("<p>word word</p>") };
+	const scroller = { current: null };
+	const root = createRoot(document.createElement("div"));
+	let find!: ReturnType<typeof useDomFind>;
+	function Reader() {
+		find = useDomFind(host, scroller);
+		return null;
+	}
+	try {
+		act(() => root.render(createElement(Reader)));
+		act(() => find.start("word"));
+		act(() => {
+			vi.advanceTimersByTime(150);
+		});
+		act(() => find.step(1));
+		expect(find.state.current).toBe(1);
+		await act(async () => {
+			host.current.innerHTML = "<p>word</p><p>word</p><p>word</p>";
+		});
+		expect(find.state.busy).toBe(true);
+		act(() => {
+			vi.advanceTimersByTime(150);
+		});
+		expect(find.state).toMatchObject({ current: 1, total: 3, busy: false });
+		expect(highlights.get("pw-find-active")?.ranges[0].startContainer).toBe(
+			host.current.children[1].firstChild,
+		);
+		act(() => find.close());
+		expect(highlights.size).toBe(0);
+	} finally {
+		act(() => root.unmount());
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	}
 });
 
 describe("markRanges owner isolation", () => {

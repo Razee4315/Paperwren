@@ -20,12 +20,13 @@ import {
 import { type TextPicture, addMarkup } from "@/lib/pdfMarkup";
 import { STREAM_OPTIONS, createRangeTransport } from "@/lib/pdfRange";
 import { type Protection, digitallySignedSliced } from "@/lib/pdfTools";
-import { PrintCancelled } from "@/lib/print";
+import { usePositionCapture } from "@/lib/positionCapture";
+import { PrintCancelled, type PrintJob } from "@/lib/print";
 import { resolvePageColor } from "@/lib/settings";
 import { hintFor, matches } from "@/lib/shortcuts";
 import { pageAsksForSignature } from "@/lib/signatureSpots";
 import { askingReader } from "@/lib/taskFeedback";
-import { textPicture } from "@/lib/textBox";
+import { TextOverflow, textPicture } from "@/lib/textBox";
 import { loadThumb, saveThumb } from "@/lib/thumbs";
 import type { PdfFlow, Position } from "@/lib/types";
 import { useDelayed } from "@/lib/useDelayed";
@@ -91,6 +92,7 @@ import "pdfjs-dist/web/pdf_viewer.css";
 import { drawPage } from "@/lib/pagePicture";
 
 import { CopyWarnings } from "@/screens/tools/CopyWarnings";
+import { ExportSummary } from "@/screens/tools/ExportSummary";
 import type { MarkTool } from "@/screens/tools/MarkUp";
 
 import { markHit } from "@/screens/tools/ink";
@@ -103,6 +105,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -168,6 +171,7 @@ import {
 	looksScanned,
 	placePictures,
 } from "./pdfPictures";
+import { type PrintMode, pdfPrintMode, renderPrintPages } from "./pdfPrint";
 import { pageFileName, savePicture } from "./savePicture";
 import { pdfSpeech } from "./speechSources";
 import type { ViewerProps } from "./types";
@@ -646,6 +650,7 @@ export default function PdfView({
 	);
 
 	const positionRef = useRef(position);
+	const capturePosition = usePositionCapture();
 	const onPositionRef = useRef(onPosition);
 	onPositionRef.current = onPosition;
 	const rememberRef = useRef(settings.rememberPosition);
@@ -662,6 +667,7 @@ export default function PdfView({
 	sideLockRef.current = sideLock;
 	/** Puts the pages' own boxes back (crop margins off). */
 	const cropStop = useRef<(() => void) | null>(null);
+	const cropVersion = useRef(0);
 	/** Lays the pages out again (their boxes changed), where they were,
 	 * at a zoom given or the one they had. */
 	const relayout = useRef<(scale?: string) => void>(() => {});
@@ -1297,11 +1303,10 @@ export default function PdfView({
 						);
 					},
 				);
-				let saveTimer = 0;
 				/** The place not yet handed on (it waits for a pause). */
 				let unsaved: Extract<Position, { kind: "pdf" }> | null = null;
 				const savePlace = () => {
-					window.clearTimeout(saveTimer);
+					capturePosition.cancel();
 					if (!unsaved || !rememberRef.current) return;
 					// How the pages are laid out is read now: a change of it moves
 					// the pages first, and is only then what these refs say.
@@ -1348,7 +1353,6 @@ export default function PdfView({
 						}
 						trimMobilePages();
 						if (!loc || !rememberRef.current || !sizeSteady) return;
-						window.clearTimeout(saveTimer);
 						unsaved = {
 							kind: "pdf",
 							page: loc.pageNumber,
@@ -1358,7 +1362,7 @@ export default function PdfView({
 							rotation: loc.rotation,
 							pages: doc.numPages,
 						};
-						saveTimer = window.setTimeout(savePlace, 400);
+						capturePosition.schedule(savePlace);
 					},
 				);
 				eventBus.on(
@@ -1404,15 +1408,20 @@ export default function PdfView({
 					.then((first) => !cancelled && setCropAvailable(canCrop(first)))
 					.catch(() => {});
 				// A document read with its margins cropped opens that way.
-				if (cropRef.current)
-					cropPages(doc, cropRef.current)
+				if (cropRef.current) {
+					const version = ++cropVersion.current;
+					const current = () => !cancelled && cropVersion.current === version;
+					cropPages(doc, cropRef.current, current)
 						.then(({ stop }) => {
 							if (cancelled) return stop();
-							cropStop.current = stop;
+							if (current()) cropStop.current = stop;
+							else stop();
 							show();
 						})
-						.catch(show);
-				else show();
+						.catch(() => {
+							if (!cancelled) show();
+						});
+				} else show();
 				// A document that numbers its own pages ("iv", "A-3") is read by
 				// those numbers.
 				doc
@@ -1441,6 +1450,7 @@ export default function PdfView({
 					v.setDocument(null as unknown as PDFDocumentProxy);
 					linkService.setDocument(null);
 					ended.abort();
+					cropVersion.current++;
 					cropStop.current?.();
 					cropStop.current = null;
 				};
@@ -1456,7 +1466,7 @@ export default function PdfView({
 			cleanup();
 			pdfViewer.current = null;
 		};
-	}, [doc]);
+	}, [doc, capturePosition]);
 
 	// --- zoom: the shared engine drives pdf.js's scale ---
 	const setPreset = (value: "page-width" | "page-fit") => {
@@ -1631,13 +1641,16 @@ export default function PdfView({
 	/** Crop the pages as `next` says (null: not at all). */
 	const applyCrop = async (next: CropChoice | null) => {
 		if (!doc) return;
+		const version = ++cropVersion.current;
+		const current = () => cropVersion.current === version;
 		cropStop.current?.();
 		cropStop.current = null;
 		cropRef.current = next;
 		setCrop(next);
 		if (next) {
 			try {
-				const { stop, trimmed } = await cropPages(doc, next);
+				const { stop, trimmed } = await cropPages(doc, next, current);
+				if (!current()) return stop();
 				if (!trimmed) {
 					// Say so, rather than show the switch on and the pages as
 					// they were.
@@ -1652,6 +1665,7 @@ export default function PdfView({
 				}
 				cropStop.current = stop;
 			} catch {
+				if (!current()) return;
 				cropRef.current = null;
 				setCrop(null);
 				return;
@@ -2251,6 +2265,7 @@ export default function PdfView({
 
 	/** A new PDF with what the reader has marked; the file stays as it is. */
 	const savingMarks = useRef(false);
+	const reviewId = useId();
 	const [marksSaving, setMarksSaving] = useState(false);
 	const saveWithMarks = async () => {
 		if (!doc || savingMarks.current) return;
@@ -2278,9 +2293,14 @@ export default function PdfView({
 				copyName(name, t("marked up")),
 				bytes,
 				"application/pdf",
+				[file?.file.reopen],
 			);
 			if (saved) announce(saved, bytes.byteLength);
-		} catch {
+		} catch (error) {
+			if (error instanceof TextOverflow) {
+				toast(t("Text won’t fit on this page. Shorten it before saving."));
+				return;
+			}
 			toast(t("Couldn't save a copy. Try another folder, or free some space."));
 		} finally {
 			savingMarks.current = false;
@@ -2621,25 +2641,31 @@ export default function PdfView({
 		if (!doc || savingPage.current) return;
 		savingPage.current = true;
 		const n = page;
-		await savePicture(async () => {
-			const proxy = await doc.getPage(n);
-			const picture = await drawPage(proxy, {
-				dpi: 200,
-				type: "image/png",
-				// Turned as it is on screen; the whole page, cropped or not.
-				rotation:
-					(proxy.rotate + (pdfViewer.current?.pagesRotation ?? 0)) % 360,
-				viewportOf: (params) => whole(proxy, () => proxy.getViewport(params)),
-				after: (ctx, viewport) =>
-					drawMarks(
-						ctx,
-						marks.list.filter((mark) => mark.page === n - 1),
-						pageMap(proxy, viewport),
-						measureLabel.current,
-					),
-			});
-			return { ...picture, name: pageFileName(name, n, picture.type) };
-		}, file?.openOver);
+		await savePicture(
+			async () => {
+				const proxy = await doc.getPage(n);
+				const picture = await drawPage(proxy, {
+					dpi: 200,
+					type: "image/png",
+					// Turned as it is on screen; the whole page, cropped or not.
+					rotation:
+						(proxy.rotate + (pdfViewer.current?.pagesRotation ?? 0)) % 360,
+					viewportOf: (params) => whole(proxy, () => proxy.getViewport(params)),
+					after: (ctx, viewport) =>
+						drawMarks(
+							ctx,
+							marksVisible
+								? marks.list.filter((mark) => mark.page === n - 1)
+								: [],
+							pageMap(proxy, viewport),
+							measureLabel.current,
+						),
+				});
+				return { ...picture, name: pageFileName(name, n, picture.type) };
+			},
+			file?.openOver,
+			file?.file.reopen,
+		);
 		savingPage.current = false;
 	};
 
@@ -3039,79 +3065,92 @@ export default function PdfView({
 	// Which pages: asked first, so a long file is not drawn in full to
 	// print two sheets of it.
 	const [printAsk, setPrintAsk] = useState<{
-		answer: (choice: PrintChoice | null) => void;
+		marks: number;
+		turn: number;
+		answer: (choice: (PrintChoice & { mode: PrintMode }) | null) => void;
 	} | null>(null);
+	const [printMode, setPrintMode] = useState<PrintMode>("original");
 	const [range, setRange] = useState({ from: "1", to: "1" });
+	const [preparingPrint, setPreparingPrint] = useState(0);
+	const printController = useRef<AbortController | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: retire the previous document's job
+	useEffect(() => () => printController.current?.abort(), [doc, active]);
 
-	/** The chosen pages as images at print resolution: the screen only
-	 * ever holds the few pages around the reader. */
-	const printPages = async (root: HTMLElement) => {
-		if (!doc) return;
-		let choice: PrintChoice = { from: 1, to: doc.numPages };
-		if (doc.numPages > ASK_PAGES_OVER) {
-			setRange({ from: "1", to: String(doc.numPages) });
-			const picked = await askingReader(
-				() =>
-					new Promise<PrintChoice | null>((answer) => setPrintAsk({ answer })),
+	const printPages: PrintJob = async (root, original) => {
+		if (!doc || !active || document.hidden) throw new PrintCancelled();
+		// printDocument serializes jobs. Keep the last controller through
+		// layout so closing the reader can still cancel host dispatch.
+		printController.current?.abort();
+		const controller = new AbortController();
+		printController.current = controller;
+		const { signal } = controller;
+		const turn = pdfViewer.current?.pagesRotation ?? rotation;
+		const list = marksRef.current.list;
+		const label = measureLabel.current;
+		const initial = pdfPrintMode(turn, marksVisibleRef.current, list.length);
+		let choice: PrintChoice & { mode: PrintMode } = {
+			from: 1,
+			to: doc.numPages,
+			mode: initial,
+		};
+		const hide = () => {
+			if (document.hidden) controller.abort();
+		};
+		document.addEventListener("visibilitychange", hide);
+		try {
+			if (doc.numPages > ASK_PAGES_OVER || turn || list.length) {
+				setRange({ from: "1", to: String(doc.numPages) });
+				setPrintMode(initial);
+				const picked = await askingReader(
+					() =>
+						new Promise<typeof choice | null>((resolve) => {
+							const cancel = () => resolve(null);
+							signal.addEventListener("abort", cancel, { once: true });
+							setPrintAsk({
+								marks: list.length,
+								turn,
+								answer(result) {
+									signal.removeEventListener("abort", cancel);
+									resolve(result);
+								},
+							});
+						}),
+				);
+				setPrintAsk(null);
+				if (!picked || signal.aborted) throw new PrintCancelled();
+				choice = picked;
+			}
+			const count = choice.to - choice.from + 1;
+			if (
+				choice.mode === "original" &&
+				count === doc.numPages &&
+				(await original())
+			)
+				return;
+			setPreparingPrint(count);
+			await askingReader(() =>
+				renderPrintPages(
+					root,
+					doc,
+					choice,
+					choice.mode,
+					turn,
+					list,
+					label,
+					signal,
+				),
 			);
-			setPrintAsk(null);
-			if (!picked) throw new PrintCancelled();
-			choice = picked;
-		}
-		const count = choice.to - choice.from + 1;
-		if (count > 20) toast(t("Preparing {n} pages for printing…", { n: count }));
-		// A short job can afford sharper pages (about 225 dpi on A4/Letter);
-		// a long one is held to about 150 so it fits in memory.
-		const target = count <= 20 ? 2480 : 1650;
-		for (let n = choice.from; n <= choice.to; n++) {
-			const pdfPage = await doc.getPage(n);
-			const turn =
-				(pdfPage.rotate + (pdfViewer.current?.pagesRotation ?? 0)) % 360;
-			// Paper takes the whole page, margins and all.
-			const base = whole(pdfPage, () =>
-				pdfPage.getViewport({ scale: 1, rotation: turn }),
-			);
-			const scale = Math.min(
-				count <= 20 ? 3.3 : 2.2,
-				target / Math.max(base.width, base.height),
-			);
-			const viewport = whole(pdfPage, () =>
-				pdfPage.getViewport({ scale, rotation: turn }),
-			);
-			const canvas = document.createElement("canvas");
-			canvas.width = Math.ceil(viewport.width);
-			canvas.height = Math.ceil(viewport.height);
-			const context = canvas.getContext("2d");
-			if (!context) continue;
-			// The "print" intent also draws without waiting on animation
-			// frames, so a large file is not paced by the display.
-			await pdfPage.render({
-				canvasContext: context,
-				viewport,
-				intent: "print",
-			}).promise;
-			drawMarks(
-				context,
-				marks.list.filter((mark) => mark.page === n - 1),
-				pageMap(pdfPage, viewport),
-				measureLabel.current,
-			);
-			const blob = await new Promise<Blob | null>((resolve) =>
-				canvas.toBlob(resolve, "image/jpeg", 0.92),
-			);
-			canvas.width = canvas.height = 0;
-			if (!blob) continue;
-			const image = new Image();
-			image.className = "pw-page";
-			const url = URL.createObjectURL(blob);
-			const releaseUrl = () => URL.revokeObjectURL(url);
-			image.onload = releaseUrl;
-			image.onerror = releaseUrl;
-			image.src = url;
-			root.appendChild(image);
+			return signal;
+		} catch (error) {
+			if (signal.aborted) throw new PrintCancelled();
+			throw error;
+		} finally {
+			document.removeEventListener("visibilitychange", hide);
+			setPreparingPrint(0);
 		}
 	};
-	const answerPrint = (choice: PrintChoice | null) => printAsk?.answer(choice);
+	const answerPrint = (choice: PrintChoice | null) =>
+		printAsk?.answer(choice && { ...choice, mode: printMode });
 	const typedRange = (): PrintChoice | null => {
 		const from = Math.round(Number(range.from));
 		const to = Math.round(Number(range.to));
@@ -3635,6 +3674,7 @@ export default function PdfView({
 						<Suspense fallback={null}>
 							<MarkUp
 								doc={doc}
+								source={file?.file.reopen}
 								name={name}
 								password={passwordRef.current}
 								store={marks}
@@ -3653,6 +3693,7 @@ export default function PdfView({
 						<Suspense fallback={null}>
 							<ReadText
 								source={textSource}
+								original={file?.file.reopen}
 								docKey={markDoc?.persist ? markDoc.key : null}
 								start={page - 1}
 								onClose={() => setReadingText(false)}
@@ -3665,6 +3706,11 @@ export default function PdfView({
 						<Suspense fallback={null}>
 							<FillSign
 								doc={doc}
+								localMarksExcluded={
+									marks.list.length > 0 || !!marks.note.trim()
+								}
+								source={file?.file.reopen}
+								fileSize={docSizeRef.current}
 								name={name}
 								password={passwordRef.current}
 								canMark={rights.mark}
@@ -3700,6 +3746,7 @@ export default function PdfView({
 						<Suspense fallback={null}>
 							<CropPages
 								doc={doc}
+								source={file?.file.reopen}
 								name={name}
 								password={passwordRef.current}
 								signed={signed}
@@ -3717,6 +3764,22 @@ export default function PdfView({
 						</Suspense>
 					)}
 
+					<Dialog
+						open={preparingPrint > 0}
+						title={t("Print")}
+						onClose={() => printController.current?.abort()}
+						testId="print-preparing"
+						actions={
+							<Button
+								variant="ghost"
+								onClick={() => printController.current?.abort()}
+							>
+								{t("Cancel")}
+							</Button>
+						}
+					>
+						{t("Preparing {n} pages for printing…", { n: preparingPrint })}
+					</Dialog>
 					<Dialog
 						open={printAsk !== null}
 						title={t("Print")}
@@ -3743,7 +3806,44 @@ export default function PdfView({
 									if (typed) answerPrint(typed);
 								}}
 							>
-								{/* What most people want comes first, whole. */}
+								{(printAsk.marks > 0 || printAsk.turn !== 0) && (
+									<fieldset className={s.printMode}>
+										<legend>{t("Print")}</legend>
+										<label>
+											<input
+												type="radio"
+												name="print-mode"
+												checked={printMode === "original"}
+												onChange={() => setPrintMode("original")}
+												data-testid="print-original"
+											/>
+											{t("Original PDF")}
+										</label>
+										{printAsk.turn !== 0 && (
+											<label>
+												<input
+													type="radio"
+													name="print-mode"
+													checked={printMode === "rotated"}
+													onChange={() => setPrintMode("rotated")}
+												/>
+												{t("Without marks")} · {printAsk.turn}°
+											</label>
+										)}
+										{printAsk.marks > 0 && (
+											<label>
+												<input
+													type="radio"
+													name="print-mode"
+													checked={printMode === "marked"}
+													onChange={() => setPrintMode("marked")}
+													data-testid="print-with-marks"
+												/>
+												{t("With marks")} ({printAsk.marks}) · {printAsk.turn}°
+											</label>
+										)}
+									</fieldset>
+								)}
 								<Button
 									onClick={() => answerPrint({ from: 1, to: pages })}
 									data-testid="print-all"
@@ -3845,6 +3945,7 @@ export default function PdfView({
 									<Button
 										disabled={marksSaving}
 										aria-busy={marksSaving}
+										aria-describedby={reviewId}
 										onClick={() => {
 											setAskSigned(false);
 											void saveWithMarks();
@@ -3856,8 +3957,18 @@ export default function PdfView({
 							) : undefined
 						}
 					>
-						{askSigned && (
-							<CopyWarnings signed={signed === true} protection={protection} />
+						{askSigned && doc && (
+							<ExportSummary
+								id={reviewId}
+								total={doc.numPages}
+								marks={marks.list.length}
+								annotations
+							>
+								<CopyWarnings
+									signed={signed === true}
+									protection={protection}
+								/>
+							</ExportSummary>
 						)}
 					</Dialog>
 

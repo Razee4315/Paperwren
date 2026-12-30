@@ -11,11 +11,12 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useReducer,
 	useRef,
 } from "react";
-import { askLeave, holdsWork, screenScope } from "./leave";
+import { LeaveScope, askLeave, screenScope } from "./leave";
 
 declare global {
 	interface Window {
@@ -28,6 +29,8 @@ interface NavApi extends NavActions {
 	state: NavState;
 }
 
+type Leave = (state: NavState, pop: () => void) => boolean | Promise<void>;
+
 interface NavActions {
 	push: (screen: Screen) => void;
 	/** Put a screen in place of the one on top. */
@@ -37,17 +40,17 @@ interface NavActions {
 	 * close arrow and Ctrl+W close the document, where Back may first
 	 * retrace a step inside it. */
 	close: () => void;
+	/** A viewer arrow can return to Android without following an in-file trail. */
+	closeViewer: (key: number) => void;
 	/** Show exactly these screens over Home (none: Home itself). */
 	reset: (screens: Screen[]) => void;
 	/** Register an open overlay; its `close` runs when Back targets it. */
 	registerOverlay: (id: string, close: () => void) => () => void;
-	/** An overlay closed another way (Esc, its Close button): Back skips
-	 * it from now on, before the render that takes it off the list. */
-	noteClosed: (id: string) => void;
+	closeOverlay: (id: string, close: () => void) => void;
 	/** Give Back a way out of the app before it pops a screen: `leave`
 	 * answers true when it has left (Android: back to the app that
 	 * opened the document). */
-	onLeave: (leave: (state: NavState) => boolean) => () => void;
+	onLeave: (leave: Leave) => () => void;
 }
 
 // Four contexts, so a reader is drawn again only for what it reads: an
@@ -69,72 +72,76 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
 	// nested call must skip the overlay being closed, or Back would call
 	// the same handler forever and the dialog could never close.
 	const closing = useRef(new Set<string>());
-	// Overlays Back has closed that are still listed until the next
-	// render. Two quick presses (Esc Esc, or Back twice while the app is
-	// busy) would otherwise both reach the same overlay, and the second
-	// would do nothing instead of going on to the screen under it.
-	const closed = useRef(new Set<string>());
-	// biome-ignore lint/correctness/useExhaustiveDependencies: cleared at each render of a new state
-	useEffect(() => {
-		closed.current.clear();
-	}, [state]);
-
-	// Until its own close lands; an overlay that turns Back down (busy
-	// saving) is reached again a moment later.
-	const noteClosed = useCallback((id: string) => {
-		closed.current.add(id);
-		window.setTimeout(() => closed.current.delete(id), 400);
+	// A refusal or a pending save still owns Back. Only the actual
+	// unmount unregisters it. Synchronous nested Back skips its caller.
+	const closeOverlay = useCallback((id: string, close: () => void) => {
+		if (closing.current.has(id)) return;
+		closing.current.add(id);
+		try {
+			close();
+		} finally {
+			closing.current.delete(id);
+		}
 	}, []);
 
-	const leaveRef = useRef<((state: NavState) => boolean) | null>(null);
-	const onLeave = useCallback((leave: (state: NavState) => boolean) => {
+	const leaveRef = useRef<Leave | null>(null);
+	const onLeave = useCallback((leave: Leave) => {
 		leaveRef.current = leave;
 		return () => {
 			if (leaveRef.current === leave) leaveRef.current = null;
 		};
 	}, []);
 
+	// Back and the viewer arrow ask once. A warm Android return can
+	// finish long after Discard. Its pop is valid only for this stack.
+	const pendingExit = useRef<Screen[] | null>(null);
+	const leaveScreen = useCallback((current: NavState) => {
+		const { screens } = current;
+		if (pendingExit.current === screens) return true;
+		const at = screens.length - 1;
+		const screen = screens[at];
+		if (at < 1) return false;
+		const pop = () => {
+			if (stateRef.current.screens === screens)
+				dispatch({ type: "pop", expected: screen });
+		};
+		askLeave([screenScope(screen, at)], () => {
+			if (stateRef.current.screens !== screens) return;
+			const result = leaveRef.current?.({ screens, overlays: [] }, pop);
+			if (!result) pop();
+			else if (typeof result !== "boolean") {
+				pendingExit.current = screens;
+				return result.finally(() => {
+					if (pendingExit.current === screens) pendingExit.current = null;
+				});
+			}
+		});
+		return true;
+	}, []);
+	const closeViewer = useCallback(
+		(key: number) => {
+			const current = stateRef.current;
+			const screen = current.screens[current.screens.length - 1];
+			if (screen?.kind === "viewer" && screen.key === key) leaveScreen(current);
+		},
+		[leaveScreen],
+	);
+
 	const back = useCallback(() => {
 		const current = stateRef.current;
-		const open = current.overlays.filter(
-			(id) => !closing.current.has(id) && !closed.current.has(id),
-		);
+		const open = current.overlays.filter((id) => !closing.current.has(id));
 		const top = open[open.length - 1];
 		if (top) {
-			noteClosed(top);
 			const close = closers.current.get(top);
 			if (!close) {
 				dispatch({ type: "overlay-close", id: top });
 				return true;
 			}
-			closing.current.add(top);
-			try {
-				close();
-			} finally {
-				closing.current.delete(top);
-			}
+			closeOverlay(top, close);
 			return true;
 		}
-		// The screen on top goes (or the app, back to the one that opened
-		// the document): what would be lost there is asked about first.
-		const going = (now: NavState) => {
-			if (leaveRef.current?.(now)) return true;
-			if (!canGoBack(now)) return false;
-			dispatch({ type: "pop" });
-			return true;
-		};
-		const at = current.screens.length - 1;
-		const screen = current.screens[at];
-		const where = [screenScope(screen, at)];
-		if (!holdsWork(where)) return going({ ...current, overlays: open });
-		askLeave(where, () => {
-			// Answered Discard: unless the screen has gone some other way
-			// meanwhile. The question itself is the overlay closing now.
-			const now = stateRef.current;
-			if (now.screens[at] === screen) going({ ...now, overlays: [] });
-		});
-		return true;
-	}, [noteClosed]);
+		return leaveScreen(current);
+	}, [closeOverlay, leaveScreen]);
 
 	const registerOverlay = useCallback((id: string, close: () => void) => {
 		closers.current.set(id, close);
@@ -155,7 +162,8 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
 		const screen = screens[at];
 		if (at < 1) return;
 		askLeave([screenScope(screen, at)], () => {
-			if (stateRef.current.screens[at] === screen) dispatch({ type: "pop" });
+			if (stateRef.current.screens === screens)
+				dispatch({ type: "pop", expected: screen });
 		});
 	}, []);
 	const reset = useCallback(
@@ -205,12 +213,23 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
 			replace,
 			back,
 			close,
+			closeViewer,
 			reset,
 			registerOverlay,
-			noteClosed,
+			closeOverlay,
 			onLeave,
 		}),
-		[push, replace, back, close, reset, registerOverlay, noteClosed, onLeave],
+		[
+			push,
+			replace,
+			back,
+			close,
+			closeViewer,
+			reset,
+			registerOverlay,
+			closeOverlay,
+			onLeave,
+		],
 	);
 	const isHomeTop = state.screens.length === 1;
 	return (
@@ -266,17 +285,23 @@ export function useBackClose(
 	id: string,
 	open: boolean,
 	close: () => void,
+	portal = false,
 ): () => void {
-	const { registerOverlay, noteClosed } = useNavActions();
+	const { registerOverlay, closeOverlay } = useNavActions();
+	const scope = useContext(LeaveScope);
+	const screens = useNavScreens();
+	const at = screens.length - 1;
+	// A portal can ask for a decision on behalf of a covered editor.
+	// Its dialog is visible even when the editor's own Back is suspended.
+	const active =
+		portal || scope === "app" || scope === screenScope(screens[at], at);
 	const closeRef = useRef(close);
 	closeRef.current = close;
-	useEffect(() => {
-		if (!open) return;
+	useLayoutEffect(() => {
+		if (!open || !active) return;
 		return registerOverlay(id, () => closeRef.current());
-	}, [id, open, registerOverlay]);
-	// The close to hand to Esc and Close buttons: Back hears of it at once.
+	}, [id, open, active, registerOverlay]);
 	return useCallback(() => {
-		noteClosed(id);
-		closeRef.current();
-	}, [id, noteClosed]);
+		closeOverlay(id, closeRef.current);
+	}, [id, closeOverlay]);
 }

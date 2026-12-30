@@ -12,6 +12,9 @@ on:
       - "src-tauri/android/**"
       - "scripts/install-android.mjs"
       - "scripts/android-emulator-check.sh"
+      - "scripts/emulator_state.py"
+      - "scripts/ScreenReader.java"
+      - "scripts/patch-android-signing.mjs"
       - ".github/workflows/android-emulator.yml"
 
 permissions:
@@ -27,39 +30,38 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.100.1
           targets: x86_64-linux-android
 
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: ./src-tauri -> target
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 22
+          node-version-file: .node-version
           cache: npm
 
       - name: Install frontend dependencies
         run: npm ci
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: 17
 
       - name: Android SDK and NDK environment
+        env:
+          NDK_VERSION: 28.2.13676358
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/*/ 2>/dev/null | sort -V | tail -1 || true)
-          if [ -z "$NDK_DIR" ]; then
-            echo "No preinstalled NDK found" >&2
-            exit 1
+          if [[ ! -d "$ANDROID_HOME/ndk/$NDK_VERSION" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION"
           fi
-          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           echo "GRADLE_OPTS=-Dorg.gradle.daemon=false" >> "$GITHUB_ENV"
 
       - name: Generate app icons
@@ -75,6 +77,8 @@ jobs:
           node scripts/install-android.mjs
 
       - name: Build APK
+        env:
+          PAPERWREN_TEST_KEY: "true"
         run: npx tauri android build --apk --target x86_64
 
       - name: Collect APK
@@ -85,7 +89,7 @@ jobs:
           mkdir -p artifacts
           cp "$APK" artifacts/paperwren-x86_64.apk
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Paperwren-emulator-x86_64
           path: artifacts/paperwren-x86_64.apk
@@ -103,9 +107,9 @@ jobs:
         # one close to the oldest it supports; 34 is a recent Android.
         api: [30, 31, 34]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: Paperwren-emulator-x86_64
           path: artifacts
@@ -116,8 +120,21 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Prepare the Android 12 UI Automator session
+        if: matrix.api == 31
+        run: |
+          platform="$ANDROID_HOME/platforms/android-34"
+          if [[ ! -f "$platform/uiautomator.jar" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34"
+          fi
+          d8=$(find "$ANDROID_HOME/build-tools" -name d8 | sort -V | tail -1)
+          javac --release 8 -cp "$platform/android.jar:$platform/uiautomator.jar:$platform/optional/*" \
+            -d "$RUNNER_TEMP" scripts/ScreenReader.java
+          "$d8" --min-api 30 --lib "$platform/android.jar" --classpath "$platform/uiautomator.jar" \
+            --output "$RUNNER_TEMP/pw-ui.jar" "$RUNNER_TEMP/paperwren/ci/ScreenReader.class"
+
       - name: Walk through the app
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
@@ -125,12 +142,16 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # The API 34 guest EGL driver aborts in eglDestroyContext on
+          # cold Back. Use its ANGLE driver and keep crash checks enabled.
+          emulator-options: >-
+            -no-window -no-snapshot -gpu swiftshader -noaudio -no-boot-anim -camera-back none
+            ${{ matrix.api == 34 && '-feature GuestAngle' || '' }}
           script: bash scripts/android-emulator-check.sh artifacts/paperwren-x86_64.apk shots
 
       - name: Keep the screenshots and the log
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-emulator-api${{ matrix.api }}
           path: shots

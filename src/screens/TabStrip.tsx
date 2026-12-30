@@ -3,10 +3,20 @@ import { splitName } from "@/lib/fileName";
 import { formatFromName } from "@/lib/formats";
 import { t, uiDir } from "@/lib/i18n";
 import { afterQuiet } from "@/lib/settle";
+import { tabStep } from "@/lib/tabOrder";
 import type { OpenRequest } from "@/lib/types";
 import { windowFileOf } from "@/lib/windows";
 import { Sheet, SheetDivider, SheetItem, formatColor, toast } from "@/ui";
-import { Columns2, ExternalLink, FolderOpen, Plus, X } from "lucide-react";
+import {
+	ArrowLeft,
+	ArrowRight,
+	ChevronDown,
+	Columns2,
+	ExternalLink,
+	FolderOpen,
+	Plus,
+	X,
+} from "lucide-react";
 import {
 	type PointerEvent,
 	useEffect,
@@ -20,22 +30,6 @@ import { docPanelId, docTabId } from "./viewer/pane";
 export interface Tab {
 	key: number;
 	request: OpenRequest;
-}
-
-/** `list` with the item of `key` moved to index `to` (kept in range). */
-export function moveTab<T extends { key: number }>(
-	list: T[],
-	key: number,
-	to: number,
-): T[] {
-	const from = list.findIndex((item) => item.key === key);
-	if (from < 0) return list;
-	const at = Math.max(0, Math.min(list.length - 1, to));
-	if (at === from) return list;
-	const next = list.slice();
-	const [item] = next.splice(from, 1);
-	next.splice(at, 0, item);
-	return next;
 }
 
 /**
@@ -52,7 +46,10 @@ export function dropIndex(
 ): number {
 	let passed = 0;
 	mids.forEach((mid, i) => {
-		if (i !== from && (rtl ? mid > x : mid < x)) passed++;
+		// A drag clamped to either end of the strip can land exactly
+		// on the last neighbour's middle. Count the tie toward it.
+		if (i === from) return;
+		if (mid === x ? i > from : rtl ? mid > x : mid < x) passed++;
 	});
 	return passed;
 }
@@ -60,6 +57,7 @@ export function dropIndex(
 /** A press on a tab that may become a drag. */
 interface Press {
 	key: number;
+	owner: HTMLDivElement;
 	from: number;
 	pointer: number;
 	x: number;
@@ -179,9 +177,23 @@ export function TabStrip({
 		step: number;
 	} | null>(null);
 	const [menuFor, setMenuFor] = useState<Tab | null>(null);
+	const moved = useRef<{ key: number; to: number } | null>(null);
+	useLayoutEffect(() => {
+		const next = moved.current;
+		if (!next) return;
+		moved.current = null;
+		if (tabs[next.to]?.key === next.key)
+			toast(t("Tab {n} of {total}", { n: next.to + 1, total: tabs.length }));
+	}, [tabs]);
 
 	const down = (e: PointerEvent<HTMLDivElement>, tab: Tab, from: number) => {
-		if (e.button !== 0 || (e.target as Element).closest(`.${s.close}`)) return;
+		if (
+			e.button !== 0 ||
+			!e.isPrimary ||
+			press.current?.dragging ||
+			(e.target as Element).closest(`.${s.close}`)
+		)
+			return;
 		const boxes = [
 			...(row.current?.querySelectorAll<HTMLElement>(`.${s.tab}`) ?? []),
 		].map((el) => el.getBoundingClientRect());
@@ -192,6 +204,7 @@ export function TabStrip({
 			: 0;
 		press.current = {
 			key: tab.key,
+			owner: e.currentTarget,
 			from,
 			pointer: e.pointerId,
 			x: e.clientX,
@@ -208,29 +221,40 @@ export function TabStrip({
 		const dx = e.clientX - p.x;
 		if (!p.dragging) {
 			if (Math.abs(dx) < DRAG_AFTER || tabs.length < 2) return;
+			if (!p.owner.isConnected || !e.buttons) {
+				press.current = null;
+				return;
+			}
+			// A fast move can first land over the next tab.
+			p.owner.setPointerCapture(p.pointer);
 			p.dragging = true;
-			e.currentTarget.setPointerCapture(p.pointer);
 		}
 		const kept = Math.max(p.least, Math.min(p.most, dx));
 		setDrag({
 			key: p.key,
 			from: p.from,
-			to: dropIndex(p.mids, p.from, p.mids[p.from] + kept, rtl),
+			// Clamp the visual offset only. A wide tab must still be able to
+			// cross the middle of a narrower one at either end.
+			to: dropIndex(p.mids, p.from, p.mids[p.from] + dx, rtl),
 			dx: kept,
 			step: p.step,
 		});
 	};
-	const up = (tab: Tab) => {
+	const up = (e: PointerEvent<HTMLDivElement>) => {
 		const p = press.current;
+		if (!p || e.pointerId !== p.pointer) return;
 		press.current = null;
-		if (!p?.dragging) return;
-		const to = drag?.to ?? p.from;
+		if (!p.dragging) return;
+		const tab = tabs[p.from];
+		const to = dropIndex(p.mids, p.from, p.mids[p.from] + e.clientX - p.x, rtl);
 		setDrag(null);
+		if (tab?.key !== p.key) return;
 		if (to !== p.from) onMove(tab, to);
 		// The tab taken up is the one looked at, as in a browser.
 		if (tab.key !== current) onShow(tab);
 	};
-	const cancel = () => {
+	const cancel = (e: PointerEvent<HTMLDivElement>) => {
+		if (press.current?.pointer !== e.pointerId) return;
 		press.current = null;
 		setDrag(null);
 	};
@@ -250,6 +274,7 @@ export function TabStrip({
 	const menuIndex = menuFor
 		? tabs.findIndex((tab) => tab.key === menuFor.key)
 		: -1;
+	const currentTab = tabs.find((tab) => tab.key === current);
 	const movable = !!onNewWindow && !!menuFor && !!windowFileOf(menuFor.request);
 	const reveal =
 		menuFor &&
@@ -291,9 +316,12 @@ export function TabStrip({
 							style={by ? { transform: `translateX(${by}px)` } : undefined}
 							onPointerDown={(e) => down(e, tab, i)}
 							onPointerMove={move}
-							onPointerUp={() => up(tab)}
+							onPointerUp={up}
 							onPointerCancel={cancel}
-							onLostPointerCapture={() => press.current?.dragging && cancel()}
+							onLostPointerCapture={(e) => {
+								if (e.target === e.currentTarget && press.current?.dragging)
+									cancel(e);
+							}}
 							onAuxClick={(e) => {
 								if (e.button === 1) {
 									e.preventDefault();
@@ -326,6 +354,14 @@ export function TabStrip({
 									focused.current = null;
 								}}
 								onKeyDown={(e) => {
+									if (
+										e.key === "ContextMenu" ||
+										(e.shiftKey && e.key === "F10")
+									) {
+										e.preventDefault();
+										setMenuFor(tab);
+										return;
+									}
 									if (
 										e.key === "Delete" &&
 										!e.altKey &&
@@ -372,6 +408,20 @@ export function TabStrip({
 					);
 				})}
 			</div>
+			{currentTab && tabs.length > 1 && (
+				<button
+					type="button"
+					className={s.home}
+					data-tauri-drag-region="false"
+					aria-label={t("Tab menu")}
+					title={t("Tab menu")}
+					aria-haspopup="dialog"
+					onClick={() => setMenuFor(currentTab)}
+					data-testid="tab-actions"
+				>
+					<ChevronDown size={18} />
+				</button>
+			)}
 			<button
 				type="button"
 				className={s.home}
@@ -401,6 +451,34 @@ export function TabStrip({
 						>
 							{t("Close")}
 						</SheetItem>
+						{tabs.length > 1 &&
+							menuIndex >= 0 &&
+							(["left", "right"] as const).map((side) => {
+								const to = tabStep(menuIndex, side, rtl);
+								return (
+									<SheetItem
+										key={side}
+										icon={
+											side === "left" ? (
+												<ArrowLeft size={20} />
+											) : (
+												<ArrowRight size={20} />
+											)
+										}
+										disabled={to < 0 || to >= tabs.length}
+										onClick={() => {
+											setMenuFor(null);
+											moved.current = { key: menuFor.key, to };
+											onMove(menuFor, to);
+										}}
+										testId={
+											side === "left" ? "tab-move-left" : "tab-move-right"
+										}
+									>
+										{side === "left" ? t("Move tab left") : t("Move tab right")}
+									</SheetItem>
+								);
+							})}
 						{tabs.length > 1 && (
 							<SheetItem
 								icon={<X size={20} />}

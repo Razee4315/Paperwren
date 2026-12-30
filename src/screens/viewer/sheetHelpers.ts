@@ -18,6 +18,22 @@ export const key = cellKey;
 
 export { NUMERIC };
 
+/** Snapshot at scroll time. The grid may be reset or gone when a close
+ * or a pagehide event publishes the last position. */
+export function sheetPosition(
+	el: Pick<HTMLElement, "scrollTop" | "scrollLeft">,
+	sheet: number,
+	zoom: number,
+) {
+	return {
+		kind: "sheet" as const,
+		sheet,
+		top: el.scrollTop,
+		left: el.scrollLeft,
+		zoom,
+	};
+}
+
 /** A cell range, corners included. */
 export interface Range {
 	r0: number;
@@ -46,19 +62,63 @@ export function rangeLabel(sheet: Sheet, range: Range): string {
 		: `${from}:${at(range.r1, range.c1)}`;
 }
 
-/** The range as tab-separated text, ready to paste into a sheet. */
-export function rangeText(sheet: Sheet, range: Range): string {
+/** Bound rectangular work independently of the populated-cell limit.
+ * A sparse selection still needs a separator for each empty place. */
+export const COPY_CELLS = 100_000;
+export const COPY_BYTES = 4 * 1024 * 1024;
+
+function fitsClipboard(value: string, budget: number): number {
+	let remaining = budget;
+	if (value.length > remaining) return -1;
+	for (const ch of value) {
+		const n = ch.codePointAt(0) ?? 0;
+		remaining -= n < 0x80 ? 1 : n < 0x800 ? 2 : n < 0x10000 ? 3 : 4;
+		if (remaining < 0) break;
+	}
+	return remaining;
+}
+
+/** Null means no clipboard write. Never silently truncate a selection. */
+export function rangeText(sheet: Sheet, range: Range): string | null {
+	const rows = range.r1 - range.r0 + 1;
+	const cols = range.c1 - range.c0 + 1;
+	const cells = rows * cols;
+	if (
+		![range.r0, range.r1, range.c0, range.c1].every(Number.isSafeInteger) ||
+		rows <= 0 ||
+		cols <= 0 ||
+		!Number.isSafeInteger(cells) ||
+		cells > COPY_CELLS ||
+		cells - 1 > COPY_BYTES
+	)
+		return null;
+	let remaining = COPY_BYTES - (cells - 1);
 	const lines: string[] = [];
 	for (let r = range.r0; r <= range.r1; r++) {
 		const row: string[] = [];
-		for (let c = range.c0; c <= range.c1; c++)
-			// A value with a tab or line break would shift the columns.
-			row.push(
-				(sheet.cells.get(key(r, c))?.value ?? "").replace(/[\t\r\n]+/g, " "),
-			);
+		for (let c = range.c0; c <= range.c1; c++) {
+			const raw = sheet.cells.get(key(r, c))?.value ?? "";
+			if (raw.length > COPY_BYTES) return null;
+			const value = cells === 1 ? raw : raw.replace(/[\t\r\n]+/g, " ");
+			remaining = fitsClipboard(value, remaining);
+			if (remaining < 0) return null;
+			row.push(value);
+		}
 		lines.push(row.join("\t"));
 	}
 	return lines.join("\n");
+}
+
+/** Step from the edge of a merged cell before resolving the next anchor. */
+export function stepCell(
+	base: { r: number; c: number },
+	[dr, dc]: [number, number],
+	merge?: Range,
+) {
+	return {
+		r: (merge && dr ? (dr < 0 ? merge.r0 : merge.r1) : base.r) + dr,
+		c: (merge && dc ? (dc < 0 ? merge.c0 : merge.c1) : base.c) + dc,
+	};
 }
 
 /** A displayed value as a number, or null when it is not one.
@@ -74,36 +134,43 @@ export function toNumber(value: string): number | null {
 	return (negative ? -n : n) / (percent ? 100 : 1);
 }
 
-/** Count, sum and average of the numbers in a range, like a
- * spreadsheet's status bar. Bounded so a whole-sheet selection stays
- * instant. */
+function numberOf(sheet: Sheet, cell?: GridCell): number | null {
+	if (!cell) return null;
+	if (!sheet.typed) return toNumber(cell.value);
+	return typeof cell.number === "number" && Number.isFinite(cell.number)
+		? cell.number
+		: null;
+}
+
+/** Use cached numeric results only. An unknown result means there is
+ * no reliable total, even if other cells in the selection have values. */
 export function rangeStats(
 	sheet: Sheet,
 	range: Range,
-): { count: number; sum: number } | null {
+): { count: number; sum: number; unavailable?: boolean } | null {
 	const cells = (range.r1 - range.r0 + 1) * (range.c1 - range.c0 + 1);
 	let count = 0;
 	let sum = 0;
+	const add = (cell?: GridCell) => {
+		if (cell?.noCachedResult) return false;
+		const n = numberOf(sheet, cell);
+		if (n !== null) {
+			count++;
+			sum += n;
+		}
+		return Number.isFinite(sum);
+	};
+	const unavailable = { count: 0, sum: 0, unavailable: true };
 	if (cells <= 20_000) {
 		for (let r = range.r0; r <= range.r1; r++)
-			for (let c = range.c0; c <= range.c1; c++) {
-				const n = toNumber(sheet.cells.get(key(r, c))?.value ?? "");
-				if (n !== null) {
-					count++;
-					sum += n;
-				}
-			}
+			for (let c = range.c0; c <= range.c1; c++)
+				if (!add(sheet.cells.get(key(r, c)))) return unavailable;
 	} else {
-		// Sparse walk: only the cells that exist.
 		for (const [k, cell] of sheet.cells) {
 			const { r, c } = cellCoords(k);
 			if (r < range.r0 || r > range.r1 || c < range.c0 || c > range.c1)
 				continue;
-			const n = toNumber(cell.value);
-			if (n !== null) {
-				count++;
-				sum += n;
-			}
+			if (!add(cell)) return unavailable;
 		}
 	}
 	return count ? { count, sum } : null;
@@ -344,7 +411,11 @@ export function parseCellAddress(
  * values. Addresses are the file's; hidden rows and columns are
  * skipped, as a chart skips them.
  */
-export function rangeValues(sheets: Sheet[], formula: string): string[] | null {
+export function rangeValues(
+	sheets: Sheet[],
+	formula: string,
+	numeric = true,
+): string[] | null {
 	const m =
 		/^(?:'((?:[^']|'')+)'|([^'!]+))!\$?([A-Za-z]{1,3})\$?(\d+)(?::\$?([A-Za-z]{1,3})\$?(\d+))?$/.exec(
 			formula.trim(),
@@ -357,19 +428,28 @@ export function rangeValues(sheets: Sheet[], formula: string): string[] | null {
 	const r0 = Number(m[4]) - 1;
 	const c1 = m[5] ? colIndex(m[5]) : c0;
 	const r1 = m[6] ? Number(m[6]) - 1 : r0;
+	// A sparse sheet may have no visible columns in this range. Find
+	// them once instead of scanning its entire rectangle on every row.
+	const columns: number[] = [];
+	for (let c = 0; c < sheet.cols; c++) {
+		const col = sheet.colOrigins[c] ?? c;
+		if (col >= Math.min(c0, c1) && col <= Math.max(c0, c1)) columns.push(c);
+	}
+	if (!columns.length) return null;
 	const out: string[] = [];
-	for (let r = 0; r < sheet.rows && out.length < 4000; r++) {
+	for (let r = 0; r < sheet.rows; r++) {
 		const row = sheet.rowOrigins[r] ?? r;
 		if (row < Math.min(r0, r1) || row > Math.max(r0, r1)) continue;
-		for (let c = 0; c < sheet.cols; c++) {
-			const col = sheet.colOrigins[c] ?? c;
-			if (col < Math.min(c0, c1) || col > Math.max(c0, c1)) continue;
-			const value = sheet.cells.get(key(r, c))?.value ?? "";
-			const n = toNumber(value);
-			out.push(n === null ? value : String(n));
+		for (const c of columns) {
+			if (out.length >= 4000) return null;
+			const cell = sheet.cells.get(key(r, c));
+			if (cell?.noCachedResult) return null;
+			const n = numberOf(sheet, cell);
+			if (numeric && sheet.typed && n === null && cell?.value) return null;
+			out.push(numeric && n !== null ? String(n) : (cell?.value ?? ""));
 		}
 	}
-	return out;
+	return out.length ? out : null;
 }
 
 /** Colours for a sheet chart: literal RGB, or a theme accent. */
@@ -553,10 +633,9 @@ export function headerRows(sheet: Sheet): number {
 	if (sheet.rows < 2) return 0;
 	let labels = 0;
 	for (let c = 0; c < sheet.cols; c++) {
-		const value = sheet.cells.get(key(0, c))?.value;
-		if (!value) continue;
-		if (toNumber(value) !== null) return 0;
-		labels++;
+		const cell = sheet.cells.get(key(0, c));
+		if (numberOf(sheet, cell) !== null) return 0;
+		if (cell?.value) labels++;
 	}
 	return labels ? 1 : 0;
 }
@@ -589,15 +668,17 @@ export function arrange(sheet: Sheet, how: Arrangement): Sheet {
 	if (sort) {
 		const keys = new Map<number, { n: number | null; text: string }>();
 		for (const r of rows) {
-			const text = valueAt(r, sort.col);
-			keys.set(r, { n: toNumber(text), text });
+			const cell = sheet.cells.get(key(r, sort.col));
+			keys.set(r, { n: numberOf(sheet, cell), text: cell?.value ?? "" });
 		}
 		rows.sort((a, b) => {
 			const x = keys.get(a);
 			const y = keys.get(b);
 			if (!x || !y) return 0;
 			// Empty cells go last whichever way the column is sorted.
-			if (!x.text || !y.text) return x.text ? -1 : y.text ? 1 : a - b;
+			const emptyX = !x.text && x.n === null;
+			const emptyY = !y.text && y.n === null;
+			if (emptyX || emptyY) return emptyX === emptyY ? a - b : emptyX ? 1 : -1;
 			// Numbers come before text, as in a spreadsheet.
 			const order =
 				x.n !== null && y.n !== null

@@ -37,9 +37,9 @@ const links = [
 		<a class="get" href={url("/#download")}>Download</a>
 		<details class="menu">
 			<summary aria-label="Menu"><span></span><span></span></summary>
-			<div class="sheet">
-				<a href={url("/")}>Home</a>
-				{links.map((l) => <a href={url(l.href)}>{l.label}</a>)}
+			<div class="sheet" data-lenis-prevent>
+				<a href={url("/")} aria-current={path === "/" ? "page" : undefined}>Home</a>
+				{links.map((l) => <a href={url(l.href)} aria-current={path.startsWith(l.href) ? "page" : undefined}>{l.label}</a>)}
 				<a href={url("/#download")}>Download</a>
 				<a href={SITE.repo} rel="noopener">Source code</a>
 			</div>
@@ -62,17 +62,21 @@ const links = [
 		background: var(--paper);
 		border-color: var(--line);
 	}
-	.nav.hidden {
+	.nav.hidden:not(:focus-within) {
 		transform: translateY(-100%);
+	}
+	.nav:focus-within {
+		transition: none;
 	}
 	.row {
 		display: flex;
 		align-items: center;
-		gap: 2rem;
+		gap: min(2rem, 3vw);
 		height: 68px;
 	}
 	.brand {
 		display: flex;
+		min-width: 34px;
 		align-items: center;
 		gap: 0.55rem;
 		text-decoration: none;
@@ -82,7 +86,12 @@ const links = [
 		letter-spacing: -0.01em;
 		margin-right: auto;
 	}
+	.brand span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 	.brand svg {
+		flex: none;
 		transition: transform 0.6s var(--ease);
 	}
 	.brand:hover svg {
@@ -106,13 +115,18 @@ const links = [
 		background-size: 100% 1px;
 		background-position: 0 100%;
 	}
+	@media (forced-colors: active) {
+		ul a[aria-current="page"] {
+			text-decoration: underline;
+		}
+	}
 	.get {
 		font-weight: 600;
 		font-size: 0.95rem;
 		text-decoration: none;
 		background: var(--ink);
 		color: var(--paper);
-		padding: 0.6rem 1rem;
+		padding: min(0.6rem, 10px) min(1rem, 16px);
 		border-radius: var(--r);
 		transition:
 			background-color 0.3s var(--ease),
@@ -127,12 +141,12 @@ const links = [
 	.menu {
 		display: none;
 	}
-	@media (max-width: 760px) {
+	@media (max-width: 760px), (max-width: 47.5rem) {
 		nav {
 			display: none;
 		}
 		.row {
-			gap: 0.75rem;
+			gap: min(0.75rem, 3vw);
 		}
 		.menu {
 			display: block;
@@ -164,6 +178,10 @@ const links = [
 		.sheet {
 			position: fixed;
 			inset: 68px 0 auto;
+			max-height: calc(100vh - 68px);
+			max-height: calc(100dvh - 68px);
+			overflow-y: auto;
+			overscroll-behavior: contain;
 			background: var(--paper);
 			border-bottom: 1px solid var(--ink);
 			padding: 1rem var(--gutter) 2rem;
@@ -175,6 +193,18 @@ const links = [
 			text-decoration: none;
 			padding: 0.35rem 0;
 			border-bottom: 1px solid var(--line);
+			overflow-wrap: anywhere;
+		}
+		.sheet a[aria-current="page"] {
+			text-decoration: underline;
+		}
+	}
+	@media (max-width: 380px) {
+		.brand span {
+			display: none;
+		}
+		.get {
+			padding: 8px;
 		}
 	}
 </style>
@@ -183,13 +213,26 @@ const links = [
 	// Solid bar once the page has scrolled; hide on the way down,
 	// show on the way up.
 	const nav = document.querySelector<HTMLElement>("[data-nav]");
+	const menu = nav?.querySelector("details");
+	menu?.addEventListener("keydown", (event) => {
+		if (event.key !== "Escape" || !menu.open) return;
+		menu.open = false;
+		menu.querySelector("summary")?.focus();
+	});
+	menu?.addEventListener("click", (event) => {
+		if (event.target instanceof Element && event.target.closest("a")) menu.open = false;
+	});
+	// Tabbing out must leave the next focused control unobscured.
+	document.addEventListener("focusin", (event) => {
+		if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+	});
 	let last = window.scrollY;
 	const onScroll = () => {
 		if (!nav) return;
 		const y = window.scrollY;
 		nav.classList.toggle("scrolled", y > 24);
 		const menuOpen = nav.querySelector("details[open]");
-		nav.classList.toggle("hidden", !menuOpen && y > 400 && y > last);
+		nav.classList.toggle("hidden", !menuOpen && !nav.matches(":focus-within") && y > 400 && y > last);
 		last = y;
 	};
 	window.addEventListener("scroll", onScroll, { passive: true });

@@ -1,9 +1,12 @@
+import { isMac, isTauri } from "@/lib/env";
 import { msg, t } from "@/lib/i18n";
 import {
 	FIXED,
 	type FixedId,
+	NEW_WINDOW_KEYS,
 	SHORTCUTS,
 	type ShortcutId,
+	changeShortcut,
 	comboOf,
 	fixedLabel,
 	isReserved,
@@ -15,7 +18,7 @@ import { canOpenWindows } from "@/lib/windows";
 import { useSettings } from "@/state/settings";
 import { IconButton, toast } from "@/ui";
 import { RotateCcw, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import s from "./Settings.module.css";
 
 /** A shortcut the reader can change, or keys that stay as they are. */
@@ -29,6 +32,7 @@ const GROUPS: Array<[title: string, rows: Row[]]> = [
 			"open",
 			"close",
 			{ fixed: "tabs" },
+			{ fixed: "moveTab" },
 			"print",
 			"fullscreen",
 			"keys",
@@ -99,57 +103,69 @@ export function ShortcutList({ editable = false }: { editable?: boolean }) {
 	const [recording, setRecording] = useState<ShortcutId | null>(null);
 	const recorder = useRef<HTMLButtonElement>(null);
 
+	useEffect(() => {
+		if (!editable || !isMac || !isTauri) return;
+		let live = true;
+		let restore: (() => void) | undefined;
+		import("@/lib/macMenu")
+			.then(({ setMenuEditing }) => {
+				if (!live) return;
+				setMenuEditing(true);
+				restore = () => setMenuEditing(false);
+			})
+			.catch(() => {});
+		return () => {
+			live = false;
+			restore?.();
+		};
+	}, [editable]);
+
 	const save = (next: typeof custom, before: typeof custom, said?: string) => {
 		update("shortcuts", next);
-		if (said)
-			toast(said, { label: t("Undo"), run: () => update("shortcuts", before) });
+		toast(said ?? t("Shortcut changed"), {
+			label: t("Undo"),
+			run: () => update("shortcuts", before),
+		});
 	};
 
-	// While a shortcut listens, the next keys pressed are its: nothing
-	// else in the app hears them.
+	// Only the focused recorder receives keys. A covering dialog keeps
+	// control of its own keyboard and Escape handling.
 	useEffect(() => {
+		if (recording) recorder.current?.focus();
+	}, [recording]);
+	const record = (e: KeyboardEvent<HTMLButtonElement>) => {
 		if (!recording) return;
-		recorder.current?.focus();
-		const onKey = (e: KeyboardEvent) => {
-			e.preventDefault();
-			e.stopPropagation();
-			if (e.key === "Escape" || e.key === "Tab") {
-				setRecording(null);
-				return;
-			}
-			const combo = comboOf(e);
-			if (!combo) return;
-			if (isReserved(combo)) {
-				toast(
-					t(
-						"{keys} is kept for scrolling, typing or closing. Try other keys.",
-						{
-							keys: shortcutLabel(combo),
-						},
-					),
-				);
-				return;
-			}
-			const before = custom;
-			const next = { ...before, [recording]: [combo] };
-			const other = whoHas(combo, before, recording);
-			if (other)
-				next[other] = keysFor(other, before).filter((k) => k !== combo);
+		e.preventDefault();
+		e.stopPropagation();
+		if (e.nativeEvent.isComposing || e.repeat) return;
+		if (e.key === "Escape" || e.key === "Tab") {
 			setRecording(null);
-			save(
-				next,
-				before,
-				other
-					? t("{keys} now does this instead of: {what}", {
-							keys: shortcutLabel(combo),
-							what: t(SHORTCUTS[other].what),
-						})
-					: undefined,
+			return;
+		}
+		const combo = comboOf(e.nativeEvent);
+		if (!combo) return;
+		if (isReserved(combo)) {
+			toast(
+				t("{keys} is kept for scrolling, typing or closing. Try other keys.", {
+					keys: shortcutLabel(combo),
+				}),
 			);
-		};
-		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
-	});
+			return;
+		}
+		const before = custom;
+		const other = whoHas(combo, before, recording);
+		setRecording(null);
+		save(
+			changeShortcut(before, recording, [combo]),
+			before,
+			other
+				? t("{keys} now does this instead of: {what}", {
+						keys: shortcutLabel(combo),
+						what: t(SHORTCUTS[other].what),
+					})
+				: undefined,
+		);
+	};
 
 	const changed = Object.keys(custom).length > 0;
 
@@ -174,7 +190,10 @@ export function ShortcutList({ editable = false }: { editable?: boolean }) {
 										<dd>
 											<span className={s.caps} dir="ltr">
 												<kbd className={s.fixedCaps}>
-													{fixedLabel(row.fixed)}
+													{row.fixed === "newWindow" &&
+													whoHas(NEW_WINDOW_KEYS, custom)
+														? t("No keys")
+														: fixedLabel(row.fixed)}
 												</kbd>
 											</span>
 										</dd>
@@ -204,6 +223,7 @@ export function ShortcutList({ editable = false }: { editable?: boolean }) {
 													className={s.combo}
 													data-recording={recording === id ? "" : undefined}
 													data-records-keys={recording === id ? "" : undefined}
+													onKeyDown={recording === id ? record : undefined}
 													aria-label={t("Change the keys for {what}", { what })}
 													aria-live="polite"
 													onClick={() =>
@@ -226,7 +246,7 @@ export function ShortcutList({ editable = false }: { editable?: boolean }) {
 													<IconButton
 														label={t("Remove the keys for {what}", { what })}
 														onClick={() =>
-															save({ ...custom, [id]: [] }, custom)
+															save(changeShortcut(custom, id, []), custom)
 														}
 														data-testid={`shortcut-${id}-remove`}
 													>
@@ -236,10 +256,9 @@ export function ShortcutList({ editable = false }: { editable?: boolean }) {
 												{own && (
 													<IconButton
 														label={t("Reset {what}", { what })}
-														onClick={() => {
-															const { [id]: _, ...rest } = custom;
-															save(rest, custom);
-														}}
+														onClick={() =>
+															save(changeShortcut(custom, id), custom)
+														}
 														data-testid={`shortcut-${id}-reset`}
 													>
 														<RotateCcw size={15} />

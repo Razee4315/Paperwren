@@ -7,15 +7,17 @@ import {
 	installUpdate,
 } from "../updates";
 
-type Progress = Parameters<Update["downloadAndInstall"]>[0];
+type Progress = Parameters<Update["download"]>[0];
 
 /** A stand-in for what the updater plugin finds: its download reports
  * a 1000-byte file in four pieces. */
 function fakeUpdate(fail = false): Update {
 	return {
+		close: vi.fn(async () => {}),
 		version: "1.5.0",
 		body: "  Faster PDFs.\nFixed the bars.  ",
-		downloadAndInstall: vi.fn(async (progress?: Progress) => {
+		install: vi.fn(async () => {}),
+		download: vi.fn(async (progress?: Progress) => {
 			progress?.({ event: "Started", data: { contentLength: 1000 } });
 			for (let i = 0; i < 4; i++)
 				progress?.({ event: "Progress", data: { chunkLength: 250 } });
@@ -66,7 +68,8 @@ describe("updates", () => {
 			if (state.phase === "installing") seen.push(state.percent);
 		});
 		await installUpdate(relaunch);
-		expect(update.downloadAndInstall).toHaveBeenCalledOnce();
+		expect(update.download).toHaveBeenCalledOnce();
+		expect(update.install).toHaveBeenCalledOnce();
 		expect(relaunch).toHaveBeenCalledOnce();
 		expect(seen).toEqual([100]);
 	});
@@ -75,41 +78,114 @@ describe("updates", () => {
 		const update = fakeUpdate();
 		await checkForUpdate(true, async () => update);
 		const order: string[] = [];
-		vi.mocked(update.downloadAndInstall).mockImplementationOnce(async () => {
+		vi.mocked(update.install).mockImplementationOnce(async () => {
 			order.push("install");
 		});
-		let release = () => {};
-		const flush = vi.fn(
-			() =>
-				new Promise<boolean>((done) => {
-					release = () => {
-						order.push("flushed");
-						done(true);
-					};
-				}),
-		);
+		let signalStart!: () => void;
+		const started = new Promise<void>((resolve) => {
+			signalStart = resolve;
+		});
+		let release!: () => void;
+		const flush = vi
+			.fn(async () => true)
+			.mockImplementationOnce(
+				() =>
+					new Promise<boolean>((done) => {
+						signalStart();
+						release = () => {
+							order.push("flushed");
+							done(true);
+						};
+					}),
+			);
 		const relaunch = vi.fn(async () => {});
 		const installing = installUpdate(relaunch, flush);
 		// A second press while it runs does nothing.
 		await installUpdate(relaunch, flush);
+		await started;
 		expect(flush).toHaveBeenCalledOnce();
-		await Promise.resolve();
-		expect(update.downloadAndInstall).not.toHaveBeenCalled();
+		expect(update.download).not.toHaveBeenCalled();
+		expect(update.install).not.toHaveBeenCalled();
 		release();
 		await installing;
 		expect(order).toEqual(["flushed", "install"]);
 		expect(relaunch).toHaveBeenCalledOnce();
 	});
 
-	it("installs even when a write could not be made", async () => {
+	it("blocks a failed write and lets the reader retry", async () => {
 		const update = fakeUpdate();
 		await checkForUpdate(true, async () => update);
 		const relaunch = vi.fn(async () => {});
 		await installUpdate(relaunch, async () => {
 			throw new Error("store gone");
 		});
-		expect(update.downloadAndInstall).toHaveBeenCalledOnce();
+		expect(update.download).not.toHaveBeenCalled();
+		expect(update.install).not.toHaveBeenCalled();
+		expect(relaunch).not.toHaveBeenCalled();
+		await installUpdate(relaunch, async () => true);
 		expect(relaunch).toHaveBeenCalledOnce();
+	});
+
+	it.each([0, 2])("blocks an initial or late count of %i", async (n) => {
+		const update = fakeUpdate();
+		await checkForUpdate(true, async () => update);
+		const restart = vi.fn(async () => {});
+		const flush = async () => true;
+		await installUpdate(restart, flush, async () => n);
+		expect(update.download).not.toHaveBeenCalled();
+		const count = vi.fn(async (_reserve?: boolean): Promise<number> => n);
+		count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+		await installUpdate(restart, flush, count);
+		expect(update.download).toHaveBeenCalledOnce();
+		expect(update.install).not.toHaveBeenCalled();
+		expect(count).toHaveBeenLastCalledWith(false);
+		expect(restart).not.toHaveBeenCalled();
+	});
+
+	it.each([0, 1, 2])("stops at write barrier %i", async (step) => {
+		const update = fakeUpdate();
+		await checkForUpdate(true, async () => update);
+		const restart = vi.fn(async () => {});
+		let i = 0;
+		await installUpdate(restart, async () => i++ !== step);
+		expect(update.install).toHaveBeenCalledTimes(step === 2 ? 1 : 0);
+		expect(restart).not.toHaveBeenCalled();
+		await installUpdate(restart, async () => true);
+		expect(update.download).toHaveBeenCalledOnce();
+		expect(update.install).toHaveBeenCalledOnce();
+		expect(restart).toHaveBeenCalledOnce();
+		expect(update.close).toHaveBeenCalledOnce();
+	});
+
+	it("retries only the restart after a successful install", async () => {
+		const update = fakeUpdate();
+		await checkForUpdate(true, async () => update);
+		const restart = vi
+			.fn(async () => {})
+			.mockRejectedValueOnce(new Error("busy"));
+		await installUpdate(restart, async () => true);
+		expect(getUpdateState().phase).toBe("restart-failed");
+		await installUpdate(restart, async () => true);
+		expect(update.download).toHaveBeenCalledOnce();
+		expect(update.install).toHaveBeenCalledOnce();
+		expect(restart).toHaveBeenCalledTimes(2);
+		expect(getUpdateState().phase).toBe("idle");
+	});
+
+	it("keeps retries disabled until the window reservation is released", async () => {
+		const update = fakeUpdate(true);
+		await checkForUpdate(true, async () => update);
+		const phases: string[] = [];
+		await installUpdate(
+			vi.fn(),
+			async () => true,
+			async (reserve) => {
+				if (reserve === false) phases.push(getUpdateState().phase);
+				return 1;
+			},
+		);
+		expect(phases).toEqual(["installing"]);
+		expect(getUpdateState().phase).toBe("install-failed");
 	});
 
 	it("says so when the install fails, and stays put", async () => {

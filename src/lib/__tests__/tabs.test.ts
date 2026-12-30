@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { dropIndex, moveTab } from "../../screens/TabStrip";
+import { dropIndex } from "../../screens/TabStrip";
+import { moveTab, tabStep } from "../tabOrder";
 
 const row = (...keys: number[]) => keys.map((key) => ({ key }));
 const keys = (list: { key: number }[]) => list.map((t) => t.key);
 
 describe("tabs put in another order", () => {
+	it("moves toward the chosen side in either reading direction", () => {
+		expect(tabStep(1, "left", false)).toBe(0);
+		expect(tabStep(1, "right", false)).toBe(2);
+		expect(tabStep(1, "left", true)).toBe(2);
+		expect(tabStep(1, "right", true)).toBe(0);
+	});
+
 	it("moves a tab to a place, kept within the row", () => {
 		expect(keys(moveTab(row(1, 2, 3, 4), 1, 2))).toEqual([2, 3, 1, 4]);
 		expect(keys(moveTab(row(1, 2, 3, 4), 4, 0))).toEqual([4, 1, 2, 3]);
@@ -24,6 +32,8 @@ describe("tabs put in another order", () => {
 		expect(dropIndex(mids, 0, 60, false)).toBe(0);
 		expect(dropIndex(mids, 0, 160, false)).toBe(1);
 		expect(dropIndex(mids, 0, 290, false)).toBe(2);
+		expect(dropIndex(mids, 0, 250, false)).toBe(2);
+		expect(dropIndex(mids, 2, 50, false)).toBe(0);
 		expect(dropIndex(mids, 2, 120, false)).toBe(1);
 		expect(dropIndex(mids, 2, 10, false)).toBe(0);
 	});
@@ -34,5 +44,7 @@ describe("tabs put in another order", () => {
 		expect(dropIndex(mids, 0, 240, true)).toBe(0);
 		expect(dropIndex(mids, 0, 140, true)).toBe(1);
 		expect(dropIndex(mids, 0, 10, true)).toBe(2);
+		expect(dropIndex(mids, 0, 50, true)).toBe(2);
+		expect(dropIndex(mids, 2, 250, true)).toBe(0);
 	});
 });

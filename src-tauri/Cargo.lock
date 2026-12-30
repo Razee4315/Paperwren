@@ -2650,6 +2650,7 @@ dependencies = [
 name = "paperwren"
 version = "1.14.0"
 dependencies = [
+ "same-file",
  "serde",
  "serde_json",
  "tauri",

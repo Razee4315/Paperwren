@@ -239,9 +239,9 @@ Both detectors now check the contrast along the proposed edges. The scanner adju
 ### Failed save or delete keeps the note (X-01, X-08; `4c82e18`, `576c781`)
 
 - **Before:** the autosave caught a write failure and resolved; Back then closed unconditionally and the draft was lost. Delete swallowed failure and closed the editor, and repeated confirmation clicks could issue overlapping deletes.
-- **Now:** the save chain returns success and updates the last-stored text only after success. Back closes only once the latest draft is stored; after a failed save the editor stays open with "Couldn't save this note" and Try again. A second Back leaves anyway, so a full or read-only disk cannot trap the reader. Close and delete share an in-flight guard; a failed delete keeps the editor and its dialog and says so; a successful delete suppresses the cleanup autosave.
+- Back closes once the latest draft is stored. A failed save keeps the editor open with "Couldn't save this note" and Try again. As of Batch 1, leaving without saving requires Discard. Close and delete share a guard. A failed delete keeps the editor and its dialog open. A successful delete stops the last autosave.
 - **Visible change:** yes.
-- **Confirm on:** Windows release, phone: fill the disk or revoke storage; a slow delete clicked twice. Global tab-close guards and the note store's own transactions are still deferred.
+- **Confirm on Windows and Android** by filling the disk or revoking storage. Try a slow delete twice. See PW-05 for the window-close checks.
 
 ### Add to Notes cannot make duplicates (X-05; `1d9da3a`)
 
@@ -755,7 +755,7 @@ Found in the December native audit. Branch `fix/desktop-native-batch`, on top of
 ### Install and restart asks first and writes what waits (desktop)
 
 - **Before:** "Install and restart" called the updater at once. On Windows the installer ends the app with `exit(0)`, so no leave guard asked about a form being filled or pages in a new order, and no `pagehide` ran: a reading position not yet in Recent files, a setting changed within its write delay, or a mark made in the last 250 ms was lost.
-- **Now:** the button goes through `askLeave(null, …)` like closing the window, and brings the document a question is about into view. Before the download starts, `installUpdate` waits for `flushAllStores()` (`src/lib/storedValue.ts`): every stored value writes what waits, Recent files puts in the reading positions held apart and waits for its write, and each open document's marks are written and waited for. A failed write has said so itself; the update goes on.
+- **Now:** the button goes through `askLeave(null, …)` like closing the window, and brings the document a question is about into view. Before the download starts, `installUpdate` waits for `flushAllStores()` (`src/lib/storedValue.ts`): every stored value writes what waits, Recent files puts in the reading positions held apart and waits for its write, and each open document's marks are written and waited for. A failed write stops the update. Retry checks again. If the installer already finished, retry only restarts the app.
 - **Visible change:** yes, with unsaved work: the "Leave without saving?" question shows first.
 - **Confirm on:** Windows release with a newer test release on the feed: scroll a PDF to page 30, press Install and restart within 5 s, and after the restart the PDF opens at page 30. With a half-filled form in Fill & sign, Install and restart asks first; Keep editing stays. macOS and Linux: the same, with the restart through `relaunch`.
 
@@ -881,7 +881,7 @@ Found in the December native audit. Checked in the Vite dev server only where an
 ### Locked notes open together and lock again (`#108`)
 
 - **Before:** no session.
-- **Now:** tapping a locked row (or locking a note when Notes is locked) asks for the password once; then every locked note shows its title and words in the list and search finds them, in memory only. Notes locks again when the reader leaves the Notes screen, when another screen covers it, when the app is hidden (`visibilitychange`), after 5 minutes without a touch or a key, or with the lock button in the bar. Then the key, the opened list rows and an open locked note (with its undo steps) are dropped. An open locked note is written down first with the key it was opened with. If that last write fails, "Couldn't save this note" is shown, and the edits since the last save can be lost: privacy wins over keeping the editor open.
+- One password opens the locked rows and makes their words searchable in memory. Notes locks again when the reader leaves, another screen covers it, the app is hidden, the reader locks it or five minutes pass without input. The fields disappear and Notes tries to save the last edit. See PW-05 below for recovery if that write fails.
 - **Visible change:** yes.
 - **Confirm on:** phone: open a locked note, press Home, come back: Notes must be locked and the note closed. Desktop: minimise the window and restore it; leave Notes idle for 5 minutes.
 
@@ -1067,7 +1067,7 @@ Found in the December state review. Both fixes were checked in the Vite dev serv
 ### Signing a copy with a .pfx or .p12 file
 
 - **Before:** Fill & sign put a picture of a signature on the page. Nothing in the app could add a digital signature, and nothing read a digital ID.
-- **Now:** Fill & sign has a Digital ID tool (in More on a phone). It checks the PDF first and refuses a locked, damaged, ambiguous ("shadow") or no-changes-certified one with a plain message. Then it opens the system picker for a `.pfx` or `.p12` file, asks for its password (an empty one is allowed), and shows whose ID it is, who issued it, its dates and any warning (expired, not yet valid, no integrity check, not meant for signing; a self-signed ID gets a note). The reader chooses a mark on the page (their signature picture with "Digitally signed by" and the time under it, or the form's own signature field) or no mark. Saving makes a new copy signed as PAdES B-B (`ETSI.CAdES.detached`, SHA-256, SHA-384 or SHA-512 to match the key). There is no timestamp and no revocation data; the dialogs say the time comes from the device's clock. A PDF that is already signed keeps every byte; the new signature is added after them, so the earlier one stays valid, and the other tools wait until only the digital signature is left. The ID file and its password live only in memory while the ID is read; the key is forgotten when the copy is saved, the ID is dropped, or Fill & sign closes. It is never in Recent files or the file store.
+- **Now:** Fill & sign has a Digital ID tool (in More on a phone). It checks the PDF first and refuses a locked, damaged, ambiguous ("shadow") or no-changes-certified one with a plain message. Then it opens the system picker for a `.pfx` or `.p12` file, asks for its password (an empty one is allowed), and shows whose ID it is, who issued it, its dates and any warning (expired, not yet valid, no integrity check, not meant for signing; a self-signed ID gets a note). The reader chooses a mark on the page (their signature picture with "Digitally signed by" and the time under it, or the form's own signature field) or no mark. Saving makes a new copy signed as PAdES B-B (`ETSI.CAdES.detached`, SHA-256, SHA-384 or SHA-512 to match the key). There is no timestamp and no revocation data; the dialogs say the time comes from the device's clock. An already signed PDF keeps its original bytes. Only the new signature is appended. Check earlier signatures separately. Appending does not establish their validity or trust. The ID file and its password live only in memory while the ID is read; the key is forgotten when the copy is saved, the ID is dropped, or Fill & sign closes. It is never in Recent files or the file store.
 - **Close paths:** a held ID now counts as unsaved work. Closing Fill & sign, Back, or closing the document asks "Leave without saving?" first. Before the merge with `work-1.12`, a held ID with no mark placed yet was dropped without asking.
 - **Double actions:** the picker, each password try and Save each run once; a second click or Enter while one runs does nothing. The password dialog's Continue and the Save button are disabled and `aria-busy` while they run.
 - **Password dialog:** it is the viewer's password dialog with another title and button word. It now stays open between tries (it clears the password it hands on); a new dialog for each try played its exit and entrance and briefly showed two copies of the "didn't work" message.
@@ -1481,3 +1481,157 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Visible change:** yes.
 - **Checked in the dev server** (headless Chrome with touch at 320, 375 and 812x375, and as a computer window). The saved copies were read back. Opening a saved copy was checked with a stand-in for the system's save window.
 - **Confirm on:** Windows and a phone: save a signed copy, see it open, go Back, and find it on Home.
+
+## Batch 1 · Notes, backups and PDF marks (PW-01 through PW-06)
+
+The [implementation checklist](docs/audit-follow-up.md) maps each finding through PW-87 to its remaining checks.
+
+### PW-01 · Editing one note in two windows
+
+- Each editor remembers the version it opened. If another window saves, deletes or locks that note, an older edit cannot replace it or remove its lock. This also applies when erasing the last word.
+- The editor offers Keep editing, Discard and Save a copy. A protected draft needs a locked copy. A failed save can be retried. Pressing Back again no longer discards the draft.
+- **Confirm on Windows** with two windows open on one note. Save, lock or delete in one. Edit and try Delete in the other. Keep a copy, reopen both notes and check which require a password. Repeat with a failed write and a second Back on Android.
+
+### PW-02 · Making and restoring a backup
+
+- A failed read of a listed note, its required lock or saved marks stops the backup. A failed repair hides the Notes list and offers Try again so old words cannot appear beside a locked note.
+- Restore accepts versions 1 through 3. It checks the affected notes and marks before writing, keeps newer local work and skips a plain copy of a locked note. An interrupted restore can leave some records saved. Notes remembers the affected IDs so it can rebuild the list. Retry the same file to finish.
+- **Confirm on Windows and Android** with old and current backups. Interrupt a restore between a note and its list, reopen Notes, then retry. Check for duplicate rows, exposed titles and missing marks. A failed read must never produce a success message.
+
+### PW-03 · Editing PDF marks while the store is unavailable
+
+- A missing record means a new document. A failed read blocks saving until a retry succeeds. The editor keeps pending ink, notes and scales and merges them with the marks it reads. When both copies of a note have changed, both texts are kept. When both windows change the same page scale, the local edit wins.
+- **Confirm on Windows and Android** by delaying or refusing a read. Draw, type in a highlight and in the document note, then retry. Undo the new stroke and reopen the PDF. The earlier marks and both notes should remain. Also try editing the PDF in a second window before the first has refreshed.
+
+### PW-04 · Checking a backup before saving it
+
+- **Back up notes and PDF marks** works even with no notes. Review the number of notes and PDFs with marks before choosing Save. The backup contains the marks, including document notes and scales. The PDF files stay where they are. Locked notes stay sealed.
+- Backup waits for pending PDF edits in this window. It checks the lists, each record and the lock information. Empty backups and failed or inconsistent reads stop before the file picker. Try again reads the records afresh. A first save records its ID so an interruption cannot silently hide the new file.
+- Desktop backups need a new filename. Selecting an existing file leaves it intact and offers another attempt. Android uses the system's create-document picker. A browser reports that the download started.
+- **Confirm on Windows and Android** by restoring marks alone and then a mix of plain notes, locked notes and marks on a fresh profile. Compare the counts and open the restored files. Refuse one read at a time, cancel the picker and retry. On desktop also choose a previous backup and check its bytes.
+
+### PW-05 · Recovering a note when saving fails
+
+- Keep editing cancels the pending exit. Try again saves the latest changes. Discard is explicit. Save a copy makes a one-note backup with a new ID so it can be restored beside the original. A locked copy needs the Notes password to open. The draft stays available after the file picker closes.
+- If Notes locks during a failed save, it hides the editor and seals the draft in memory. If sealing itself fails, the editor stays hidden in memory. Both paths require the password to resume. This temporary copy cannot survive an app restart. Save a recovery file before closing the app.
+- **Confirm on Windows** with a full disk. Try Back, Escape, Ctrl+W and closing the window twice. Edit between attempts, then retry or discard. **Confirm on Android** by opening and cancelling the picker, pressing Home and waiting for automatic locking. Check that the password is needed again and that the recovery file contains no readable locked text.
+
+### PW-06 · Clearing the last word or stroke
+
+- Only a never-saved blank draft is skipped. Clearing a saved note keeps its row, drawings and lock. An untitled blank row says Note. Delete still asks for confirmation.
+- **Confirm on Windows and Android** by clearing text, entering only spaces and erasing the last stroke. Wait for autosave, leave and reopen the app. Repeat with a locked note, then cancel and confirm Delete.
+
+These are checks for CI and devices. No builds or tests ran locally for this batch.
+
+## Audit follow-up · Restart, privacy and navigation
+
+### PW-07 to PW-11 · What stays on the device
+
+- A desktop update reserves one window. It waits for pending saves before downloading, installing and restarting. An unknown window count or failed write stops it. **Check on Windows, macOS and Linux** with two windows, a late New window request and a failed save during download. Retry after the data is safe.
+- Settings counts and clears PDF marks and recognized text separately. Undo affects only the chosen group. An interrupted clear leaves a list of IDs. A later read finishes the deletion if the original state could not be restored. A delayed save from before Clear cannot put the old content back. Backup and recovery can now find records left off an index.
+- Removing a saved signature or stamp deletes its stored picture. Undo holds it in memory. **Check on desktop and Android** by stopping the app during each deletion, then reopening the same file and its tools. Also clear from a second window while drawing or reading a scan.
+- The first Notes password must win a conditional write. If its saved identity changes, the old session closes. **Check in two desktop windows** by setting different passwords at once. Reopen each protected note with the winning password after a restart.
+- Save a copy protects source files even after their tab closes and while another window has them open. **Check on desktop and Android** with the original, a different name for the same file, a second window and a genuinely new destination.
+
+### PW-12 to PW-18 · Export contents
+
+- Page selection accepts spaces around a dash and localized digits. A dash alone is invalid. Check the count, endpoints and repeated pages in both PDF and ZIP exports. Page-only exports leave out whole-file attachments unless requested.
+- Flattening must finish before the app can offer a flattened file. Incomplete field discovery is visible. Clearing an optional choice is distinct from selecting an empty export value. Changes made while exporting stay in the editor.
+- Photo PDFs remove camera details while keeping orientation and color information. Office cleaning handles alternate XML encodings.
+- **Check on desktop and Android** with filled forms, attachments, reflected photos and Office files in different encodings. Open the output in another reader. Inspect its editable fields, attachments, metadata and page order. Delay an export and edit again before it finishes.
+
+### PW-19 to PW-26 · Work across windows and apps
+
+- Leaving or hiding Notes invalidates a password check in progress. **Check on Android and desktop** by opening a protected note, covering it during unlock and returning. No preview should appear without another unlock.
+- File identity includes how the file was opened and its full address. Unambiguous bookmarks migrate from older IDs. Undo can restore a displaced bookmark. At the limit, manage existing entries before adding more.
+- Recent-file removal waits for the stored list. When removal fails in the missing-file dialog, the dialog stays open. Try again repeats just the history change. Undo holds copies and access. Cleanup can wait until only one desktop window remains or the next start. It rechecks the current list and open documents.
+- Reopening the last document requires history and an idle first window. Choosing a different task cancels it.
+- A busy dialog keeps Back and Escape until it closes. Two Escape events before unmount cannot pop the underlying screen. A fresh press after dismissal can leave it. A covered editor does not handle the new document's Back. Incoming Android files wait for modal dialogs. The viewer arrow and system Back wait for saves before returning to the caller.
+- **Check on desktop** with the formerly colliding paths, 500 bookmarks, a full disk, a fresh second window and a failed permission release. **Check on Android** with cold and warm Open with, multiple shares, delayed writes, repeated Back, and a note or tool underneath. Verify the previous screen and the final reading position.
+
+## Audit follow-up · Documents and reading
+
+### PW-27 to PW-35 · Forms, photos, scans and signatures
+
+- Signing describes the appended signature without promising that prior signatures are valid. Check all signatures independently. Keeping a signature or stamp for later is opt-in.
+- A failed item in a multi-file operation requires retry or an explicit skip. Mark labels wrap and oversized text requires correction. Auto crop supersedes the applicable manual crop. Undo restores it. The selected OCR scope limits displayed, copied and exported text.
+- A second pointer cannot finish the first pen stroke. Transparent scans use white paper.
+- **Check on Android and desktop** with a delayed middle input, rotated forms, older signatures, a long multilingual label, mixed manual crops, alternating scan languages and a transparent PNG. Inspect the exported files and test touch with two fingers.
+
+### PW-36 to PW-46 · Sheets, slides, books and print
+
+- Sheets calculate from numeric values, limit large clipboard expansions and move past merged cells. Hidden slide content stays out of public output. Present starts on a visible slide. Legacy image references have separate regression cases. Word retains cached section page counts. Charts with more than one doughnut ring show a limitation until all rings can be drawn.
+- EPUB navigation stays in its own pane. Find excludes hidden style text and reports limited results. PDF printing distinguishes the original from marked or rotated output. Text and Word print paths account for long content and charts.
+- **Check in desktop split view and on Android** with formatted percentages, a sparse far corner, merged cells, hidden first slides and repeated images. Open two books with the same anchors. Compare exported and printed pages with a trusted reader. Include hidden marks and a failed page render.
+
+### PW-47 to PW-58 · Interrupted work and resources
+
+- A failed thumbnail stops retrying until re-entry. Stopped speech cannot start from a late callback. Provider reads are bounded. Interrupted pickers, saves and camera work have recovery or interruption states.
+- Removing the only unsaved camera page asks for confirmation. An interrupted camera capture can be recovered for up to one hour. Process recovery does not restore the entire unsaved scan session. Inaccessible folders, crash-detail sharing, volume controls and delayed crop previews have distinct handling.
+- Note PDF export encodes and releases pages in sequence. Cancel stops at a processing boundary. Reader warmup and alias comparisons stop scheduling when hidden. Leaving captures the latest position before storage flushes.
+- **Check on a low-memory Android device** with a slow provider, rotation, activity recreation, a revoked folder, stopped speech, an interrupted scan and a long handwritten note. Verify both volume buttons. Inspect the clipboard after cancelling crash sharing. **On desktop** check rapid tab changes, hidden windows and page positions after reopening.
+
+### PW-59 to PW-69 · Accessible controls and language
+
+- Keyboard focus reveals fullscreen controls. Reading controls show the selected state. Code colors and print colors have separate contrast checks. Photo trim and tab movement have button alternatives. A cancelled sheet drag returns to rest.
+- Shortcut resets avoid duplicate assignments. Search filters clear with their controls. Localized examples, plural forms, units and Yesterday follow the active language and calendar. Picture navigation keeps nested folder context.
+- **Check on desktop and Android** with keyboard only, touch, large text, forced colors, a dark theme and right-to-left text. Test a sheet drag interrupted by the system, then Close and Back. Verify folder navigation after picking the same picture by a different route.
+
+## Audit follow-up · Release and public information
+
+### PW-70 to PW-78 · Release and verification
+
+- Publishing uses staged artifacts, signature checks and a resumable draft. Public Android builds require a matching `ANDROID_SIGNER_SHA256` certificate fingerprint in the `release` environment. Google Play promotion is a separate operation. See [development](docs/development.md#builds-and-releases) for prerequisites.
+- **Check in an authorized CI run** by interrupting one platform job, retrying the same release and withholding the expected signer fingerprint. Confirm the public listing stays unchanged until complete. Inspect emulator Back evidence, screenshot inputs, fixture regeneration and browser timing reports. Do not publish a test build.
+- **Check desktop tabs** by dragging a middle tab to either end. Repeat with the tab menu and Ctrl+Shift+Page Up or Page Down. The selected file stays selected. Drop several files at once and check every result. Compare the picture areas in signed copies with an independent renderer.
+
+### PW-79 to PW-87 · Site, maintenance and sharing
+
+- Public guidance explains what uninstall can leave behind. Check platform and download information against the actual release assets. The skip link moves focus. The mobile navigation, small labels and compact pull interactions have updated behavior.
+- Page selectors share a parser. Android requests and caller exits have explicit completion paths. Export summaries show the relevant choices before a file is shared.
+- **Check the website** at 320, 375, 599 and 600 CSS pixels with keyboard and touch. **Check the app** with the same range in each tool, cancelled Android requests and a file containing attachments. Compare what the summary promises with the actual export.
+- For PW-85 compare [route, signing and print captures](docs/development.md#before-removing-styles-components-or-fonts) before keeping the source cleanup. For PW-87 use the [export worksheet](docs/export-review.md) to evaluate the prototype.
+
+These are expected behaviors and verification steps. Builds, tests, device checks, release rehearsals and performance measurements remain outstanding.
+
+## Second review of PW-01 through PW-87
+
+The [checklist](docs/audit-follow-up.md) covers all 87 findings. These checks target failures found when following one action across screens and windows.
+
+### Keeping work after an interruption
+
+- **Windows, two windows** — Edit a note just before the other window locks it. The first window hides its text. Unlock to recover the draft or save a protected copy. A second password cannot take over a sealed collection. Interrupt an edit and a deletion separately. Reopen Notes and check the body and the list. Edit and removal records contain note IDs.
+- **Windows and Android** — Fail Clear, then immediately save a different setting. Restart and check that the failed change stayed out of storage. Clear marks or recognized text in one window. Make new marks or run OCR in the other before Undo. The later work must survive, even with a clock change.
+- **Desktop** — Start an update with another window opening. A failed reservation stops installation. Fail the restart after installation. Try again should restart without downloading or installing twice. Hide the window before the startup check and open a dialog on return. The check waits for both to clear.
+- **Desktop** — Move a tab during another window launch, a failed position write and a file rename. A failed move keeps the tab. During a successful move, try saving over the original and a hard link from another window. Neither file should change.
+- **Android** — Remove a recent file, interrupt deletion, then reopen. Check access after Undo, a failed list write and a retry. Reduce the history limit while a large copy is open. Cleanup waits for the copy and pending Undo. When an older copy loses its grant, the copy and its thumbnail stay available.
+- **Browser preview** — Pick two different files with the same name, size and modification time. Both should remain readable. A fresh picker selection can create another entry because the browser hides the path. Opening the same folder item or Recent again reuses the entry.
+
+### Navigation, saving and reading
+
+- **Android** — Send two files while a sheet is open. Close it and press Back through both documents. Repeat with a pending Discard question. For a warm handoff, delay the last save and press the viewer arrow twice. One successful save returns to the caller. A failed save leaves the document available to retry.
+- **Desktop and Android** — Let the lower of two dialogs close first. Tab and Escape should stay with the remaining dialog. Cover a note or a tool with a file and return. Only the visible control should take Back. Cancel a pen, trim or tab drag with a second pointer present. No other pointer can finish it.
+- **PDF tools** — Switch inputs while the signature check is pending. Wait for the warning before saving. Reopen cleared choices and duplicate radio labels. Inspect rotated text, file pins on excluded pages and attachments in every ZIP member. Cancel flattening or change the OCR range before retrying. Check the file against the export summary.
+- **Desktop readers** — Cancel PDF printing during page loading. Close a deck just after advancing a slide. Check sparse charts and renamed Office metadata parts in a second reader. Inspect cleaned photos for repeated metadata and check mirrored orientation. Try fullscreen with touch, then keyboard.
+- **Android** — Interrupt a provider read, a camera capture and a save in separate runs. Recovery should leave the next picker usable. A partial folder listing must say so. Stop speech during startup and while losing focus. Confirm that a volume key released after a screen change does not advance another page. Check the crash preview for private paths and personal text.
+
+### Language, site and releases
+
+- **Desktop and Android** — Search Home, open a saved folder and return. Each view has its own query. Try an unsupported language with a similar prefix to a supported one. Compare the Spanish and French watermark examples with the displayed stamp. **On macOS**, record a shortcut and check Find Next, fullscreen and menu commands again after closing the editor.
+- **Website** — Try reduced motion, forced colors, large text and slow images. Change themes and cancel the compact preview gesture. Compare the release tag, version and filenames. A missing or mismatched download must stay unavailable.
+- **Authorized release runners** — Resume a complete private draft with its original artifacts. The desktop retention window is 30 days. If an artifact is missing or changed, publication must stop. Check the signing certificate, architectures, version and emulator foreground app. Review first-attempt timing and retry counts separately.
+
+## Follow-up for PW-78, PW-85 and PW-87
+
+- **PW-78, Chromium CI** — Check the saved reading position after close, zoom and spread changes, a saved highlight, presenter idle controls and file changes. Compare four complete shards on the same runner settings. Separate cold and warm Chromium downloads. A failed first attempt that passes on retry still counts as a retry. Partial reruns and mixed cache states must stay out of the history. Compare case lists and skips as well as the slowest shard.
+- **PW-85, website** — Inspect `website-browser-report` on a site pull request. Check generated pages, the 404 page and the separate verification file. Compare font loading, icons, focus, scrolling and print. The Windows preview should scale up on desktop and stay full size with reduced motion.
+- **PW-85, desktop and phone** — Review `signing-coverage` from a manual Test builds run. Check all three pen widths, their accessible group name, placement and the save review in each language. Compare both printed pages of the saved form, including the rotated page. Confirm native print preview and Android inset handling separately.
+- **PW-87, desktop and Android** — In Extract, repeat a page and toggle attachments. Check the page order, ZIP members and attachments in each copy. In Merge, keep a password warning visible with Details closed. In Fill & sign, compare a flattened form with an editable copy. Check local notes and highlights are identified as excluded. Check Mark up distinguishes editable marks. Check Crop and searchable PDF warnings show the correct output page count. Ordinary saves still take one action. Try keyboard and screen reader navigation, including cancel and retry.
+- **CI and packaging** — Open the generated spreadsheet fixture. Confirm the release job refuses an incomplete or changed upload on retry. Check Android folder reads when a provider supplies no cursor, bridge annotations, SDK declarations and page alignment of packaged native libraries.
+- **Viewer and navigation** — Open a multi-page document on desktop and Android. With volume keys enabled on Android, confirm they turn pages only while the viewer owns input. Open search and a drawing tool separately to check both release the keys. On startup, open Settings and return Home immediately. A pending reopen should stay cancelled.
+- **Desktop slides** — Open a three-slide deck. Right should move from slide 1 to 2. Page Down should reach 3 and Left should go back to 2. Bookmark this slide. With reading positions enabled, close immediately after a turn and confirm the same slide opens again.
+- **Desktop page numbers** — Press G and immediately type a page number. The first digit should replace the current number. Try a two-digit page and press Enter. The whole number should apply and focus should leave the field. Check that a first click also selects the current number.
+- **EPUB on Android** — In continuous mode the volume buttons should adjust sound while side taps scroll. Switch to sideways pages. Each volume press should turn one page. Back should return the buttons to sound control.
+- **EPUB on desktop** — Open the same book in two panes and follow a distant footnote in the right pane. Its text should be visible after the chapter loads. The left pane should stay in place.
+- **Android emulator CI** — API 30 should explain the unsupported WebView and collect only the app's logs even when the image lacks a user ID filter. API 31 and 34 must leave onboarding, show the exact text sent on each launch and return to the caller on Back. Start the warm case in a fresh process and check that it survives Back. On timeout, capture the app's screen only when the focused window and activity agree. A missing log or app crash still fails the job.
+- **Android 12 emulator** — Keep one UI Automator session across app launches. Check that a missing screen or an unacknowledged request cannot reuse the previous screen. On Android 14, confirm the emulator uses ANGLE and cold Back leaves no crash report.

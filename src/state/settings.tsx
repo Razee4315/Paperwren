@@ -32,6 +32,7 @@ import {
 import { type Store, createStore, usePick, useSelect } from "./store";
 
 interface SettingsApi {
+	setHistory: (enabled: boolean) => Promise<void>;
 	settings: Settings;
 	ready: boolean;
 	update: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
@@ -103,6 +104,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 				// settings as they are there, and one another window made shows
 				// here too (storeSync).
 				shared: storeIsShared,
+				checked: true,
 			});
 			const values = saved.value;
 			// The keys every handler checks: set as the settings are read, so
@@ -197,9 +199,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 		[stores],
 	);
 
+	const setHistory = useCallback(
+		(enabled: boolean) =>
+			stores.saved.commit((value) => ({
+				...value,
+				keepRecents: enabled,
+			})),
+		[stores],
+	);
 	const api = useMemo(
-		() => ({ settings, ready, update, theme }),
-		[settings, ready, update, theme],
+		() => ({ settings, ready, update, theme, setHistory }),
+		[settings, ready, update, theme, setHistory],
 	);
 	const fixed = useMemo(() => ({ ...stores, update }), [stores, update]);
 	return (

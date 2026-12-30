@@ -2,9 +2,12 @@
 //! the app owns. Keys are validated, never sanitized: silently
 //! stripping characters would let two different keys share a file.
 
+use std::collections::hash_map::DefaultHasher;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use serde_json::Value;
 
@@ -23,6 +26,24 @@ const MAX_VALUE_BYTES: u64 = 16 * 1024 * 1024;
 /// lose the newest, which then read as corrupt or missing and are drawn
 /// again.
 const CACHE_PREFIX: &str = "thumb_";
+
+/// An omitted condition allows a write. A condition with a null value
+/// means the key must still be absent.
+#[derive(serde::Deserialize)]
+pub struct Expected {
+    value: Value,
+}
+
+/// Windows share a process. Give each key a stable lock without keeping a
+/// growing list of keys or making every write wait for an unrelated fsync.
+/// Case variants need the same lock on case-insensitive file systems.
+fn writer(key: &str) -> &'static Mutex<()> {
+    static WRITERS: OnceLock<[Mutex<()>; 64]> = OnceLock::new();
+    let locks = WRITERS.get_or_init(|| std::array::from_fn(|_| Mutex::new(())));
+    let mut hash = DefaultHasher::new();
+    key.to_ascii_lowercase().hash(&mut hash);
+    &locks[hash.finish() as usize % locks.len()]
+}
 
 pub fn validate_key(key: &str) -> AppResult<()> {
     let ok = !key.is_empty()
@@ -45,9 +66,50 @@ fn path_for(dir: &Path, key: &str) -> AppResult<PathBuf> {
     Ok(dir.join(format!("{key}.json")))
 }
 
+/// Only document record names are visible. Never return paths, temporary
+/// files, preferences or the contents of the records.
+pub fn document_keys(dir: &Path, prefix: &str) -> AppResult<Value> {
+    if !matches!(prefix, "marks_" | "read_" | "note_" | "sig_" | "stamp_") {
+        return Err(AppError::new(ErrorKind::InvalidKey, "invalid record group"));
+    }
+    let mut keys = Vec::new();
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Value::Array(keys)),
+        Err(err) => return Err(err.into()),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(id) = name
+            .to_str()
+            .and_then(|s| s.strip_prefix(prefix))
+            .and_then(|s| s.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        let valid = if matches!(prefix, "sig_" | "stamp_") {
+            (1..=40).contains(&id.len()) && validate_key(id).is_ok()
+        } else if prefix == "note_" {
+            (1..=40).contains(&id.len())
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        } else {
+            id.len() == 32
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        };
+        if valid && entry.file_type()?.is_file() {
+            keys.push(Value::String(id.to_owned()));
+        }
+    }
+    Ok(Value::Array(keys))
+}
+
 /// Missing keys read as `null`. A file that exists but is not valid
-/// JSON is reported as `Corrupt` rather than hidden: the frontend
-/// falls back to defaults and the next write repairs it.
+/// JSON is reported as `Corrupt`, including when checking a write.
 pub fn get(dir: &Path, key: &str) -> AppResult<Value> {
     let path = path_for(dir, key)?;
     let file = match fs::File::open(&path) {
@@ -69,6 +131,52 @@ pub fn get(dir: &Path, key: &str) -> AppResult<Value> {
     Ok(serde_json::from_slice(&raw)?)
 }
 
+/// JavaScript sends 1.0 back as 1. Compare JSON by value, allowing that
+/// change only for integers JavaScript can represent safely.
+fn same_value(stored: &Value, expected: &Value) -> bool {
+    match (stored, expected) {
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .all(|(k, v)| b.get(k).is_some_and(|other| same_value(v, other)))
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_value(x, y))
+        }
+        (Value::Number(a), Value::Number(b)) if a.is_f64() != b.is_f64() => {
+            let (integer, float) = if a.is_f64() { (b, a) } else { (a, b) };
+            integer.as_i64().is_some_and(|n| {
+                n.unsigned_abs() <= 9_007_199_254_740_991 && float.as_f64() == Some(n as f64)
+            })
+        }
+        _ => stored == expected,
+    }
+}
+
+/// Every writer, including an unconditional write or deletion, holds the
+/// lock from the optional read through the replacement of the same key.
+pub fn set_if(
+    dir: &Path,
+    key: &str,
+    value: &Value,
+    expected: Option<&Expected>,
+) -> AppResult<bool> {
+    let path = path_for(dir, key)?;
+    let _guard = writer(key).lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(expected) = expected {
+        if !same_value(&get(dir, key)?, &expected.value) {
+            return Ok(false);
+        }
+    }
+    replace(dir, key, &path, value)?;
+    Ok(true)
+}
+
+#[cfg(test)]
+pub fn set(dir: &Path, key: &str, value: &Value) -> AppResult<()> {
+    set_if(dir, key, value, None).map(|_| ())
+}
+
 /// Atomic write: temp file in the same directory, fsync, rename.
 /// A crash mid-write leaves the previous value intact. A thumbnail is
 /// not flushed first (CACHE_PREFIX). A value larger than
@@ -77,10 +185,9 @@ pub fn get(dir: &Path, key: &str) -> AppResult<Value> {
 /// `null` removes the key's file instead: a missing key already reads
 /// as `null`, and a 4-byte `null` file per forgotten key (a thumbnail
 /// of every recent ever removed) would stay forever.
-pub fn set(dir: &Path, key: &str, value: &Value) -> AppResult<()> {
-    let path = path_for(dir, key)?;
+fn replace(dir: &Path, key: &str, path: &Path, value: &Value) -> AppResult<()> {
     if value.is_null() {
-        return match fs::remove_file(&path) {
+        return match fs::remove_file(path) {
             Ok(()) => Ok(()),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(err) => Err(err.into()),
@@ -104,7 +211,7 @@ pub fn set(dir: &Path, key: &str, value: &Value) -> AppResult<()> {
         let _ = fs::remove_file(&tmp.0);
         return Err(err.into());
     }
-    rename_replacing(&tmp.0, &path).map_err(|err| {
+    rename_replacing(&tmp.0, path).map_err(|err| {
         let _ = fs::remove_file(&tmp.0);
         AppError::from(err)
     })
@@ -138,8 +245,7 @@ fn rename_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
 
 #[cfg(any(windows, test))]
 fn is_transient_windows_lock(err: &std::io::Error) -> bool {
-    err.kind() == std::io::ErrorKind::PermissionDenied
-        || matches!(err.raw_os_error(), Some(5 | 32))
+    err.kind() == std::io::ErrorKind::PermissionDenied || matches!(err.raw_os_error(), Some(5 | 32))
 }
 
 /// A temp file whose name is unique per process, key and call.
@@ -171,6 +277,115 @@ mod tests {
     fn missing_key_reads_null() {
         let dir = scratch("missing");
         assert_eq!(get(&dir, "settings").unwrap(), Value::Null);
+    }
+
+    #[test]
+    fn only_document_ids_are_visible_during_recovery() {
+        let dir = scratch("recovery");
+        assert_eq!(document_keys(&dir, "note_").unwrap(), json!([]));
+        fs::create_dir_all(&dir).unwrap();
+        let id = "0123456789abcdef0123456789abcdef";
+        for name in [
+            "marks_v1.json",
+            "marks_short.json",
+            "note_abc123.json",
+            "note_abc123.json.tmp",
+            "notes_lock_v1.json",
+            "note_bad-key.json",
+            "sig_My-Signature.json",
+            "stamp_A_1.json",
+            "sig_invalid!.json",
+        ] {
+            fs::write(dir.join(name), b"unreadable").unwrap();
+        }
+        fs::write(dir.join(format!("marks_{id}.json")), b"{}").unwrap();
+        fs::create_dir(dir.join(format!("read_{id}.json"))).unwrap();
+        assert_eq!(document_keys(&dir, "marks_").unwrap(), json!([id]));
+        assert_eq!(document_keys(&dir, "read_").unwrap(), json!([]));
+        assert_eq!(document_keys(&dir, "note_").unwrap(), json!(["abc123"]));
+        assert_eq!(
+            document_keys(&dir, "sig_").unwrap(),
+            json!(["My-Signature"])
+        );
+        assert_eq!(document_keys(&dir, "stamp_").unwrap(), json!(["A_1"]));
+        assert!(document_keys(&dir, "").is_err());
+        assert!(document_keys(&dir, "notes_").is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn conditional_create_update_and_delete_preserve_newer_values() {
+        let dir = scratch("conditional");
+        let absent: Expected = serde_json::from_value(json!({"value": null})).unwrap();
+        assert!(serde_json::from_value::<Expected>(json!({})).is_err());
+        let first = json!({"body": "first", "points": [[1.0, 0.5]]});
+        let next = json!({"body": "next", "points": [[1, 0.5]]});
+        assert!(set_if(&dir, "note", &first, Some(&absent)).unwrap());
+        assert!(!set_if(&dir, "note", &next, Some(&absent)).unwrap());
+        assert_eq!(get(&dir, "note").unwrap(), first);
+
+        // The page sent the object back with reordered keys and an integral coordinate.
+        let seen = Expected {
+            value: json!({"points": [[1, 0.5]], "body": "first"}),
+        };
+        assert!(set_if(&dir, "note", &next, Some(&seen)).unwrap());
+        assert!(!set_if(&dir, "note", &Value::Null, Some(&seen)).unwrap());
+        assert_eq!(get(&dir, "note").unwrap(), next);
+        let seen = Expected { value: next };
+        assert!(set_if(&dir, "note", &Value::Null, Some(&seen)).unwrap());
+        assert!(!dir.join("note.json").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn conditional_writes_do_not_repair_an_unreadable_key() {
+        let dir = scratch("unreadable");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("note.json");
+        let damaged = br#"{"body":"unfinished"#;
+        fs::write(&path, damaged).unwrap();
+        let absent = Expected { value: Value::Null };
+        let err = set_if(&dir, "note", &json!("replacement"), Some(&absent)).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Corrupt);
+        assert!(!err.message.contains("unfinished"));
+        assert_eq!(fs::read(&path).unwrap(), damaged);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn comparisons_preserve_array_order_types_and_large_integer_precision() {
+        assert!(!same_value(&json!([1, 2]), &json!([2, 1])));
+        assert!(!same_value(&json!({"a": null}), &json!({})));
+        assert!(!same_value(&json!(false), &json!(0)));
+        assert!(!same_value(
+            &json!(9_007_199_254_740_993_u64),
+            &json!(9_007_199_254_740_992.0)
+        ));
+    }
+
+    #[test]
+    fn only_one_window_can_create_a_missing_key() {
+        let dir = scratch("race");
+        let start = std::sync::Barrier::new(8);
+        let winner = std::thread::scope(|scope| {
+            let mut writers = Vec::new();
+            for id in 0..8 {
+                let dir = &dir;
+                let start = &start;
+                writers.push(scope.spawn(move || {
+                    let absent = Expected { value: Value::Null };
+                    start.wait();
+                    let written = set_if(dir, "lock", &json!(id), Some(&absent)).unwrap();
+                    written.then_some(id)
+                }));
+            }
+            let mut winners = writers.into_iter().filter_map(|w| w.join().unwrap());
+            let winner = winners.next().unwrap();
+            assert!(winners.next().is_none());
+            winner
+        });
+        assert_eq!(get(&dir, "lock").unwrap(), json!(winner));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -233,6 +448,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(get(&dir, "settings").unwrap_err().kind, ErrorKind::Corrupt);
+        let absent = Expected { value: Value::Null };
+        let err = set_if(&dir, "settings", &Value::Null, Some(&absent)).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Corrupt);
+        assert!(dir.join("settings.json").exists());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -250,8 +469,12 @@ mod tests {
             std::io::ErrorKind::PermissionDenied,
             "denied",
         )));
-        assert!(is_transient_windows_lock(&std::io::Error::from_raw_os_error(5)));
-        assert!(is_transient_windows_lock(&std::io::Error::from_raw_os_error(32)));
+        assert!(is_transient_windows_lock(
+            &std::io::Error::from_raw_os_error(5)
+        ));
+        assert!(is_transient_windows_lock(
+            &std::io::Error::from_raw_os_error(32)
+        ));
         assert!(!is_transient_windows_lock(&std::io::Error::new(
             std::io::ErrorKind::NotFound,
             "missing",

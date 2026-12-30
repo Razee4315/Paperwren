@@ -256,6 +256,21 @@ function isField(L: Lib, ctx: PDFContext, ref: PDFRef): boolean {
 	return !!d && (d.has(L.PDFName.of("T")) || d.has(L.PDFName.of("FT")));
 }
 
+/** AcroForm can be empty even when a damaged page still has a widget
+ * annotation. Check direct dictionaries as well as references. */
+export function hasWidgets(L: Lib, doc: PDFDocument): boolean {
+	const key = L.PDFName.of;
+	return doc.getPages().some((page) => {
+		const annots = arrayOf(L, doc.context, page.node.get(key("Annots")));
+		return !!annots
+			?.asArray()
+			.some(
+				(item) =>
+					dictOf(L, doc.context, item)?.get(key("Subtype")) === key("Widget"),
+			);
+	});
+}
+
 /**
  * Trim a field's tree to the widgets `keep` accepts. False when nothing
  * of the field is left. A field that never had a widget is kept.
@@ -586,6 +601,116 @@ export function dropUnreachable(L: Lib, doc: PDFDocument) {
 		if (!reached.has(ref)) ctx.delete(ref);
 }
 
+/** Count reachable file specifications once, including page annotations and
+ * associated files outside the name tree. On a new page-only copy detach
+ * the same references before dropUnreachable discards the payloads. Never
+ * read or decompress the attached files. */
+export function embeddedFiles(
+	L: Lib,
+	doc: PDFDocument,
+	omit = false,
+	files = new Map<PDFObject, PDFObject>(),
+): number {
+	const key = L.PDFName.of;
+	const ctx = doc.context;
+	const embeddedAction = (value: PDFObject | undefined) => {
+		const action = dictOf(L, ctx, value);
+		if (!action || action.get(key("S")) !== key("GoToE")) return false;
+		// A target inside this PDF goes away with the attachments.
+		// A reference into a separate, external PDF still works.
+		const target = action.get(key("F"));
+		const file = dictOf(L, ctx, target);
+		// A shared file spec may already have been stripped on another path.
+		return !target || !!(file && (file.has(key("EF")) || files.has(file)));
+	};
+	const seen = new Set<PDFObject>();
+	const stack: PDFObject[] = [doc.catalog];
+	while (stack.length) {
+		const raw = stack.pop();
+		const item = deref(L, ctx, raw);
+		if (!raw || !item || seen.has(item)) continue;
+		seen.add(item);
+		if (item instanceof L.PDFArray) {
+			for (let i = item.size() - 1; i >= 0; i--) {
+				const child = item.get(i);
+				if (omit) {
+					const annotation = dictOf(L, ctx, child);
+					const type = annotation?.get(key("Subtype"));
+					if (
+						type === key("FileAttachment") ||
+						(type === key("Link") &&
+							embeddedAction(annotation?.get(key("A")))) ||
+						embeddedAction(child)
+					) {
+						item.remove(i);
+						continue;
+					}
+				}
+				stack.push(child);
+			}
+			continue;
+		}
+		const dict = item instanceof L.PDFStream ? item.dict : item;
+		if (!(dict instanceof L.PDFDict)) continue;
+		// Resource dictionaries can use names like /EF for arbitrary
+		// resources. Only treat a file specification as an attachment.
+		const ef = dictOf(L, ctx, dict.get(key("EF")));
+		const isFile =
+			ef &&
+			(dict.get(key("Type")) === key("Filespec") ||
+				["F", "UF", "DOS", "Unix", "Mac"].some((name) => ef.has(key(name))));
+		if (isFile) files.set(dict, raw);
+		const tree = dictOf(L, ctx, dict.get(key("EmbeddedFiles")));
+		if (tree && !omit) {
+			for (const [, spec] of nameTree(L, ctx, dict.get(key("EmbeddedFiles")))) {
+				const file = deref(L, ctx, spec);
+				if (file) files.set(file, spec);
+			}
+		}
+		if (omit) {
+			for (const action of ["A", "Next"])
+				if (embeddedAction(dict.get(key(action)))) dict.delete(key(action));
+			if (isFile) {
+				dict.delete(key("EF"));
+				dict.delete(key("RF"));
+			}
+			if (tree && (tree.has(key("Names")) || tree.has(key("Kids"))))
+				dict.delete(key("EmbeddedFiles"));
+			if (arrayOf(L, ctx, dict.get(key("AF")))) dict.delete(key("AF"));
+			if (dict.get(key("Subtype")) === key("FileAttachment"))
+				dict.delete(key("FS"));
+		}
+		for (const [, child] of dict.entries()) stack.push(child);
+	}
+	if (omit && doc.catalog.get(key("PageMode")) === key("UseAttachments"))
+		doc.catalog.delete(key("PageMode"));
+	return files.size;
+}
+
+/** Include also applies to files whose only reference was a pin on an
+ * omitted page. Keep the original spec and streams and give those files
+ * a name in the copy. Compute this once for a whole ZIP. */
+export function extraAttachments(L: Lib, doc: PDFDocument) {
+	const files = new Map<PDFObject, PDFObject>();
+	embeddedFiles(L, doc, false, files);
+	const key = L.PDFName.of;
+	const ctx = doc.context;
+	const names = dictOf(L, ctx, doc.catalog.get(key("Names")));
+	for (const [, spec] of nameTree(L, ctx, names?.get(key("EmbeddedFiles")))) {
+		const file = deref(L, ctx, spec);
+		if (file) files.delete(file);
+	}
+	const extra: Array<[string, PDFObject]> = [];
+	for (const [file, spec] of files) {
+		if (!(file instanceof L.PDFDict)) continue;
+		const name =
+			textOf(L, deref(L, ctx, file.get(key("UF")))) ||
+			textOf(L, deref(L, ctx, file.get(key("F"))));
+		extra.push([name || `file-${extra.length + 1}`, spec]);
+	}
+	return extra;
+}
+
 // ---------- one file, changed in place ----------
 
 /**
@@ -752,6 +877,8 @@ export function assemble(
 	docs: PDFDocument[],
 	picks: Pick[],
 	out: PDFDocument,
+	includeAttachments = true,
+	extra: Array<[string, PDFObject]> = [],
 ) {
 	const ctx = out.context;
 	const sources = docs.map((doc) => ({
@@ -965,15 +1092,20 @@ export function assemble(
 	// Attached files, from every file, each name once.
 	const files: Array<[string, PDFObject, PDFObject]> = [];
 	const fileNames = new Set<string>();
+	const associated: PDFObject[] = [];
 	for (const [file, g] of mainGroup) {
+		if (!includeAttachments) break;
 		const { doc } = sources[file];
+		const copy = groups[g].copier.copy;
+		// A PDF/A invoice may only have an associated file in the catalog.
+		const af = arrayOf(L, doc.context, doc.catalog.get(L.PDFName.of("AF")));
+		if (af) for (const spec of af.asArray()) associated.push(copy(spec));
 		const names = dictOf(
 			L,
 			doc.context,
 			doc.catalog.get(L.PDFName.of("Names")),
 		);
 		if (!names) continue;
-		const copy = groups[g].copier.copy;
 		for (const [name, spec, raw] of nameTree(
 			L,
 			doc.context,
@@ -986,6 +1118,18 @@ export function assemble(
 			files.push([unique, copy(spec), key]);
 		}
 	}
+	// Only a single-source extraction can request additional file specs.
+	if (includeAttachments && sources.length === 1 && extra.length) {
+		const copy = groups[0].copier.copy;
+		for (const [name, spec] of extra) {
+			let unique = name;
+			for (let n = 2; fileNames.has(unique); n++) unique = `${name} (${n})`;
+			fileNames.add(unique);
+			files.push([unique, copy(spec), L.PDFHexString.fromText(unique)]);
+		}
+	}
+	if (associated.length)
+		out.catalog.set(L.PDFName.of("AF"), ctx.obj(associated));
 	if (files.length) {
 		files.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 		out.catalog.set(
@@ -1065,5 +1209,16 @@ export function assemble(
 		const v = leadDoc.catalog.get(L.PDFName.of(key));
 		if (v) out.catalog.set(L.PDFName.of(key), lead.copier.copy(v));
 	}
+	if (!includeAttachments) embeddedFiles(L, out, true);
 	dropUnreachable(L, out);
+	if (!includeAttachments) {
+		// An unconventional reference still reaches a file payload. Stop
+		// instead of labelling the copy attachment-free.
+		for (const [, o] of ctx.enumerateIndirectObjects())
+			if (
+				o instanceof L.PDFStream &&
+				o.dict.get(L.PDFName.of("Type")) === L.PDFName.of("EmbeddedFile")
+			)
+				throw new Error("Embedded file still referenced");
+	}
 }

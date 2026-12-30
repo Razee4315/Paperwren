@@ -22,6 +22,35 @@ function measure(): CanvasRenderingContext2D | null {
 	return measurer;
 }
 
+let segmenter: Intl.Segmenter | undefined;
+
+/** Keep combining marks, emoji modifiers and joined emoji together, even
+ * on older readers without Intl.Segmenter. */
+function* graphemes(word: string): Generator<string> {
+	if (typeof Intl.Segmenter === "function") {
+		segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+		for (const part of segmenter.segment(word)) yield part.segment;
+		return;
+	}
+	let cluster = "";
+	for (const char of word) {
+		if (
+			cluster &&
+			!/[\p{Mark}\p{Emoji_Modifier}\u200d]/u.test(char) &&
+			!cluster.endsWith("\u200d") &&
+			!(
+				/^\p{Regional_Indicator}$/u.test(cluster) &&
+				/\p{Regional_Indicator}/u.test(char)
+			)
+		) {
+			yield cluster;
+			cluster = "";
+		}
+		cluster += char;
+	}
+	if (cluster) yield cluster;
+}
+
 /** The lines `text` falls into at `size` points, `width` points wide. */
 export function layoutText(
 	text: string,
@@ -38,10 +67,22 @@ export function layoutText(
 		let line = "";
 		for (const word of paragraph.split(/\s+/).filter(Boolean)) {
 			const next = line ? `${line} ${word}` : word;
-			if (wide(next) <= width || !line) line = next;
-			else {
-				lines.push(line);
+			if (wide(next) <= width) {
+				line = next;
+				continue;
+			}
+			if (line) lines.push(line);
+			if (wide(word) <= width) {
 				line = word;
+				continue;
+			}
+			line = "";
+			for (const part of graphemes(word)) {
+				if (line && wide(line + part) > width) {
+					lines.push(line);
+					line = "";
+				}
+				line += part;
 			}
 		}
 		lines.push(line);
@@ -52,6 +93,23 @@ export function layoutText(
 /** How tall a text box is, in points. */
 export const textHeight = (lines: string[], size: number) =>
 	Math.max(1, lines.length) * size * LINE_HEIGHT;
+
+export class TextOverflow extends Error {}
+
+/** Old boxes may predate wrapping. Never export a clipped picture. */
+export function fitsText(mark: TextMark, pw: number, ph: number): boolean {
+	const width = mark.w * pw;
+	const lines = layoutText(mark.text, mark.size, width);
+	const ctx = measure();
+	return (
+		mark.x >= 0 &&
+		mark.y >= 0 &&
+		mark.x + mark.w <= 1.000001 &&
+		mark.y + mark.h <= 1.000001 &&
+		textHeight(lines, mark.size) <= mark.h * ph + 0.01 &&
+		lines.every((line) => (ctx?.measureText(line).width ?? 0) <= width + 0.01)
+	);
+}
 
 /** Write a text box's lines from the top left of (0, 0), `width` wide. */
 export function paintText(
@@ -79,13 +137,14 @@ export async function textPicture(
 	pw: number,
 	ph: number,
 ): Promise<TextPicture | undefined> {
+	if (!fitsText(mark, pw, ph)) throw new TextOverflow();
 	const width = mark.w * pw;
 	const height = mark.h * ph;
 	const canvas = document.createElement("canvas");
 	canvas.width = Math.max(1, Math.ceil(width * SHARPNESS));
 	canvas.height = Math.max(1, Math.ceil(height * SHARPNESS));
 	const ctx = canvas.getContext("2d");
-	if (!ctx) return undefined;
+	if (!ctx) throw new Error("text canvas");
 	ctx.scale(SHARPNESS, SHARPNESS);
 	paintText(
 		ctx,
@@ -97,5 +156,6 @@ export async function textPicture(
 	const blob = await new Promise<Blob | null>((done) =>
 		canvas.toBlob(done, "image/png"),
 	);
-	return blob ? { png: new Uint8Array(await blob.arrayBuffer()) } : undefined;
+	if (!blob) throw new Error("text picture");
+	return { png: new Uint8Array(await blob.arrayBuffer()) };
 }

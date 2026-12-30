@@ -585,7 +585,6 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 		}
 
 		const paras: Para[] = [];
-		let offset = 0; // character offset of the current paragraph
 		let paraRun = 0;
 		let paraLeft = paraRuns[0]?.count ?? Number.POSITIVE_INFINITY;
 		let charRun = 0;
@@ -629,7 +628,6 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 					charLeft = charRuns[charRun]?.count ?? Number.POSITIVE_INFINITY;
 				}
 			}
-			offset += length;
 			paraLeft -= length;
 			if (paraLeft <= 0) {
 				paraRun++;
@@ -663,7 +661,6 @@ export function parsePpt(stream: StreamLookup): RawDeck {
 				endSize: first,
 			});
 		}
-		void offset;
 
 		const anchor = props.values.get(0x0087);
 		const inset = (id: number, fallback: number) => {

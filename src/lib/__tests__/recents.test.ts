@@ -16,6 +16,7 @@ import {
 	idForReopen,
 	isTreeDocument,
 	lastingDocument,
+	legacyIdForReopen,
 	managedRelPath,
 	mergeDocumentAliases,
 	migrateLegacyRecents,
@@ -23,6 +24,7 @@ import {
 	normalizeRecents,
 	originsChanged,
 	recordOpen,
+	sameReopen,
 	sharedNames,
 	strayGrants,
 } from "../recents";
@@ -44,6 +46,26 @@ const entry = (n: number, extra: Partial<RecentEntry> = {}): RecentEntry => ({
 });
 
 describe("idForReopen", () => {
+	it("separates colliding legacy paths through open, pin and reload", () => {
+		const a = { kind: "path", path: "/reports/Ab.pdf" } as const;
+		const b = { kind: "path", path: "/reports/BA.pdf" } as const;
+		expect(legacyIdForReopen(a)).toBe(legacyIdForReopen(b));
+		expect(sameReopen(a, b)).toBe(false);
+		expect(idForReopen(a)).not.toBe(idForReopen(b));
+		expect(idForReopen(a)).not.toBe(
+			idForReopen({ kind: "managed", path: a.path }),
+		);
+		const first = entry(1, { reopen: a, id: idForReopen(a), pinned: true });
+		const second = { ...first, reopen: b };
+		const saved = recordOpen([first], second, 100, 20).list;
+		const loaded = normalizeRecents(saved);
+		expect(loaded.map((item) => item.id)).toEqual([
+			idForReopen(a),
+			idForReopen(b),
+		]);
+		expect(loaded[1].pinned).toBe(false);
+		expect(recordOpen(loaded, first, 200, 20).list).toHaveLength(2);
+	});
 	it("is stable and distinguishes sources", () => {
 		expect(idForReopen(uri(1))).toBe(idForReopen(uri(1)));
 		expect(idForReopen(uri(1))).not.toBe(idForReopen(uri(2)));
@@ -54,6 +76,26 @@ describe("idForReopen", () => {
 });
 
 describe("Android folder and picker aliases", () => {
+	it("avoids unrelated reads and stops matching on cover", async () => {
+		let active = true;
+		const compare = vi.fn((_a: string, _b: string, token: string) => {
+			active = false;
+			window.__paperwrenSameDocument?.(token, true);
+			return true;
+		});
+		vi.stubGlobal("__paperwrenAndroidExtras", { sameDocument: compare });
+		try {
+			const unique = Array.from({ length: 500 }, (_, i) => entry(i));
+			await documentAliases(unique);
+			expect(compare).not.toHaveBeenCalled();
+			const copies = unique.map((e) => ({ ...e, name: "same.pdf" }));
+			expect(await documentAliases(copies, () => active)).toEqual(new Map());
+			expect(compare).toHaveBeenCalledOnce();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	const picked = entry(1);
 	const folder = entry(2, {
 		name: picked.name,

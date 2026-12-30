@@ -54,6 +54,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.Locale
@@ -144,6 +145,107 @@ class MainActivity : TauriActivity() {
   private val ioExecutor = Executors.newFixedThreadPool(2)
   /** Set in onDestroy so async callbacks (TTS init, delayed posts) bail cleanly. */
   @Volatile private var destroyed = false
+  // Result launchers survive recreation but JavaScript promises do not.
+  // A new activity never delivers an old token to a new promise or
+  // automatically repeats a save. Only a camera original can be resumed.
+  private val pickerState by lazy { getSharedPreferences("pending-picker", MODE_PRIVATE) }
+  private val pickerOwner = java.util.UUID.randomUUID().toString()
+  @Volatile private var interrupted: String? = null
+  private var reconcilingPicker = false
+
+  private fun beginPicker(kind: String, token: String, file: File? = null): Boolean {
+    if (destroyed || token.length !in 1..64 || pickerState.contains("owner")) return false
+    return pickerState.edit()
+      .putString("owner", pickerOwner)
+      .putString("kind", kind)
+      .putString("token", token)
+      .putString("file", file?.name)
+      .putLong("time", System.currentTimeMillis())
+      .commit()
+  }
+
+  private fun clearPendingPicker() = pickerState.edit()
+    .remove("owner").remove("kind").remove("token").remove("file").remove("time")
+
+  private fun finishPicker(token: String) {
+    if (pickerState.getString("token", null) == token) clearPendingPicker().apply()
+    if (pickerState.getString("recovered-token", null) == token) {
+      pickerState.edit().remove("recovered-token").remove("recovered-file")
+        .remove("recovered-time").apply()
+    }
+  }
+
+  private fun restorePicker() {
+    val kind = pickerState.getString("kind", null)
+    val name = pickerState.getString("file", null)
+    if (kind == "save" && name != null && File(name).name == name &&
+      name.startsWith("copy") && name.endsWith(".bin")) {
+      File(File(cacheDir, "saving"), name).delete()
+    }
+    // Move an interrupted camera job into its own slot atomically. A
+    // recoverable photo must never block an unrelated Save or Open.
+    val edit = clearPendingPicker()
+    if (kind == "photo") {
+      edit.putString("recovered-token", pickerState.getString("token", null))
+        .putString("recovered-file", name)
+        .putLong("recovered-time", pickerState.getLong("time", 0L))
+    }
+    edit.apply()
+    val token = pickerState.getString("recovered-token", null)
+    interrupted = when (kind) {
+      "save" -> "save-interrupted"
+      "photo" -> "scan-interrupted"
+      null -> if (token != null) "scan-interrupted" else null
+      else -> "pick-interrupted"
+    }
+    if (token == null) return
+    val photo = pickerState.getString("recovered-file", null)
+    val age = System.currentTimeMillis() - pickerState.getLong("recovered-time", 0L)
+    val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES)
+    if (dir != null && photo != null && File(photo).name == photo &&
+      photo.startsWith("JPEG_") && photo.endsWith(".jpg") && age in 0L..3_600_000L) {
+      val file = File(dir, photo)
+      if (file.isFile) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        shot = Shot(token, file, uri, restored = true)
+        return
+      }
+    }
+    finishPicker(token)
+  }
+
+  /** Wait for the app's own translated notice handler on the new page. */
+  private fun reconcilePicker(attempt: Int = 0) {
+    val code = interrupted ?: return
+    if (destroyed || reconcilingPicker || !hasWindowFocus() || attempt > 100) return
+    val web = findWebView()
+    val retry = { reconcilePicker(attempt + 1) }
+    if (web == null || !isAppOrigin(recordWebUrl(web))) {
+      main.postDelayed({ retry() }, 200)
+      return
+    }
+    val current = shot?.takeIf { it.restored && code == "scan-interrupted" }
+    val ready = current != null && current.file.length() in 1L..(64L * 1024 * 1024)
+    val notice = if (ready) "scan-recovered" else code
+    reconcilingPicker = true
+    web.evaluateJavascript(
+      "!!(window.__paperwrenNativeError && window.__paperwrenNativeError(" +
+        JSONObject.quote(notice) + "))"
+    ) { accepted ->
+      reconcilingPicker = false
+      if (destroyed || interrupted == null) return@evaluateJavascript
+      if (accepted == "true") {
+        interrupted = if (code != "scan-interrupted" && shot?.restored == true)
+          "scan-interrupted" else null
+        if (current != null && !ready) {
+          current.file.delete()
+          shot = null
+          finishPicker(current.token)
+        }
+        if (interrupted != null) reconcilePicker()
+      } else main.postDelayed({ retry() }, 200)
+    }
+  }
   /** The web layer's token for the folder pick in flight, if any. */
   private var folderToken: String? = null
   /** Must be registered before the activity starts, hence a field. */
@@ -161,7 +263,7 @@ class MainActivity : TauriActivity() {
           val result = try {
             // Keep reading this folder after the app restarts, and
             // renaming a file in it when the reader asks.
-            if (!keepAccess(uri)) throw SecurityException("no persistable access")
+            // The page takes persistent access only after accepting the result.
             val root = DocumentsContract.buildDocumentUriUsingTree(
               uri, DocumentsContract.getTreeDocumentId(uri)
             )
@@ -189,7 +291,7 @@ class MainActivity : TauriActivity() {
   private var saveToken: String? = null
   private var saveFile: File? = null
   /** Open content:// URIs that savePicker must refuse to overwrite. */
-  private var saveOpenUris: Set<String> = emptySet()
+  private var saveOpenUris: Set<Uri> = emptySet()
   private val savePicker =
     registerForActivityResult(object : androidx.activity.result.contract.ActivityResultContract<Pair<String, String>, Uri?>() {
       override fun createIntent(context: Context, input: Pair<String, String>): Intent =
@@ -219,7 +321,7 @@ class MainActivity : TauriActivity() {
         callWeb("__paperwrenSaved", JSONObject.quote(token) + ",null")
         return@registerForActivityResult
       }
-      if (uri.toString() in openUris) {
+      if (uri in openUris) {
         file.delete()
         callWeb("__paperwrenSaved", JSONObject.quote(token) + ",\"is_open\"")
         return@registerForActivityResult
@@ -227,16 +329,20 @@ class MainActivity : TauriActivity() {
       try {
         ioExecutor.execute {
           val result = try {
-            contentResolver.openOutputStream(uri, "wt")?.use { out ->
-              file.inputStream().use { it.copyTo(out) }
-            } ?: throw IllegalStateException("no stream")
-            // Open the copy from the message, and from Recent files after
-            // the app restarts (and rename it, when the reader asks).
-            val persisted = keepAccess(uri)
+            // A tree and a standalone picker can name the same document
+            // differently. Compare identities before opening for truncation.
+            if (openUris.any { sameContentDocument(it, uri) }) {
+              callWeb("__paperwrenSaved", JSONObject.quote(token) + ",\"is_open\"")
+              return@execute
+            }
+            file.inputStream().use { source ->
+              contentResolver.openOutputStream(uri, "wt")?.use { out -> source.copyTo(out) }
+                ?: throw IllegalStateException("no stream")
+            }
             JSONObject()
               .put("name", queryDisplayName(uri))
               .put("uri", uri.toString())
-              .put("persisted", persisted)
+              .put("claimAccess", true)
               .toString()
           } catch (e: Exception) {
             "null"
@@ -294,10 +400,19 @@ class MainActivity : TauriActivity() {
       callWeb("__paperwrenPicked", JSONObject.quote(token) + "," + list.toString())
     }
 
-  private data class Shot(val token: String, val file: File, val uri: Uri)
-  private var shot: Shot? = null
+  private data class Shot(val token: String, val file: File, val uri: Uri, val restored: Boolean = false)
+  @Volatile private var shot: Shot? = null
   private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
     val current = shot ?: return@registerForActivityResult
+    if (current.restored) {
+      if (!saved) {
+        current.file.delete()
+        shot = null
+        if (interrupted == "scan-interrupted") interrupted = null
+        finishPicker(current.token)
+      }
+      return@registerForActivityResult
+    }
     val answer = when {
       !saved -> JSONObject.quote("")
       current.file.length() !in 1L..(64L * 1024 * 1024) -> "null"
@@ -344,17 +459,13 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     // First of all, so a crash anywhere after this is written down.
     noteUncaughtExceptions(filesDir)
-    // Restore pending picker tokens before super.onCreate so
-    // ActivityResultRegistry callbacks delivered on recreation still
-    // match. Full screen and the volume keys are not restored: a
-    // re-created activity loads the page afresh at Home, which never
-    // asked for them and would never turn them off again.
-    if (savedInstanceState != null) {
-      saveToken = savedInstanceState.getString(STATE_SAVE_TOKEN)
-      saveFile = savedInstanceState.getString(STATE_SAVE_FILE)?.let { File(it) }
-      saveOpenUris = savedInstanceState.getStringArrayList(STATE_SAVE_OPEN)?.toSet() ?: emptySet()
-      folderToken = savedInstanceState.getString(STATE_FOLDER_TOKEN)
-      pickToken = savedInstanceState.getString(STATE_PICK_TOKEN)
+    try {
+      restorePicker()
+    } catch (_: Exception) {
+      // Removable storage may be gone. The interrupted action must
+      // neither block startup nor claim the next picker's result.
+      shot = null
+      pickerState.edit().clear().apply()
     }
     // Before the page can load and ask for it.
     takeReopenSkip()
@@ -401,24 +512,21 @@ class MainActivity : TauriActivity() {
     showLastCrash()
   }
 
-  override fun onSaveInstanceState(outState: Bundle) {
-    super.onSaveInstanceState(outState)
-    saveToken?.let { outState.putString(STATE_SAVE_TOKEN, it) }
-    saveFile?.absolutePath?.let { outState.putString(STATE_SAVE_FILE, it) }
-    if (saveOpenUris.isNotEmpty()) {
-      outState.putStringArrayList(STATE_SAVE_OPEN, ArrayList(saveOpenUris))
-    }
-    folderToken?.let { outState.putString(STATE_FOLDER_TOKEN, it) }
-    pickToken?.let { outState.putString(STATE_PICK_TOKEN, it) }
-  }
-
   override fun onResume() {
     super.onResume()
+    resumedForSpeech = true
+    speechAllowed = hasWindowFocus()
     if (barsHidden) {
       applySystemBars()
       main.postDelayed(rehideAfterTransition, 300L)
     }
     findWebView()?.let { recordWebUrl(it) }
+  }
+
+  override fun onPause() {
+    resumedForSpeech = false
+    suspendSpeech()
+    super.onPause()
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
@@ -556,7 +664,8 @@ class MainActivity : TauriActivity() {
         val note = File(filesDir, CRASH_FILE)
         try {
           if (note.isFile) {
-            note.readText().take(MAX_CRASH_NOTE).trim().takeIf { it.isNotEmpty() }?.let { parts.add(it) }
+            val text = note.inputStream().use { String(readUpTo(it, MAX_CRASH_NOTE), Charsets.UTF_8) }
+            text.trim().takeIf { it.isNotEmpty() }?.let { parts.add(it) }
           }
         } catch (_: Exception) {
           // Unreadable: nothing to say about it.
@@ -571,7 +680,8 @@ class MainActivity : TauriActivity() {
           }
         }
         if (parts.isEmpty()) return@execute
-        val report = (deviceSummary() + "\n\n" + parts.joinToString("\n\n")).take(MAX_CRASH_REPORT)
+        val context = crashContext(parts.joinToString("\n"))
+        val report = (deviceSummary() + "\n\n" + context).take(MAX_CRASH_REPORT)
         main.post { if (!destroyed && !isFinishing) askToSendCrash(report) }
       }
     } catch (_: Exception) {
@@ -675,7 +785,7 @@ class MainActivity : TauriActivity() {
     val buffer = ByteArray(8192)
     while (out.size() < limit) {
       val read = input.read(buffer, 0, minOf(buffer.size, limit - out.size()))
-      if (read < 0) break
+      if (read <= 0) break
       out.write(buffer, 0, read)
     }
     return out.toByteArray()
@@ -712,48 +822,85 @@ class MainActivity : TauriActivity() {
       "Memory: $memory"
   }
 
+  /** Exception messages, thread names and raw traces may contain paths,
+   * document text or URIs. Keep only recognized diagnostic fields. */
+  private fun crashContext(raw: String): String {
+    val frame = Regex("""^at ((?:app\.paperwren\.|android\.|androidx\.|java\.|kotlin\.|org\.chromium\.)[A-Za-z0-9_$.]+)\(""")
+    val exception = Regex("""^(?:Caused by: )?((?:app\.paperwren\.|android\.|androidx\.|java\.|kotlin\.|org\.chromium\.)[A-Za-z0-9_$.]+(?:Error|Exception))(?::|$)""")
+    val lines = LinkedHashSet<String>()
+    for (line in raw.lineSequence()) {
+      val row = line.trim()
+      val method = frame.find(row)?.groupValues?.get(1)
+      val type = exception.find(row)?.groupValues?.get(1)
+      when {
+        method != null -> lines.add("at " + method.take(180))
+        type != null -> lines.add(type.take(120))
+        row.startsWith("The process ") -> lines.add("Process exit")
+        row.startsWith("Importance ") && row.matches(Regex("Importance [0-9]+, PSS [0-9]+ MB, RSS [0-9]+ MB")) -> lines.add(row)
+        row.contains("renderer", ignoreCase = true) -> lines.add("WebView renderer stopped")
+        row.contains("panic", ignoreCase = true) -> lines.add("Rust panic")
+        row.contains("SIGSEGV") -> lines.add("SIGSEGV")
+        row.contains("SIGABRT") -> lines.add("SIGABRT")
+      }
+      if (lines.size >= 40) break
+    }
+    return lines.joinToString("\n").ifEmpty { "Unexpected process exit" }
+  }
+
   /** Main thread. */
   private fun askToSendCrash(report: String) {
     try {
-      AlertDialog.Builder(this)
+      val preview = AlertDialog.Builder(this)
         .setTitle("Paperwren closed unexpectedly")
-        .setMessage(
-          "The last time it ran, Paperwren closed without warning. " +
-            "Sending the details to the developer helps fix it. " +
-            "They describe the error and this device. You can read them before you send them."
-        )
-        .setPositiveButton("Send details") { _, _ -> shareCrash(report) }
-        .setNeutralButton("Copy") { _, _ -> copyCrash(report) }
+        .setMessage(report)
+        .setPositiveButton("Share", null)
+        .setNeutralButton("Copy", null)
         .setNegativeButton("Not now", null)
         .show()
+      preview.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+        if (shareCrash(report)) preview.dismiss()
+      }
+      preview.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+        if (copyCrash(report)) preview.dismiss()
+      }
     } catch (_: Exception) {
       // No window to show it in: the details are lost, as before.
     }
   }
 
-  private fun shareCrash(report: String) {
-    try {
+  private fun shareCrash(report: String): Boolean {
+    return try {
       val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, "Paperwren crash report")
         putExtra(Intent.EXTRA_TEXT, report)
       }
       startActivity(Intent.createChooser(send, "Send details"))
+      true
     } catch (_: Exception) {
-      copyCrash(report)
+      Toast.makeText(this, "Could not share the report.", Toast.LENGTH_SHORT).show()
+      false
     }
   }
 
-  private fun copyCrash(report: String) {
-    try {
-      getSystemService(ClipboardManager::class.java)
-        ?.setPrimaryClip(ClipData.newPlainText("Paperwren crash report", report))
+  private fun copyCrash(report: String): Boolean {
+    return try {
+      val clip = ClipData.newPlainText("Paperwren crash report", report)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        clip.description.extras = android.os.PersistableBundle().apply {
+          putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+      }
+      val clipboard = getSystemService(ClipboardManager::class.java) ?: throw IllegalStateException()
+      clipboard.setPrimaryClip(clip)
       // Android 13 and later confirm a copy themselves.
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         Toast.makeText(this, "Details copied.", Toast.LENGTH_SHORT).show()
       }
+      true
     } catch (_: Exception) {
-      // Nothing more to try.
+      Toast.makeText(this, "Could not copy the report.", Toast.LENGTH_SHORT).show()
+      false
     }
   }
 
@@ -764,7 +911,7 @@ class MainActivity : TauriActivity() {
       try {
         val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES)
         dir?.listFiles()
-          ?.filter { it.isFile && it.lastModified() < started &&
+          ?.filter { it != shot?.file && it.isFile && it.lastModified() < started &&
             it.name.startsWith("JPEG_") && it.name.endsWith(".jpg") }
           ?.forEach { it.delete() }
       } catch (e: Exception) {
@@ -813,13 +960,14 @@ class MainActivity : TauriActivity() {
 
   override fun onDestroy() {
     destroyed = true
+    synchronized(reads) { reads.keys.toList() }.forEach { endReadJob(it) }
+    suspendSpeech()
     lastAppUrl = null
     main.removeCallbacksAndMessages(null)
     ingestExecutor.shutdown()
     scanExecutor.shutdown()
     ioExecutor.shutdown()
     speechReady = false
-    speechWaiting.clear()
     speech?.shutdown()
     speech = null
     synchronized(rangeLock) { closeRangeFile() }
@@ -830,17 +978,26 @@ class MainActivity : TauriActivity() {
 
   /** The reader asked for the volume keys to turn pages. */
   @Volatile private var volumeKeysTurn = false
+  private val turningKeys = HashMap<Int, Long>()
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     val code = event.keyCode
-    if (volumeKeysTurn &&
-      (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)
-    ) {
-      // Down turns forward, up back; held, it keeps turning.
-      if (event.action == KeyEvent.ACTION_DOWN) {
-        callWeb("__paperwrenVolumeKey", if (code == KeyEvent.KEYCODE_VOLUME_DOWN) "1" else "-1")
+    if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+      // Only the owner of the initial press handles repeats and release.
+      if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+        turningKeys.remove(code)
+        if (volumeKeysTurn && hasWindowFocus() && speechWaiting == null && activeSpeech == null &&
+          getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+            ?.isTouchExplorationEnabled != true
+        ) {
+          turningKeys[code] = event.downTime
+          callWeb("__paperwrenVolumeKey", if (code == KeyEvent.KEYCODE_VOLUME_DOWN) "1" else "-1")
+          return true
+        }
+      } else if (turningKeys[code] == event.downTime) {
+        if (event.action == KeyEvent.ACTION_UP) turningKeys.remove(code)
+        return true
       }
-      return true
     }
     return super.dispatchKeyEvent(event)
   }
@@ -851,19 +1008,55 @@ class MainActivity : TauriActivity() {
    * for; what is asked before it is ready waits for it. */
   private var speech: TextToSpeech? = null
   private var speechReady = false
-  private val speechWaiting = ArrayDeque<() -> Unit>()
+  // The bridge runs off the main thread. Invalidate pending callbacks
+  // before posting Stop so an earlier engine-ready post cannot speak.
+  private val speechRequest = AtomicInteger()
+  private var resumedForSpeech = false
+  @Volatile private var speechAllowed = false
+  private class PendingSpeech(val token: String, val speak: () -> Unit)
+  private var speechWaiting: PendingSpeech? = null
+  private var activeSpeech: String? = null
+
+  private fun suspendSpeech() {
+    speechAllowed = false
+    speechRequest.incrementAndGet()
+    silenceSpeech()
+  }
+
+  private fun silenceSpeech() {
+    val pending = speechWaiting
+    val playing = activeSpeech
+    speechWaiting = null
+    activeSpeech = null
+    if (!destroyed && pending != null) spoken(pending.token, "stopped")
+    // An engine need not report onStop when interrupted during startup.
+    if (!destroyed && playing != null) spoken(playing, "stopped")
+    if (speechReady) try { speech?.stop() } catch (_: Exception) {}
+  }
+
+  private fun speechFinished(token: String, outcome: String) {
+    main.post {
+      if (!destroyed && activeSpeech == token) {
+        activeSpeech = null
+        spoken(token, outcome)
+      }
+    }
+  }
+
+  private fun canSpeak(request: Int) =
+    !destroyed && speechAllowed && speechRequest.get() == request
 
   private fun spoken(token: String, outcome: String) =
     callWeb("__paperwrenSpoken", "${JSONObject.quote(token)}, ${JSONObject.quote(outcome)}")
 
   /** Main thread. */
-  private fun withSpeech(then: () -> Unit) {
+  private fun withSpeech(token: String, then: () -> Unit) {
     if (destroyed) return
     if (speechReady) {
       then()
       return
     }
-    speechWaiting.add(then)
+    speechWaiting = PendingSpeech(token, then)
     if (speech != null) return
     var created: TextToSpeech? = null
     created = TextToSpeech(applicationContext) { status ->
@@ -876,7 +1069,7 @@ class MainActivity : TauriActivity() {
           try { (created ?: speech)?.shutdown() } catch (_: Exception) {}
           speech = null
           speechReady = false
-          speechWaiting.clear()
+          speechWaiting = null
           return@post
         }
         val engine = speech
@@ -885,27 +1078,27 @@ class MainActivity : TauriActivity() {
           engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-              utteranceId?.let { spoken(it, "done") }
+              utteranceId?.let { speechFinished(it, "done") }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-              utteranceId?.let { spoken(it, "error") }
+              utteranceId?.let { speechFinished(it, "error") }
             }
             override fun onError(utteranceId: String?, errorCode: Int) {
-              utteranceId?.let { spoken(it, "error") }
+              utteranceId?.let { speechFinished(it, "error") }
             }
             override fun onStop(utteranceId: String?, interrupted: Boolean) {
-              utteranceId?.let { spoken(it, "stopped") }
+              utteranceId?.let { speechFinished(it, "stopped") }
             }
           })
         }
-        val waiting = speechWaiting.toList()
-        speechWaiting.clear()
+        val waiting = speechWaiting
+        speechWaiting = null
         if (!speechReady) {
           speech?.shutdown()
           speech = null
         }
-        waiting.forEach { it() }
+        waiting?.speak?.invoke()
       }
     }
     if (destroyed) {
@@ -917,38 +1110,59 @@ class MainActivity : TauriActivity() {
 
   /** The voice for a language that speaks on the phone itself: one that
    * needs the network would send the text away. */
-  private fun onDeviceVoice(engine: TextToSpeech, lang: String): Voice? {
+  private fun localVoice(voice: Voice) =
+    !voice.isNetworkConnectionRequired &&
+      voice.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) != true
+
+  private fun selectLocalVoice(engine: TextToSpeech, lang: String, request: Int): Boolean {
     val wanted = if (lang.isBlank()) Locale.getDefault() else Locale.forLanguageTag(lang)
     val voices = try {
       engine.voices.orEmpty()
     } catch (e: Exception) {
       emptySet()
-    }.filter { voice ->
-      !voice.isNetworkConnectionRequired &&
-        voice.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) != true
+    }.filter(::localVoice)
+    val device = Locale.getDefault().language
+    val candidates = voices.filter {
+      it.locale.language == wanted.language || it.locale.language == device
+    }.sortedWith(compareByDescending<Voice> { it.locale.language == wanted.language }
+      .thenByDescending { it.locale.country == wanted.country }
+      .thenByDescending { it.quality })
+    for (voice in candidates) {
+      if (!canSpeak(request)) return false
+      try {
+        if (engine.setVoice(voice) != TextToSpeech.SUCCESS) continue
+        val selected = engine.voice ?: continue
+        if (selected.name == voice.name && localVoice(selected)) return true
+      } catch (_: Exception) {
+        // Some engines advertise voices they cannot load. Try the next local one.
+      }
     }
-    val ofLanguage = voices.filter { it.locale.language == wanted.language }
-    return (ofLanguage.filter { it.locale.country == wanted.country }.ifEmpty { ofLanguage })
-      .maxByOrNull { it.quality }
+    return false
   }
 
   /** Main thread. */
-  private fun speakNow(text: String, lang: String, rate: Float, token: String) {
+  private fun speakNow(text: String, lang: String, rate: Float, token: String, request: Int) {
+    if (!canSpeak(request)) return
     val engine = speech
     if (!speechReady || engine == null) {
       spoken(token, "no-voice")
       return
     }
-    val voice = onDeviceVoice(engine, lang)
-      ?: onDeviceVoice(engine, Locale.getDefault().toLanguageTag())
-    if (voice == null) {
+    if (!selectLocalVoice(engine, lang, request)) {
+      if (!canSpeak(request)) return
       spoken(token, "no-voice")
       return
     }
-    engine.voice = voice
-    engine.setSpeechRate(rate)
-    val params = Bundle()
-    if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, token) != TextToSpeech.SUCCESS) {
+    try {
+      engine.setSpeechRate(rate)
+      if (!canSpeak(request)) return
+      activeSpeech = token
+      if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), token) != TextToSpeech.SUCCESS) {
+        activeSpeech = null
+        spoken(token, "error")
+      }
+    } catch (_: Exception) {
+      activeSpeech = null
       spoken(token, "error")
     }
   }
@@ -958,10 +1172,13 @@ class MainActivity : TauriActivity() {
    * back with it. */
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
+    if (hasFocus && interrupted != null) reconcilePicker()
     if (hasFocus) {
+      speechAllowed = resumedForSpeech && !destroyed
       findWebView()?.let { recordWebUrl(it) }
       if (barsHidden) applySystemBars()
     } else {
+      suspendSpeech()
       main.removeCallbacks(rehideBars)
       main.removeCallbacks(rehideAfterTransition)
     }
@@ -1213,11 +1430,12 @@ class MainActivity : TauriActivity() {
 
   // ---------- Folders (Storage Access Framework) ----------
 
-  /** Every document under a picked folder, a few levels deep, as a
-   * JSON array of {uri, name, size, modified, folder}. Bounded so a
-   * huge tree can never hang the scan or flood the web layer. */
-  private fun scanFolder(tree: Uri, extensions: Set<String>): JSONArray {
+  /** Documents under a picked folder and the status of the traversal.
+   * A provider failure must not be reported as an empty folder. */
+  private fun scanFolder(tree: Uri, extensions: Set<String>): JSONObject {
     val found = JSONArray()
+    var partial = false
+    fun result(status: String) = JSONObject().put("status", status).put("files", found)
     val columns = arrayOf(
       DocumentsContract.Document.COLUMN_DOCUMENT_ID,
       DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -1234,17 +1452,27 @@ class MainActivity : TauriActivity() {
       visited++
       val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
       try {
-        contentResolver.query(children, columns, null, null, null)?.use { c ->
+        val cursor = contentResolver.query(children, columns, null, null, null)
+          ?: throw java.io.IOException("folder unavailable")
+        cursor.use { c ->
+          if (c.extras.containsKey(DocumentsContract.EXTRA_ERROR)) {
+            if (depth == 0) return result("unavailable")
+            partial = true
+          }
+          if (c.extras.getBoolean(DocumentsContract.EXTRA_LOADING)) partial = true
           while (c.moveToNext() && found.length() < MAX_FOLDER_FILES) {
-            val id = c.getString(0) ?: continue
-            val name = c.getString(1) ?: continue
+            val id = c.getString(0)
+            val name = c.getString(1)
+            if (id.isNullOrEmpty() || name.isNullOrEmpty()) {
+              partial = true
+              continue
+            }
             val mime = c.getString(2)
             if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-              if (depth < MAX_FOLDER_DEPTH && !name.startsWith(".") &&
-                queue.size < MAX_FOLDERS - visited
-              ) {
+              if (name.startsWith(".")) continue
+              if (depth < MAX_FOLDER_DEPTH && queue.size < MAX_FOLDERS - visited) {
                 queue.addLast(Triple(id, if (label.isEmpty()) name else "$label/$name", depth + 1))
-              }
+              } else partial = true
               continue
             }
             val extension = name.substringAfterLast('.', "").lowercase()
@@ -1259,12 +1487,18 @@ class MainActivity : TauriActivity() {
                 .put("folder", label)
             )
           }
+          partial = partial || (found.length() >= MAX_FOLDER_FILES && !c.isAfterLast)
         }
       } catch (e: Exception) {
-        // A folder we may not read: skip it, keep the rest.
+        if (depth == 0) return result(if (e is SecurityException) "revoked" else "unavailable")
+        partial = true
       }
     }
-    return found
+    return result(when {
+      partial || queue.isNotEmpty() -> "partial"
+      found.length() == 0 -> "empty"
+      else -> "ready"
+    })
   }
 
   /** Call a web-layer callback, on the UI thread, if the app page is loaded. */
@@ -1411,6 +1645,34 @@ class MainActivity : TauriActivity() {
     val host = authority.substringAfterLast('@')
     val own = packageName.lowercase(Locale.ROOT)
     return host.isNotEmpty() && host != own && !host.startsWith("$own.")
+  }
+
+  private val localDocuments = setOf("com.android.externalstorage.documents",
+    "com.android.providers.media.documents", "com.android.providers.downloads.documents")
+
+  private fun sameContentDocument(a: Uri, b: Uri): Boolean {
+    if (a == b) return true
+    if (a.authority == b.authority) {
+      try {
+        val id = DocumentsContract.getDocumentId(a)
+        if (!id.isNullOrEmpty() && id == DocumentsContract.getDocumentId(b)) return true
+      } catch (_: IllegalArgumentException) {
+        // An ACTION_SEND URI need not be a DocumentsProvider URI.
+      }
+    }
+    if (a.authority !in localDocuments || b.authority !in localDocuments) return false
+    return try {
+      contentResolver.openFileDescriptor(a, "r")?.use { left ->
+        contentResolver.openFileDescriptor(b, "r")?.use { right ->
+          val x = Os.fstat(left.fileDescriptor)
+          val y = Os.fstat(right.fileDescriptor)
+          OsConstants.S_ISREG(x.st_mode) && OsConstants.S_ISREG(y.st_mode) &&
+            x.st_ino != 0L && x.st_dev == y.st_dev && x.st_ino == y.st_ino
+        }
+      } == true
+    } catch (_: Exception) {
+      false
+    }
   }
 
   private fun ingest(uri: Uri, mime: String?, caller: String?) {
@@ -1784,14 +2046,29 @@ class MainActivity : TauriActivity() {
           val file = File.createTempFile("JPEG_", ".jpg", dir)
           temp = file
           val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
+          if (!beginPicker("photo", token, file)) throw java.io.IOException()
           shot = Shot(token, file, uri)
           camera.launch(uri)
         } catch (_: Exception) {
           shot = null
           temp?.delete()
+          finishPicker(token)
           callWeb("__paperwrenPhoto", JSONObject.quote(token) + ",null")
         }
       }
+    }
+
+    @JavascriptInterface
+    fun recoveredPhoto(): String? {
+      if (!fromApp()) return null
+      val current = shot?.takeIf { it.restored } ?: return null
+      if (current.file.length() !in 1L..(64L * 1024 * 1024)) return null
+      return JSONObject().put("token", current.token).put("uri", current.uri.toString()).toString()
+    }
+
+    @JavascriptInterface
+    fun acceptPicker(token: String) {
+      if (fromApp() && pickerState.getString("owner", null) == pickerOwner) finishPicker(token)
     }
 
     @JavascriptInterface
@@ -1802,6 +2079,7 @@ class MainActivity : TauriActivity() {
         if (current.token != token) return@post
         shot = null
         current.file.delete()
+        finishPicker(token)
       }
     }
 
@@ -1852,15 +2130,30 @@ class MainActivity : TauriActivity() {
      * window.__paperwrenSpoken(token, "done" | "stopped" | "error" | "no-voice"). */
     @JavascriptInterface
     fun speak(text: String, lang: String, rate: Double, token: String): Boolean {
-      if (!fromApp()) return false
-      main.post { withSpeech { speakNow(text, lang, rate.toFloat(), token) } }
-      return true
+      if (!fromApp() || !speechAllowed || destroyed) return false
+      val request = speechRequest.incrementAndGet()
+      if (!speechAllowed || destroyed) return false
+      return main.post {
+        if (!canSpeak(request)) {
+          if (!destroyed) spoken(token, "stopped")
+          return@post
+        }
+        silenceSpeech()
+        try {
+          withSpeech(token) { speakNow(text, lang, rate.toFloat(), token, request) }
+        } catch (_: Exception) {
+          speechWaiting = null
+          silenceSpeech()
+          spoken(token, "no-voice")
+        }
+      }
     }
 
     @JavascriptInterface
     fun stopSpeaking() {
       if (!fromApp()) return
-      main.post { if (speechReady) speech?.stop() }
+      val request = speechRequest.incrementAndGet()
+      main.post { if (request == speechRequest.get()) silenceSpeech() }
     }
 
     /** Draw a picture the WebView cannot (HEIC) and hand it back as a
@@ -2079,31 +2372,29 @@ class MainActivity : TauriActivity() {
     /** Ask where the copy goes, offering `name`. Answers through
      * window.__paperwrenSaved(token, {name, uri, persisted} | "cancel" | "is_open" | null). */
     @JavascriptInterface
-    fun saveFinish(token: String, name: String, mime: String): Boolean =
-      saveFinish(token, name, mime, "")
-
-    @JavascriptInterface
     fun saveFinish(token: String, name: String, mime: String, openUris: String): Boolean {
       if (!fromApp()) return false
+      val openSet = try {
+        val list = JSONArray(openUris)
+        val sources = HashSet<Uri>()
+        for (i in 0 until list.length()) {
+          val uri = Uri.parse(list.get(i) as? String ?: return false)
+          if (!incomingAllowed(uri)) return false
+          sources.add(uri)
+        }
+        sources
+      } catch (_: Exception) {
+        return false
+      }
       val file = synchronized(saving) {
         savedBytes.remove(token)
         saving.remove(token)
       } ?: return false
-      val openSet = openUris.lineSequence()
-        .map { it.trim() }
-        .filter { it.startsWith("content://") }
-        .toSet()
       main.post {
-        val displaced = saveToken
-        val displacedFile = saveFile
-        if (displaced != null && displaced != token) {
-          saveToken = null
-          saveFile = null
-          saveOpenUris = emptySet()
-          displacedFile?.delete()
-          callWeb("__paperwrenSaved", JSONObject.quote(displaced) + ",\"cancel\"")
-        } else if (displacedFile != null && displacedFile != file) {
-          displacedFile.delete()
+        if (!beginPicker("save", token, file)) {
+          file.delete()
+          callWeb("__paperwrenSaved", JSONObject.quote(token) + ",null")
+          return@post
         }
         try {
           saveToken = token
@@ -2127,10 +2418,9 @@ class MainActivity : TauriActivity() {
     fun pickFolder(token: String): Boolean {
       if (!fromApp()) return false
       main.post {
-        val displaced = folderToken
-        if (displaced != null && displaced != token) {
-          folderToken = null
-          callWeb("__paperwrenFolder", JSONObject.quote(displaced) + ",null")
+        if (!beginPicker("folder", token)) {
+          callWeb("__paperwrenFolder", JSONObject.quote(token) + ",null")
+          return@post
         }
         try {
           folderToken = token
@@ -2144,7 +2434,7 @@ class MainActivity : TauriActivity() {
     }
 
     /** List a picked folder's documents. Answers through
-     * window.__paperwrenFolderList(token, [...] | null). */
+     * window.__paperwrenFolderList(token, {status, files} | null). */
     @JavascriptInterface
     fun listFolder(treeUri: String, extensions: String, token: String): Boolean {
       if (!fromApp() || !treeUri.startsWith("content://")) return false
@@ -2154,7 +2444,13 @@ class MainActivity : TauriActivity() {
       return try {
         scanExecutor.execute {
           val result = try {
-            scanFolder(parsed, wanted).toString()
+            // Some providers return an empty cursor or null instead of
+            // raising SecurityException after the grant has been revoked.
+            if (contentResolver.persistedUriPermissions.none {
+                it.uri == parsed && it.isReadPermission
+              }) {
+              JSONObject().put("status", "revoked").put("files", JSONArray()).toString()
+            } else scanFolder(parsed, wanted).toString()
           } catch (e: Exception) {
             "null"
           }
@@ -2168,17 +2464,22 @@ class MainActivity : TauriActivity() {
 
     /** Stop holding on to a folder the user removed from the app. */
     @JavascriptInterface
-    fun releaseFolder(treeUri: String) {
-      if (!fromApp() || !treeUri.startsWith("content://")) return
+    fun releaseFolder(treeUri: String): Boolean {
+      if (!fromApp() || !treeUri.startsWith("content://")) return false
+      val parsed = Uri.parse(treeUri)
+      if (!incomingAllowed(parsed)) return false
       try {
-        val parsed = Uri.parse(treeUri)
-        if (!incomingAllowed(parsed)) return
         contentResolver.releasePersistableUriPermission(
           parsed,
           Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         )
       } catch (e: Exception) {
-        // Already released, or never held.
+        // Already released, or the provider refused. Check the actual grant.
+      }
+      return try {
+        contentResolver.persistedUriPermissions.none { it.uri == parsed }
+      } catch (_: Exception) {
+        false
       }
     }
 
@@ -2220,28 +2521,11 @@ class MainActivity : TauriActivity() {
       if (!fromApp() || destroyed) return false
       val a = Uri.parse(first)
       val b = Uri.parse(second)
-      val local = setOf("com.android.externalstorage.documents",
-        "com.android.providers.media.documents", "com.android.providers.downloads.documents")
       if (!incomingAllowed(a) || !incomingAllowed(b) ||
-        a.authority !in local || b.authority !in local) return false
+        a.authority !in localDocuments || b.authority !in localDocuments) return false
       return try {
         ioExecutor.execute {
-          val same = try {
-            // A folder grant may already have been released. Document IDs
-            // still identify the same document within the same provider.
-            val sameId = a.authority == b.authority &&
-              DocumentsContract.getDocumentId(a) == DocumentsContract.getDocumentId(b)
-            sameId || contentResolver.openFileDescriptor(a, "r")?.use { left ->
-              contentResolver.openFileDescriptor(b, "r")?.use { right ->
-                val x = Os.fstat(left.fileDescriptor)
-                val y = Os.fstat(right.fileDescriptor)
-                OsConstants.S_ISREG(x.st_mode) && OsConstants.S_ISREG(y.st_mode) &&
-                  x.st_ino != 0L && x.st_dev == y.st_dev && x.st_ino == y.st_ino
-              }
-            } == true
-          } catch (_: Exception) {
-            false
-          }
+          val same = sameContentDocument(a, b)
           callWeb("__paperwrenSameDocument", JSONObject.quote(token) + "," + same)
         }
         true
@@ -2257,10 +2541,9 @@ class MainActivity : TauriActivity() {
     fun pickDocuments(token: String, pictures: Boolean, multiple: Boolean): Boolean {
       if (!fromApp()) return false
       main.post {
-        val displaced = pickToken
-        if (displaced != null && displaced != token) {
-          pickToken = null
-          callWeb("__paperwrenPicked", JSONObject.quote(displaced) + ",[]")
+        if (!beginPicker("pick", token)) {
+          callWeb("__paperwrenPicked", JSONObject.quote(token) + ",null")
+          return@post
         }
         try {
           pickToken = token
@@ -2299,6 +2582,71 @@ class MainActivity : TauriActivity() {
       } catch (e: Exception) {
         false
       }
+    }
+
+    /** Read a provider sequentially, even if its reported size is wrong.
+     * The page gets the exact byte count before allocating a buffer. */
+    @JavascriptInterface
+    fun beginRead(target: String, token: String, digitalId: Boolean): Boolean {
+      if (destroyed || !fromApp() || token.isEmpty() || token.length > 64) return false
+      val uri = Uri.parse(target)
+      // The only app-owned URI ever read here is the current capture.
+      val photo = shot?.takeIf { !digitalId && it.uri == uri }?.file
+      val managed = !digitalId && File(target).isAbsolute
+      if (photo == null && !managed && !incomingAllowed(uri)) return false
+      val job = ReadJob()
+      synchronized(reads) {
+        if (reads.size >= 4 || reads.containsKey(token)) return false
+        reads[token] = job
+      }
+      return try {
+        ioExecutor.execute {
+          val answer = try {
+            when {
+              photo != null -> openLocalRead(photo, job, 64L * 1024 * 1024)
+              managed -> {
+                val copy = managedCopy(target) ?: throw java.io.FileNotFoundException()
+                openLocalRead(copy, job, MAX_INGEST_BYTES)
+              }
+              else -> readBounded(uri, job, digitalId)
+            }.toString()
+          } catch (_: SecurityException) {
+            "\"permission\""
+          } catch (_: java.io.FileNotFoundException) {
+            "\"not_found\""
+          } catch (_: TooLarge) {
+            "\"too_large\""
+          } catch (_: Exception) {
+            "null"
+          }
+          if (!destroyed && synchronized(reads) { reads[token] === job }) {
+            callWeb("__paperwrenRead", JSONObject.quote(token) + "," + answer)
+          }
+        }
+        true
+      } catch (_: Exception) {
+        endReadJob(token)
+        false
+      }
+    }
+
+    @JavascriptInterface
+    fun readPart(token: String, offset: Int, length: Int): String? {
+      if (!fromApp() || offset < 0 || length !in 1..MAX_RANGE_BYTES) return null
+      val job = synchronized(reads) { reads[token] } ?: return null
+      if (offset > job.size - length) return null
+      return try {
+        job.identity?.let { return Base64.encodeToString(it, offset, length, Base64.NO_WRAP) }
+        val file = job.file ?: return null
+        Base64.encodeToString(readAt(file.fd, offset.toLong(), length), Base64.NO_WRAP)
+      } catch (_: Exception) {
+        null
+      }
+    }
+
+    @JavascriptInterface
+    fun endRead(token: String) {
+      if (fromApp()) endReadJob(token)
     }
 
     /** Up to `length` bytes of a document from `offset`, as base64 ("" past
@@ -2370,6 +2718,98 @@ class MainActivity : TauriActivity() {
 
   // ---------- Reading a piece of a document ----------
 
+  private class TooLarge : java.io.IOException()
+  private class ReadJob {
+    val cancellation = CancellationSignal()
+    @Volatile var input: InputStream? = null
+    @Volatile var file: RandomAccessFile? = null
+    @Volatile var identity: ByteArray? = null
+    @Volatile var size = 0
+    @Volatile var cancelled = false
+  }
+  private val reads = HashMap<String, ReadJob>()
+
+  private fun endReadJob(token: String) {
+    val job = synchronized(reads) { reads.remove(token) } ?: return
+    job.cancelled = true
+    runCatching { job.cancellation.cancel() }
+    runCatching { job.input?.close() }
+    runCatching { job.file?.close() }
+    job.identity?.fill(0)
+  }
+
+  private fun openLocalRead(source: File, job: ReadJob, limit: Long): Int {
+    if (job.cancelled) throw java.io.IOException()
+    val file = RandomAccessFile(source, "r")
+    job.file = file
+    try {
+      if (job.cancelled) throw java.io.IOException()
+      val size = file.length()
+      if (size > limit) throw TooLarge()
+      job.size = size.toInt()
+      return job.size
+    } catch (e: Exception) {
+      file.close()
+      throw e
+    }
+  }
+
+  /** Anonymous storage keeps a pipe seekable without a lingering file
+   * on exit or process death. Signing keys stay entirely in memory. */
+  private fun readBounded(uri: Uri, job: ReadJob, digitalId: Boolean): Int {
+    val limit = if (digitalId) 4 * 1024 * 1024 else MAX_INGEST_BYTES.toInt()
+    if (job.cancelled) throw java.io.IOException()
+    if (digitalId) {
+      job.identity = ByteArray(limit)
+    } else {
+      val temp = File.createTempFile("read-", ".tmp", cacheDir)
+      try {
+        job.file = RandomAccessFile(temp, "rw")
+      } finally {
+        if (!temp.delete()) {
+          job.file?.close()
+          throw java.io.IOException()
+        }
+      }
+    }
+    var count = 0
+    try {
+      if (job.cancelled) throw java.io.IOException()
+      // A provider can stall before it even returns an input stream.
+      val asset = contentResolver.openAssetFileDescriptor(uri, "r", job.cancellation)
+        ?: throw java.io.FileNotFoundException()
+      val stream = try {
+        asset.createInputStream()
+      } catch (e: Exception) {
+        asset.close()
+        throw e
+      }
+      job.input = stream
+      return stream.use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (!job.cancelled) {
+          val n = input.read(buffer, 0, minOf(buffer.size, limit - count + 1))
+          if (n < 0) {
+            job.size = count
+            return@use count
+          }
+          if (n == 0) throw java.io.IOException()
+          if (n > limit - count) throw TooLarge()
+          if (digitalId) buffer.copyInto(job.identity!!, count, 0, n)
+          else job.file!!.write(buffer, 0, n)
+          count += n
+        }
+        throw java.io.IOException()
+      }
+    } finally {
+      job.input = null
+      if (job.cancelled) {
+        job.file?.close()
+        job.identity?.fill(0)
+      }
+    }
+  }
+
   /** The document readRange read last, held open: pdf.js asks for many
    * pieces of one file, and opening it at each costs a call to its
    * provider. Only the JavaBridge thread uses it, under rangeLock. */
@@ -2403,8 +2843,11 @@ class MainActivity : TauriActivity() {
   /** One of the app's imported copies, or null for any other path. */
   private fun managedCopy(target: String): File? {
     val file = File(target).canonicalFile
-    val imports = File(filesDir, "imports").canonicalFile
-    return if (file.isFile && file.path.startsWith(imports.path + File.separator)) file else null
+    if (!file.isFile) return null
+    // Both layouts already supported by the mobile fs scope. Check the
+    // canonical file against the private directories before opening it.
+    val roots = listOf(File(filesDir, "imports"), File(applicationInfo.dataDir, "imports"))
+    return if (roots.any { file.path.startsWith(it.canonicalPath + File.separator) }) file else null
   }
 
   /** Bytes of a content:// document or an imported copy, read at `offset`
@@ -2592,12 +3035,15 @@ private fun noteUncaughtExceptions(dir: File) {
   val previous = Thread.getDefaultUncaughtExceptionHandler()
   Thread.setDefaultUncaughtExceptionHandler { thread, error ->
     try {
-      val trace = java.io.StringWriter()
-      error.printStackTrace(java.io.PrintWriter(trace))
-      writeCrashNote(
-        dir,
-        "Java exception on thread \"${thread.name}\" at ${stamp()}\n" + trace.toString().take(16_000)
-      )
+      // Omit exception messages, thread names and file paths even from
+      // the private note. The preview applies its own allowlist as well.
+      val trace = buildString {
+        appendLine(error.javaClass.name)
+        for (frame in error.stackTrace.take(40)) {
+          appendLine("at ${frame.className}.${frame.methodName}()")
+        }
+      }
+      writeCrashNote(dir, trace.take(16_000))
     } catch (_: Throwable) {
       // Never stand between the crash and the system.
     }
@@ -2631,13 +3077,6 @@ private const val MAX_DECODED_PIXELS = 12_000_000L
 
 /** Minimum interval between coalesced async refreshes of lastAppUrl. */
 private const val URL_REFRESH_MS = 500L
-
-/** Instance state keys for surviving Activity recreation while DocumentsUI is open. */
-private const val STATE_SAVE_TOKEN = "pw_save_token"
-private const val STATE_SAVE_FILE = "pw_save_file"
-private const val STATE_SAVE_OPEN = "pw_save_open"
-private const val STATE_FOLDER_TOKEN = "pw_folder_token"
-private const val STATE_PICK_TOKEN = "pw_pick_token"
 
 /** Desktop-parity filename validation sets for renameDocument. */
 private val FORBIDDEN_NAME_CHARS = setOf('<', '>', ':', '"', '/', '\\', '|', '?', '*')

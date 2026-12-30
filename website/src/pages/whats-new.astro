@@ -1,6 +1,7 @@
 ---
 // The app's own changelog, so this page is never behind it.
 import changes from "../../../CHANGELOG.md?raw";
+import { changelogEntries } from "../data/release";
 import { SITE } from "../data/site";
 import Doc from "../layouts/Doc.astro";
 
@@ -10,11 +11,7 @@ const line = (t: string) =>
 	escape(t)
 		.replace(/`([^`]+)`/g, "<code>$1</code>")
 		.replace(/#(\d+)/g, `<a class="link" href="${SITE.repo}/issues/$1" rel="noopener">#$1</a>`);
-const parts = changes.split(/^## /m).slice(1);
-// A version is written here before it is published: start at the published one.
-const published = Math.max(0, parts.findIndex((part) => part.split("\n")[0]?.trim() === SITE.version));
-const versions = parts
-	.slice(published, published + SHOWN)
+const versions = changelogEntries(changes, SITE.version, SHOWN)
 	.map((part) => {
 		const [version = "", ...rest] = part.split("\n");
 		return { version: version.trim(), items: rest.filter((l) => l.startsWith("- ")).map((l) => line(l.slice(2).trim())) };
@@ -22,12 +19,14 @@ const versions = parts
 ---
 
 <Doc
-	title={`What's new in Paperwren ${versions[0]?.version}`}
-	description={`Everything that changed in Paperwren ${versions[0]?.version} and the versions before it: signing, forms, scanning, Office files, Android and desktop.`}
+	title={`What's new in Paperwren ${SITE.version}`}
+	description="Changes to signing, forms, scanning and reading documents on Android and desktop."
 	label="What's new"
 	heading="Better, <em>one version at a time.</em>"
 	path="/whats-new/"
 >
+	{!SITE.date && <p>These notes describe the source version. The published version may be different.</p>}
+	{!versions.length && <p>See <a class="link" href={SITE.releases} rel="noopener">the latest release notes</a> on GitHub.</p>}
 	{versions.map((v) => (
 		<section>
 			<h2 id={`v${v.version}`}>{v.version}</h2>

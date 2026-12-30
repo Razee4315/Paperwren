@@ -1,555 +1,333 @@
 name: Release
 
 on:
-  # Publishing is an explicit action. Ordinary pushes only run CI.
   workflow_dispatch:
     inputs:
       draft:
-        description: "Create a draft GitHub release (skip publishing live and Play upload)"
-        required: false
+        description: "Stage privately without publishing"
         default: false
         type: boolean
+      resume_sha:
+        description: "Optional full versioned SHA to resume a draft or retry an interrupted run"
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
   verify:
-    name: Verify lint, build and tests
+    name: Verify frontend and release checks
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          node-version: 22
-          cache: npm
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Build (tsc + vite)
-        run: npm run build
-
-      - name: Unit tests
-        run: npm test
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@master
+  rust:
+    name: Verify Rust
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.100.1
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: ./src-tauri -> target
-
-      - name: Install Linux system dependencies
-        run: |
+      - run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --all-targets
 
-      - name: Rust tests
-        working-directory: src-tauri
-        run: cargo test --all-targets
-
-  check-and-bump:
-    name: Version check and bump
-    needs: verify
-    if: github.ref == 'refs/heads/main'
+  version:
+    name: Pin version and source
+    needs: [verify, rust]
     runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      actions: read
+      contents: write
     outputs:
-      should_release: ${{ steps.bump.outputs.should_release }}
-      version: ${{ steps.bump.outputs.version }}
-      commit: ${{ steps.source.outputs.sha }}
+      version: ${{ steps.source.outputs.version }}
+      commit: ${{ steps.source.outputs.commit }}
+      original: ${{ steps.review.outputs.original }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-
-      - name: Install Rust (for lockfile generation when missing)
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-
-      - name: Check for changes and bump version
-        id: bump
+      - id: source
+        env:
+          RESUME_SHA: ${{ inputs.resume_sha }}
         run: |
-          set -eo pipefail
-          CURRENT_VERSION=$(jq -r '.version' src-tauri/tauri.conf.json)
-          echo "Current version: $CURRENT_VERSION"
-
-          if git tag -l "v$CURRENT_VERSION" | grep -q "v$CURRENT_VERSION"; then
-            COMMITS_SINCE=$(git rev-list "v$CURRENT_VERSION"..HEAD --count 2>/dev/null || echo "0")
-            echo "Commits since v$CURRENT_VERSION: $COMMITS_SINCE"
-
-            if [ "$COMMITS_SINCE" -eq "0" ]; then
-              echo "No new commits since last release, skipping"
-              echo "should_release=false" >> "$GITHUB_OUTPUT"
-              echo "version=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          version=$(jq -er '.version' src-tauri/tauri.conf.json)
+          [[ "$(git ls-remote --heads origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
+          python3 scripts/release.py versions "$version"
+          if [[ -n "$RESUME_SHA" ]]; then
+            # Never release arbitrary historical or unreviewed code with current secrets.
+            [[ "$RESUME_SHA" == "$(git rev-parse HEAD)" ]] || {
+              echo "::error::Resume requires the versioned SHA at the verified main tip"
+              exit 1
+            }
+          elif git rev-parse --quiet --verify "refs/tags/v$version" >/dev/null; then
+            git merge-base --is-ancestor "refs/tags/v$version" HEAD
+            if [[ "$(git rev-parse "refs/tags/v$version^{commit}")" == "$(git rev-parse HEAD)" ]]; then
+              echo "Already released v$version"
               exit 0
             fi
-
-            IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VERSION"
-            NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
-            echo "Bumping version: $CURRENT_VERSION to $NEW_VERSION"
-
-            jq --arg v "$NEW_VERSION" '.version = $v' src-tauri/tauri.conf.json > tmp.json && mv tmp.json src-tauri/tauri.conf.json
-            jq --arg v "$NEW_VERSION" '.version = $v' package.json > tmp.json && mv tmp.json package.json
-            jq --arg v "$NEW_VERSION" '.version = $v | .packages[""].version = $v' package-lock.json > tmp.json && mv tmp.json package-lock.json
-            sed -i "s/^version = \"$CURRENT_VERSION\"/version = \"$NEW_VERSION\"/" src-tauri/Cargo.toml
-            # Keep Cargo.lock in sync or every build rewrites it (own crate entry).
-            if [ -f src-tauri/Cargo.lock ]; then
-              sed -i "/name = \"paperwren\"/{n;s/version = \"[^\"]*\"/version = \"$NEW_VERSION\"/}" src-tauri/Cargo.lock
-            else
-              # First run: the lock has never been committed. Generate it
-              # so it lands in this commit and stays pinned from now on.
-              cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
-              sed -i "/name = \"paperwren\"/{n;s/version = \"[^\"]*\"/version = \"$NEW_VERSION\"/}" src-tauri/Cargo.lock
-            fi
-
+            IFS=. read -r major minor patch <<<"$version"
+            version="$major.$minor.$((patch + 1))"
+            for file in src-tauri/tauri.conf.json package.json package-lock.json; do
+              jq --arg v "$version" '.version = $v | if has("lockfileVersion") then .packages[""].version = $v else . end' "$file" > tmp.json
+              mv tmp.json "$file"
+            done
+            sed -i "0,/^version = /s/^version = .*/version = \"$version\"/" src-tauri/Cargo.toml
+            sed -i "/^name = \"paperwren\"$/{n;s/^version = .*/version = \"$version\"/;}" src-tauri/Cargo.lock
+            python3 scripts/release.py versions "$version"
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add src-tauri/tauri.conf.json package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock
-            git commit -m "chore: bump version to $NEW_VERSION [skip ci]"
-            git push
-
-            echo "should_release=true" >> "$GITHUB_OUTPUT"
-            echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          else
-            echo "Tag v$CURRENT_VERSION does not exist, first release"
-            echo "should_release=true" >> "$GITHUB_OUTPUT"
-            echo "version=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
+            git commit -m "chore: bump version to $version [skip ci]"
+            git push origin HEAD:main
           fi
-
-      - name: Pin the versioned source for every release artifact
-        id: source
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Release v$version from $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Find the original staging run for a completed draft
+        id: review
+        if: steps.source.outputs.commit != ''
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.commit }}
+          VERSION: ${{ steps.source.outputs.version }}
+          RESUME_SHA: ${{ inputs.resume_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py source
 
   desktop:
-    name: Windows installer
-    needs: check-and-bump
-    if: needs.check-and-bump.outputs.should_release == 'true'
-    runs-on: windows-latest
+    name: Stage ${{ matrix.platform }}
+    needs: version
+    if: needs.version.outputs.commit != '' && needs.version.outputs.original == ''
+    runs-on: ${{ matrix.os }}
+    environment: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+            args: --bundles nsis,msi
+            bundle: src-tauri/target/release/bundle
+          - platform: macos
+            os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            build_args: --target universal-apple-darwin
+            args: --target universal-apple-darwin --bundles app,dmg
+            bundle: src-tauri/target/universal-apple-darwin/release/bundle
+          - platform: linux
+            os: ubuntu-22.04
+            args: --bundles appimage,deb,rpm
+            bundle: src-tauri/target/release/bundle
+    env:
+      SOURCE_SHA: ${{ needs.version.outputs.commit }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.check-and-bump.outputs.commit }}
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@master
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.100.1
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
+          targets: ${{ matrix.targets }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          workspaces: ./src-tauri -> target
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
-          node-version: 22
-          cache: npm
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Generate app icons
-        run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
-
-      # The updater's feed: installers signed with the key in the
-      # TAURI_SIGNING_PRIVATE_KEY secret (and its password secret), whose
-      # public half is in tauri.conf.json. Without the key the release still
-      # ships, but installed copies are not offered it.
-      - name: Sign updates when the key is set
-        id: updater
-        shell: bash
-        env:
-          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-        run: |
-          if [ -n "$KEY" ]; then
-            echo 'args=--config {"bundle":{"createUpdaterArtifacts":true}}' >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::No TAURI_SIGNING_PRIVATE_KEY secret: this release carries no update for installed copies."
-          fi
-
-      - name: Build and release
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tauriScript: npx tauri
-          args: ${{ steps.updater.outputs.args }}
-          tagName: v__VERSION__
-          releaseCommitish: ${{ needs.check-and-bump.outputs.commit }}
-          releaseName: Paperwren v__VERSION__
-          releaseBody: |
-            **Paperwren v__VERSION__** — Open anything. Instantly.
-
-            What's new: [Release notes (v__VERSION__)](https://github.com/Razee4315/Paperwren/blob/main/docs/releases/v__VERSION__.md) · [Full changelog](https://github.com/Razee4315/Paperwren/blob/main/CHANGELOG.md)
-
-            Downloads for Windows, macOS, Linux (AppImage, .deb, .rpm) and Android are attached below.
-          releaseDraft: ${{ inputs.draft }}
-          prerelease: false
-
-  # After the Windows job, which creates the release: each job adds its
-  # platforms to the release's latest.json, so they must not race.
-  macos:
-    name: macOS app (universal)
-    needs: [check-and-bump, desktop]
-    if: needs.check-and-bump.outputs.should_release == 'true'
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.check-and-bump.outputs.commit }}
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: ./src-tauri -> target
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Generate app icons
-        run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
-
-      # The updater's feed: installers signed with the key in the
-      # TAURI_SIGNING_PRIVATE_KEY secret (and its password secret), whose
-      # public half is in tauri.conf.json. Without the key the release still
-      # ships, but installed copies are not offered it.
-      - name: Sign updates when the key is set
-        id: updater
-        shell: bash
-        env:
-          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-        run: |
-          if [ -n "$KEY" ]; then
-            echo 'args=--config {"bundle":{"createUpdaterArtifacts":true}}' >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::No TAURI_SIGNING_PRIVATE_KEY secret: this release carries no update for installed copies."
-          fi
-
-      - name: Build and add to the release
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tauriScript: npx tauri
-          args: --target universal-apple-darwin ${{ steps.updater.outputs.args }}
-          tagName: v__VERSION__
-          releaseCommitish: ${{ needs.check-and-bump.outputs.commit }}
-          releaseName: Paperwren v__VERSION__
-          releaseDraft: ${{ inputs.draft }}
-          prerelease: false
-
-  # Linux (beta): an AppImage that runs on most distributions, a .deb
-  # for Debian and Ubuntu and an .rpm for Fedora. Built on the oldest
-  # supported Ubuntu so the AppImage's glibc floor stays low. The .deb
-  # and .rpm use the system's own WebKitGTK, which on a current
-  # distribution is far newer (and draws far faster) than the one the
-  # AppImage carries (#49). After macOS: each job adds its platforms to
-  # the release's latest.json, so they must not race.
-  linux:
-    name: Linux (AppImage + deb + rpm)
-    needs: [check-and-bump, macos]
-    if: needs.check-and-bump.outputs.should_release == 'true'
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.check-and-bump.outputs.commit }}
-
-      - name: Install Linux system dependencies
+          python-version: "3.12"
+      - name: Install Linux packaging tools
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: ./src-tauri -> target
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Generate app icons
-        run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
-
-      # The updater's feed, as for Windows and macOS: the AppImage updates
-      # itself; a .deb or .rpm is updated by installing the new one.
-      - name: Sign updates when the key is set
-        id: updater
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm
+      - run: npm ci
+      - run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
+      - name: Compile the app without access to signing credentials
+        run: npx tauri build --no-bundle ${{ matrix.build_args }}
+      - name: Package installers and sign updates
         shell: bash
         env:
-          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-        run: |
-          if [ -n "$KEY" ]; then
-            echo 'args=--config {"bundle":{"createUpdaterArtifacts":true}}' >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::No TAURI_SIGNING_PRIVATE_KEY secret: this release carries no update for installed copies."
-          fi
-
-      - name: Build and add to the release
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          : "${TAURI_SIGNING_PRIVATE_KEY:?Missing updater signing key}"
+          npx tauri bundle ${{ matrix.args }} --config "$GITHUB_WORKSPACE/scripts/release-config.json"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            npx tauri signer sign --app-version "$VERSION" ${{ matrix.bundle }}/dmg/*.dmg
+          fi
+      - name: Verify universal app
+        if: runner.os == 'macOS'
+        run: node scripts/verify-macos-bundle.mjs ${{ matrix.bundle }}
+      - run: python scripts/release.py stage ${{ matrix.platform }} ${{ matrix.bundle }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          tauriScript: npx tauri
-          args: --bundles appimage,deb,rpm ${{ steps.updater.outputs.args }}
-          tagName: v__VERSION__
-          releaseCommitish: ${{ needs.check-and-bump.outputs.commit }}
-          releaseName: Paperwren v__VERSION__
-          releaseDraft: ${{ inputs.draft }}
-          prerelease: false
+          name: stage-${{ matrix.platform }}
+          path: stage/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
   android:
-    name: Android (Play AAB + APKs)
-    needs: [check-and-bump, desktop]
-    if: needs.check-and-bump.outputs.should_release == 'true'
+    name: Stage Android
+    needs: version
+    if: needs.version.outputs.commit != '' && needs.version.outputs.original == ''
     runs-on: ubuntu-latest
+    environment: release
     env:
-      # Play upload key. Without these secrets the
-      # build falls back to the debug key and every artifact is named
-      # "testkey": fine for sideloading, rejected by Play.
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+      SOURCE_SHA: ${{ needs.version.outputs.commit }}
+      VERSION: ${{ needs.version.outputs.version }}
+      BUNDLETOOL: ${{ github.workspace }}/bundletool.jar
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.check-and-bump.outputs.commit }}
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@master
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.100.1
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          workspaces: ./src-tauri -> target
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Setup Java
-        uses: actions/setup-java@v6
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: 17
-
-      # NDK r28+ links 16 KB page aligned by default, which Play requires
-      # for 64-bit native code. Pinned so a runner image change cannot
-      # silently fall back to an older NDK.
-      - name: Android SDK and NDK environment
+      - name: Install Android tools
         env:
           NDK_VERSION: 28.2.13676358
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          NDK_DIR="$ANDROID_HOME/ndk/$NDK_VERSION"
-          if [ ! -d "$NDK_DIR" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
+          if [[ ! -d "$ANDROID_HOME/ndk/$NDK_VERSION" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION"
           fi
-          echo "Using NDK $NDK_DIR"
-          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           echo "GRADLE_OPTS=-Dorg.gradle.daemon=false" >> "$GITHUB_ENV"
-
-      - name: Cache debug keystore
-        uses: actions/cache@v6
-        with:
-          path: ~/.android/debug.keystore
-          key: paperwren-android-debug-keystore
-
-      - name: Generate app icons
+          curl -fsSL https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$BUNDLETOOL"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $BUNDLETOOL" | sha256sum --check
+      - name: Prepare Android project
         run: |
           npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
           npx tauri icon assets/brand/app-icon-foreground.svg --output .tauri-icons-android
-
-      - name: Initialize Android project
-        run: npx tauri android init
-
-      - name: Patch generated Android project
-        run: |
+          npx tauri android init
           node scripts/patch-android-signing.mjs
           node scripts/patch-android-icons.mjs
           node scripts/install-android.mjs
-
-      - name: Gradle cache
-        uses: actions/cache@v6
+      - name: Build with the release key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_SIGNER_SHA256: ${{ vars.ANDROID_SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ks="$RUNNER_TEMP/upload-keystore.p12"
+          props=src-tauri/gen/android/keystore.properties
+          trap 'rm -f "$ks" "$props"' EXIT
+          python3 scripts/android_credentials.py "$ks" "$props"
+          unset ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
+          out=src-tauri/gen/android/app/build/outputs
+          mkdir artifacts
+          npx tauri android build --aab --apk --target aarch64 --target armv7 --target x86_64
+          cp "$out"/bundle/*/*release*.aab "artifacts/Paperwren-v$VERSION-play.aab"
+          cp "$out"/apk/*/*/app-universal-release.apk "artifacts/Paperwren-v$VERSION-android.apk"
+          npx tauri android build --apk --target aarch64
+          cp "$out"/apk/*/*/app-universal-release.apk "artifacts/Paperwren-v$VERSION-android-arm64.apk"
+      - name: Check Android handoff and all three signed packages
+        env:
+          ANDROID_SIGNER_SHA256: ${{ vars.ANDROID_SIGNER_SHA256 }}
+        run: |
+          grep -rqs "override fun onRenderProcessGone" src-tauri/gen/android
+          node scripts/verify-android-release.mjs artifacts/*-play.aab artifacts/*-android.apk artifacts/*-android-arm64.apk
+          python3 scripts/release.py stage android artifacts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('src-tauri/gen/android/**/*.gradle*', 'src-tauri/Cargo.lock', 'scripts/patch-android-*.mjs') }}
-          restore-keys: gradle-${{ runner.os }}-
-
-      - name: Install upload key
-        id: signing
-        run: |
-          set -eo pipefail
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: signing with the debug key (not uploadable to Play)."
-            echo "suffix=-testkey" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          KS="$RUNNER_TEMP/upload-keystore.p12"
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KS"
-          {
-            echo "storeFile=$KS"
-            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
-            echo "keyAlias=$ANDROID_KEY_ALIAS"
-            echo "keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
-          } > src-tauri/gen/android/keystore.properties
-          echo "suffix=" >> "$GITHUB_OUTPUT"
-
-      - name: Build release AAB and APK (arm64, armv7, x86_64)
-        run: npx tauri android build --aab --apk --target aarch64 --target armv7 --target x86_64
-
-      # .cargo/config.toml adds it to wry's WebView client; without
-      # it a dead renderer closes the app without a word.
-      - name: Check the WebView client answers a dead renderer
-        shell: bash
-        run: |
-          grep -rqs "override fun onRenderProcessGone" src-tauri/gen/android || {
-            echo "::error::RustWebViewClient has no onRenderProcessGone (see .cargo/config.toml)"
-            exit 1
-          }
-
-      - name: Collect bundles
-        id: collect
-        run: |
-          set -eo pipefail
-          OUT="src-tauri/gen/android/app/build/outputs"
-          AAB=$(find "$OUT/bundle" -name "*release*.aab" | head -1 || true)
-          APK=$(find "$OUT/apk" -name "app-universal-release.apk" | head -1 || true)
-          if [ -z "$AAB" ] || [ -z "$APK" ]; then
-            echo "Missing release outputs under $OUT"
-            find "$OUT" -type f || true
-            exit 1
-          fi
-          VERSION="${{ needs.check-and-bump.outputs.version }}"
-          SUFFIX="${{ steps.signing.outputs.suffix }}"
-          mkdir -p artifacts
-          cp "$AAB" "artifacts/Paperwren-v$VERSION-play$SUFFIX.aab"
-          cp "$APK" "artifacts/Paperwren-v$VERSION-android$SUFFIX.apk"
-          echo "aab=artifacts/Paperwren-v$VERSION-play$SUFFIX.aab" >> "$GITHUB_OUTPUT"
-          echo "apk=artifacts/Paperwren-v$VERSION-android$SUFFIX.apk" >> "$GITHUB_OUTPUT"
-          ls -la artifacts
-
-      # A second, smaller APK with arm64 code only, for side-loading and
-      # for catalogues with a size limit (IzzyOnDroid's is about 30 MB).
-      # With one target, Tauri's universal flavour holds just that ABI;
-      # the Test builds workflow builds its APK the same way. Gradle writes
-      # it over app-universal-release.apk, so this runs after the copy
-      # above. It keeps the same versionCode: it is a separate download,
-      # not a Play split.
-      - name: Build arm64-only APK
-        run: npx tauri android build --apk --target aarch64
-
-      - name: Collect arm64-only APK
-        id: collect_arm64
-        run: |
-          set -eo pipefail
-          OUT="src-tauri/gen/android/app/build/outputs"
-          APK=$(find "$OUT/apk" -name "app-universal-release.apk" | head -1 || true)
-          if [ -z "$APK" ]; then
-            echo "Missing arm64 APK under $OUT"
-            find "$OUT" -type f || true
-            exit 1
-          fi
-          VERSION="${{ needs.check-and-bump.outputs.version }}"
-          SUFFIX="${{ steps.signing.outputs.suffix }}"
-          cp "$APK" "artifacts/Paperwren-v$VERSION-android-arm64$SUFFIX.apk"
-          echo "apk=artifacts/Paperwren-v$VERSION-android-arm64$SUFFIX.apk" >> "$GITHUB_OUTPUT"
-          ls -la artifacts
-
-      - name: Verify release bundle (Play requirements)
-        run: node scripts/verify-android-release.mjs "${{ steps.collect.outputs.aab }}" "${{ steps.collect.outputs.apk }}" "${{ steps.collect_arm64.outputs.apk }}"
-
-      - name: Upload bundles as workflow artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: Paperwren-android
-          path: artifacts/
+          name: stage-android
+          path: stage/
           if-no-files-found: error
+          overwrite: true
 
-      - name: Upload APKs to release
-        uses: softprops/action-gh-release@v2
+  finalize:
+    name: Verify every artifact and finalize one release
+    needs: [version, desktop, android]
+    if: >-
+      !cancelled() && needs.version.result == 'success' && needs.version.outputs.commit != '' &&
+      (needs.version.outputs.original != '' || (needs.desktop.result == 'success' && needs.android.result == 'success'))
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      actions: read
+      contents: write
+    env:
+      SOURCE_SHA: ${{ needs.version.outputs.commit }}
+      VERSION: ${{ needs.version.outputs.version }}
+      STAGE_RUN_ID: ${{ needs.version.outputs.original || github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          tag_name: v${{ needs.check-and-bump.outputs.version }}
-          target_commitish: ${{ needs.check-and-bump.outputs.commit }}
-          draft: ${{ inputs.draft }}
-          files: artifacts/Paperwren-v*-android*.apk
-          fail_on_unmatched_files: true
-
-      # Optional: push the AAB to Play's internal track as a draft. Needs a
-      # service account with release access in Play Console, stored as the
-      # PLAY_SERVICE_ACCOUNT_JSON secret. The very first bundle must be
-      # uploaded by hand in Play Console before the API accepts uploads.
-      - name: Upload AAB to Play (internal track, draft)
-        if: env.PLAY_SERVICE_ACCOUNT_JSON != '' && steps.signing.outputs.suffix == '' && !inputs.draft
-        uses: r0adkll/upload-google-play@v1
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: app.paperwren.docs
-          releaseFiles: ${{ steps.collect.outputs.aab }}
-          track: internal
-          status: draft
+          pattern: stage-*
+          path: packages
+          run-id: ${{ env.STAGE_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Validate matrix, updater signatures and source revisions
+        id: prepared
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          python3 scripts/release.py prepare
+      - name: Preserve the exact Play bundle for promotion from the publishing run
+        if: needs.version.outputs.original != '' && needs.version.outputs.original != github.run_id
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: stage-android
+          path: packages/stage-android/
+          if-no-files-found: error
+          overwrite: true
+      - name: Stage, verify uploaded digests and publish once
+        id: release
+        env:
+          BUILD_DIGEST: ${{ steps.prepared.outputs.build_digest }}
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ inputs.draft }}
+          RESUME_SHA: ${{ inputs.resume_sha }}
+        run: python3 scripts/release.py publish
+      - name: Record published version for Pages
+        if: steps.release.outputs.published == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: public-release-${{ env.VERSION }}
+          path: publish/build.json
+          if-no-files-found: error
+          overwrite: true

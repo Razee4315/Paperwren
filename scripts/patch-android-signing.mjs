@@ -3,9 +3,8 @@
  * signing config (the Tauri template ships none, so release APKs
  * would be unsigned and uninstallable).
  *
- * With no keystore.properties present the release build falls back
- * to the debug key, so CI is never blocked on a signing secret.
- * Test artifacts are named accordingly.
+ * Test builds explicitly opt into the debug key. The public release
+ * build must provide keystore.properties or Gradle stops.
  *
  * Rules followed from hard-won experience:
  * - anchor-patch in place, never rewrite the generated file;
@@ -41,15 +40,9 @@ if (!/^import java\.util\.Properties$/m.test(src)) {
 	src = `import java.util.Properties\n\n${src}`;
 }
 
-// 2. A signingConfigs block that reads keystore.properties when
-// present and stays harmless when it is not.
-if (!/signingConfigs\s*\{/.test(src)) {
-	const buildTypesAnchor = src.search(/ {4}buildTypes\s*\{/);
-	if (buildTypesAnchor === -1) {
-		console.error(`No buildTypes block found, aborting:\n${src}`);
-		process.exit(1);
-	}
-	const signingBlock = `    signingConfigs {
+// 2. Accept only our own previous patch. A template that already sets a
+// signing key must be reviewed before it can be used for release builds.
+const signingBlock = `    signingConfigs {
         create("release") {
             val ksProps = Properties()
             val ksFile = rootProject.file("keystore.properties")
@@ -64,26 +57,32 @@ if (!/signingConfigs\s*\{/.test(src)) {
     }
 
 `;
+const insert = `
+        signingConfig = when {
+            System.getenv("PAPERWREN_TEST_KEY") == "true" -> signingConfigs.getByName("debug")
+            rootProject.file("keystore.properties").exists() -> signingConfigs.getByName("release")
+            else -> error("Release signing requires keystore.properties")
+        }`;
+if (/\bsigningConfigs?\b/.test(src)) {
+	const rest = src.replace(signingBlock, "").replace(insert, "");
+	if (
+		!src.includes(signingBlock) ||
+		!src.includes(insert) ||
+		/\bsigningConfigs?\b/.test(rest)
+	)
+		throw new Error("Unexpected Android signing configuration");
+} else {
+	const buildTypesAnchor = src.search(/^ {4}buildTypes\s*\{/m);
+	if (buildTypesAnchor === -1) throw new Error("No buildTypes block found");
 	src =
 		src.slice(0, buildTypesAnchor) + signingBlock + src.slice(buildTypesAnchor);
-}
-
-// 3. The release build type uses the release config when a
-// keystore exists, else the debug key (test-signed artifacts).
-if (!/signingConfig\s*=/.test(src)) {
 	const releaseAnchor = src.search(/getByName\("release"\)\s*\{/);
 	if (releaseAnchor === -1) {
 		console.error(`No release build type found, aborting:\n${src}`);
 		process.exit(1);
 	}
 	const openBrace = src.indexOf("{", releaseAnchor);
-	const lineEnd = src.indexOf("\n", openBrace);
-	const insert = `
-        signingConfig = if (rootProject.file("keystore.properties").exists())
-            signingConfigs.getByName("release")
-        else
-            signingConfigs.getByName("debug")`;
-	src = src.slice(0, lineEnd) + insert + src.slice(lineEnd);
+	src = src.slice(0, openBrace + 1) + insert + src.slice(openBrace + 1);
 }
 
 if (braces(src) !== 0) {
@@ -92,6 +91,4 @@ if (braces(src) !== 0) {
 }
 
 writeFileSync(path, src);
-console.log(
-	`Patched ${path} with a release signing config (debug-key fallback).`,
-);
+console.log(`Patched ${path} with a release signing config.`);

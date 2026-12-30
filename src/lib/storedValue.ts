@@ -1,4 +1,6 @@
 import { backend } from "./backend";
+import { capturePositions } from "./positionCapture";
+import { StoreChanged, sameStoredValue } from "./serializedWriter";
 import { onStoreChanged } from "./storeSync";
 
 /**
@@ -42,8 +44,8 @@ export interface StoredValue<T> {
 	load(): Promise<void>;
 	/** Change it; written shortly, with any other changes. */
 	edit(change: Change<T>): void;
-	/** Change it and write it now: rejects, with the change taken back,
-	 * when it could not be kept (for a caller that says so itself). */
+	/** Write it now and publish it only on success. A rejected change
+	 * is never included in another caller's retry. */
 	commit(change: Change<T>): Promise<void>;
 	/** Write what waits now; true once it is kept. */
 	flush(): Promise<boolean>;
@@ -66,6 +68,9 @@ interface Options<T> {
 	 * then, not as this window last read it: a desktop's windows share
 	 * one store. */
 	shared?: boolean;
+	/** Also reject a concurrent replacement between the shared read and
+	 * write. For changes that must not silently displace another window. */
+	checked?: boolean;
 	/** Changes this close together (ms) are written once, after the last. */
 	delay?: number;
 }
@@ -89,9 +94,10 @@ function readable<T>(initial: T): Readable<T> {
 	};
 }
 
-const failureListeners = new Set<(retry: () => void) => void>();
+type FailureListener = (retry: () => void, message?: string) => void;
+const failureListeners = new Set<FailureListener>();
 /** Hear of a write that failed; `retry` writes it again. */
-export function onStoreFailed(listener: (retry: () => void) => void) {
+export function onStoreFailed(listener: FailureListener) {
 	failureListeners.add(listener);
 	return () => {
 		failureListeners.delete(listener);
@@ -99,8 +105,8 @@ export function onStoreFailed(listener: (retry: () => void) => void) {
 }
 /** Say that a write failed (for stores kept their own way: recents,
  * document marks); `retry` writes it again. */
-export function storeFailed(retry: () => void) {
-	for (const listener of [...failureListeners]) listener(retry);
+export function storeFailed(retry: () => void, message?: string) {
+	for (const listener of [...failureListeners]) listener(retry, message);
 }
 
 interface Flushable {
@@ -145,6 +151,33 @@ export function registerFlush(flush: () => Promise<boolean>): () => void {
 	};
 }
 
+// A Notes backup needs pending PDF edits, even in another tab. An
+// unrelated preference or reading position cannot block that backup.
+type MarksFlush = (backup?: boolean) => Promise<boolean>;
+const marks = new Set<MarksFlush>();
+export function registerMarksFlush(flush: MarksFlush): () => void {
+	marks.add(flush);
+	const stop = registerFlush(flush);
+	return () => {
+		marks.delete(flush);
+		stop();
+	};
+}
+
+/** Run before taking the document lock. Each save needs that lock. */
+export async function flushMarksForBackup(): Promise<boolean> {
+	const kept = await Promise.all(
+		[...marks].map(async (flush) => {
+			try {
+				return await flush(true);
+			} catch {
+				return false;
+			}
+		}),
+	);
+	return kept.every(Boolean);
+}
+
 /**
  * Write everything that waits, in every store, and wait for it: for an
  * end the page does not see coming. Installing an update on Windows ends
@@ -155,7 +188,20 @@ export function registerFlush(flush: () => Promise<boolean>): () => void {
  */
 export async function flushAllStores(): Promise<boolean> {
 	const writes: Array<Promise<boolean>> = [];
-	for (const one of all) if (one.ready()) writes.push(one.flush());
+	try {
+		capturePositions();
+	} catch {
+		writes.push(Promise.resolve(false));
+	}
+	for (const one of all) {
+		if (!one.ready() && !one.waiting()) continue;
+		writes.push(
+			(async () => {
+				if (!one.ready()) await one.reload();
+				return one.flush();
+			})(),
+		);
+	}
 	for (const flush of [...others])
 		writes.push(
 			Promise.resolve()
@@ -169,15 +215,82 @@ export async function flushAllStores(): Promise<boolean> {
 const same = (a: unknown, b: unknown) =>
 	a === b || JSON.stringify(a) === JSON.stringify(b);
 
-export function createStoredValue<T>(options: Options<T>): StoredValue<T> {
+/** A short-lived read and conditional write for a single document or
+ * index. Do not subscribe or retain every drawing in the global stores. */
+interface RecordOptions<T> {
+	key: string;
+	normalize: (raw: unknown) => T;
+	record: true;
+}
+
+export interface StoredRecord<T> {
+	readonly value: T;
+	/** Confirm the snapshot still matches storage without writing it. */
+	assertCurrent(): Promise<void>;
+	replace(next: T): Promise<void>;
+}
+
+export function readStoredRecord<T>(
+	key: string,
+	normalize: (raw: unknown) => T,
+): Promise<StoredRecord<T>> {
+	return createStoredValue({ key, normalize, record: true });
+}
+
+/** Keep the body and its list update together across same-origin windows.
+ * Older WebViews have the local queue and the native conditional write.
+ * Never hold this lock over a file picker or a password prompt. */
+let documentWrites: Promise<unknown> = Promise.resolve();
+export function withDocumentWrites<T>(work: () => Promise<T>): Promise<T> {
+	const run = documentWrites.then(async (): Promise<T> => {
+		const locks = typeof window !== "undefined" && window.navigator?.locks;
+		return locks ? locks.request("paperwren-documents", work) : work();
+	});
+	documentWrites = run.then(
+		() => {},
+		() => {},
+	);
+	return run;
+}
+
+export function createStoredValue<T>(
+	options: RecordOptions<T>,
+): Promise<StoredRecord<T>>;
+export function createStoredValue<T>(options: Options<T>): StoredValue<T>;
+export function createStoredValue<T>(
+	options: Options<T> | RecordOptions<T>,
+): StoredValue<T> | Promise<StoredRecord<T>> {
+	if ("record" in options) {
+		const { key, normalize } = options;
+		return backend.storeGet(key).then((initial) => {
+			let raw = initial;
+			let value = normalize(raw);
+			return {
+				get value() {
+					return value;
+				},
+				async assertCurrent() {
+					if (!sameStoredValue(raw, await backend.storeGet(key)))
+						throw new StoreChanged(key);
+				},
+				async replace(next: T) {
+					await backend.storeSet(key, next, { value: raw });
+					raw = next;
+					value = next;
+				},
+			};
+		});
+	}
 	const { key, normalize, delay = 0 } = options;
 	const value = readable(options.initial);
 	const ready = readable(false);
 	/** The value as last read or written. */
 	let kept = options.initial;
 	/** Changes not yet written, and those being written. */
-	let waiting: Change<T>[] = [];
-	let writing: Change<T>[] = [];
+	type Edit = { order: number; change: Change<T> };
+	let waiting: Edit[] = [];
+	let writing: Edit[] = [];
+	const committing = new Set<Promise<boolean>>();
 	let loading: Promise<void> | null = null;
 	let timer = 0;
 	/** Reads and writes, one after another. */
@@ -185,8 +298,8 @@ export function createStoredValue<T>(options: Options<T>): StoredValue<T> {
 	/** Changes made so far: a read begun before one is out of date. */
 	let made = 0;
 
-	const apply = (base: T, changes: Change<T>[]) =>
-		changes.reduce((next, change) => change(next), base);
+	const apply = (base: T, changes: Edit[]) =>
+		changes.reduce((next, item) => item.change(next), base);
 	/** Show what is kept with what is on its way, keeping the value shown
 	 * as it is when that comes to the same. */
 	const show = () => {
@@ -194,37 +307,51 @@ export function createStoredValue<T>(options: Options<T>): StoredValue<T> {
 		if (!same(next, value.get())) value.set(next);
 	};
 
+	// An explicit commit owns its own place in the queue. In particular
+	// a second commit cannot pick up a failed Clear, or execute before
+	// an earlier edit whose write is still pending.
+	const write = async (through: number, commit?: Change<T>) => {
+		const end = waiting.findIndex((edit) => edit.order > through);
+		writing = waiting.splice(0, end < 0 ? waiting.length : end);
+		if (!writing.length && !commit) return true;
+		try {
+			let base = kept;
+			let expected: { value: unknown } | undefined;
+			if (options.shared) {
+				const there = await backend.storeGet(key);
+				base = normalize(there);
+				if (options.checked || commit) expected = { value: there };
+			}
+			const edited = apply(base, writing);
+			const next = commit ? commit(edited) : edited;
+			await backend.storeSet(
+				key,
+				options.stored ? options.stored(next) : next,
+				expected,
+			);
+			kept = next;
+		} catch {
+			waiting = [...writing, ...waiting];
+			writing = [];
+			return false;
+		}
+		writing = [];
+		show();
+		return true;
+	};
+
 	const flush = (): Promise<boolean> => {
 		window.clearTimeout(timer);
-		if (!ready.get()) return Promise.resolve(!waiting.length);
-		const run = chain.then(async () => {
-			if (!waiting.length) return true;
-			writing = waiting;
-			waiting = [];
-			try {
-				let base = kept;
-				if (options.shared) {
-					const there = await backend.storeGet(key);
-					base = normalize(there);
-				}
-				const next = apply(base, writing);
-				await backend.storeSet(
-					key,
-					options.stored ? options.stored(next) : next,
-				);
-				kept = next;
-				writing = [];
-				show();
-				return true;
-			} catch {
-				// Not kept: the changes wait for the next write.
-				waiting = [...writing, ...waiting];
-				writing = [];
-				return false;
-			}
-		});
+		if (!ready.get() && !committing.size)
+			return Promise.resolve(!waiting.length);
+		const through = made;
+		const run = chain.then(() =>
+			ready.get() ? write(through) : !waiting.length,
+		);
 		chain = run;
-		return run;
+		return committing.size
+			? Promise.all([...committing, run]).then((kept) => kept.every(Boolean))
+			: run;
 	};
 
 	const later = () => {
@@ -258,22 +385,29 @@ export function createStoredValue<T>(options: Options<T>): StoredValue<T> {
 	};
 
 	const edit = (change: Change<T>) => {
-		made++;
-		waiting.push(change);
+		waiting.push({ order: ++made, change });
 		value.set(change(value.get()));
 		if (ready.get()) later();
 	};
 
 	const commit = async (change: Change<T>) => {
-		await load();
-		if (!ready.get()) throw new Error(`${key} not read`);
-		edit(change);
-		if (await flush()) return;
-		waiting = waiting.filter((one) => one !== change);
-		show();
-		// Other changes that were in the same write are tried again.
-		if (waiting.length) later();
-		throw new Error(`${key} not kept`);
+		window.clearTimeout(timer);
+		const read = load();
+		const through = ++made;
+		const run = chain.then(async () => {
+			await read;
+			return ready.get() && write(through, change);
+		});
+		chain = run;
+		committing.add(run);
+		try {
+			if (await run) return;
+			if (!ready.get()) throw new Error(`${key} not read`);
+			if (waiting.length) later();
+			throw new Error(`${key} not kept`);
+		} finally {
+			committing.delete(run);
+		}
 	};
 
 	const refresh = () => {
@@ -295,7 +429,7 @@ export function createStoredValue<T>(options: Options<T>): StoredValue<T> {
 		flush,
 		reload: load,
 		ready: () => ready.get(),
-		waiting: () => waiting.length > 0,
+		waiting: () => waiting.length > 0 || committing.size > 0,
 	});
 	// Another window wrote it: what is shown here follows (storeSync).
 	if (options.shared) onStoreChanged(key, refresh);

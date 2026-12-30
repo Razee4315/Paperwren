@@ -8,6 +8,10 @@ const writes: string[] = [];
 
 vi.mock("../backend", () => ({
 	backend: {
+		documentKeys: async (prefix: string) =>
+			[...store.keys()]
+				.filter((key) => key.startsWith(prefix))
+				.map((key) => key.slice(prefix.length)),
 		storeGet: async (key: string) => (store.has(key) ? store.get(key) : null),
 		storeSet: async (key: string, value: unknown) => {
 			if (refuse.has("*") || refuse.has(key)) throw new Error("write failed");
@@ -103,7 +107,12 @@ describe("kept signatures", () => {
 	it("keeps the picture before the index, and returns the list as stored", async () => {
 		const { keepSignature } = await fresh();
 		const list = await keepSignature(sig("new", false, "  Work  "));
-		expect(writes).toEqual(["sig_new", "signatures_v2"]);
+		expect(writes).toEqual([
+			"signatures_v2_pending",
+			"sig_new",
+			"signatures_v2",
+			"signatures_v2_pending",
+		]);
 		expect(list).toEqual(store.get("signatures_v2"));
 		expect(list[0]).toMatchObject({ id: "new", name: "Work" });
 	});
@@ -160,7 +169,7 @@ describe("kept signatures", () => {
 		expect((await loadSignatures()).map((s) => s.id)).toEqual(["s0"]);
 	});
 
-	it("forgets one, keeps its picture for Undo, and lets it go after", async () => {
+	it("deletes on disk before offering an in-memory Undo", async () => {
 		seed(3);
 		const {
 			forgetSignature,
@@ -173,7 +182,7 @@ describe("kept signatures", () => {
 		expect(list.map((s) => s.id)).toEqual(["s0", "s2"]);
 		expect(gone?.id).toBe("s1");
 		expect(at).toBe(1);
-		expect(store.has("sig_s1")).toBe(true);
+		expect(store.has("sig_s1")).toBe(false);
 		// Undo puts it back where it was.
 		if (!gone) throw new Error("nothing forgotten");
 		const back = await restoreSignatures([gone], at);
@@ -184,6 +193,74 @@ describe("kept signatures", () => {
 		await forgetSignature("s1");
 		await releaseSignatures([gone]);
 		expect(store.has("sig_s1")).toBe(false);
+	});
+
+	it("removes legacy orphans after migration and keeps indexed pictures", async () => {
+		seed(1);
+		store.set("sig_damaged", "incomplete");
+		store.set("sig_stale", sig("stale").src);
+		store.set("stamps_v1", [sig("t")]);
+		store.set("stamp_old", sig("old").src);
+		const app = await fresh();
+		await Promise.all([
+			app.recoverKeptPictures(),
+			app.keepSignature(sig("added")),
+		]);
+		expect(store.has("sig_damaged")).toBe(false);
+		expect(store.has("sig_stale")).toBe(false);
+		expect(store.has("signatures_v2_pending")).toBe(false);
+		expect(await app.loadSignatures()).toHaveLength(2);
+		expect(store.has("stamp_old")).toBe(false);
+		expect(store.has("sig_s0")).toBe(true);
+		expect(store.has("sig_added")).toBe(true);
+		expect(store.has("stamp_t")).toBe(true);
+	});
+
+	it("does not cache an old chooser read after Forget", async () => {
+		seed(1);
+		const app = await fresh();
+		const { backend } = await import("../backend");
+		let finish!: (src: string) => void;
+		const slow = new Promise<string>((resolve) => {
+			finish = resolve;
+		});
+		const read = vi.spyOn(backend, "storeGet").mockReturnValueOnce(slow);
+		try {
+			const preview = app.loadSignaturePicture("s0");
+			await app.forgetSignature("s0");
+			finish(sig("s0").src);
+			await expect(preview).resolves.toBeNull();
+			await expect(app.loadSignaturePicture("s0")).resolves.toBeNull();
+		} finally {
+			read.mockRestore();
+		}
+	});
+
+	it("resumes failed removal without erasing pictures restored elsewhere", async () => {
+		seed(2);
+		const { forgetAllSignatures } = await fresh();
+		refuse.add("sig_s0");
+		await expect(forgetAllSignatures()).rejects.toThrow();
+		expect(store.get("signatures_v2_pending")).toEqual(["s0", "s1"]);
+		refuse.clear();
+		seed(1);
+		await (await fresh()).recoverKeptPictures();
+		expect(store.has("sig_s0")).toBe(true);
+		expect(store.has("sig_s1")).toBe(false);
+		expect(store.has("signatures_v2_pending")).toBe(false);
+	});
+
+	it("needs no toast expiry to delete stamps or migrated pictures", async () => {
+		store.set("stamps_v1", [sig("a")]);
+		refuse.add("stamps_v1");
+		await (await fresh()).loadStamps();
+		refuse.clear();
+		const app = await fresh();
+		await app.recoverKeptPictures();
+		expect(store.has("stamps_v1")).toBe(false);
+		await app.forgetStamp("a");
+		expect(store.has("stamp_a")).toBe(false);
+		expect(await (await fresh()).loadStamps()).toEqual([]);
 	});
 
 	it("rejects a forget that is not written, forgetting nothing", async () => {

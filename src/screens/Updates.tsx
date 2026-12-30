@@ -14,6 +14,7 @@ import {
 	useUpdateSetting,
 } from "@/state/settings";
 import { Button, Dialog, toast } from "@/ui";
+import { modalOpen, watchModals } from "@/ui/Overlay";
 import { useEffect, useRef, useState } from "react";
 
 /** The first screen settles before anything is asked or checked. */
@@ -38,45 +39,61 @@ export function UpdateHost({
 	const checked = useRef(false);
 
 	useEffect(() => {
-		if (!canUpdate || !ready || paused) return;
-		if (updates === "ask") {
-			const timer = window.setTimeout(() => {
-				void isFirstWindow().then((first) => first && setAsking(true));
-			}, ASK_AFTER_MS);
-			return () => window.clearTimeout(timer);
-		}
-		if (updates !== "auto" || checked.current) return;
-		const timer = window.setTimeout(() => {
-			checked.current = true;
-			// Once at start, from the first window: a window opened later
-			// does not ask again.
-			void isFirstWindow().then((first) => {
-				if (first) checkForUpdate(true);
-			});
-		}, CHECK_AFTER_MS);
-		return () => window.clearTimeout(timer);
-	}, [ready, paused, updates]);
-
-	useEffect(() => {
-		if (status.phase !== "install-failed") return;
-		toast(t("Couldn't install the update. Try again later from Settings."));
-		dismissUpdate();
-	}, [status.phase]);
+		if (
+			!canUpdate ||
+			!ready ||
+			paused ||
+			checked.current ||
+			status.phase !== "idle"
+		)
+			return;
+		if (updates !== "ask" && updates !== "auto") return;
+		let timer = 0;
+		let generation = 0;
+		const schedule = () => {
+			const attempt = ++generation;
+			window.clearTimeout(timer);
+			if (checked.current || document.hidden || modalOpen()) return;
+			timer = window.setTimeout(
+				async () => {
+					const first = await isFirstWindow();
+					if (attempt !== generation || document.hidden || modalOpen()) return;
+					checked.current = true;
+					if (!first) return;
+					if (updates === "ask") setAsking(true);
+					else void checkForUpdate(true);
+				},
+				updates === "ask" ? ASK_AFTER_MS : CHECK_AFTER_MS,
+			);
+		};
+		const stop = watchModals(schedule);
+		document.addEventListener("visibilitychange", schedule);
+		schedule();
+		return () => {
+			generation++;
+			stop();
+			document.removeEventListener("visibilitychange", schedule);
+			window.clearTimeout(timer);
+		};
+	}, [ready, paused, updates, status.phase]);
 
 	// Restarting would close the other windows without asking what their
 	// documents would lose, so the update waits until this is the one.
 	const starting = useRef(false);
+	const [preparing, setPreparing] = useState(false);
 	const install = async () => {
 		if (starting.current) return;
 		starting.current = true;
+		setPreparing(true);
 		try {
-			if ((await windowCount()) > 1) {
+			if ((await windowCount()) !== 1) {
 				toast(t("Close the other Paperwren windows to install the update"));
 				return;
 			}
 			await installUpdate();
 		} finally {
 			starting.current = false;
+			setPreparing(false);
 		}
 	};
 
@@ -91,10 +108,16 @@ export function UpdateHost({
 
 	const askOpen = asking && updates === "ask";
 	const offered =
-		status.phase === "available" || status.phase === "installing"
+		status.phase === "available" ||
+		status.phase === "installing" ||
+		status.phase === "restart-failed" ||
+		status.phase === "install-failed"
 			? status
 			: null;
-	const installing = status.phase === "installing";
+	const installing = preparing || status.phase === "installing";
+	const dismiss = () => {
+		if (!starting.current && !installing) dismissUpdate();
+	};
 
 	return (
 		<>
@@ -118,7 +141,7 @@ export function UpdateHost({
 			>
 				{askOpen &&
 					t(
-						"When it starts, Paperwren can ask GitHub whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.",
+						"Paperwren can check GitHub for updates at startup. GitHub sees your IP address. No document details are sent. You can change this in Settings.",
 					)}
 			</Dialog>
 			<Dialog
@@ -126,29 +149,28 @@ export function UpdateHost({
 				title={t("Paperwren {version} is available", {
 					version: offered?.version ?? "",
 				})}
-				onClose={() => !installing && dismissUpdate()}
+				onClose={dismiss}
 				testId="updates-offer"
 				actions={
 					offered !== null ? (
 						<>
-							<Button
-								variant="ghost"
-								onClick={dismissUpdate}
-								disabled={installing}
-							>
-								{t("Later")}
+							<Button variant="ghost" onClick={dismiss} disabled={installing}>
+								{t("Not now")}
 							</Button>
 							<Button
 								onClick={() =>
 									// Installing ends the app, as closing the window does:
 									// work that would be lost is asked about first.
-									askLeave(null, () => void install(), show)
+									askLeave(null, install, show)
 								}
 								disabled={installing}
 								aria-busy={installing || undefined}
 								data-testid="updates-install"
 							>
-								{t("Install and restart")}
+								{status.phase === "install-failed" ||
+								status.phase === "restart-failed"
+									? t("Try again")
+									: t("Install and restart")}
 							</Button>
 						</>
 					) : null
@@ -157,11 +179,21 @@ export function UpdateHost({
 				{offered !== null &&
 					(status.phase === "installing" ? (
 						<p aria-live="polite">
-							{status.percent === null
-								? t("Downloading the update")
-								: t("Downloading the update: {percent}%", {
-										percent: status.percent,
-									})}
+							{status.restarting
+								? t("Restarting Paperwren")
+								: status.percent === null
+									? t("Downloading the update")
+									: t("Downloading the update: {percent}%", {
+											percent: status.percent,
+										})}
+						</p>
+					) : status.phase === "restart-failed" ? (
+						<p role="alert">
+							{t("The update is installed. Paperwren couldn't restart.")}
+						</p>
+					) : status.phase === "install-failed" ? (
+						<p role="alert">
+							{t("Couldn't install the update. Try again later from Settings.")}
 						</p>
 					) : (
 						// One line: what changed is in What's new, once it is installed.

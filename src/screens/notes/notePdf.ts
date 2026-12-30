@@ -6,8 +6,7 @@
  */
 
 import { type Note, type NoteStroke, SKETCH_WIDTH } from "@/lib/notes";
-import { imagesToPdf } from "@/lib/pdfTools";
-import { pngBytes } from "@/lib/signatures";
+import { PAPER } from "@/lib/pdfTools";
 import { curve } from "@/screens/tools/ink";
 
 /** A4 at 150 dots to the inch. */
@@ -27,42 +26,56 @@ interface Sheet {
 
 function newSheet(): Sheet {
 	const canvas = document.createElement("canvas");
-	canvas.width = WIDTH;
-	canvas.height = HEIGHT;
-	const ctx = canvas.getContext("2d");
-	if (!ctx) throw new Error("no canvas");
-	ctx.fillStyle = "#fff";
-	ctx.fillRect(0, 0, WIDTH, HEIGHT);
-	return { canvas, ctx };
+	try {
+		canvas.width = WIDTH;
+		canvas.height = HEIGHT;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) throw new Error("no canvas");
+		ctx.fillStyle = "#fff";
+		ctx.fillRect(0, 0, WIDTH, HEIGHT);
+		return { canvas, ctx };
+	} catch (error) {
+		canvas.width = canvas.height = 0;
+		throw error;
+	}
 }
 
 /** A paragraph as lines that fit, broken at spaces, or anywhere in a
  * word (or a script without spaces) too long for a line. */
-export function wrapText(
+function* linesOf(
 	text: string,
 	width: number,
 	measure: (text: string) => number,
-): string[] {
-	if (!text) return [""];
-	const out: string[] = [];
+): Generator<string> {
+	if (!text) {
+		yield "";
+		return;
+	}
 	let line = "";
-	for (const word of text.split(/(?<=\s)/)) {
+	for (const [word] of text.matchAll(/\S*\s|\S+$/gu)) {
 		if (measure(line + word) <= width) {
 			line += word;
 			continue;
 		}
-		if (line) out.push(line.trimEnd());
+		if (line) yield line.trimEnd();
 		line = "";
 		for (const char of word) {
 			if (line && measure(line + char) > width) {
-				out.push(line);
+				yield line;
 				line = "";
 			}
 			line += char;
 		}
 	}
-	if (line) out.push(line.trimEnd());
-	return out;
+	if (line) yield line.trimEnd();
+}
+
+export function wrapText(
+	text: string,
+	width: number,
+	measure: (text: string) => number,
+): string[] {
+	return Array.from(linesOf(text, width, measure));
 }
 
 /** One page's share of a sketch: `top` is how far down the sketch this
@@ -91,70 +104,127 @@ function drawStrokes(
 	ctx.restore();
 }
 
-export async function noteToPdf(note: Note): Promise<Uint8Array> {
+/** Finish one page before allocating the next. The PDF itself still grows
+ * with every page. Embedding now lets pdf-lib discard the decoded pixels
+ * instead of holding every image until save(). */
+export async function noteToPdf(
+	note: Note,
+	{
+		signal,
+		progress,
+	}: {
+		signal?: AbortSignal;
+		progress?: (pages: number) => void;
+	} = {},
+): Promise<Uint8Array> {
+	const check = () => {
+		if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
+	};
+	check();
+	const { PDFDocument } = await import("@cantoo/pdf-lib");
+	check();
+	const doc = await PDFDocument.create();
+	check();
 	const family = getComputedStyle(document.body).fontFamily;
-	const sheets = [newSheet()];
+	let sheet = newSheet();
 	let y = MARGIN;
-	const top = () => sheets[sheets.length - 1];
-	const turn = () => {
-		sheets.push(newSheet());
+	let pages = 0;
+	const release = () => {
+		sheet.canvas.width = sheet.canvas.height = 0;
+	};
+	const finish = async () => {
+		check();
+		const blob = await new Promise<Blob | null>((resolve) =>
+			sheet.canvas.toBlob(resolve, "image/png"),
+		);
+		release();
+		check();
+		if (!blob) throw new Error("Could not encode page");
+		const png = await blob.arrayBuffer();
+		check();
+		const image = await doc.embedPng(png);
+		check();
+		await image.embed();
+		check();
+		// Match the 24-point margins used by imagesToPdf on A4 paper.
+		const [pw, ph] = PAPER.a4;
+		const ratio = Math.min((pw - 48) / WIDTH, (ph - 48) / HEIGHT);
+		const width = WIDTH * ratio;
+		const height = HEIGHT * ratio;
+		doc.addPage([pw, ph]).drawImage(image, {
+			x: (pw - width) / 2,
+			y: (ph - height) / 2,
+			width,
+			height,
+		});
+		pages++;
+		progress?.(pages);
+		check();
+	};
+	const turn = async () => {
+		await finish();
+		sheet = newSheet();
 		y = MARGIN;
 	};
-	const write = (text: string, size: number, bold: boolean, lead: number) => {
-		const { ctx } = top();
+	const write = async (
+		text: string,
+		size: number,
+		bold: boolean,
+		lead: number,
+	) => {
 		const font = `${bold ? "700 " : ""}${size}px ${family}`;
-		ctx.font = font;
-		for (const line of wrapText(
-			text,
-			WIDTH - MARGIN * 2,
-			(s) => ctx.measureText(s).width,
-		)) {
-			if (y + lead > HEIGHT - MARGIN) turn();
-			const { ctx: page } = top();
-			page.font = font;
-			page.fillStyle = "#111";
-			page.textBaseline = "top";
+		sheet.ctx.font = font;
+		const measure = (s: string) => sheet.ctx.measureText(s).width;
+		for (const line of linesOf(text, WIDTH - MARGIN * 2, measure)) {
+			if (y + lead > HEIGHT - MARGIN) await turn();
+			const { ctx } = sheet;
+			ctx.font = font;
+			ctx.fillStyle = "#111";
+			ctx.textBaseline = "top";
 			const rtl = RTL.test(line);
-			page.direction = rtl ? "rtl" : "ltr";
-			page.textAlign = rtl ? "right" : "left";
-			page.fillText(line, rtl ? WIDTH - MARGIN : MARGIN, y);
+			ctx.direction = rtl ? "rtl" : "ltr";
+			ctx.textAlign = rtl ? "right" : "left";
+			ctx.fillText(line, rtl ? WIDTH - MARGIN : MARGIN, y);
 			y += lead;
 		}
 	};
-	if (note.title.trim()) {
-		write(note.title.trim(), TITLE, true, TITLE * 1.3);
-		y += 24;
-	}
-	const scale = (WIDTH - MARGIN * 2) / SKETCH_WIDTH;
-	for (const block of note.blocks) {
-		if (block.kind === "text") {
-			for (const paragraph of block.text.trimEnd().split("\n"))
-				write(paragraph, BODY, false, LINE);
-			y += 16;
-			continue;
+	try {
+		if (note.title.trim()) {
+			await write(note.title.trim(), TITLE, true, TITLE * 1.3);
+			y += 24;
 		}
-		if (!block.strokes.length) continue;
-		// Down to the last ink: the empty sheet below it is not printed.
-		const lowest = Math.max(
-			...block.strokes.flatMap((s) => s.points.map((p) => p[1])),
-		);
-		const end = Math.min(block.height, lowest * SKETCH_WIDTH + 40);
-		let done = 0;
-		while (done < end) {
-			if (HEIGHT - MARGIN - y < 80) turn();
-			const room = (HEIGHT - MARGIN - y) / scale;
-			const tall = Math.min(room, end - done);
-			drawStrokes(top().ctx, block.strokes, y, done, tall);
-			done += tall;
-			y += tall * scale;
+		const scale = (WIDTH - MARGIN * 2) / SKETCH_WIDTH;
+		for (const block of note.blocks) {
+			check();
+			if (block.kind === "text") {
+				for (const paragraph of block.text.trimEnd().split("\n"))
+					await write(paragraph, BODY, false, LINE);
+				y += 16;
+				continue;
+			}
+			if (!block.strokes.length) continue;
+			// Never spread the sketch's points into a function call. A
+			// dense note can exceed the engine's argument limit.
+			let lowest = Number.NEGATIVE_INFINITY;
+			for (const stroke of block.strokes)
+				for (const point of stroke.points) lowest = Math.max(lowest, point[1]);
+			const end = Math.min(block.height, lowest * SKETCH_WIDTH + 40);
+			let done = 0;
+			while (done < end) {
+				if (HEIGHT - MARGIN - y < 80) await turn();
+				const room = (HEIGHT - MARGIN - y) / scale;
+				const tall = Math.min(room, end - done);
+				drawStrokes(sheet.ctx, block.strokes, y, done, tall);
+				done += tall;
+				y += tall * scale;
+			}
+			y += 24;
 		}
-		y += 24;
+		await finish();
+		const result = await doc.save();
+		check();
+		return result;
+	} finally {
+		release();
 	}
-	return imagesToPdf(
-		sheets.map(({ canvas }) => ({
-			bytes: pngBytes(canvas.toDataURL("image/png")),
-			type: "png" as const,
-		})),
-		"a4",
-	);
 }

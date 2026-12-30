@@ -11,10 +11,10 @@ How to run it, test it, translate it and ship it. For what the app does, see [fe
 
 ## Development
 
-Requirements: Node 20+. Rust is only needed for the desktop shell and `cargo test`.
+Use Node 24.24.0 from [`.node-version`](../.node-version), as CI does. Rust is only needed for the desktop shell and `cargo test`. The website has its own lockfile. Run `npm ci` in `website/` for that project.
 
 ```bash
-npm install
+npm ci
 npm run dev            # web preview at http://localhost:1420 (in-memory backend)
 npm run lint           # biome
 npm run build          # tsc + vite
@@ -22,7 +22,7 @@ npm test               # unit tests (vitest)
 cargo test --manifest-path src-tauri/Cargo.toml
 
 # Browser tests against the production build
-npm i --no-save @playwright/test && npx playwright install chromium
+npx playwright install chromium --with-deps
 npm run build && npx playwright test
 ```
 
@@ -37,6 +37,54 @@ npx tauri build --bundles app   # src-tauri/target/release/bundle/macos/Paperwre
 It is signed ad hoc, not by a developer account; copy it to `/Applications` to install it.
 
 Run all four checks (`lint`, `build`, `test`, `cargo test`) before pushing.
+
+### Comparing browser test times
+
+[Test builds](../.github/workflows/validate.yml) runs the same four Playwright
+shards on each revision. The **Compare browser shards** job reports each
+shard's elapsed time and how many cases needed another attempt. Its
+`browser-timings` artifact includes these files.
+
+- `run.json` lists all four shards, case IDs, skips and retries. The slowest
+  time is the largest Playwright duration. Parallel cases overlap, so their
+  durations cannot be added to estimate elapsed time.
+- `percentiles.json` gives per-case p50 and p95 in milliseconds, sample counts
+  and retry counts for this revision and cache state. Only passing first
+  attempts contribute to the timing percentiles. A timeout followed by a
+  pass still counts as a retried case.
+- `comparison.json` compares the slowest shard across runs. It identifies
+  changed cases, skips and expected outcomes, increases in the fraction of
+  cases retried, and changes in p50 and p95.
+- `history.json` keeps up to 30 complete successful browser runs when the CI
+  cache is available. Failed shards keep separate artifacts. A partial rerun
+  or a mix of cache hits and misses does not enter the history.
+
+To evaluate a change, use Test builds on a baseline revision and repeat on
+the candidate under the same runner, Playwright version and worker count.
+Run each revision several times with `browser_cold_cache` selected. That
+forces an empty Chromium download directory. Clear it and repeat until all
+four shards report warm cache hits. This measures Playwright execution.
+The cache label refers only to Chromium downloads. Installation, queue time
+and app start-up performance are separate measurements.
+
+Set `browser_baseline_sha` to the full baseline commit shown in the saved
+history. Otherwise the comparison uses the latest different revision with
+matching settings. Cache access depends on the branch and entries can expire.
+If the cache no longer holds both revisions, keep each artifact's `run.json`
+in its own directory. A CI runner can compare the saved reports without
+repeating browser tests. Supply a full baseline SHA and all matching reports
+from that revision and one candidate.
+
+```bash
+python3 scripts/browser_timings.py compare "$BASELINE_SHA" reports/*/run.json
+```
+
+Check cold and warm results separately. A single run cannot establish a
+trend. Compare the same cases and skips, review failures, and confirm the
+retry fraction has not risen. Before keeping a shard change, use the measured
+per-case timings to choose the work to move, then repeat the comparison and
+confirm the slowest shard is shorter. Record the evidence in
+[PERFORMANCE.md](../PERFORMANCE.md).
 
 ### Tracing a slow start
 
@@ -67,14 +115,60 @@ The marketing site (home, comparisons, privacy policy, security) lives in `websi
 
 ```bash
 cd website
-npm install
+npm ci
+node --test tests/*.test.ts
 npm run dev            # http://localhost:4321/Paperwren/
 npm run build          # astro check + static build into website/dist
 ```
 
+The site reads GitHub’s latest public release at build time. Offline previews
+use the app’s root `package.json` version and link to [the latest release](https://github.com/Razee4315/Paperwren/releases/latest)
+without guessing dates or file sizes. The [website workflow](../.github/workflows/website.yml)
+sets `PAPERWREN_EXPECTED_VERSION` after a release. That build fails unless
+the published tag and all seven download links match. Check the two APKs,
+Windows installer, Mac disk image, AppImage, DEB and RPM on the deployed page.
+
+### Before removing styles, components or fonts
+
+Use disposable profiles and compare the same production routes on the base
+revision and the candidate. The PW-85 changes are based on source references.
+Confirm each removal against both reports before keeping it.
+
+On site pull requests the Website workflow runs the separate site suite
+after the Astro build. Look for the `website-browser-report` artifact.
+The command at the repository root is
+`npx playwright test -c tests/website/playwright.config.ts`.
+It uses the root Playwright installation and attaches route, font and CSS
+coverage. It also exercises skip navigation, short menus and touch gestures.
+
+- Open every generated site route, including 404, at desktop and phone widths.
+  Compare screenshots, font requests, JS and CSS coverage, print styles,
+  keyboard focus and reduced motion. Inspect dynamic markup while scrolling.
+- Look for uses of Ledger, Strike, Instrument Serif, the duplicate file icons,
+  retired button styles or the motion selectors listed in
+  [the route checks](../tests/website/coverage.spec.ts). The Windows preview
+  uses `data-scale`. It should reach its full size on scroll and stay at full
+  size throughout with reduced motion.
+
+The manual Test builds workflow runs a separate
+[signing check](../tests/audit/signing.pw.ts) against the frontend artifact.
+It stays outside the timed browser shards. In the `signing-coverage` artifact,
+compare the pen toolbar, a placed signature and the save review at both
+widths. Each language runs on both layouts. The five themes rotate across
+cases. Check the desktop print view of the reopened copy too. Chromium
+emulates print media here. Check the system print preview separately.
+
+In each `css.json`, confirm that the visible pen toolbar matches
+`penWidths` and the obsolete `penLabel` rule is absent. The signing check
+saves the screenshots and CSS report before rejecting obsolete CSS, so
+the same check can collect evidence from an older build. Check labels,
+focus, clipping and right-to-left placement.
+Restore any removal that changes a live consumer. Compare shipped bytes
+separately from source size and CSS coverage.
+
 ## Architecture
 
-One web layer runs everywhere; a thin Tauri 2 shell wraps it on Windows, macOS and Android.
+One web layer runs inside a Tauri 2 shell on Windows, macOS, Linux and Android.
 
 ```
 src/
@@ -118,14 +212,49 @@ A push to `main` runs CI (lint, type check, unit tests, Rust tests). It does **n
 For an installable test build, open [Actions → Test builds](https://github.com/Razee4315/Paperwren/actions/workflows/validate.yml), choose **Run workflow**, select `main` (or the branch to test), and run it. The workflow runs the checks and browser tests, and uploads these downloads under the run's **Artifacts** section:
 
 - `Paperwren-windows-test`: Windows `.exe` and `.msi` installers. Extract the downloaded ZIP and run either installer.
-- `Paperwren-test-android-arm64`: a size-optimized APK for an ARM64 Android device, built with the release compiler profile and signed with the cached test key. It can update a previous test APK signed with that key. Installing over an app signed with a different key requires uninstalling that app first, which removes its saved data. CI checks its signature, architecture and a 60 MiB size limit.
+- `Paperwren-test-android-arm64` uses a disposable test key for each run. A later APK may need a clean install. Use a test device or back up first because uninstalling can remove private data. CI checks the signature, architecture and 60 MiB size limit.
+- `Paperwren-linux-test` contains the x86-64 AppImage, DEB and RPM.
 - `Paperwren-macos-universal`: a universal macOS `.dmg`.
 
 Test builds keep the current version and never publish a release or upload to Google Play. The same workflow also runs on pull requests. From the CLI: `gh workflow run validate.yml --ref main`.
 
-Only run [Actions → Release](https://github.com/Razee4315/Paperwren/actions/workflows/release.yml) when a new version is wanted. Select `main` and **Run workflow**, or use `gh workflow run release.yml --ref main`. If the current version is already tagged and there are new commits, it bumps the patch version, then publishes Windows installers, a universal macOS app and disk image, two Android APKs and a Play bundle. `Paperwren-v<version>-android.apk` runs on every supported phone; `Paperwren-v<version>-android-arm64.apk` holds only 64-bit ARM code and is much smaller. Other branches cannot release. With the upload keystore in the repository's secrets the bundle is signed for Google Play; without it the build falls back to a debug key and is only good for testing.
+### Publish a version
 
-Installed copies on Windows and macOS update from that release. The pipeline signs their updates with the key in the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets; its public half is `plugins.updater.pubkey` in `tauri.conf.json`, and the release's `latest.json` is the feed. Without the key secret a release still ships, with a warning, but installed copies are not offered it. Keep the private key safe: an update signed with any other key is refused, so losing it means installed copies can no longer update.
+1. Configure the protected `release` environment. Desktop signing requires
+   `TAURI_SIGNING_PRIVATE_KEY` and its password if set, in `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+   Keep a secure backup. Installed copies verify updates against
+   `plugins.updater.pubkey` in [tauri.conf.json](../src-tauri/tauri.conf.json).
+   Android requires the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`
+   and `ANDROID_KEY_ALIAS` secrets and the expected `ANDROID_SIGNER_SHA256`
+   certificate fingerprint variable. Set `ANDROID_KEY_PASSWORD` if it differs
+   from the store password. A missing signing key stops publication.
+2. In [Actions → Release](https://github.com/Razee4315/Paperwren/actions/workflows/release.yml),
+   select `main`. Select `draft` to stage privately. Otherwise the workflow
+   publishes after verification. Leave `resume_sha` empty for a new run.
+   The workflow checks the source, bumps the patch version if there are new
+   commits after the current tag, and pins the versioned commit.
+3. Review the verified artifacts. The parallel jobs stage Windows installers,
+   the universal Mac app and disk image, Linux AppImage, DEB and RPM, two
+   Android APKs and a Play bundle. The [publisher](../scripts/release.py)
+   prepares the signed desktop update feed `latest.json` and checks the uploaded
+   files before publication. To resume a draft or interrupted run, use the
+   full versioned commit SHA in `resume_sha` while it is still the verified
+   main tip. Clear `draft` to publish that version. The publisher uploads
+   `build.json` last. A completed draft reuses the exact signed files from the
+   recorded run and checks every digest again. Resume before the staging
+   artifacts expire (30 days for desktop). Missing or changed artifacts stop
+   publication. A partial upload without the manifest can be rebuilt.
+   Check the website workflow and download links after publication.
+4. Play promotion is separate. Configure `PLAY_SERVICE_ACCOUNT_JSON` in the
+   protected `play` environment. Dispatch [Promote to Play](../.github/workflows/play.yml)
+   on `main` with the successful published Release run’s numeric `run_id`.
+   It verifies the bundle against the release and uploads an internal-track draft.
+
+Use disposable profiles to confirm upgrade, uninstall and reinstall on Android,
+macOS, Linux and Windows. Try both data-removal choices where offered. Check
+private notes, recognized text, stored copies and PDF marks separately from
+exported files. Confirm update consent, manual checks, secondary windows and
+installation on each desktop package before documenting package-specific behavior.
 
 ## F-Droid and IzzyOnDroid
 
@@ -133,7 +262,12 @@ Nothing has been submitted to either catalogue yet (issue #25). This section say
 
 ### Store metadata
 
-`fastlane/metadata/android/en-US/` holds the title, short and full description, icon, feature graphic, phone screenshots and one changelog per released version. Both catalogues read it from the repo. A changelog is named after the Android `versionCode`. No file in the repo states it: Tauri derives it from `version` in `tauri.conf.json` as `major * 1000000 + minor * 1000 + patch` (1.7.0 is `1007000`, 1.12.0 will be `1012000`). Add `changelogs/<versionCode>.txt` (500 characters at most) with each release. The Play Store text is in `store/LISTING.md`.
+[Android metadata](../fastlane/metadata/android/en-US/) holds the title,
+[store description](../fastlane/metadata/android/en-US/full_description.txt),
+artwork, screenshots and changelogs. Add `changelogs/<versionCode>.txt`
+(500 characters at most) with each release. Tauri derives the Android
+`versionCode` from `version` in `tauri.conf.json` as
+`major * 1000000 + minor * 1000 + patch`.
 
 ### APKs
 
@@ -144,14 +278,18 @@ Each release has two APKs with the same `versionCode`. `Paperwren-v<version>-and
 These are the steps `.github/workflows/release.yml` runs, on Ubuntu:
 
 1. Rust from `rust-toolchain.toml` (1.100.1) with the target `aarch64-linux-android` (add `armv7-linux-androideabi` and `x86_64-linux-android` for all three ABIs).
-2. Node 22, then `npm ci`.
+2. Node 24.24.0, then `npm ci`.
 3. Java 17 (Temurin), the Android SDK, and NDK `28.2.13676358`. Set `ANDROID_HOME` and `NDK_HOME`. NDK r28 aligns native code to 16 KB pages, which Play requires.
 4. `npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons` and `npx tauri icon assets/brand/app-icon-foreground.svg --output .tauri-icons-android`.
 5. `npx tauri android init`. `src-tauri/gen/android` is generated, not tracked.
 6. `node scripts/patch-android-signing.mjs`, `node scripts/patch-android-icons.mjs`, `node scripts/install-android.mjs`.
 7. `npx tauri android build --apk --target aarch64`. The APK is `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`.
 
-Step 6's signing patch signs with `src-tauri/gen/android/keystore.properties` when it exists and with the debug key when it does not. A catalogue that signs with its own key should skip that one script; the APK is then unsigned.
+The [release workflow](../.github/workflows/release.yml) supplies a temporary
+`src-tauri/gen/android/keystore.properties` before building. The signing patch
+requires this file for release builds. Only validation sets
+`PAPERWREN_TEST_KEY=true` to use a disposable test key. A catalogue supplying
+its own signing process should skip the signing patch.
 
 Reproducible builds are not done yet. Rust is pinned. Two things still change the output from one machine to the next:
 

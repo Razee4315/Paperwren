@@ -94,7 +94,11 @@ export function ReadAloud({
 						rateRef.current,
 					);
 				} catch (err) {
-					if (err instanceof Stopped || mine !== run.current) return;
+					if (mine !== run.current) return;
+					if (err instanceof Stopped) {
+						setPlaying(false);
+						return;
+					}
 					toast(
 						t(
 							"Couldn't read this aloud. This device may have no voice for its language: you can add one in the device's settings.",
@@ -124,8 +128,16 @@ export function ReadAloud({
 	// Start from the place on show; stop when the bar goes.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reads once per opening of the bar
 	useEffect(() => {
-		read(null);
+		const covered = () => {
+			if (document.hidden) finish();
+		};
+		if (document.hidden) finish();
+		else if (active) read(null);
+		document.addEventListener("visibilitychange", covered);
+		window.addEventListener("pagehide", finish);
 		return () => {
+			document.removeEventListener("visibilitychange", covered);
+			window.removeEventListener("pagehide", finish);
 			run.current++;
 			voice?.stop();
 			unmark();

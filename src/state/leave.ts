@@ -32,6 +32,7 @@ export const docScope = (key: number) => `doc:${key}`;
 interface Guard {
 	scope: string;
 	ask: Ask;
+	release?: () => () => void;
 }
 /** In the order they were taken: the last is the innermost (a tool
  * over the document it was opened from). */
@@ -61,6 +62,20 @@ interface ActivePrompt {
 let active: ActivePrompt | null = null;
 let currentModalDepth = 0;
 
+// Closing a dialog can leave a pending Discard callback until the next
+// turn. A shared file arriving then must wait for the original decision.
+const waiting = new Set<() => void>();
+export function waitForLeavePrompt(resume: () => void): boolean {
+	if (!active) return false;
+	waiting.add(resume);
+	return true;
+}
+function clearPrompt() {
+	active = null;
+	for (const resume of waiting) window.setTimeout(resume, 0);
+	waiting.clear();
+}
+
 /** Called by Overlay when the modal stack depth changes so dismissing a
  * leave dialog via "Keep editing" / Escape releases the active prompt. */
 export function notifyModalDepth(depth: number) {
@@ -73,14 +88,19 @@ export function notifyModalDepth(depth: number) {
 		!active.proceeded &&
 		depth <= active.depthBefore
 	) {
-		active = null;
+		clearPrompt();
 	}
 }
 
 /** Register a leave guard directly; returns an unregister callback. */
-export function registerLeaveGuard(scope: string, ask?: Ask): () => void {
+export function registerLeaveGuard(
+	scope: string,
+	ask?: Ask,
+	release?: () => () => void,
+): () => void {
 	const guard: Guard = {
 		scope,
+		release,
 		ask: (go, cancel) => {
 			const own = ask ?? defaultAsk;
 			// Nothing can ask (no host yet): leaving goes on, as before.
@@ -93,25 +113,37 @@ export function registerLeaveGuard(scope: string, ask?: Ask): () => void {
 	return () => {
 		const at = guards.indexOf(guard);
 		if (at >= 0) guards.splice(at, 1);
-		if (active && active.guard === guard && !active.proceeded) active = null;
+		if (active && active.guard === guard && !active.proceeded) clearPrompt();
 		emit();
 	};
 }
 
 /** While `dirty`, leaving this screen asks first: `ask` shows the
- * question, or the app's own "Leave without saving?" when left out. */
-export function useLeaveGuard(dirty: boolean, ask?: Ask) {
+ * question, or the app's own "Leave without saving?" when left out.
+ * A store can temporarily release its discarded draft for the duration
+ * of this exit. Return a cleanup so a failed exit leaves it intact. */
+export function useLeaveGuard(
+	dirty: boolean,
+	ask?: Ask,
+	release?: () => () => void,
+) {
 	const scope = useContext(LeaveScope);
 	const askRef = useRef(ask);
 	askRef.current = ask;
 	useEffect(() => {
 		if (!dirty) return;
-		return registerLeaveGuard(scope, (go, cancel) => {
-			const own = askRef.current ?? defaultAsk;
-			if (own) own(go, cancel);
-			else go();
-		});
-	}, [dirty, scope]);
+		let prompted = false;
+		return registerLeaveGuard(
+			scope,
+			(go, cancel) => {
+				const own = askRef.current ?? defaultAsk;
+				prompted = !!own;
+				if (own) own(go, cancel);
+				else go();
+			},
+			release ? () => (prompted ? release() : () => {}) : undefined,
+		);
+	}, [dirty, scope, release]);
 }
 
 /** Guards answered Discard, while the leaving they allowed runs: a
@@ -135,7 +167,7 @@ export function holdsWork(where: string[] | null = null): boolean {
  */
 export function askLeave(
 	where: string[] | null,
-	go: () => void,
+	go: () => unknown,
 	show?: (scope: string) => void,
 ) {
 	if (active) return;
@@ -145,11 +177,23 @@ export function askLeave(
 			.reverse()
 			.find((one) => !asked.has(one) && within(one, where));
 		if (!guard) {
-			active = null;
+			clearPrompt();
 			for (const one of asked) released.add(one);
+			const restore: Array<() => void> = [];
+			const finish = () => {
+				for (const stop of restore) stop();
+			};
+			let result: unknown;
 			try {
-				go();
+				// All the questions were accepted. Installation can take
+				// several asynchronous checks before it actually restarts.
+				for (const one of asked)
+					if (one.release && guards.includes(one)) restore.push(one.release());
+				result = go();
 			} finally {
+				if (restore.length && result instanceof Promise)
+					void result.then(finish, finish);
+				else finish();
 				window.setTimeout(() => {
 					for (const one of asked) released.delete(one);
 				});
@@ -176,12 +220,12 @@ export function askLeave(
 			});
 		};
 		const cancel = () => {
-			if (active === step && !step.proceeded) active = null;
+			if (active === step && !step.proceeded) clearPrompt();
 		};
 		try {
 			guard.ask(proceed, cancel);
 		} catch (err) {
-			if (active === step) active = null;
+			if (active === step) clearPrompt();
 			throw err;
 		}
 	};

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { PDFDocument, PDFNumber } from "@cantoo/pdf-lib";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -68,6 +69,24 @@ async function shown(pdf: Uint8Array) {
 	}
 }
 
+// Poppler is installed in the independent Digital ID job. Bound both
+// resolution and output size. Invisible signatures may not alter the page.
+function raster(pdf: Uint8Array, pageNumber: number, crop: string[] = []) {
+	return execFileSync(
+		"pdftoppm",
+		["-singlefile", "-f", String(pageNumber), "-scale-to", "400", ...crop, "-"],
+		{ input: pdf, timeout: 5000 },
+	);
+}
+
+function changedPixels(before: Buffer, after: Buffer) {
+	expect(after.length).toBe(before.length);
+	let count = 0;
+	for (let i = 0; i < before.length; i++)
+		if (Math.abs(after[i] - before[i]) > 2) count++;
+	return count;
+}
+
 /** Catch only signing refusals; comparison failures must escape this function. */
 async function invariant(input: Uint8Array, signed: boolean) {
 	expect((await canSign(input)).signed).toBe(signed);
@@ -83,9 +102,41 @@ async function invariant(input: Uint8Array, signed: boolean) {
 		if ((await canSign(input)).blocker) expect(rewrite).not.toHaveBeenCalled();
 		return "refused";
 	}
-	expect(await shown(output)).toEqual(await shown(input));
+	const pages = await shown(input);
+	expect(await shown(output)).toEqual(pages);
+	if (process.env.PAPERWREN_RENDER_CHECK)
+		for (let n = 1; n <= pages.length; n++)
+			expect(changedPixels(raster(input, n), raster(output, n))).toBe(0);
 	return "accepted-and-equal";
 }
+
+it.skipIf(!process.env.PAPERWREN_RENDER_CHECK)(
+	"keeps a picture outside the visible signature rectangle",
+	async () => {
+		const doc = await PDFDocument.create();
+		const sheet = doc.addPage([300, 400]);
+		const blank = await doc.save({ useObjectStreams: false });
+		const png = Uint8Array.from(readFileSync("fixtures/sample.png"));
+		sheet.drawImage(await doc.embedPng(png), {
+			x: 10,
+			y: 270,
+			width: 120,
+			height: 120,
+		});
+		const input = await doc.save({ useObjectStreams: false });
+		const output = await signPdf(input, id, {
+			now,
+			appearance: {
+				png,
+				placement: { page: 0, x: 0.6, y: 0.7, w: 0.3, h: 0.15 },
+			},
+		});
+		const crop = ["-x", "0", "-y", "0", "-W", "145", "-H", "145"];
+		const before = raster(input, 1, crop);
+		expect(changedPixels(raster(blank, 1, crop), before)).toBeGreaterThan(100);
+		expect(changedPixels(before, raster(output, 1, crop))).toBe(0);
+	},
+);
 
 type Case = {
 	name: string;

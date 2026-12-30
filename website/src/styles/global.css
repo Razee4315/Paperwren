@@ -115,6 +115,10 @@ a {
 	top: 12px;
 }
 
+main :target {
+	scroll-margin-top: 72px;
+}
+
 /* ---------- Layout ---------- */
 
 .wrap {
@@ -212,25 +216,12 @@ a {
 .btn:hover .roll span {
 	transform: translateY(-100%);
 }
-.btn small {
-	font: 500 0.78rem/1 var(--mono);
-	opacity: 0.75;
-}
 .btn svg {
 	width: 1.1em;
 	transition: transform 0.5s var(--ease);
 }
 .btn:hover svg {
 	transform: translateY(2px);
-}
-.btn.ghost {
-	--bg: transparent;
-	--fg: var(--ink);
-	border-color: var(--ink);
-}
-.btn.ghost:hover {
-	--bg: var(--ink);
-	--fg: var(--paper);
 }
 
 /* ---------- Device frames ---------- */

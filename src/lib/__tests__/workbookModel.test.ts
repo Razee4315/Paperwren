@@ -32,6 +32,39 @@ function parseWorkbookDirect(wb: XLSX.WorkBook): ParseResult {
 }
 
 describe("parseWorkbook (worker model, audit XLS-05)", () => {
+	it("keeps finite workbook numbers apart from text, dates and rendered values", () => {
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(
+			wb,
+			{
+				"!ref": "A1:G1",
+				A1: { t: "n", v: 1.4, w: "1" },
+				B1: { t: "n", v: 0.25, w: "25%", f: "1/4" },
+				C1: { t: "n", v: 1234.5, w: "1.234,50 €" },
+				D1: { t: "s", v: "00123" },
+				E1: { t: "n", v: 45292, w: "2024", z: "yyyy" },
+				F1: { t: "n", f: "A1+B1", w: "7" },
+				G1: { t: "b", v: true },
+			},
+			"S",
+		);
+		const result = parseWorkbookDirect(wb);
+		if (!result.ok) throw new Error("parse failed");
+		const sheet = result.sheets[0];
+		expect(sheet.typed).toBe(true);
+		expect(sheet.cells.map(([, , cell]) => cell.number)).toEqual([
+			1.4,
+			0.25,
+			1234.5,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+		]);
+		expect(sheet.cells[5][2].noCachedResult).toBe(true);
+		expect(sheet.cells[2][2].value).toBe("1.234,50 €");
+	});
+
 	it("emits sparse triples, not one entry per coordinate", () => {
 		const result = parseAoa([
 			["A1", "B1"],

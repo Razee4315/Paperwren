@@ -70,8 +70,6 @@ export const pt: Table = {
 	"Removed “{name}”. Its files are untouched.":
 		"Removido “{name}”. Os arquivos não foram alterados.",
 	"Open any document": "Abra qualquer documento",
-	"Fast, private and offline. Everything you open shows up here.":
-		"Rápido, privado e offline. Tudo o que você abrir aparece aqui.",
 	"No ads · no accounts · no tracking":
 		"Sem anúncios · sem contas · sem rastreamento",
 	"Browse a folder": "Explorar uma pasta",
@@ -93,8 +91,6 @@ export const pt: Table = {
 	"The file itself is not deleted": "O arquivo em si não é excluído",
 	"Remove from recents": "Remover dos recentes",
 	"Looking through {name}": "Procurando em {name}",
-	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
-		"O Paperwren não consegue mais acessar “{name}”. Pode ter sido movido, ou o acesso foi retirado.",
 	"Try again": "Tentar novamente",
 	"Remove folder": "Remover pasta",
 	"Search {name}": "Pesquisar em {name}",
@@ -104,7 +100,6 @@ export const pt: Table = {
 	"No files of this type here.": "Nenhum arquivo deste tipo aqui.",
 	"Showing the first {n} documents.": "Mostrando os primeiros {n} documentos.",
 	"Meet Paperwren": "Conheça o Paperwren",
-	"Opens everything": "Abre tudo",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, livros EPUB, quadrinhos, imagens e texto. Até arquivos .doc e .ppt antigos.",
 	"Pick a look": "Escolha um visual",
@@ -236,7 +231,6 @@ export const pt: Table = {
 		"Soma {sum} · Média {average} · Contagem {count}",
 	"Copy value": "Copiar valor",
 	"Copy cells": "Copiar células",
-	"{rows} rows · {cols} columns": "{rows} linhas · {cols} colunas",
 	"Opening spreadsheet": "Abrindo planilha",
 	"Can't show this spreadsheet": "Não é possível mostrar esta planilha",
 	"Slide {n} of {total}": "Slide {n} de {total}",
@@ -265,8 +259,6 @@ export const pt: Table = {
 		"Documentos, livros, imagens e arquivos de texto",
 	"Open a document": "Abrir um documento",
 	"Choose a folder to browse": "Escolha uma pasta para explorar",
-	"No internet, no accounts, no ads. Your files never leave your device.":
-		"Sem internet, sem contas, sem anúncios. Seus arquivos nunca saem do seu dispositivo.",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
 		"Cada tema tem sua própria cor tranquila. O Auto acompanha o seu dispositivo: Claro de dia, Escuro à noite.",
 	"Same as the device": "Igual ao dispositivo",
@@ -315,8 +307,6 @@ export const pt: Table = {
 	Copy: "Copiar",
 	"Select all": "Selecionar tudo",
 	"Find this text": "Buscar este texto",
-	"Drop a file anywhere on this window, or press Ctrl+O.":
-		"Solte um arquivo em qualquer lugar desta janela ou pressione Ctrl+O.",
 	Keyboard: "Teclado",
 	"Open a file": "Abrir um arquivo",
 	"Close the document": "Fechar o documento",
@@ -493,8 +483,6 @@ export const pt: Table = {
 	"Keep it on this device for next time":
 		"Manter neste dispositivo para a próxima vez",
 	"Leave without saving?": "Sair sem salvar?",
-	"Make the form's answers part of the page, so they can't be changed":
-		"Tornar as respostas do formulário parte da página, para que não possam ser alteradas",
 	"New initials": "Novas iniciais",
 	"New signature": "Nova assinatura",
 	"Pick a picture": "Escolher uma imagem",
@@ -703,8 +691,6 @@ export const pt: Table = {
 	"The next and the previous tab": "A guia seguinte e a anterior",
 	Updates: "Atualizações",
 	"Check for updates automatically?": "Verificar atualizações automaticamente?",
-	"When it starts, Paperwren can ask GitHub whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.":
-		"Ao iniciar, o Paperwren pode perguntar ao GitHub se há uma versão nova. Nada sobre você ou seus arquivos é enviado. Você pode mudar isso em Configurações.",
 	"No thanks": "Não, obrigado",
 	"Check automatically": "Verificar automaticamente",
 	"Paperwren {version} is available": "Paperwren {version} está disponível",
@@ -882,13 +868,8 @@ export const pt: Table = {
 		"Digite ou escreva à mão. As notas ficam neste dispositivo e são salvas sozinhas.",
 	"No notes match your search": "Nenhuma nota corresponde à sua pesquisa",
 	"New note": "Nova nota",
-	"Notes go with the app if it is removed. Keep this file somewhere safe.":
-		"As notas somem junto com o app se ele for removido. Guarde este arquivo em um lugar seguro.",
-	"Back up all notes": "Fazer backup de todas as notas",
 	"Bring back from a backup": "Restaurar de um backup",
 	"Choose a file": "Escolher um arquivo",
-	"The notes in the file are added to these. Where a note is in both, the one changed last is kept.":
-		"As notas do arquivo são adicionadas a estas. Se uma nota estiver nos dois, a alterada por último é mantida.",
 	"Couldn't save this note": "Não foi possível salvar esta nota",
 	"Add a drawing": "Adicionar um desenho",
 	"Write by hand": "Escrever à mão",
@@ -903,8 +884,6 @@ export const pt: Table = {
 	},
 	"Compress PDF": "Comprimir PDF",
 	"A smaller copy, easier to send": "Uma cópia menor, mais fácil de enviar",
-	"Choose a PDF and how small to make it. Its pictures are stored again at a lower quality.":
-		"Escolha um PDF e o quanto reduzi-lo. As imagens dele são salvas de novo com qualidade menor.",
 	"How small": "Quanto reduzir",
 	"Best quality": "Melhor qualidade",
 	Balanced: "Equilibrado",
@@ -1030,8 +1009,6 @@ export const pt: Table = {
 	"Open the last document at start": "Abrir o último documento ao iniciar",
 	"Go back to what you were reading when the app opens":
 		"Voltar ao que você estava lendo quando o app abrir",
-	"Files are read on this device. The recent list, your highlights and notes, your settings and copies of files you open live in private app storage and can be deleted above. Passwords are used once and never saved.":
-		"Os arquivos são lidos neste dispositivo. A lista de recentes, seus destaques e notas, suas configurações e as cópias dos arquivos que você abre ficam no armazenamento privado do aplicativo e podem ser excluídas acima. As senhas são usadas uma única vez e nunca são salvas.",
 	"What's new": "Novidades",
 	"Press Esc to leave full screen": "Pressione Esc para sair da tela cheia",
 	"Undo and redo a mark": "Desfazer e refazer uma marca",
@@ -1305,10 +1282,6 @@ export const pt: Table = {
 	"Signing…": "Assinando…",
 	"Signed as {name}. There's no timestamp: the time comes from this device's clock.":
 		"Assinado como {name}. Não há carimbo de tempo: o horário vem do relógio deste dispositivo.",
-	"The earlier signature stays valid: only your digital signature is added.":
-		"A assinatura anterior continua válida: só a sua assinatura digital é adicionada.",
-	"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.":
-		"Em um PDF já assinado, só a assinatura digital pode ser adicionada, para que a assinatura anterior continue válida. Remova suas outras alterações primeiro.",
 	"The copy will open without a password. To lock it again, use Add a password.":
 		"A cópia vai abrir sem senha. Para protegê-la de novo, use «Adicionar uma senha».",
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
@@ -1611,8 +1584,6 @@ export const pt: Table = {
 		"Há {n} iniciais salvas, o máximo possível. Exclua uma da lista para salvar outra.",
 	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
 		"Há {n} carimbos salvos, o máximo possível. Exclua um da lista para salvar outro.",
-	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
-		"O Paperwren guarda uma cópia própria dos arquivos que você abre, para poder abri-los depois. Excluir as cópias libera espaço e não mexe nos seus arquivos. Talvez seja preciso escolher alguns de novo.",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"Não foi possível buscar atualizações. Veja se está conectado à internet e tente de novo.",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1735,4 +1706,153 @@ export const pt: Table = {
 	"No comments came with this PDF. Yours are here:":
 		"Este PDF não trouxe comentários. Os seus estão aqui:",
 	Found: "Encontrados",
+	"This note changed elsewhere": "Esta nota foi alterada em outro lugar",
+	"Your edits are still here. Save a copy to keep them, or discard them to return to Notes.":
+		"Suas alterações ainda estão aqui. Salve uma cópia para mantê-las ou descarte-as para voltar às Notas.",
+	"Your edits are still here. Save a locked copy to keep them, or discard them to return to Notes.":
+		"Suas alterações ainda estão aqui. Salve uma cópia protegida para mantê-las ou descarte-as para voltar às Notas.",
+	"Couldn't bring back all notes. Some may already be in Notes.":
+		"Não foi possível restaurar todas as notas. Algumas já podem estar em Notas.",
+	"Couldn't load your notes": "Não foi possível carregar suas notas",
+	"Couldn't load your marks": "Não foi possível carregar suas marcações",
+	"Back up notes and PDF marks": "Fazer backup de notas e marcações de PDF",
+	"Locked notes stay locked. PDF files are left out.":
+		"As notas bloqueadas continuarão bloqueadas. Os arquivos PDF não serão incluídos.",
+	"PDFs with marks": "PDFs com marcações",
+	"No notes or PDF marks to back up yet.":
+		"Ainda não há notas nem marcações de PDF para fazer backup.",
+	"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.":
+		"Não foi possível preparar o backup. Verifique se suas notas e marcações de PDF foram salvas e tente novamente.",
+	"Keep editing or save a copy as a backup file. You can restore it from Notes.":
+		"Continue editando ou salve uma cópia em um arquivo de backup. Você pode restaurá-la em Notas.",
+	"Keep editing or save a locked copy as a backup file. You can restore it with your Notes password.":
+		"Continue editando ou salve uma cópia protegida em um arquivo de backup. Você pode restaurá-la com sua senha das Notas.",
+	"The backup adds notes and PDF marks. Newer changes on this device are kept.":
+		"As notas e marcações de PDF do backup serão adicionadas. As alterações mais recentes neste dispositivo serão mantidas.",
+	"Marks restored for {n} PDFs": {
+		one: "Marcações restauradas para {n} PDF",
+		other: "Marcações restauradas para {n} PDFs",
+	},
+	"Download started": "Download iniciado",
+	"Download started. Check the file before discarding your edits.":
+		"Download iniciado. Confira o arquivo antes de descartar suas alterações.",
+	"Select a smaller range to copy.":
+		"Selecione um intervalo menor para copiar.",
+	"Total unavailable": "Total indisponível",
+	"All slides are hidden": "Todos os slides estão ocultos",
+	"Presenting will show every hidden slide.":
+		"A apresentação exibirá todos os slides ocultos.",
+	"Show hidden slides": "Mostrar slides ocultos",
+	"{n} of {total}+": "{n} de {total}+",
+	"Print the full text?": "Imprimir o texto completo?",
+	"Only part of this file is visible. Printing will include the full file as plain text, including any Markdown.":
+		"Apenas parte do arquivo está visível. O arquivo inteiro será impresso como texto simples, incluindo a marcação Markdown.",
+	"Assign unmatched older bookmarks to this file":
+		"Atribuir marcadores antigos sem correspondência a este arquivo",
+	"Saving was interrupted. Check the destination before trying again.":
+		"O salvamento foi interrompido. Confira o destino antes de tentar de novo.",
+	"The photo was interrupted. Take it again.":
+		"A captura foi interrompida. Tire a foto de novo.",
+	"Discard this camera photo?": "Descartar esta foto da câmera?",
+	"This photo has no saved copy.": "Não há cópia salva desta foto.",
+	"Choose this folder again to restore access.":
+		"Escolha esta pasta de novo para recuperar o acesso.",
+	"Some folders could not be read.": "Não foi possível ler algumas pastas.",
+	"Showing the last available list.": "Exibindo a última lista disponível.",
+	"Grant access again": "Conceder acesso de novo",
+	"Pictures in this list": "Imagens desta lista",
+	"Selection was interrupted. Choose again.":
+		"A seleção foi interrompida. Escolha de novo.",
+	"This file exceeds the 250 MiB limit for reading a whole file. Try a smaller copy.":
+		"Este arquivo excede o limite de 250 MiB para leitura integral. Tente uma cópia menor.",
+	"This deletes text shared with Paperwren and copies kept by earlier versions. Your original files stay where they are.":
+		"O texto compartilhado com o Paperwren e as cópias salvas por versões anteriores serão excluídos. Seus arquivos originais continuarão no mesmo lugar.",
+	"Shortcut changed": "Atalho alterado",
+	"Drop a file anywhere on this window, or press {key}.":
+		"Solte um arquivo em qualquer lugar desta janela ou pressione {key}.",
+	"Drop a file anywhere on this window.":
+		"Solte um arquivo em qualquer lugar desta janela.",
+	"Not now": "Agora não",
+	"Watermark text": "Texto da marca d'água",
+	"Read your documents": "Leia seus documentos",
+	"Fill in a form and sign it. Scan from pictures. Highlight words and add notes.":
+		"Preencha e assine um formulário. Digitalize a partir de fotos. Destaque palavras e adicione notas.",
+	"Works offline. No accounts or ads.":
+		"Funciona offline. Sem contas nem anúncios.",
+	"Your recent files will appear here.":
+		"Seus arquivos recentes aparecerão aqui.",
+	"Recent file history is off.":
+		"O histórico de arquivos recentes está desativado.",
+	"Choose a PDF, then choose a size or keep the original pictures.":
+		"Escolha um PDF e selecione um tamanho ou mantenha as imagens originais.",
+	"This option may reduce picture quality.":
+		"Esta opção pode reduzir a qualidade das imagens.",
+	"{n} rows": {
+		one: "{n} linha",
+		other: "{n} linhas",
+	},
+	"{n} columns": {
+		one: "{n} coluna",
+		other: "{n} colunas",
+	},
+	"Your files are read on this device. Clear recent files and PDF marks in Settings. Delete notes in Notes. Back up what you need before uninstalling. On a computer, app data may remain.":
+		"Seus arquivos são lidos neste dispositivo. Limpe o histórico de arquivos e as marcações de PDF nas Configurações. Exclua as notas em Notas. Faça backup do que precisar antes de desinstalar. Dados do aplicativo podem permanecer no computador.",
+	"Paperwren can check GitHub for updates at startup. GitHub sees your IP address. No document details are sent. You can change this in Settings.":
+		"O Paperwren pode verificar se há atualizações no GitHub ao iniciar. O GitHub vê seu endereço IP. Nenhum dado dos documentos é enviado. Você pode mudar essa opção nas Configurações.",
+	"Turn on recent files to reopen the last document.":
+		"Ative os arquivos recentes para reabrir o último documento.",
+	"Recognized text deleted": "Texto reconhecido excluído",
+	"Delete recognized text from scans":
+		"Excluir o texto reconhecido das digitalizações",
+	"Some recent files may still be missing.":
+		"Alguns arquivos recentes ainda podem estar ausentes.",
+	"Copy saved. Your latest changes still need saving.":
+		"Cópia salva. Ainda é preciso salvar as alterações mais recentes.",
+	"Couldn’t flatten the form. Try again or keep the fields editable.":
+		"Não foi possível achatar o formulário. Tente novamente ou mantenha os campos editáveis.",
+	"Flatten the form by removing interactive fields and drawing answers on the page":
+		"Achatar o formulário removendo os campos interativos e desenhando as respostas na página",
+	"Some form fields couldn’t be read. Check every page before saving.":
+		"Não foi possível ler alguns campos do formulário. Confira cada página antes de salvar.",
+	"Only a digital signature can be appended. Remove your other changes first.":
+		"Só é possível acrescentar uma assinatura digital. Desfaça as outras alterações primeiro.",
+	"Your signature will be appended. Earlier signatures may be invalid or untrusted.":
+		"Sua assinatura será acrescentada ao final. As anteriores podem ser inválidas ou não confiáveis.",
+	"Check signatures": "Verificar assinaturas",
+	"Text won’t fit on this page. Shorten it before saving.":
+		"O texto não cabe nesta página. Encurte-o antes de salvar.",
+	"Include attachments in each PDF · {n}": "Incluir anexos em cada PDF · {n}",
+	"Document details such as title and author can stay in the copy.":
+		"A cópia pode manter dados do documento, como título e autor.",
+	"Camera details are removed. JPEG colour profiles stay.":
+		"Os dados da câmera são removidos. Os perfis de cor JPEG são mantidos.",
+	"Files not added · {n}": "Arquivos não adicionados · {n}",
+	"Original PDF": "PDF original",
+	"Without marks": "Sem marcações",
+	"With marks": "Com marcações",
+	"This file already has 500 bookmarks": "Este arquivo já tem 500 marcadores",
+	"Bookmarks changed elsewhere": "Os marcadores foram alterados em outro lugar",
+	"Tab {n} of {total}": "Aba {n} de {total}",
+	"Tab menu": "Menu da aba",
+	"Move tab left": "Mover aba para a esquerda",
+	"Move tab right": "Mover aba para a direita",
+	"Couldn't finish cleaning up recent files.":
+		"Não foi possível concluir a limpeza dos arquivos recentes.",
+	"Restarting Paperwren": "Reiniciando o Paperwren",
+	"The update is installed. Paperwren couldn't restart.":
+		"A atualização foi instalada. Não foi possível reiniciar o Paperwren.",
+	"Close stored copies and other windows before deleting copies.":
+		"Feche as cópias salvas e as outras janelas antes de excluir as cópias.",
+	"One PDF per page": "Um PDF por página",
+	"Attachments per PDF": "Anexos por PDF",
+	"Form fields kept": "Campos do formulário mantidos",
+	"Form flattened": "Formulário achatado",
+	"Page marks": "Marcações nas páginas",
+	"Your local highlights and notes won’t be added to this copy.":
+		"Os destaques e as notas salvos no dispositivo não serão adicionados a esta cópia.",
+	"Form answers on the included pages can stay in the copy.":
+		"As respostas do formulário nas páginas incluídas podem permanecer na cópia.",
+	"Attachments can stay in the copy.": "Os anexos podem permanecer na cópia.",
+	"Other PDF readers may let people edit these marks.":
+		"Outros leitores de PDF podem permitir a edição dessas marcações.",
 };
