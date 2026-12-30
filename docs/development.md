@@ -103,7 +103,7 @@ To find where a slow start goes, run the desktop app with `PAPERWREN_TRACE=1` (f
 
 Interface text is written in English in the code (`t("Open file")`) and looked up by that text. The translations live in one table, `scripts/locales/strings.py`, one row per string with every language side by side; `python3 scripts/make-locales.py` writes `src/lib/locales/*.ts` from it. Turkish came later: a row may carry it as a tenth column, and otherwise it comes from `scripts/locales/turkish.py`. Italian is maintained separately in `scripts/locales/italian.py`, including explicit singular and plural forms. The generator stops if either locale is incomplete. A unit test fails if a string in the code is missing from any language, or if a table has a string the code no longer uses.
 
-The Urdu, Arabic, Chinese, Hindi, Spanish, French, Russian and Portuguese (Brazilian) texts were written without a native reviewer. Turkish was contributed by a Turkish speaker (#132). Italian is maintained separately in `italian.py`; a native review is welcome. Corrections are welcome: edit the relevant locale source and regenerate.
+The Urdu, Arabic, Chinese, Hindi, Spanish, French, Russian and Portuguese (Brazilian) texts were written without a native reviewer. Turkish was contributed by a Turkish speaker (#132). Orlando Giammarino contributed the Italian translation. To correct a translation, edit its source, regenerate the tables and run `npx biome format --write src/lib/locales`.
 
 ### Assets
 

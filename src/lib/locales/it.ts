@@ -132,7 +132,7 @@ export const it: Table = {
 	"Keep a list of recent files": "Mantieni un elenco dei file recenti",
 	"Stored only on this device": "Salvati solo su questo dispositivo",
 	"Keep up to": "Conserva fino a",
-	"Clear recent files": "Cancella i file recenti",
+	"Clear recent files": "Svuota la cronologia dei file recenti",
 	"{n} on this device. Your files are not touched.": {
 		one: "{n} elemento su questo dispositivo. I file originali non vengono modificati.",
 		other:
@@ -416,13 +416,13 @@ export const it: Table = {
 	"Each page is saved as a PDF of its own, together in a ZIP file.":
 		"Ogni pagina viene salvata in un PDF separato. Tutti i PDF vengono raccolti in un file ZIP.",
 	"Picture size": "Dimensioni dell'immagine",
-	Earlier: "Precedente",
+	Earlier: "Sposta prima",
 	"Every page as its own PDF": "Ogni pagina in un PDF separato",
 	"For example 1-3, 5": "Ad esempio 1-3, 5",
 	How: "Come",
 	"Keep it somewhere safe: without it the copy cannot be opened. Paperwren does not keep it.":
 		"Conservala in un luogo sicuro: senza di essa non potrai aprire la copia. Paperwren non la memorizza.",
-	Later: "Più tardi",
+	Later: "Sposta dopo",
 	"Make a PDF": "Crea PDF",
 	"Make pictures": "Crea immagini",
 	Merge: "Unisci",
@@ -440,7 +440,7 @@ export const it: Table = {
 	"Save an unlocked copy": "Salva una copia sbloccata",
 	"Select none": "Deseleziona tutto",
 	Split: "Dividi",
-	"Take out": "Estrai",
+	"Take out": "Rimuovi",
 	"Tap pages to select them": "Tocca le pagine per selezionarle",
 	"The pages you name are saved, in that order, as a new PDF.":
 		"Le pagine indicate vengono salvate nell'ordine scelto in un nuovo PDF.",
@@ -491,7 +491,7 @@ export const it: Table = {
 	"Its author doesn't allow changes": "L'autore non consente modifiche",
 	"Keep editing": "Continua a modificare",
 	"Keep it on this device for next time":
-		"Conservalo su questo dispositivo per la prossima volta",
+		"Salva su questo dispositivo per la prossima volta",
 	"Leave without saving?": "Uscire senza salvare?",
 	"New initials": "Nuova sigla",
 	"New signature": "Nuova firma",
@@ -500,7 +500,7 @@ export const it: Table = {
 		"Nell'immagine non è stata rilevata alcuna firma",
 	"Your stamp": "Il tuo timbro",
 	"New stamp": "Nuovo timbro",
-	"Kept only on this device": "Conservato solo su questo dispositivo",
+	"Kept only on this device": "Solo su questo dispositivo",
 	Make: "Crea",
 	"Stamp text": "Testo del timbro",
 	"Type the stamp's words, or pick one below.":
@@ -1606,11 +1606,11 @@ export const it: Table = {
 	"Stamp deleted": "Timbro eliminato",
 	"Delete {name}": "Elimina {name}",
 	"{n} signatures are saved, the most there can be. Delete one in the list to save another.":
-		"Hai già salvato il numero massimo di firme ({n}). Eliminala una dall'elenco per salvarne un'altra.",
+		"Hai già salvato il numero massimo di firme ({n}). Eliminane una dall'elenco per salvarne un'altra.",
 	"{n} initials are saved, the most there can be. Delete one in the list to save another.":
-		"Hai già salvato il numero massimo di sigle ({n}). Eliminala una dall'elenco per salvarne un'altra.",
+		"Hai già salvato il numero massimo di sigle ({n}). Eliminane una dall'elenco per salvarne un'altra.",
 	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
-		"Hai già salvato il numero massimo di timbri ({n}). Eliminalane uno dall'elenco per salvarne un altro.",
+		"Hai già salvato il numero massimo di timbri ({n}). Eliminane uno dall'elenco per salvarne un altro.",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"Impossibile verificare la disponibilità di aggiornamenti. Controlla la connessione a Internet e riprova.",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1658,7 +1658,7 @@ export const it: Table = {
 		"Questo file è protetto da password. Salva prima una copia senza password, quindi riprova usando quella copia.",
 	"Paperwren can't read the hidden details of this file, so no copy was made.":
 		"Paperwren non può leggere i dati nascosti di questo file, quindi non è stata creata alcuna copia.",
-	Type: "Tipo",
+	Type: "Digita",
 	"File type": "Tipo di file",
 	"A name to find it by (optional)": "Un nome per ritrovarlo (facoltativo)",
 	"Tap the page where the date goes.":
@@ -1830,7 +1830,7 @@ export const it: Table = {
 		other: "{n} colonne",
 	},
 	"Your files are read on this device. Clear recent files and PDF marks in Settings. Delete notes in Notes. Back up what you need before uninstalling. On a computer, app data may remain.":
-		"I tuoi file vengono letti su questo dispositivo. Cancella i file recenti e le annotazioni PDF nelle Impostazioni. Elimina le note da Note. Prima di disinstallare l'app, crea un backup di ciò che vuoi conservare. Su un computer, i dati dell'app potrebbero rimanere.",
+		"I tuoi file vengono letti su questo dispositivo. Nelle Impostazioni puoi svuotare la cronologia dei file recenti e cancellare le annotazioni PDF. Elimina le note da Note. Prima di disinstallare l'app, crea un backup di ciò che vuoi conservare. Su un computer, i dati dell'app potrebbero rimanere.",
 	"Paperwren can check GitHub for updates at startup. GitHub sees your IP address. No document details are sent. You can change this in Settings.":
 		"All'avvio Paperwren può controllare su GitHub la disponibilità di aggiornamenti. GitHub vede il tuo indirizzo IP, ma non riceve informazioni sui documenti. Puoi modificare questa impostazione.",
 	"Turn on recent files to reopen the last document.":

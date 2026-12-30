@@ -7,7 +7,7 @@ import { explainFailure } from "@/lib/errors";
 import { copyName, splitName } from "@/lib/fileName";
 import { type FindOptions, sidewaysTo } from "@/lib/find";
 import { fitWhenSettled } from "@/lib/fullscreen";
-import { locale, t, tn } from "@/lib/i18n";
+import { locale, subscribe as onLanguageChange, t, tn } from "@/lib/i18n";
 import { measureLabel as labelOf } from "@/lib/measure";
 import { hasOwnText } from "@/lib/ocr";
 import { pageViewName } from "@/lib/pageViews";
@@ -1073,7 +1073,23 @@ export default function PdfView({
 				};
 				linkService.setHistory(history as unknown as PDFHistory);
 
+				// pdf.js supplies English region names. Give each page the same
+				// localized name as its thumbnail, keeping the PDF's own numbering.
+				const namePages = () => {
+					for (let i = 0; i < v.pagesCount; i++) {
+						const { div } = v.getPageView(i) as DrawnPage;
+						div.removeAttribute("data-l10n-id");
+						div.setAttribute(
+							"aria-label",
+							t("Page {n}", {
+								n: pageLabels.current?.[i] || i + 1,
+							}),
+						);
+					}
+				};
+				const stopNaming = onLanguageChange(namePages);
 				eventBus.on("pagesinit", () => {
+					namePages();
 					// Layers the file lets a reader show or hide.
 					v.optionalContentConfigPromise
 						?.then((config) => {
@@ -1431,12 +1447,14 @@ export default function PdfView({
 						v.setPageLabels(labels);
 						// pdf.js drops a list that does not match the page count.
 						pageLabels.current = labels.length === doc.numPages ? labels : null;
+						namePages();
 						setPageLabel(v.currentPageLabel);
 					})
 					.catch(() => {});
 				cleanup = () => {
 					// Left within the pause after the last scroll: that place counts.
 					savePlace();
+					stopNaming();
 					pageLabels.current = null;
 					copies.current?.end();
 					copies.current = null;

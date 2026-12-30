@@ -155,7 +155,9 @@ npm ci
 npm run dev
 ```
 
-That gives you a web preview at http://localhost:1420. Tests, architecture, translations and releases are all in the [development guide](docs/development.md). The translations had no native reviewer, so fixes are very welcome.
+That gives you a web preview at http://localhost:1420. Tests, architecture, translations and releases are all in the [development guide](docs/development.md). Translation fixes are welcome.
+
+Thanks to Orlando Giammarino for the Italian translation.
 
 <br clear="right" />
 
