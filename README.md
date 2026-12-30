@@ -114,7 +114,7 @@ Every tool saves a new file where you choose. Your original stays exactly as it 
 - **Tabs** for open documents and **New window** to read side by side on a computer
 - **Bars that step aside** while you read on a phone, and a full screen
 - **Volume keys** that turn pages on your phone
-- **Ten languages**: English, 中文, हिन्दी, Español, Français, Português, Русский, Türkçe, العربية and اردو
+- **Eleven interface languages**: English, 中文, हिन्दी, Español, Français, Italiano, Português, Русский, Türkçe, العربية and اردو
 
 There's a lot more. [Here's the full list](docs/features.md), and yes, it's long.
 

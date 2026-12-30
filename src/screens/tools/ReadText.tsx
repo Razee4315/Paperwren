@@ -1,11 +1,13 @@
 import { type SavedFile, backend } from "@/lib/backend";
 import { copyName, splitName } from "@/lib/fileName";
-import { LANGUAGES, type Language, language, t, tn } from "@/lib/i18n";
+import { LANGUAGES, language, t, tn } from "@/lib/i18n";
 import { scrollBehavior } from "@/lib/motion";
 import { blockId, newNote, saveNote } from "@/lib/notes";
 import {
 	DOUBTFUL,
+	OCR_NAMES,
 	OcrReader,
+	type OcrLanguage,
 	type ReadLine,
 	linesOfTable,
 	textOfLines,
@@ -133,12 +135,15 @@ export function ReadText({
 			root.style.setProperty("--toast-bottom", before);
 		};
 	}, [phase]);
-	const [lang, setLang] = useState<Language>(language);
+	const initialLanguage =
+		language() === "it" ? "en" : (language() as OcrLanguage);
+	const ocrLanguages = LANGUAGES.filter(([code]) => code in OCR_NAMES);
+	const [lang, setLang] = useState<OcrLanguage>(initialLanguage);
 	/** The language of the pages read so far. */
-	const readIn = useRef<Language>(lang);
+	const readIn = useRef<OcrLanguage>(lang);
 	const [scope, setScope] = useState<"all" | "this">("all");
 	const [cache, setReads] = useState<Record<number, PageRead>>({});
-	const languages = useRef(new Map<Language, Record<number, PageRead>>());
+	const languages = useRef(new Map<OcrLanguage, Record<number, PageRead>>());
 	const readsRef = useRef(cache);
 	readsRef.current = cache;
 	const [shown, setShown] = useState(start);
@@ -295,7 +300,7 @@ export function ReadText({
 	);
 	const missing = pagesWanted.filter((page) => !reads[page]?.lines.length);
 
-	const keep = (next: Record<number, PageRead>, language: Language) => {
+	const keep = (next: Record<number, PageRead>, language: OcrLanguage) => {
 		if (!docKey) return;
 		const pages: Record<string, ReadLine[]> = {};
 		for (const [page, read] of Object.entries(next))
@@ -423,7 +428,7 @@ export function ReadText({
 		}
 	};
 
-	const changeLanguage = (next: Language) => {
+	const changeLanguage = (next: OcrLanguage) => {
 		setLang(next);
 		if (phase === "reading") return;
 		// Only what was worked out depends on the language.
@@ -632,10 +637,10 @@ export function ReadText({
 			<select
 				value={lang}
 				disabled={phase === "reading" || exporting}
-				onChange={(e) => changeLanguage(e.target.value as Language)}
+				onChange={(e) => changeLanguage(e.target.value as OcrLanguage)}
 				data-testid="read-language"
 			>
-				{LANGUAGES.map(([code, name]) => (
+				{ocrLanguages.map(([code, name]) => (
 					<option key={code} value={code}>
 						{name}
 					</option>

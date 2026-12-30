@@ -7,10 +7,13 @@
 
 import { startsRtl } from "./bidi";
 import type { Language } from "./i18n";
+
+/** Languages with bundled Tesseract data. The UI can offer more languages. */
+export type OcrLanguage = Exclude<Language, "it">;
 import type { ReadWord } from "./pdfTools";
 
-/** Tesseract's name for each language the app speaks. */
-export const OCR_NAMES: Record<Language, string> = {
+/** Tesseract's name for each language with bundled OCR data. */
+export const OCR_NAMES: Record<OcrLanguage, string> = {
 	en: "eng",
 	ur: "urd",
 	ar: "ara",
@@ -260,7 +263,7 @@ export class OcrReader {
 	private stopped = false;
 	private watcher: ((share: number) => void) | null = null;
 
-	constructor(private readonly language: Language) {}
+	constructor(private readonly language: OcrLanguage) {}
 
 	private start(): Promise<void> {
 		this.ready ??= (async () => {
