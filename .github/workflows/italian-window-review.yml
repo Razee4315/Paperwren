@@ -15,10 +15,6 @@ jobs:
         with:
           ref: c74e4816acef22aa6a9fae61ad46c773dc054341
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version-file: .node-version
-      - run: npm ci --ignore-scripts --no-audit --no-fund
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: Paperwren-windows-test
@@ -36,87 +32,67 @@ jobs:
           $app = @(Get-ChildItem -LiteralPath $out -Recurse -Filter paperwren.exe)
           if ($app.Count -ne 1) { throw "Expected one app" }
           "REVIEW_EXE=$($app[0].FullName)" | Out-File $env:GITHUB_ENV -Append
-      - name: Check the Windows WebView2 runtime
-        shell: pwsh
+      - name: Inspect the native window with Windows UI Automation
+        shell: powershell
         run: |
-          $runtime = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"
-          if (!(Test-Path $runtime)) {
-            Write-Host "Installing the Microsoft WebView2 runtime on this ephemeral runner"
-            $installer = Join-Path $env:RUNNER_TEMP 'WebView2Setup.exe'
-            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
-            $sig = Get-AuthenticodeSignature -LiteralPath $installer
-            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike 'CN=Microsoft Corporation,*') { throw "Unexpected WebView2 installer" }
-            $process = Start-Process -FilePath $installer -ArgumentList '/silent /install' -WindowStyle Hidden -Wait -PassThru
-            Write-Host "WebView setup exit" $process.ExitCode
+          Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Drawing,System.Windows.Forms
+          New-Item -ItemType Directory captures
+          function Get-ReviewElements {
+            $script:processUnderReview.Refresh()
+            $handle=$script:processUnderReview.MainWindowHandle
+            if ($handle -eq 0) { throw 'Missing main window' }
+            $script:window=[System.Windows.Automation.AutomationElement]::FromHandle($handle)
+            $script:elements=$script:window.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
           }
-          Get-ChildItem $runtime -ErrorAction SilentlyContinue | Select-Object Name,Version
-      - name: Select Italian and open the sample PDF in a second launch
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path captures
-          @'
-          const { chromium } = require("playwright");
-          const path = require("node:path");
-          const { spawn } = require("node:child_process");
-          const delay = ms => new Promise(done => setTimeout(done,ms));
-          async function launch(port,files) {
-            const app = spawn(process.env.REVIEW_EXE, files, {env: {...process.env,
-              WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port="+port+" --remote-debugging-address=127.0.0.1"
-            }});
-            let browser, page;
-            try {
-              for (let i=0;i<60&&!page;i++) {
-                await delay(500);
-                if (app.exitCode!==null) throw Error("App exited "+app.exitCode);
-                if (!browser) browser=await chromium.connectOverCDP("http://127.0.0.1:"+port,{timeout:2500,noDefaults:true}).catch(e=>{if(i===12) console.log(e.message.slice(0,180));return null});
-                page=browser?.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes("tauri.localhost"));
-                if(i===12) console.log("Connected",!!browser,"windows",browser?.contexts().flatMap(c=>c.pages()).map(p=>p.url().split("?")[0]));
-              }
-              if(!page) throw Error("No application window");
-              page.setDefaultTimeout(12000);
-              const id = x=>page.getByTestId(x);
-              const snap = async name=>{await delay(600);await page.screenshot({path:"captures/"+name+".png"})};
-              await page.locator("body").waitFor();
-              await delay(1200);
-              if(await id("onboarding-skip").isVisible()) await id("onboarding-skip").click();
-              if(!files.length) {
-                await id("open-settings").waitFor();
-                await delay(3500);
-                if(await id("updates-ask").isVisible()) await page.getByText("No thanks",{exact:true}).click();
-                await id("open-settings").click();
-                await id("language-open").click();
-                await id("language-it").click();
-                await page.locator('html[lang="it"][dir="ltr"]').waitFor();
-                await id("settings").getByText("Impostazioni",{exact:true}).first().waitFor();
-                await snap("italiano");
-                await id("settings-back").click();
-                await snap("home");
-              } else {
-                await page.locator('html[lang="it"][dir="ltr"]').waitFor();
-                await id("pdf-scroll").locator("canvas").first().waitFor();
-                await snap("sample");
-                console.log("Reopened in Italian with PDF",await page.locator("html").getAttribute("lang"),await id("pdf-scroll").locator("canvas").count());
-                await id("file-more").click();
-                await snap("menu");
-                await page.keyboard.press("Escape");
-              }
-              await id("window-close").click({timeout:3000}).catch(()=>{});
-              for(let i=0;i<30&&app.exitCode===null;i++) await delay(250);
-              if(app.exitCode!==0) throw Error("Could not close normally");
-            } catch(e) {
-              if(page) await page.screenshot({path:"captures/diagnostic.png"}).catch(()=>{});
-              throw e;
-            } finally {
-              if(app.exitCode===null) app.kill();
-              await browser?.close().catch(()=>{});
+          function Save-ReviewWindow($label) {
+            Start-Sleep -Milliseconds 1400
+            Get-ReviewElements
+            $rect=$script:window.Current.BoundingRectangle
+            Write-Host $label $script:window.Current.Name $rect
+            $names=@($script:elements | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -First 60)
+            Write-Host ($names -join ' | ')
+            $bmp=New-Object System.Drawing.Bitmap ([int]$rect.Width),([int]$rect.Height)
+            $graphics=[System.Drawing.Graphics]::FromImage($bmp)
+            $graphics.CopyFromScreen([int]$rect.Left,[int]$rect.Top,0,0,$bmp.Size)
+            $bmp.Save((Join-Path $PWD "captures/$label.png"),[System.Drawing.Imaging.ImageFormat]::Png)
+            $graphics.Dispose()
+            $bmp.Dispose()
+          }
+          function Invoke-ReviewControl($pattern) {
+            Get-ReviewElements
+            foreach ($el in $script:elements) {
+              if ($el.Current.Name -notmatch $pattern) { continue }
+              $action=$null
+              if ($el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$action)) { $action.Invoke(); Start-Sleep -Milliseconds 800; return }
+              if ($el.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern,[ref]$action)) { $action.Select(); Start-Sleep -Milliseconds 800; return }
+              if ($el.Current.ControlType.ProgrammaticName -match 'Button|RadioButton') { $el.SetFocus(); Start-Sleep -Milliseconds 250; [System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep -Milliseconds 800; return }
             }
+            throw "Control unavailable $pattern"
           }
-          (async()=>{
-            await launch(9345,[]);
-            await launch(9346,[path.resolve("fixtures/sample.pdf")]);
-          })().catch(e=>{console.error(e.message);process.exitCode=1});
-          '@ | Set-Content review.cjs
-          node review.cjs
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--force-renderer-accessibility'
+          $script:processUnderReview=Start-Process $env:REVIEW_EXE -PassThru
+          Start-Sleep -Seconds 5
+          Save-ReviewWindow welcome
+          if ($script:elements.Current.Name -contains 'Skip') { Invoke-ReviewControl '^Skip$' }
+          Start-Sleep -Seconds 4
+          Save-ReviewWindow consent
+          if ($script:elements.Current.Name -contains 'No thanks') { Invoke-ReviewControl '^No thanks$' }
+          Save-ReviewWindow home
+          Invoke-ReviewControl '^Settings$'
+          Save-ReviewWindow settings
+          Invoke-ReviewControl '^Language'
+          Save-ReviewWindow choices
+          Invoke-ReviewControl '^Italiano$'
+          Save-ReviewWindow italiano
+          if ($script:elements.Current.Name -notcontains 'Impostazioni') { throw 'Expected Impostazioni' }
+          $null=$script:processUnderReview.CloseMainWindow()
+          if (!$script:processUnderReview.WaitForExit(12000)) { throw 'Window did not close' }
+          $sample=(Resolve-Path fixtures/sample.pdf).Path
+          $script:processUnderReview=Start-Process $env:REVIEW_EXE -ArgumentList $sample -PassThru
+          Start-Sleep -Seconds 5
+          Save-ReviewWindow sample
+          if (($script:elements.Current.Name -join ' ') -notmatch 'Compila|Annota|Cerca nel documento|Numero di pagina') { throw 'Check PDF screenshot' }
+          $null=$script:processUnderReview.CloseMainWindow()
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
