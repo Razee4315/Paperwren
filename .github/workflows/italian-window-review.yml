@@ -50,6 +50,7 @@ jobs:
             $rect=$script:window.Current.BoundingRectangle
             Write-Host $label $script:window.Current.Name $rect
             $names=@($script:elements | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -First 60)
+            ${script:names}=$names
             Write-Host ($names -join ' | ')
             $bmp=New-Object System.Drawing.Bitmap ([int]$rect.Width),([int]$rect.Height)
             $graphics=[System.Drawing.Graphics]::FromImage($bmp)
@@ -71,12 +72,45 @@ jobs:
           }
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--force-renderer-accessibility'
           $script:processUnderReview=Start-Process $env:REVIEW_EXE -PassThru
-          Start-Sleep -Seconds 5
-          Save-ReviewWindow welcome
-          if ($script:elements.Current.Name -contains 'Skip') { Invoke-ReviewControl '^Skip$' }
+          for ($i=0; $i -lt 12; $i++) {
+            Start-Sleep -Seconds 2
+            try { Save-ReviewWindow welcome } catch { continue }
+            if ($script:names -contains 'Skip') { break }
+          }
+          Invoke-ReviewControl '^Skip
           Start-Sleep -Seconds 4
           Save-ReviewWindow consent
-          if ($script:elements.Current.Name -contains 'No thanks') { Invoke-ReviewControl '^No thanks$' }
+          if ($script:names -contains 'No thanks') { Invoke-ReviewControl '^No thanks$' }
+          Save-ReviewWindow home
+          Invoke-ReviewControl '^Settings$'
+          Save-ReviewWindow settings
+          Invoke-ReviewControl '^Language'
+          Save-ReviewWindow choices
+          Invoke-ReviewControl '^Italiano
+          Save-ReviewWindow italiano
+          if (($script:names -join ' ') -notmatch 'Impostazioni|Lingua') { throw 'Expected Impostazioni' }
+          Invoke-ReviewControl '^Chiudi finestra
+          if (!$script:processUnderReview.WaitForExit(12000)) { throw 'Window did not close' }
+          $sample=(Resolve-Path fixtures/sample.pdf).Path
+          $script:processUnderReview=Start-Process $env:REVIEW_EXE -ArgumentList $sample -PassThru
+          for ($i=0; $i -lt 10; $i++) {
+            Start-Sleep -Seconds 2
+            try { Save-ReviewWindow sample } catch { continue }
+            if (($script:names -join ' ') -match 'Compila|Annota|Cerca nel documento|Numero di pagina') { break }
+          }
+          if (($script:names -join ' ') -notmatch 'Compila|Annota|Cerca nel documento|Numero di pagina') { throw 'Check PDF screenshot' }
+          $null=$script:processUnderReview.CloseMainWindow()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: italian-window
+          path: captures/*.png
+          retention-days: 1
+          if-no-files-found: warn
+
+          Start-Sleep -Seconds 4
+          Save-ReviewWindow consent
+          if ($script:names -contains 'No thanks') { Invoke-ReviewControl '^No thanks$' }
           Save-ReviewWindow home
           Invoke-ReviewControl '^Settings$'
           Save-ReviewWindow settings
@@ -84,14 +118,152 @@ jobs:
           Save-ReviewWindow choices
           Invoke-ReviewControl '^Italiano$'
           Save-ReviewWindow italiano
-          if ($script:elements.Current.Name -notcontains 'Impostazioni') { throw 'Expected Impostazioni' }
+          if ($script:names -notcontains 'Impostazioni') { throw 'Expected Impostazioni' }
           $null=$script:processUnderReview.CloseMainWindow()
           if (!$script:processUnderReview.WaitForExit(12000)) { throw 'Window did not close' }
           $sample=(Resolve-Path fixtures/sample.pdf).Path
           $script:processUnderReview=Start-Process $env:REVIEW_EXE -ArgumentList $sample -PassThru
           Start-Sleep -Seconds 5
           Save-ReviewWindow sample
-          if (($script:elements.Current.Name -join ' ') -notmatch 'Compila|Annota|Cerca nel documento|Numero di pagina') { throw 'Check PDF screenshot' }
+          if (($script:names -join ' ') -notmatch 'Compila|Annota|Cerca nel documento|Numero di pagina') { throw 'Check PDF screenshot' }
+          $null=$script:processUnderReview.CloseMainWindow()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: italian-window
+          path: captures/*.png
+          retention-days: 1
+          if-no-files-found: warn
+
+          if (!$script:processUnderReview.WaitForExit(12000)) { throw 'Window did not close' }
+          $sample=(Resolve-Path fixtures/sample.pdf).Path
+          $script:processUnderReview=Start-Process $env:REVIEW_EXE -ArgumentList $sample -PassThru
+          for ($i=0; $i -lt 10; $i++) {
+            Start-Sleep -Seconds 2
+            try { Save-ReviewWindow sample } catch { continue }
+            if (($script:names -join ' ') -match 'Compila|Annota|Cerca nel documento|Numero di pagina') { break }
+          }
+          if (($script:names -join ' ') -notmatch 'Compila|Annota|Cerca nel documento|Numero di pagina') { throw 'Check PDF screenshot' }
+          $null=$script:processUnderReview.CloseMainWindow()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: italian-window
+          path: captures/*.png
+          retention-days: 1
+          if-no-files-found: warn
+
+          Start-Sleep -Seconds 4
+          Save-ReviewWindow consent
+          if ($script:names -contains 'No thanks') { Invoke-ReviewControl '^No thanks$' }
+          Save-ReviewWindow home
+          Invoke-ReviewControl '^Settings$'
+          Save-ReviewWindow settings
+          Invoke-ReviewControl '^Language'
+          Save-ReviewWindow choices
+          Invoke-ReviewControl '^Italiano$'
+          Save-ReviewWindow italiano
+          if ($script:names -notcontains 'Impostazioni') { throw 'Expected Impostazioni' }
+          $null=$script:processUnderReview.CloseMainWindow()
+          if (!$script:processUnderReview.WaitForExit(12000)) { throw 'Window did not close' }
+          $sample=(Resolve-Path fixtures/sample.pdf).Path
+          $script:processUnderReview=Start-Process $env:REVIEW_EXE -ArgumentList $sample -PassThru
+          Start-Sleep -Seconds 5
+          Save-ReviewWindow sample
+          if (($script:names -join ' ') -notmatch 'Compila|Annota|Cerca nel documento|Numero di pagina') { throw 'Check PDF screenshot' }
+          $null=$script:processUnderReview.CloseMainWindow()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: italian-window
+          path: captures/*.png
+          retention-days: 1
+          if-no-files-found: warn
+
+          Save-ReviewWindow italiano
+          if (($script:names -join ' ') -notmatch 'Impostazioni|Lingua') { throw 'Expected Impostazioni' }
+          Invoke-ReviewControl '^Chiudi finestra
+          if (!$script:processUnderReview.WaitForExit(12000)) { throw 'Window did not close' }
+          $sample=(Resolve-Path fixtures/sample.pdf).Path
+          $script:processUnderReview=Start-Process $env:REVIEW_EXE -ArgumentList $sample -PassThru
+          for ($i=0; $i -lt 10; $i++) {
+            Start-Sleep -Seconds 2
+            try { Save-ReviewWindow sample } catch { continue }
+            if (($script:names -join ' ') -match 'Compila|Annota|Cerca nel documento|Numero di pagina') { break }
+          }
+          if (($script:names -join ' ') -notmatch 'Compila|Annota|Cerca nel documento|Numero di pagina') { throw 'Check PDF screenshot' }
+          $null=$script:processUnderReview.CloseMainWindow()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: italian-window
+          path: captures/*.png
+          retention-days: 1
+          if-no-files-found: warn
+
+          Start-Sleep -Seconds 4
+          Save-ReviewWindow consent
+          if ($script:names -contains 'No thanks') { Invoke-ReviewControl '^No thanks$' }
+          Save-ReviewWindow home
+          Invoke-ReviewControl '^Settings$'
+          Save-ReviewWindow settings
+          Invoke-ReviewControl '^Language'
+          Save-ReviewWindow choices
+          Invoke-ReviewControl '^Italiano$'
+          Save-ReviewWindow italiano
+          if ($script:names -notcontains 'Impostazioni') { throw 'Expected Impostazioni' }
+          $null=$script:processUnderReview.CloseMainWindow()
+          if (!$script:processUnderReview.WaitForExit(12000)) { throw 'Window did not close' }
+          $sample=(Resolve-Path fixtures/sample.pdf).Path
+          $script:processUnderReview=Start-Process $env:REVIEW_EXE -ArgumentList $sample -PassThru
+          Start-Sleep -Seconds 5
+          Save-ReviewWindow sample
+          if (($script:names -join ' ') -notmatch 'Compila|Annota|Cerca nel documento|Numero di pagina') { throw 'Check PDF screenshot' }
+          $null=$script:processUnderReview.CloseMainWindow()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: italian-window
+          path: captures/*.png
+          retention-days: 1
+          if-no-files-found: warn
+
+          if (!$script:processUnderReview.WaitForExit(12000)) { throw 'Window did not close' }
+          $sample=(Resolve-Path fixtures/sample.pdf).Path
+          $script:processUnderReview=Start-Process $env:REVIEW_EXE -ArgumentList $sample -PassThru
+          for ($i=0; $i -lt 10; $i++) {
+            Start-Sleep -Seconds 2
+            try { Save-ReviewWindow sample } catch { continue }
+            if (($script:names -join ' ') -match 'Compila|Annota|Cerca nel documento|Numero di pagina') { break }
+          }
+          if (($script:names -join ' ') -notmatch 'Compila|Annota|Cerca nel documento|Numero di pagina') { throw 'Check PDF screenshot' }
+          $null=$script:processUnderReview.CloseMainWindow()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: italian-window
+          path: captures/*.png
+          retention-days: 1
+          if-no-files-found: warn
+
+          Start-Sleep -Seconds 4
+          Save-ReviewWindow consent
+          if ($script:names -contains 'No thanks') { Invoke-ReviewControl '^No thanks$' }
+          Save-ReviewWindow home
+          Invoke-ReviewControl '^Settings$'
+          Save-ReviewWindow settings
+          Invoke-ReviewControl '^Language'
+          Save-ReviewWindow choices
+          Invoke-ReviewControl '^Italiano$'
+          Save-ReviewWindow italiano
+          if ($script:names -notcontains 'Impostazioni') { throw 'Expected Impostazioni' }
+          $null=$script:processUnderReview.CloseMainWindow()
+          if (!$script:processUnderReview.WaitForExit(12000)) { throw 'Window did not close' }
+          $sample=(Resolve-Path fixtures/sample.pdf).Path
+          $script:processUnderReview=Start-Process $env:REVIEW_EXE -ArgumentList $sample -PassThru
+          Start-Sleep -Seconds 5
+          Save-ReviewWindow sample
+          if (($script:names -join ' ') -notmatch 'Compila|Annota|Cerca nel documento|Numero di pagina') { throw 'Check PDF screenshot' }
           $null=$script:processUnderReview.CloseMainWindow()
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
