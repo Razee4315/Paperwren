@@ -84,12 +84,23 @@ jobs:
           Save-ReviewWindow home
           Invoke-ReviewControl '^Settings$'
           Save-ReviewWindow settings
-          Invoke-ReviewControl '^Language'
+          Invoke-ReviewControl '^Language Same as the device'
           Save-ReviewWindow choices
           Invoke-ReviewControl '^Italiano$'
           Save-ReviewWindow italiano
+          if (($script:names -join ' ') -notmatch 'Impostazioni|Lingua') {
+            foreach ($el in $script:elements) {
+              if ($el.Current.Name -eq 'Italiano' -and $el.Current.ControlType.ProgrammaticName -match 'RadioButton|Button') {
+                $el.SetFocus()
+                Start-Sleep -Milliseconds 500
+                [System.Windows.Forms.SendKeys]::SendWait(' ')
+                Save-ReviewWindow italiano
+                break
+              }
+            }
+          }
           if (($script:names -join ' ') -notmatch 'Impostazioni|Lingua') { throw 'Expected Impostazioni' }
-          Invoke-ReviewControl '^Chiudi finestra$'
+          $null=$script:processUnderReview.CloseMainWindow()
           if (!$script:processUnderReview.WaitForExit(12000)) { throw 'Window did not close' }
           $sample=(Resolve-Path fixtures/sample.pdf).Path
           $script:processUnderReview=Start-Process $env:REVIEW_EXE -ArgumentList $sample -PassThru
