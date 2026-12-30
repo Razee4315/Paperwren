@@ -1522,6 +1522,16 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Checked by** unit tests, and by browser tests in CI (headless Chromium) on files made for it. The report's own file was not attached.
 - **Confirm on:** a phone and Windows: a letter with a header, a form with a signature line, a report with a page on its side, a file in Arabic or Urdu, and the same files printed.
 
+## Fill & sign · Duplicate, Undo and Redo (#166)
+
+- **Before:** a mark could not be copied, so a form with the same date in six places took six dates. Fill & sign had no Undo: a mark deleted by mistake was gone.
+- **Now:** a picked text, date, tick, stamp or drawn signature has **Duplicate** beside Delete (Ctrl+D). The copy has the same look and size, lies a little beside the first one, inside the page, and is picked. It goes where the page is tapped next, on any page. A text with no words yet cannot be copied. Undo and Redo (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z) step through marks put on, changed, moved and deleted, up to 100 steps. A text and what is typed in it are one step.
+- A digital signature has no Duplicate and is no step of Undo: it goes with the ID that signs. Answers in a form's own fields are not steps either; a field has the system's own Undo while it is typed in.
+- A PDF whose author does not allow marks shows none of the three.
+- **Visible change:** yes.
+- **Checked by** unit tests (`src/screens/tools/itemSteps.test.ts`) and browser tests in CI (`tests/e2e/duplicate.spec.ts`, headless Chromium), which read the saved copy back.
+- **Confirm on:** a phone and Windows: the row of buttons with large text, a copy dragged by touch, and a saved copy opened in another reader.
+
 ## Batch 1 · Notes, backups and PDF marks (PW-01 through PW-06)
 
 The [implementation checklist](docs/audit-follow-up.md) maps each finding through PW-87 to its remaining checks.

@@ -1792,4 +1792,5 @@ export const hi: Table = {
 	"Attachments can stay in the copy.": "कॉपी में अटैचमेंट बने रह सकते हैं।",
 	"Other PDF readers may let people edit these marks.":
 		"दूसरे PDF रीडर में लोग ये निशान बदल सकते हैं।",
+	Duplicate: "डुप्लिकेट बनाएँ",
 };

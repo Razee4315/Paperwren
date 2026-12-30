@@ -984,3 +984,6 @@ ROWS += COPY_ROWS
 
 from export_review import ROWS as EXPORT_REVIEW_ROWS
 ROWS += EXPORT_REVIEW_ROWS
+
+from duplicate_marks import ROWS as DUPLICATE_ROWS
+ROWS += DUPLICATE_ROWS

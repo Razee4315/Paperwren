@@ -1827,4 +1827,5 @@ export const ur: Table = {
 	"Attachments can stay in the copy.": "منسلک فائلیں نقل میں رہ سکتی ہیں۔",
 	"Other PDF readers may let people edit these marks.":
 		"دوسری PDF ایپس میں ان نشانات کو بدلا جا سکتا ہے۔",
+	Duplicate: "نقل بنائیں",
 };

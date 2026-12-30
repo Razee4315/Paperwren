@@ -17,6 +17,7 @@ import {
 } from "@/lib/handwriting";
 import { formatDate, formatNumber, msg, t } from "@/lib/i18n";
 import { INKS, type Ink } from "@/lib/inks";
+import { keys } from "@/lib/keys";
 import { placeText } from "@/lib/lineWrap";
 import { scrollBehavior } from "@/lib/motion";
 import { labelOnRight, textLines } from "@/lib/pageText";
@@ -72,17 +73,20 @@ import {
 	CalendarDays,
 	CaseUpper,
 	Check,
+	CopyPlus,
 	Ellipsis,
 	FileKey,
 	Info,
 	Minus,
 	PenLine,
 	Plus,
+	Redo2,
 	RefreshCw,
 	Signature as SignatureIcon,
 	Stamp,
 	Trash2,
 	Type,
+	Undo2,
 	X,
 } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -115,6 +119,7 @@ import { StampPad } from "./StampPad";
 import s from "./Tools.module.css";
 import { blockerMessage, signatureCaption } from "./certificate";
 import { type FieldBox, fieldReach } from "./fieldReach";
+import { besideSpot, useItemSteps } from "./itemSteps";
 import { fullWords } from "./keptWords";
 import { useRoomy } from "./roomy";
 import { usePageZoom } from "./usePageZoom";
@@ -528,7 +533,17 @@ export function FillSign({
 	const fields = form?.fields ?? null;
 	const [values, setValues] = useState<Record<string, FieldValue["value"]>>({});
 	const [checking, setChecking] = useState(false);
-	const [items, setItems] = useState<Item[]>([]);
+	// What was put on the pages, with Undo and Redo. A digital signature is
+	// left out of them: it goes with the ID it signs with.
+	const {
+		items,
+		edit: setItems,
+		settle: settleItems,
+		undo,
+		redo,
+		canUndo,
+		canRedo,
+	} = useItemSteps<Item>((item) => item.kind === "digital");
 	const [moving, setMoving] = useState<string | null>(null);
 	const [loadingPicture, setLoadingPicture] = useState(false);
 	const [tool, setTool] = useState<Tool | null>(null);
@@ -723,7 +738,7 @@ export function FillSign({
 		void ready.then(() => {
 			if (!live) return;
 			measuredFace.current = face;
-			setItems((list) =>
+			settleItems((list) =>
 				list.some((item) => item.kind === "text" || item.kind === "date")
 					? list.map((item) => {
 							if (item.kind !== "text" && item.kind !== "date") return item;
@@ -737,7 +752,7 @@ export function FillSign({
 		return () => {
 			live = false;
 		};
-	}, [face, sizes]);
+	}, [face, sizes, settleItems]);
 
 	// Opened from a page: that page, once the pages are laid out.
 	const placed = useRef(false);
@@ -847,7 +862,7 @@ export function FillSign({
 	);
 	const dropDigital = () => {
 		holdDigital(null);
-		setItems((list) => list.filter((item) => item.kind !== "digital"));
+		settleItems((list) => list.filter((item) => item.kind !== "digital"));
 	};
 
 	/** Where Discard goes: this editor's own close, or a close of the
@@ -879,38 +894,106 @@ export function FillSign({
 		} else close();
 	});
 
-	const update = (id: string, change: Partial<Item>) =>
-		setItems((list) =>
-			list.map((item) =>
-				item.id === id ? { ...item, slot: undefined, ...change } : item,
-			),
-		);
 	// The list as it is now, for a callback that keeps one identity.
 	const itemsNow = useRef(items);
 	itemsNow.current = items;
+	/** Counts the times text was opened to be typed in: what is typed in
+	 * one go is one step of Undo. */
+	const typedIn = useRef(0);
+	const update = (
+		id: string,
+		change: Partial<Item>,
+		as?: string,
+		lasting?: boolean,
+	) => {
+		const changed = (list: Item[]) =>
+			list.map((item) =>
+				item.id === id ? { ...item, slot: undefined, ...change } : item,
+			);
+		// A digital signature moved is not a step (see useItemSteps).
+		if (itemsNow.current.find((item) => item.id === id)?.kind === "digital")
+			settleItems(changed);
+		else setItems(changed, as, lasting);
+	};
+	/** What had the keyboard may be gone: the mark it was in has it now, or
+	 * the editor, so the arrows and Undo still work. */
+	const keepKeys = useCallback(
+		(id?: string) =>
+			requestAnimationFrame(() => {
+				if (document.activeElement !== document.body) return;
+				const mark =
+					id &&
+					scroller.current?.querySelector<HTMLElement>(`[data-item="${id}"]`);
+				(mark || editor.current)?.focus({ preventScroll: true });
+			}),
+		[],
+	);
 	const remove = useCallback(
 		(id: string) => {
 			// Without its mark, a digital signature that shows is not wanted.
-			if (
-				itemsNow.current.some(
-					(item) => item.id === id && item.kind === "digital",
-				)
-			)
-				holdDigital(null);
-			setItems((list) => list.filter((item) => item.id !== id));
+			const signs = itemsNow.current.some(
+				(item) => item.id === id && item.kind === "digital",
+			);
+			if (signs) holdDigital(null);
+			(signs ? settleItems : setItems)((list) =>
+				list.filter((item) => item.id !== id),
+			);
 			setSelected(null);
 			setEditing(null);
+			keepKeys();
 		},
-		[holdDigital],
+		[holdDigital, setItems, settleItems, keepKeys],
 	);
+	/** The same mark again, beside it, to be changed or moved on its own.
+	 * Never a digital signature: a picture of one would vouch for nothing. */
+	const duplicate = (id: string) => {
+		const from = itemsNow.current.find((item) => item.id === id);
+		if (!from || from.kind === "digital" || onlyDigital || savingRef.current)
+			return;
+		if (from.kind === "text" && !from.text?.trim()) return;
+		const copy: Item = {
+			...from,
+			id: newId(),
+			// The form's own box holds the first one.
+			slot: undefined,
+			...besideSpot(from, itemsNow.current, sizes[from.page] ?? [600, 800]),
+		};
+		setItems((list) => [...list, copy]);
+		setSelected(copy.id);
+		setEditing(null);
+		// As a signature just put on: a tap says where it goes, on any page.
+		setFloating(copy.id);
+		requestAnimationFrame(() => {
+			const made = scroller.current?.querySelector<HTMLElement>(
+				`[data-item="${copy.id}"]`,
+			);
+			made?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
+			// The arrow keys move the copy, not the one it was made from.
+			made?.focus({ preventScroll: true });
+		});
+	};
+	const stepTo = (go: () => void) => {
+		if (savingRef.current || onlyDigital) return;
+		go();
+		setSelected(null);
+		setEditing(null);
+		setFloating(null);
+		keepKeys();
+	};
 
-	// Delete takes away what is picked; Escape lets go of it.
-	const keyState = useRef({ editing, selected, remove });
-	keyState.current = { editing, selected, remove };
+	// Delete takes away what is picked, Ctrl+D makes another; Escape lets go
+	// of it. Ctrl+Z and Ctrl+Y step through what was put on.
+	const keyState = useRef({ editing, selected, remove, duplicate, stepTo });
+	keyState.current = { editing, selected, remove, duplicate, stepTo };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (!owns()) return;
-			if (!editor.current?.contains(e.target as Node)) return;
+			// (With nothing picked, no one has the keyboard: it is the page's.)
+			if (
+				e.target !== document.body &&
+				!editor.current?.contains(e.target as Node)
+			)
+				return;
 			if (
 				(e.target as Element | null)?.closest(
 					"input, textarea, select, [contenteditable='true']",
@@ -921,8 +1004,21 @@ export function FillSign({
 				editing: isEditing,
 				selected: picked,
 				remove: drop,
+				duplicate: copy,
+				stepTo: step,
 			} = keyState.current;
-			if (isEditing || !picked) return;
+			if (isEditing) return;
+			if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+				const key = e.key.toLowerCase();
+				if (key === "z") step(e.shiftKey ? redo : undo);
+				else if (key === "y" && !e.shiftKey) step(redo);
+				else if (key === "d" && !e.shiftKey && picked) copy(picked);
+				else return;
+				e.preventDefault();
+				e.stopPropagation();
+				return;
+			}
+			if (!picked) return;
 			if (e.key === "Delete" || e.key === "Backspace") {
 				e.preventDefault();
 				drop(picked);
@@ -933,7 +1029,7 @@ export function FillSign({
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	}, [owns]);
+	}, [owns, undo, redo]);
 
 	// A tool chosen from the keyboard has no spot tapped for it: it is put
 	// in the middle of the page on screen, to be moved with the arrows.
@@ -1331,7 +1427,7 @@ export function FillSign({
 				h: into.h,
 				field: into.name,
 			};
-			setItems((list) => [
+			settleItems((list) => [
 				...list.filter((other) => other.kind !== "digital"),
 				item,
 			]);
@@ -1425,7 +1521,7 @@ export function FillSign({
 	const chooseDigital = (next: Chosen) => {
 		holdDigital(next);
 		if (!next.visible) {
-			setItems((list) => list.filter((item) => item.kind !== "digital"));
+			settleItems((list) => list.filter((item) => item.kind !== "digital"));
 			return;
 		}
 		// Its mark is already on the page: the new ID signs there.
@@ -1473,18 +1569,26 @@ export function FillSign({
 			x: Math.min(1 - w, Math.max(0, u - (tool === "text" ? 0 : w / 2))),
 			y: Math.min(1 - h, Math.max(0, v - h / 2)),
 		};
-		// One digital signature at most.
-		setItems((list) => [
-			...list.filter((other) => tool !== "digital" || other.kind !== "digital"),
-			item,
-		]);
+		// One digital signature at most, and no step of Undo.
+		if (tool === "digital")
+			settleItems((list) => [
+				...list.filter((other) => other.kind !== "digital"),
+				item,
+			]);
+		else
+			setItems(
+				(list) => [...list, item],
+				// The words typed into it next belong to the same step.
+				tool === "text" ? `text:${item.id}:${++typedIn.current}` : undefined,
+				true,
+			);
 		setSelected(item.id);
 		if (tool === "text") setEditing(item.id);
 		// One at a time, so a later touch on the page can't add another by
 		// mistake; signing more pages is one tap on the tool again.
 		setTool(null);
 	};
-	/** A placed picture goes where the page was tapped, as large as it is:
+	/** A mark goes where the page was tapped, as large as it is:
 	 * onto the line to sign there, if there is one, or centred on the tap. */
 	const moveTo = async (item: Item, page: number, u: number, v: number) => {
 		if (item.kind === "sign") await readSignLines(page);
@@ -1504,7 +1608,8 @@ export function FillSign({
 								u < one.x + Math.max(0.18, one.w),
 						)
 				: undefined;
-		const x = line ? line.x : u - w / 2;
+		// (Words begin where the page was tapped, as when they were put on.)
+		const x = line ? line.x : item.kind === "text" ? u : u - w / 2;
 		const y = line ? line.y - h * 0.85 : v - h / 2;
 		update(item.id, {
 			page,
@@ -1520,7 +1625,7 @@ export function FillSign({
 	const tapped = (page: number, u: number, v: number) => {
 		const item = items.find((other) => other.id === floating);
 		setFloating(null);
-		if (item?.src) {
+		if (item) {
 			void moveTo(item, page, u, v);
 			return;
 		}
@@ -1980,6 +2085,12 @@ export function FillSign({
 		(picked.kind === "sign" ||
 			picked.kind === "initials" ||
 			picked.kind === "stamp");
+	const copyable =
+		!!picked &&
+		picked.kind !== "digital" &&
+		// (Words not typed yet are not in the saved copy either.)
+		(picked.kind !== "text" || !!picked.text?.trim()) &&
+		!onlyDigital;
 	const placingHint = t("Drag it into place, or tap where it should go.");
 	// In the bar on any screen: over the page it would cover words, or
 	// slide under the bar.
@@ -1993,6 +2104,19 @@ export function FillSign({
 					data-testid="fill-change"
 				>
 					{t("Change")}
+				</button>
+			)}
+			{copyable && (
+				<button
+					type="button"
+					className={s.cancelTool}
+					title={
+						isDesktop ? `${t("Duplicate")} (${keys("Ctrl+D")})` : undefined
+					}
+					onClick={() => duplicate(picked.id)}
+					data-testid="fill-duplicate"
+				>
+					{t("Duplicate")}
 				</button>
 			)}
 			<button
@@ -2048,6 +2172,8 @@ export function FillSign({
 			className={`${s.toolbar} ${s.markBar}`}
 			role="toolbar"
 			aria-label={picked ? toolName(picked.kind) : t("Add to the page")}
+			data-full={(!tool && changeable && copyable) || undefined}
+			data-copy={(!tool && copyable) || undefined}
 			data-testid="fill-guidance"
 		>
 			{picked && !tool && (
@@ -2081,6 +2207,17 @@ export function FillSign({
 					<span>{t("Change")}</span>
 				</button>
 			)}
+			{!tool && copyable && (
+				<button
+					type="button"
+					className={s.tool}
+					onClick={() => duplicate(picked.id)}
+					data-testid="fill-duplicate"
+				>
+					<CopyPlus size={20} />
+					<span>{t("Duplicate")}</span>
+				</button>
+			)}
 			<button
 				type="button"
 				className={s.tool}
@@ -2099,6 +2236,28 @@ export function FillSign({
 				<span>{tool ? t("Cancel") : t("Done")}</span>
 			</button>
 		</div>
+	);
+	const steps = canMark && (
+		<>
+			<IconButton
+				label={t("Undo")}
+				shortcut="Ctrl+Z"
+				disabled={!canUndo || onlyDigital || saving === "busy"}
+				onClick={() => stepTo(undo)}
+				data-testid="fill-undo"
+			>
+				<Undo2 size={18} className="pw-flip" />
+			</IconButton>
+			<IconButton
+				label={t("Redo")}
+				shortcut="Ctrl+Y"
+				disabled={!canRedo || onlyDigital || saving === "busy"}
+				onClick={() => stepTo(redo)}
+				data-testid="fill-redo"
+			>
+				<Redo2 size={18} className="pw-flip" />
+			</IconButton>
+		</>
 	);
 	const cancelSave = () => {
 		if (savingRef.current) return;
@@ -2167,9 +2326,12 @@ export function FillSign({
 				>
 					<ArrowLeft size={22} className="pw-flip" />
 				</IconButton>
-				<div className={s.fillTitle} title={name}>
-					<strong>{t("Fill & sign")}</strong>
-					<span dir="auto">{name}</span>
+				<div className={s.fillHead}>
+					<div className={s.fillTitle} title={name}>
+						<strong>{t("Fill & sign")}</strong>
+						<span dir="auto">{name}</span>
+					</div>
+					{compact && steps && <div className={s.fillSteps}>{steps}</div>}
 				</div>
 				{compact && saveButton}
 			</header>
@@ -2221,6 +2383,7 @@ export function FillSign({
 			{!compact && (
 				<div className={s.fillActions} data-testid="fill-actions">
 					<div className={s.zoom}>
+						{steps}
 						<IconButton
 							label={t("Zoom out")}
 							disabled={zoom <= MIN_ZOOM}
@@ -2517,21 +2680,36 @@ export function FillSign({
 										editing={editing === item.id}
 										readable={compact}
 										onSelect={() => {
+											// Tapped while a tool was in hand: the buttons are
+											// this mark's now, not the tool's.
+											setTool(null);
 											setSelected(item.id);
 											if (editing !== item.id) setEditing(null);
 										}}
-										onEdit={() => setEditing(item.id)}
-										onEdited={() => setEditing(null)}
-										onChange={(change) => {
+										onEdit={() => {
+											if (editing !== item.id) typedIn.current++;
+											setEditing(item.id);
+										}}
+										onEdited={() => {
+											setEditing(null);
+											keepKeys(item.id);
+										}}
+										onChange={(change, keys) => {
 											setFloating(null);
-											update(item.id, change);
+											update(
+												item.id,
+												change,
+												keys ? `keys:${item.id}` : undefined,
+											);
 										}}
 										onText={(typed) => {
 											const text = typed.replace(/[\r\n]+/g, " ");
-											update(item.id, {
-												text,
-												...laid(item, text, pw, ph, face),
-											});
+											update(
+												item.id,
+												{ text, ...laid(item, text, pw, ph, face) },
+												`text:${item.id}:${typedIn.current}`,
+												true,
+											);
 										}}
 									/>
 								))}
@@ -2774,7 +2952,7 @@ export function FillSign({
 						// No ID now (none chosen, or the held one put aside): no
 						// mark of one either.
 						if (!heldId.current)
-							setItems((list) =>
+							settleItems((list) =>
 								list.filter((item) => item.kind !== "digital"),
 							);
 					}}
@@ -3212,7 +3390,8 @@ function PlacedItem({
 	onEdit: () => void;
 	/** Typing is over (Enter or Esc in the text). */
 	onEdited: () => void;
-	onChange: (change: Partial<Item>) => void;
+	/** `keys`: by the keyboard, a little at a time. */
+	onChange: (change: Partial<Item>, keys?: boolean) => void;
 	onText: (text: string) => void;
 }) {
 	const drag = useRef<{
@@ -3255,17 +3434,20 @@ function PlacedItem({
 		};
 		if (e.key in by) {
 			const [du, dv] = by[e.key];
-			onChange({
-				x: Math.min(1 - item.w, Math.max(0, item.x + du)),
-				y: Math.min(1 - item.h, Math.max(0, item.y + dv)),
-			});
+			onChange(
+				{
+					x: Math.min(1 - item.w, Math.max(0, item.x + du)),
+					y: Math.min(1 - item.h, Math.max(0, item.y + dv)),
+				},
+				true,
+			);
 		} else if (["+", "=", "-", "_"].includes(e.key)) {
 			const want = e.key === "+" || e.key === "=" ? 1.1 : 1 / 1.1;
 			const grow = Math.max(
 				0.02 / item.w,
 				Math.min(want, (1 - item.x) / item.w, (1 - item.y) / item.h),
 			);
-			onChange({ w: item.w * grow, h: item.h * grow });
+			onChange({ w: item.w * grow, h: item.h * grow }, true);
 		} else if (
 			(e.key === "Enter" || e.key === "F2") &&
 			(item.kind === "text" || item.kind === "date")

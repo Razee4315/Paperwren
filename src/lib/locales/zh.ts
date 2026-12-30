@@ -1679,4 +1679,5 @@ export const zh: Table = {
 	"Attachments can stay in the copy.": "副本可能会保留附件。",
 	"Other PDF readers may let people edit these marks.":
 		"其他 PDF 阅读器可能允许编辑这些标记。",
+	Duplicate: "创建副本",
 };

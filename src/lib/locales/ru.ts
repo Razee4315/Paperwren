@@ -1896,4 +1896,5 @@ export const ru: Table = {
 	"Attachments can stay in the copy.": "В копии могут сохраниться вложения.",
 	"Other PDF readers may let people edit these marks.":
 		"В других программах для чтения PDF эти пометки можно будет изменить.",
+	Duplicate: "Дублировать",
 };

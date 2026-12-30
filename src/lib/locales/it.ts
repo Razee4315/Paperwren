@@ -1892,4 +1892,5 @@ export const it: Table = {
 		"Gli allegati possono essere mantenuti nella copia.",
 	"Other PDF readers may let people edit these marks.":
 		"Altri lettori PDF potrebbero consentire di modificare queste annotazioni.",
+	Duplicate: "Duplica",
 };

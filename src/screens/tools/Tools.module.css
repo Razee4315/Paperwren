@@ -32,6 +32,12 @@
 	background: var(--surface);
 	border-bottom: 1px solid var(--line);
 }
+.fillHead {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-width: 0;
+}
 .fillTitle {
 	display: flex;
 	flex-direction: column;
@@ -2779,6 +2785,32 @@
 :global(html[dir="rtl"]) .fill[data-compact] .fillBar {
 	padding-inline-end: calc(10px + var(--safe-left) + var(--win-lights));
 }
+/* Where Undo and Redo leave no room for the name, it drops to a second
+ * line that is not seen. */
+.fill[data-compact] .fillHead {
+	flex-wrap: wrap-reverse;
+	align-content: flex-end;
+	justify-content: flex-end;
+	row-gap: 8px;
+	height: 44px;
+	clip-path: inset(-4px);
+}
+.fillSteps {
+	display: flex;
+	flex-shrink: 0;
+}
+.fill[data-compact] .fillHead .fillTitle {
+	flex: 1 1 84px;
+	flex-wrap: wrap;
+	height: 44px;
+	justify-content: center;
+	overflow: hidden;
+}
+/* Nor is the file's name where the title takes two lines. */
+.fill[data-compact] .fillHead .fillTitle > * {
+	flex: none;
+	width: 100%;
+}
 .fill[data-compact] .fillBar > button:last-child {
 	flex-shrink: 0;
 	min-height: 44px;
@@ -2833,6 +2865,37 @@
 .markBar > p:first-child {
 	padding-inline-start: 10px;
 }
+/* Four buttons leave no room for the words between them on a narrow
+ * phone: they get a line of their own above. */
+@media (max-width: 479px) {
+	.markBar[data-full] {
+		flex-wrap: wrap;
+		justify-content: space-between;
+		row-gap: 0;
+	}
+	.markBar[data-full] > p {
+		order: -1;
+		flex-basis: 100%;
+		padding: 2px 10px 0;
+	}
+	.markBar[data-full] > p:empty {
+		display: none;
+	}
+}
+/* Three on the smallest phone leave the words a column a few letters
+ * wide: they are only read aloud there. */
+@media (max-width: 359px) {
+	.markBar[data-copy]:not([data-full]) {
+		justify-content: space-between;
+	}
+	.markBar[data-copy]:not([data-full]) > p {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+}
 .fill[data-compact] .fillHint {
 	justify-content: space-between;
 	padding-block: 4px;
@@ -2860,6 +2923,10 @@
 		padding-top: var(--safe-top);
 		background: var(--surface);
 	}
+	/* Undo and Redo always have their room. */
+	.signFill[data-compact] {
+		grid-template-columns: auto minmax(88px, 1fr) auto auto;
+	}
 	:global(body):has(.fill[data-compact]),
 	:global(body):has(.markFill[data-compact]) {
 		--toast-bottom: calc(16px + var(--safe-bottom));
@@ -2872,7 +2939,8 @@
 		align-self: center;
 		margin-inline-start: calc(4px + var(--safe-left));
 	}
-	.fill[data-compact] .fillTitle,
+	.fill[data-compact] .fillHead,
+	.markFill[data-compact] .fillTitle,
 	.markFill[data-compact] .markSteps {
 		grid-area: title;
 		align-self: center;
@@ -2915,6 +2983,23 @@
 	}
 	.fill[data-compact] .markBar .tool {
 		min-width: 52px;
+	}
+	/* Nor is there a line to spare on the smallest one on its side: the
+	 * words are only read aloud, and Save may take two lines. */
+	@media (max-width: 699px) {
+		.signFill[data-compact] .fillBar > button:last-child {
+			max-width: 112px;
+			padding-inline: 10px;
+			line-height: 1.15;
+			white-space: normal;
+		}
+		.markBar[data-copy] > p {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
 	}
 	.fill[data-compact] .fillPages {
 		border-top: 1px solid var(--line);

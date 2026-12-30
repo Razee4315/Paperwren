@@ -1877,4 +1877,5 @@ export const ar: Table = {
 	"Attachments can stay in the copy.": "قد تبقى المرفقات في النسخة.",
 	"Other PDF readers may let people edit these marks.":
 		"قد تتيح تطبيقات PDF الأخرى تعديل هذه العلامات.",
+	Duplicate: "تكرار",
 };

@@ -1855,4 +1855,5 @@ export const pt: Table = {
 	"Attachments can stay in the copy.": "Os anexos podem permanecer na cópia.",
 	"Other PDF readers may let people edit these marks.":
 		"Outros leitores de PDF podem permitir a edição dessas marcações.",
+	Duplicate: "Duplicar",
 };

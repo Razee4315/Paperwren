@@ -1819,4 +1819,5 @@ export const tr: Table = {
 	"Attachments can stay in the copy.": "Ekler kopyada kalabilir.",
 	"Other PDF readers may let people edit these marks.":
 		"Diğer PDF okuyucular bu işaretlerin düzenlenmesine izin verebilir.",
+	Duplicate: "Çoğalt",
 };

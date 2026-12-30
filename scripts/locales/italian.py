@@ -15,6 +15,7 @@ IT = {
     'Back': 'Indietro',
     'Find': 'Trova',
     'Delete': 'Elimina',
+    'Duplicate': 'Duplica',
     'Remove': 'Rimuovi',
     'Undo': 'Annulla',
     'Go': 'Vai',

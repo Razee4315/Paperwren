@@ -1872,4 +1872,5 @@ export const fr: Table = {
 		"La copie peut conserver les pièces jointes.",
 	"Other PDF readers may let people edit these marks.":
 		"D’autres lecteurs PDF peuvent permettre de modifier ces marques.",
+	Duplicate: "Dupliquer",
 };

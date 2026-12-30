@@ -1856,4 +1856,5 @@ export const es: Table = {
 		"La copia puede conservar los archivos adjuntos.",
 	"Other PDF readers may let people edit these marks.":
 		"Otros lectores de PDF pueden permitir editar estas marcas.",
+	Duplicate: "Duplicar",
 };
