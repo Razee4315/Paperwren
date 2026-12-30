@@ -6,8 +6,8 @@ import { blockId, newNote, saveNote } from "@/lib/notes";
 import {
 	DOUBTFUL,
 	OCR_NAMES,
-	OcrReader,
 	type OcrLanguage,
+	OcrReader,
 	type ReadLine,
 	linesOfTable,
 	textOfLines,

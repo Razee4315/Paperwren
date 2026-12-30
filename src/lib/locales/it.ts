@@ -121,7 +121,8 @@ export const it: Table = {
 	"Fit width": "Adatta alla larghezza",
 	"Whole page": "Pagina intera",
 	Automatic: "Automatico",
-	"Remember where I stopped": "Ricorda il punto in cui ho interrotto la lettura",
+	"Remember where I stopped":
+		"Ricorda il punto in cui ho interrotto la lettura",
 	"Reopen files at the same page and zoom":
 		"Riapri i file alla stessa pagina e allo stesso livello di zoom",
 	"Keep the screen on": "Mantieni lo schermo acceso",
@@ -134,7 +135,8 @@ export const it: Table = {
 	"Clear recent files": "Cancella i file recenti",
 	"{n} on this device. Your files are not touched.": {
 		one: "{n} elemento su questo dispositivo. I file originali non vengono modificati.",
-		other: "{n} elementi su questo dispositivo. I file originali non vengono modificati.",
+		other:
+			"{n} elementi su questo dispositivo. I file originali non vengono modificati.",
 	},
 	"Delete stored copies": "Elimina le copie salvate",
 	"Copies of files you opened": "Copie dei file che hai aperto",
@@ -212,7 +214,8 @@ export const it: Table = {
 	"The file is damaged or uses a variant Paperwren can't read.":
 		"Il file è danneggiato oppure usa una variante che Paperwren non è in grado di leggere.",
 	"No text found": "Nessun testo trovato",
-	"This file has no readable text.": "Questo file non contiene testo leggibile.",
+	"This file has no readable text.":
+		"Questo file non contiene testo leggibile.",
 	"Show the rest ({n}k more characters)":
 		"Mostra il resto (altri {n} mila caratteri)",
 	"{name} (first {shown} of {total} rows)":
@@ -269,7 +272,8 @@ export const it: Table = {
 	"Same as the device": "Come nel dispositivo",
 	"Paperwren keeps up to {n} folders. Remove one to add another.":
 		"Paperwren può conservare fino a {n} cartelle. Rimuovine una per aggiungerne un'altra.",
-	"Only the first {n} rows are shown.": "Sono mostrate solo le prime {n} righe.",
+	"Only the first {n} rows are shown.":
+		"Sono mostrate solo le prime {n} righe.",
 	"Only the first {n} columns are shown.":
 		"Sono mostrate solo le prime {n} colonne.",
 	"Link in this document": "Collegamento in questo documento",
@@ -539,7 +543,7 @@ export const it: Table = {
 	"Renamed to {name}": "Rinominato in {name}",
 	"Type a name": "Inserisci un nome",
 	"A name can't contain any of \\ / : * ? \" < > |":
-		"Il nome non può contenere nessuno di questi caratteri: \\ / : * ? \" < > |",
+		'Il nome non può contenere nessuno di questi caratteri: \\ / : * ? " < > |',
 	"That name is kept by the system": "Questo nome è riservato al sistema",
 	"That name is too long": "Il nome è troppo lungo",
 	"That name can't be used": "Questo nome non è consentito",
@@ -781,7 +785,8 @@ export const it: Table = {
 		"Individuiamo i bordi della pagina; se necessario, trascinali nella posizione corretta",
 	"Pick a look: clean, grey or black & white":
 		"Scegli un aspetto: nitido, grigio o bianco e nero",
-	"Save every page together as one PDF": "Salva tutte le pagine in un unico PDF",
+	"Save every page together as one PDF":
+		"Salva tutte le pagine in un unico PDF",
 	"Choose a photo or a picture": "Scegli una foto o un'immagine",
 	"Your pages": "Le tue pagine",
 	"Change page {n}": "Modifica la pagina {n}",
@@ -914,7 +919,8 @@ export const it: Table = {
 		one: "Trovato in {n} pagina",
 		other: "Trovato in {n} pagine",
 	},
-	"Copy the words in this picture": "Copia il testo presente in questa immagine",
+	"Copy the words in this picture":
+		"Copia il testo presente in questa immagine",
 	Picture: "Immagine",
 	"View picture": "Visualizza immagine",
 	"Couldn't show this picture": "Impossibile visualizzare questa immagine",
@@ -1030,7 +1036,8 @@ export const it: Table = {
 	Scroll: "Scorrimento",
 	"One at a time": "Una alla volta",
 	"One long column of pages": "Un'unica colonna continua di pagine",
-	"Pages in a row, swiped across": "Pagine affiancate, da scorrere lateralmente",
+	"Pages in a row, swiped across":
+		"Pagine affiancate, da scorrere lateralmente",
 	"A single page on screen, nothing to line up":
 		"Una sola pagina sullo schermo, senza necessità di allineamento",
 	"Previous page": "Pagina precedente",
@@ -1305,7 +1312,8 @@ export const it: Table = {
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
 		"Questo PDF limita alcune operazioni, come la copia. La nuova copia non avrà queste limitazioni.",
 	"Couldn't delete this note": "Impossibile eliminare questa nota",
-	"A print job is already in progress": "È già in corso un'operazione di stampa",
+	"A print job is already in progress":
+		"È già in corso un'operazione di stampa",
 	"No results. Try different words or turn off search options.":
 		"Nessun risultato. Prova con parole diverse o disattiva alcune opzioni di ricerca.",
 	"“{name}” has a digital signature. The copy won't keep it valid. The original file is unchanged.":
@@ -1384,7 +1392,8 @@ export const it: Table = {
 		"Solo la password delle Note permette di aprirla e il suo testo non compare nell'elenco.",
 	"{n} locked notes were left out: their password was not given.": {
 		one: "È stata esclusa {n} nota bloccata perché non è stata fornita la relativa password.",
-		other: "Sono state escluse {n} note bloccate perché non è stata fornita la relativa password.",
+		other:
+			"Sono state escluse {n} note bloccate perché non è stata fornita la relativa password.",
 	},
 	"Couldn't keep it on this device":
 		"Impossibile conservarlo su questo dispositivo",
@@ -1674,7 +1683,8 @@ export const it: Table = {
 		"Tocca il punto della pagina in cui inserire la nota.",
 	"Click the page where the note goes.":
 		"Fai clic sul punto della pagina in cui inserire la nota.",
-	"Tap the page where it goes.": "Tocca il punto della pagina in cui inserirlo.",
+	"Tap the page where it goes.":
+		"Tocca il punto della pagina in cui inserirlo.",
 	"Click the page where it goes.":
 		"Fai clic sul punto della pagina in cui inserirlo.",
 	"Choose what to add above, then tap the page where it goes.":
@@ -1803,8 +1813,10 @@ export const it: Table = {
 		"Compila e firma moduli. Crea scansioni da foto, evidenzia il testo e aggiungi note.",
 	"Works offline. No accounts or ads.":
 		"Funziona offline. Nessun account e nessuna pubblicità.",
-	"Your recent files will appear here.": "Qui compariranno i tuoi file recenti.",
-	"Recent file history is off.": "La cronologia dei file recenti è disattivata.",
+	"Your recent files will appear here.":
+		"Qui compariranno i tuoi file recenti.",
+	"Recent file history is off.":
+		"La cronologia dei file recenti è disattivata.",
 	"Choose a PDF, then choose a size or keep the original pictures.":
 		"Scegli un PDF, quindi seleziona una dimensione oppure mantieni le immagini originali.",
 	"This option may reduce picture quality.":
