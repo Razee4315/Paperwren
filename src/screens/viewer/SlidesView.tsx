@@ -521,7 +521,9 @@ function Element({ el }: { el: SlideElement }) {
 												colSpan={c.span}
 												rowSpan={c.rowSpan}
 												style={{
-													background: c.fill,
+													background: c.image
+														? `url("${c.image}") 0 0 / 100% 100% no-repeat ${c.fill ?? ""}`
+														: c.fill,
 													borderTop: c.borders?.top,
 													borderRight: c.borders?.right,
 													borderBottom: c.borders?.bottom,

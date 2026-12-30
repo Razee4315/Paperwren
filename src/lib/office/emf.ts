@@ -1,5 +1,5 @@
 /**
- * The picture inside an EMF, where there is one to take out.
+ * The picture inside an EMF or WMF, where there is one to take out.
  *
  * Word keeps a picture pasted from some apps (a scanned logo, a
  * screenshot) as an EMF: a Windows drawing no browser can show. Most
@@ -71,18 +71,91 @@ export function emfPicture(emf: Uint8Array): EmfPicture | null {
 		return null;
 	const info = emf.subarray(at + offBmi, at + offBmi + cbBmi);
 	const bits = emf.subarray(at + offBits, at + offBits + cbBits);
-	const compression = view.getUint32(at + offBmi + 16, true);
+	return bitmap(info, bits);
+}
+
+/** A device-independent bitmap as a file of its own. `info` is its header
+ * with any colours, `bits` its pixels. */
+function bitmap(info: Uint8Array, bits: Uint8Array): EmfPicture {
+	const header = new DataView(info.buffer, info.byteOffset, info.byteLength);
+	const compression = header.getUint32(16, true);
 	if (compression === BI_JPEG)
 		return { bytes: bits.slice(), type: "image/jpeg" };
 	if (compression === BI_PNG) return { bytes: bits.slice(), type: "image/png" };
 	// A BMP is the same bitmap with a 14-byte file header in front.
-	const bmp = new Uint8Array(14 + cbBmi + cbBits);
+	const bmp = new Uint8Array(14 + info.length + bits.length);
 	const out = new DataView(bmp.buffer);
 	bmp[0] = 0x42;
 	bmp[1] = 0x4d;
 	out.setUint32(2, bmp.length, true);
-	out.setUint32(10, 14 + cbBmi, true);
+	out.setUint32(10, 14 + info.length, true);
 	bmp.set(info, 14);
-	bmp.set(bits, 14 + cbBmi);
+	bmp.set(bits, 14 + info.length);
 	return { bytes: bmp, type: "image/bmp" };
 }
+
+const PLACEABLE = 0x9ac6cdd7;
+/** WMF records that hold a bitmap, and where in them it starts. */
+const WMF_BITMAPS = new Map([
+	[0x0f43, 22], // StretchDIB
+	[0x0d33, 18], // SetDIBToDev
+	[0x0b41, 20], // DIBStretchBlt
+	[0x0940, 16], // DIBBitBlt
+]);
+/** WMF records that hold colour use first, before any size. */
+const WMF_USAGE = new Map([
+	[0x0f43, 4],
+	[0x0d33, 0],
+]);
+/** WMF records that draw something other than such a bitmap. */
+const WMF_DRAWS = new Set([
+	0x012a, 0x012b, 0x0213, 0x0228, 0x0324, 0x0325, 0x0418, 0x0419, 0x041b,
+	0x041f, 0x0429, 0x0521, 0x0538, 0x0548, 0x061c, 0x061d, 0x0817, 0x081a,
+	0x0830, 0x0922, 0x0a32, 0x0b23,
+]);
+
+/** The same for the older WMF, which PowerPoint and Word still keep
+ * pictures from old documents in. */
+export function wmfPicture(wmf: Uint8Array): EmfPicture | null {
+	if (wmf.length < 40) return null;
+	const view = new DataView(wmf.buffer, wmf.byteOffset, wmf.byteLength);
+	const start = view.getUint32(0, true) === PLACEABLE ? 22 : 0;
+	const kind = view.getUint16(start, true);
+	if ((kind !== 1 && kind !== 2) || view.getUint16(start + 2, true) !== 9)
+		return null;
+	let found: { at: number; end: number; type: number } | null = null;
+	for (let at = start + 18; at + 6 <= wmf.length; ) {
+		const size = view.getUint32(at, true) * 2;
+		const type = view.getUint16(at + 4, true);
+		if (type === 0) break;
+		if (size < 6 || at + size > wmf.length || WMF_DRAWS.has(type)) return null;
+		if (WMF_BITMAPS.has(type)) {
+			if (found) return null;
+			found = { at: at + 6, end: at + size, type };
+		}
+		at += size;
+	}
+	if (!found) return null;
+	const usage = WMF_USAGE.get(found.type);
+	if (
+		usage !== undefined &&
+		view.getUint16(found.at + usage, true) === DIB_PAL_COLORS
+	)
+		return null;
+	const dib = found.at + (WMF_BITMAPS.get(found.type) ?? 0);
+	if (dib + 40 > found.end) return null;
+	const header = view.getUint32(dib, true);
+	const depth = view.getUint16(dib + 14, true);
+	if (header < 40 || ![1, 4, 8, 16, 24, 32].includes(depth)) return null;
+	// The colours stand between the header and the pixels.
+	const used = view.getUint32(dib + 32, true);
+	const colours = depth <= 8 ? used || 1 << depth : used;
+	const masks = view.getUint32(dib + 16, true) === 3 && header === 40 ? 12 : 0;
+	const pixels = dib + header + masks + colours * 4;
+	if (colours > 256 || pixels >= found.end) return null;
+	return bitmap(wmf.subarray(dib, pixels), wmf.subarray(pixels, found.end));
+}
+
+/** The picture inside a Windows drawing of either kind. */
+export const windowsPicture = (bytes: Uint8Array) =>
+	emfPicture(bytes) ?? wmfPicture(bytes);
