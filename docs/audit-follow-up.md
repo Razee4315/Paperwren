@@ -1,8 +1,8 @@
 # Implementation and verification by finding
 
-This is a source review of the working tree. The changes and regression cases await CI and device checks. The numbers match the review. See [behavior notes](../BEHAVIOR_NOTES.md#batch-1--notes-backups-and-pdf-marks-pw-01-through-pw-06) for platform checks and [development](development.md) for the release setup.
+The [unreleased notes](releases/unreleased.md) summarize the changes, CI results and remaining checks. The numbers below match the review. See [behavior notes](../BEHAVIOR_NOTES.md#batch-1--notes-backups-and-pdf-marks-pw-01-through-pw-06) for platform checks and [development](development.md) for the release setup.
 
-The second source review covered PW-01 through PW-87. See the [additional platform checks](../BEHAVIOR_NOTES.md#second-review-of-pw-01-through-pw-87) for cases that cross feature boundaries. The results below describe intended behavior. CI, native devices, release runners and reader feedback are still needed.
+The second source review covered PW-01 through PW-87. See the [additional platform checks](../BEHAVIOR_NOTES.md#second-review-of-pw-01-through-pw-87) for cases that cross feature boundaries. The rows describe intended behavior. Device checks, release checks and reader feedback are still pending.
 
 ## Notes, storage and file safety
 
