@@ -10,13 +10,25 @@ import { language, subscribe, t } from "@/lib/i18n";
 import { isFullscreenKey } from "@/lib/keys";
 import { backToCaller } from "@/lib/navigation";
 import { holdOpen, onSaveRefused } from "@/lib/openFiles";
-import { idForReopen } from "@/lib/recents";
+import { capturePositions } from "@/lib/positionCapture";
+import { idForReopen, sameReopen } from "@/lib/recents";
 import { chooseReopen, restartedAfterCrash } from "@/lib/reopenLast";
+import { createCallerReturn } from "@/lib/returnToCaller";
 import { NEW_WINDOW_KEYS, comboOf, matches, whoHas } from "@/lib/shortcuts";
 import { FIND_EVENT, SELECT_ALL_EVENT } from "@/lib/signals";
-import { flushAllStores, onStoreFailed } from "@/lib/storedValue";
+import {
+	createStoredValue,
+	flushAllStores,
+	onStoreFailed,
+} from "@/lib/storedValue";
+import { moveTab } from "@/lib/tabOrder";
 import type { OpenRequest, RecentEntry } from "@/lib/types";
-import { canOpenWindows, newWindow, windowFileOf } from "@/lib/windows";
+import {
+	canOpenWindows,
+	isFirstWindow,
+	newWindow,
+	windowFileOf,
+} from "@/lib/windows";
 import type { Tab } from "@/screens/TabStrip";
 import { Home } from "@/screens/home/Home";
 import type { ToolId } from "@/screens/tools/ToolsScreen";
@@ -34,6 +46,7 @@ import {
 	guardedScopes,
 	onGuardsChange,
 	screenScope,
+	waitForLeavePrompt,
 } from "@/state/leave";
 import {
 	NavigationProvider,
@@ -65,6 +78,7 @@ import {
 	toast,
 } from "@/ui";
 import { ErrorBoundary } from "@/ui/ErrorBoundary";
+import { watchModals } from "@/ui/Overlay";
 import { Copy, Search, TextSelect } from "lucide-react";
 import {
 	type ComponentProps,
@@ -73,6 +87,7 @@ import {
 	memo,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -117,14 +132,20 @@ const UpdateHost = lazy(() =>
  * so the first document opens without waiting for them (most are PDFs).
  * Never at cold start: Home is drawn first, then the browser is idle. */
 const WARM_AFTER = 1500;
-function warmReader() {
+function warmReader(allowed: () => boolean) {
+	if (!allowed()) return;
 	void import("@/screens/viewer/ViewerScreen").catch(() => {});
 	// The PDF reader is a chunk of its own, behind the screen above.
 	void import("@/screens/viewer/PdfView").catch(() => {});
-	void import("@/lib/pdfEngine").then((m) => m.loadEngine()).catch(() => {});
+	void import("@/lib/pdfEngine")
+		.then((m) => {
+			if (allowed()) return m.loadEngine();
+		})
+		.catch(() => {});
 	// Then Settings and Notes, at the next quiet moment: each is opened
 	// from Home, and should come up as quickly as the reader does.
 	idle(() => {
+		if (!allowed()) return;
 		void loadSettings().catch(() => {});
 		void loadNotes().catch(() => {});
 	});
@@ -134,7 +155,11 @@ const idle = (run: () => void) =>
 		? window.requestIdleCallback(run, { timeout: 4000 })
 		: window.setTimeout(run, 1);
 
-const ONBOARDED_KEY = "onboarded";
+const onboarded = createStoredValue<boolean>({
+	key: "onboarded",
+	initial: false,
+	normalize: (value) => value === true,
+});
 /** Tabs kept drawn besides the one on show, so a switch back is
  * instant; older ones are read again when shown. */
 const KEPT_TABS = 4;
@@ -326,32 +351,35 @@ function Root() {
 	// The screens, not the whole state: an overlay opening or closing (a
 	// menu, a dialog) does not draw Root.
 	const screens = useNavScreens();
-	const { push, replace, back, close, reset, onLeave } = useNavActions();
+	const { push, replace, back, close, closeViewer, reset, onLeave } =
+		useNavActions();
 	// The list itself is only read in handlers (list()): a change of it
 	// does not draw Root.
 	const {
-		remove,
-		settle,
+		forget,
 		list: recentList,
 		flushPositions,
 		whenWritten,
 	} = useRecentsActions();
 	const recentsReady = useRecentsReady();
-	const settings = useSettingsOf("reopenLast", "shortcuts");
+	const settings = useSettingsOf("reopenLast", "keepRecents", "shortcuts");
 	const settingsReady = useSettingsReady();
 	const nextKey = useRef(1);
 	const picking = useRef(false);
 	// null until storage answers; the welcome only shows on a first run.
 	const [welcome, setWelcome] = useState<boolean | null>(null);
 	useEffect(() => {
-		backend
-			.storeGet(ONBOARDED_KEY)
-			.then((v) => setWelcome((w) => (w === null ? v !== true : w)))
-			.catch(() => setWelcome(false));
+		void onboarded
+			.load()
+			.then(() =>
+				setWelcome(
+					(w) => w ?? (onboarded.ready.get() && !onboarded.value.get()),
+				),
+			);
 	}, []);
 	const finishWelcome = useCallback(() => {
 		setWelcome(false);
-		backend.storeSet(ONBOARDED_KEY, true).catch(() => {});
+		if (!onboarded.value.get()) onboarded.edit(() => true);
 	}, []);
 
 	// --- a desktop's tabs: every document opened in the window, one on
@@ -502,13 +530,8 @@ function Root() {
 	/** Put the tab of `key` at index `to` in the row. */
 	const moveTabTo = useCallback((key: number, to: number) => {
 		const list = tabsRef.current;
-		const from = list.findIndex((item) => item.key === key);
-		if (from < 0) return;
-		const at = Math.max(0, Math.min(list.length - 1, to));
-		if (at === from) return;
-		const next = list.slice();
-		const [item] = next.splice(from, 1);
-		next.splice(at, 0, item);
+		const next = moveTab(list, key, to);
+		if (next === list) return;
 		tabsRef.current = next;
 		setTabs(next);
 	}, []);
@@ -548,8 +571,8 @@ function Root() {
 	const addDesktopTab = useCallback(
 		(request: OpenRequest, background = false): Tab => {
 			// A document already open is reused, not opened twice.
-			const already = tabsRef.current.find(
-				(tab) => tab.request.id === request.id,
+			const already = tabsRef.current.find((tab) =>
+				sameReopen(tab.request.reopen, request.reopen),
 			);
 			const tab = already ?? { key: nextKey.current++, request };
 			if (!already) {
@@ -665,7 +688,7 @@ function Root() {
 				const request = await backend.pickFile();
 				if (!request) return;
 				if (replacing && replacing.id !== request.id)
-					settle(remove(replacing.id));
+					await forget(replacing.id);
 				open(
 					replacing?.position
 						? { ...request, position: replacing.position }
@@ -678,7 +701,7 @@ function Root() {
 				besideOf.current = null;
 			}
 		},
-		[open, remove, settle],
+		[open, forget],
 	);
 
 	// --- more than one window (a computer) ---
@@ -691,7 +714,7 @@ function Root() {
 	 * there), the window opens on the file, and the tab closes. */
 	const moving = useRef(false);
 	const moveToWindow = useCallback(
-		(tab: Tab) => {
+		function move(tab: Tab) {
 			const file = windowFileOf(tab.request);
 			if (!file || moving.current) return;
 			const scopes = [docScope(tab.key)];
@@ -703,24 +726,44 @@ function Root() {
 				scopes.push(...nonViewerScopes());
 			askLeave(
 				scopes,
-				() => {
+				async () => {
 					if (moving.current) return;
 					moving.current = true;
-					flushPositions();
-					whenWritten()
-						.then(() => newWindow([file]))
-						.then(
-							() => dropTab(tab.key),
-							() => toast(t("Couldn't open a new window")),
-						)
-						.finally(() => {
-							moving.current = false;
+					const sameTab = () =>
+						tabsRef.current.some(
+							(one) =>
+								one.key === tab.key && windowFileOf(one.request) === file,
+						);
+					const retry = () => {
+						if (sameTab()) move(tab);
+					};
+					try {
+						capturePositions();
+						flushPositions();
+						if (!(await whenWritten())) {
+							toast(t("Couldn't save that change on this device"), {
+								label: t("Try again"),
+								run: retry,
+							});
+							return;
+						}
+						if (!sameTab()) return;
+						await newWindow([file]);
+						// A slow disk or window launch leaves time for another edit.
+						if (sameTab()) closeTab(tab.key);
+					} catch {
+						toast(t("Couldn't open a new window"), {
+							label: t("Try again"),
+							run: retry,
 						});
+					} finally {
+						moving.current = false;
+					}
 				},
 				showScope,
 			);
 		},
-		[dropTab, nonViewerScopes, showScope, flushPositions, whenWritten],
+		[closeTab, nonViewerScopes, showScope, flushPositions, whenWritten],
 	);
 
 	// --- side by side ---
@@ -790,6 +833,23 @@ function Root() {
 	// last time on Android: the document may be what killed it, and
 	// opening it again would go round and round.
 	const resumed = useRef(false);
+	const [launchReady, setLaunchReady] = useState(!isTauri || !isDesktop);
+	useEffect(() => {
+		const cancel = () => {
+			resumed.current = true;
+		};
+		const cancelOnKey = () => {
+			if (!ownsKeys()) return;
+			cancel();
+		};
+		if (screens.length > 1) cancel();
+		window.addEventListener("pointerdown", cancel, true);
+		window.addEventListener("keydown", cancelOnKey, true);
+		return () => {
+			window.removeEventListener("pointerdown", cancel, true);
+			window.removeEventListener("keydown", cancelOnKey, true);
+		};
+	}, [screens]);
 	/** The reader was told the app restarted; the shell's own word for
 	 * it ("restarted") would only say less. */
 	const restartSaid = useRef(false);
@@ -797,15 +857,21 @@ function Root() {
 	openRecentRef.current = openRecent;
 	useEffect(() => {
 		if (resumed.current || !settingsReady || !recentsReady) return;
-		if (welcome !== false) return;
-		if (!settings.reopenLast) {
+		if (welcome !== false || !launchReady) return;
+		if (!settings.reopenLast || !settings.keepRecents) {
 			resumed.current = true;
 			return;
 		}
-		const timer = window.setTimeout(() => {
+		let active = true;
+		const timer = window.setTimeout(async () => {
+			if (!(await isFirstWindow()) || !active || resumed.current) return;
 			resumed.current = true;
 			const choice = chooseReopen({
-				busy: screensRef.current.some((x) => x.kind === "viewer"),
+				busy:
+					screensRef.current.length > 1 ||
+					modalOpen() ||
+					document.hidden ||
+					picking.current,
 				arriving: arriving(),
 				recents: recentList(),
 				crashed: restartedAfterCrash,
@@ -818,12 +884,22 @@ function Root() {
 				);
 			}
 		}, 400);
-		return () => window.clearTimeout(timer);
-	}, [settingsReady, recentsReady, welcome, settings.reopenLast, recentList]);
+		return () => {
+			active = false;
+			window.clearTimeout(timer);
+		};
+	}, [
+		settingsReady,
+		recentsReady,
+		launchReady,
+		welcome,
+		settings.reopenLast,
+		settings.keepRecents,
+		recentList,
+	]);
 
-	// Android "Open with": MainActivity copies the file into private
-	// storage and calls window.__paperwrenOpenFile (see index.html);
-	// payloads queue until this effect drains them.
+	// Android hands over provider addresses or private copies. One
+	// decision covers the entire batch leaving the foreground viewer.
 	/** The document another app opened with Paperwren, and whether that
 	 * started Paperwren: Back on it goes back to that app (#83). */
 	const caller = useRef<{
@@ -832,12 +908,14 @@ function Root() {
 		shown: boolean;
 	} | null>(null);
 	useEffect(() => {
+		let live = true;
 		const drain = () => {
 			const queue = window.__paperwrenFiles ?? [];
-			const files = queue.splice(0, queue.length);
-			// A file shared into the app IS the onboarding: go straight to it.
-			if (files.length) finishWelcome();
-			for (const f of files) {
+			if (!live || !queue.length) return;
+			resumed.current = true;
+			if (modalOpen() || waitForLeavePrompt(drain)) return;
+			const files = queue.splice(0);
+			const requests = files.map((f) => {
 				// On Android, files arrive directly by their content:// URI
 				// without copying them into app storage (#103). Only
 				// persistable URIs go into Recent files; ephemeral grants are
@@ -855,23 +933,50 @@ function Root() {
 				if (f.path.startsWith("content://") && f.persisted === true) {
 					noteDocumentKept(f.path);
 				}
-				if (f.caller && !isDesktop) {
-					const currentTop = screensRef.current[screensRef.current.length - 1];
-					caller.current = {
-						id: request.id,
-						started: f.caller === "started",
-						shown:
-							currentTop?.kind === "viewer" &&
-							currentTop.request.id === request.id,
-					};
+				return request;
+			});
+			const stack = screensRef.current;
+			const at = stack.length - 1;
+			const prior = stack[at];
+			const accept = () => {
+				if (!live || stack !== screensRef.current) return;
+				finishWelcome();
+				const last = requests[requests.length - 1];
+				const from = files[files.length - 1].caller;
+				caller.current =
+					from && !isDesktop
+						? {
+								id: last.id,
+								started: from === "started",
+								shown:
+									prior?.kind === "viewer" &&
+									sameReopen(prior.request.reopen, last.reopen),
+							}
+						: null;
+				for (const request of requests) {
+					if (isDesktop) open(request);
+					else push({ kind: "viewer", request, key: nextKey.current++ });
 				}
-				open(request);
+			};
+			if (
+				!isDesktop &&
+				prior?.kind === "viewer" &&
+				requests.some((r) => !sameReopen(prior.request.reopen, r.reopen))
+			) {
+				askLeave([screenScope(prior, at)], accept);
+			} else {
+				accept();
 			}
 		};
+		const stop = watchModals(() => queueMicrotask(drain));
 		drain();
 		window.addEventListener("paperwren-file", drain);
-		return () => window.removeEventListener("paperwren-file", drain);
-	}, [open, finishWelcome]);
+		return () => {
+			live = false;
+			stop();
+			window.removeEventListener("paperwren-file", drain);
+		};
+	}, [open, push, finishWelcome]);
 
 	// Once the reader leaves the caller-opened viewer (for Home, Settings,
 	// or another file), forget the caller so reopening it from Recents
@@ -886,25 +991,51 @@ function Root() {
 		}
 	}, [top]);
 
+	const returnToCaller = useMemo(createCallerReturn, []);
+	const finishCaller = useCallback(
+		(from: NonNullable<typeof caller.current>, pop: () => void) => {
+			const stack = screensRef.current;
+			const at = stack.length - 1;
+			const current = () =>
+				caller.current === from && screensRef.current === stack;
+			const retry = () => {
+				if (current()) askLeave([screenScope(stack[at], at)], submit);
+			};
+			const submit = () => {
+				return returnToCaller(
+					flushAllStores,
+					current,
+					() => {
+						const sent = window.__paperwrenAndroidExtras?.leaveToCaller?.(
+							from.started,
+						);
+						caller.current = null;
+						if (!sent || !from.started) pop();
+					},
+					() =>
+						toast(t("Couldn't save that change on this device"), {
+							label: t("Try again"),
+							run: retry,
+						}),
+				);
+			};
+			return submit();
+		},
+		[returnToCaller],
+	);
+
 	// Back on that document, with nothing over it, goes back to the app
 	// that opened it, as a viewer does: WhatsApp, a file manager. Started
 	// for it, Paperwren ends; already running, it steps behind that app
 	// with the document put away, and what was open before stays.
 	useEffect(
 		() =>
-			onLeave((now) => {
+			onLeave((now, pop) => {
 				const from = caller.current;
 				if (!from || !backToCaller(now, from.id)) return false;
-				// The app may end here without a word to the page: where the
-				// reader stopped goes out first.
-				void flushAllStores();
-				if (!window.__paperwrenAndroidExtras?.leaveToCaller?.(from.started))
-					return false;
-				caller.current = null;
-				if (!from.started) close();
-				return true;
+				return finishCaller(from, pop);
 			}),
-		[onLeave, close],
+		[onLeave, finishCaller],
 	);
 
 	// Desktop: files handed to the window open a tab each. While a modal
@@ -934,16 +1065,24 @@ function Root() {
 	// word (one message at a time: the names go in one).
 	useEffect(
 		() =>
-			backend.onOpenFiles(openGiven, (names) =>
-				toast(
-					t(
-						"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.",
-						{
-							name:
-								names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : ""),
-						},
-					),
-				),
+			backend.onOpenFiles(
+				openGiven,
+				(names) => {
+					toast(
+						t(
+							"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.",
+							{
+								name:
+									names.slice(0, 3).join(", ") +
+									(names.length > 3 ? ", …" : ""),
+							},
+						),
+					);
+				},
+				(idle) => {
+					if (!idle) resumed.current = true;
+					setLaunchReady(true);
+				},
 			),
 		[openGiven],
 	);
@@ -955,10 +1094,45 @@ function Root() {
 		[openGiven],
 	);
 
+	const picturesChecked = useRef(false);
 	useEffect(() => {
-		const timer = window.setTimeout(() => idle(warmReader), WARM_AFTER);
-		return () => window.clearTimeout(timer);
-	}, []);
+		if (screens.length !== 1 || welcome !== false) return;
+		let live = true;
+		let timer = 0;
+		let generation = 0;
+		const schedule = () => {
+			const attempt = ++generation;
+			const allowed = () =>
+				live && attempt === generation && !document.hidden && !modalOpen();
+			window.clearTimeout(timer);
+			if (!allowed()) return;
+			timer = window.setTimeout(() => {
+				idle(() => {
+					if (!allowed()) return;
+					warmReader(allowed);
+					if (picturesChecked.current) return;
+					void import("@/lib/signatures")
+						.then(({ recoverKeptPictures }) => {
+							if (!allowed() || picturesChecked.current) return;
+							picturesChecked.current = true;
+							return recoverKeptPictures();
+						})
+						.catch(() => {
+							picturesChecked.current = false;
+						});
+				});
+			}, WARM_AFTER);
+		};
+		schedule();
+		const stop = watchModals(schedule);
+		document.addEventListener("visibilitychange", schedule);
+		return () => {
+			live = false;
+			window.clearTimeout(timer);
+			stop();
+			document.removeEventListener("visibilitychange", schedule);
+		};
+	}, [screens, welcome]);
 
 	// The keyboard, as a desktop reader has it: Ctrl+O opens a file,
 	// Ctrl+W closes what is open, Ctrl+F on Home goes to its search (⌘
@@ -974,9 +1148,8 @@ function Root() {
 			if (isTauri && mod && ["=", "+", "-", "_", "0"].includes(e.key)) {
 				// The webview's own zoom would scale the whole app. Zoom
 				// belongs to the document: a viewer hears these keys itself
-				// (viewer/hooks.ts), and nothing else may act on them.
+				// (viewer/hooks.ts). Another action can own a reassigned key.
 				e.preventDefault();
-				return;
 			}
 			if (!ownsKeys()) {
 				// Keep the browser's own Open/Close from firing under a modal.
@@ -1104,9 +1277,7 @@ function Root() {
 		document.documentElement.classList.toggle("tabbed", stripShown);
 	}, [stripShown]);
 
-	// A Mac's menu bar, in the app's language. Its commands press the
-	// keys above; Settings uses its own action. Only a Mac
-	// loads the code for it.
+	// A Mac's menu bar follows the language and active shortcuts.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: built again when the language changes
 	useEffect(() => {
 		if (!isTauri || !sharesFrame) return;
@@ -1118,7 +1289,9 @@ function Root() {
 						if (!screensRef.current.some((s) => s.kind === "settings"))
 							push({ kind: "settings" });
 					},
-					newWindow: openWindow,
+					newWindow: () => {
+						if (ownsKeys()) openWindow();
+					},
 				}),
 			)
 			.catch(() => {});
@@ -1135,6 +1308,30 @@ function Root() {
 	// is said here.
 	useEffect(() => {
 		const say = (code: string) => {
+			if (code === "scan-recovered") {
+				resumed.current = true;
+				push({ kind: "tools", tool: "scan" });
+				return true;
+			}
+			if (code === "pick-interrupted") {
+				resumed.current = true;
+				toast(t("Selection was interrupted. Choose again."));
+				return true;
+			}
+			if (code === "save-interrupted") {
+				resumed.current = true;
+				toast(
+					t(
+						"Saving was interrupted. Check the destination before trying again.",
+					),
+				);
+				return true;
+			}
+			if (code === "scan-interrupted") {
+				resumed.current = true;
+				toast(t("The photo was interrupted. Take it again."));
+				return true;
+			}
 			if (code === "restarted" && restartSaid.current) return true;
 			toast(
 				code === "share"
@@ -1158,13 +1355,13 @@ function Root() {
 			if (window.__paperwrenNativeError === say)
 				window.__paperwrenNativeError = undefined;
 		};
-	}, []);
+	}, [push]);
 
 	// The documents open here (every tab, both halves side by side) are
 	// never saved over: a copy goes somewhere else, and a save the reader
 	// points at one of them is refused, saying why.
-	useEffect(() => {
-		retainMemoryFiles([
+	useLayoutEffect(() => {
+		const documents = [
 			...tabs.map((tab) => tab.request.reopen),
 			...screens.map((screen) =>
 				screen.kind === "viewer"
@@ -1173,21 +1370,17 @@ function Root() {
 						? screen.file?.reopen
 						: undefined,
 			),
-		]);
-		holdOpen("documents", [
-			...tabs.map((tab) => tab.request.reopen),
-			...screens.map((screen) =>
-				screen.kind === "viewer" ? screen.request.reopen : undefined,
-			),
-		]);
+		];
+		retainMemoryFiles(documents);
+		holdOpen("documents", documents);
 	}, [tabs, screens]);
 	useEffect(() => onSaveRefused((note) => toast(t(note))), []);
 	// A setting, a bookmark, a mark or the recent list that could not be
 	// written is said, and can be tried again (lib/storedValue).
 	useEffect(
 		() =>
-			onStoreFailed((retry) =>
-				toast(t("Couldn't save that change on this device"), {
+			onStoreFailed((retry, message) =>
+				toast(message ?? t("Couldn't save that change on this device"), {
 					label: t("Try again"),
 					run: retry,
 				}),
@@ -1299,48 +1492,29 @@ function Root() {
 	/** A phone's one document on top. */
 	const stackCalls = useMemo<DocCalls>(
 		() => ({
-			close: () => {
-				const from = caller.current;
-				const at = screensRef.current.length - 1;
-				const currentTop = screensRef.current[at];
-				if (
-					from &&
-					currentTop?.kind === "viewer" &&
-					currentTop.request.id === from.id
-				) {
-					askLeave([screenScope(currentTop, at)], () => {
-						if (screensRef.current[at] !== currentTop) return;
-						caller.current = null;
-						if (
-							window.__paperwrenAndroidExtras?.leaveToCaller?.(from.started)
-						) {
-							if (!from.started) close();
-							return;
-						}
-						close();
-					});
-					return;
-				}
-				close();
-			},
-			replace: (_key, request) => {
-				const at = screensRef.current.length - 1;
-				const currentTop = screensRef.current[at];
+			close: closeViewer,
+			replace: (key, request) => {
+				const stack = screensRef.current;
+				const at = stack.length - 1;
+				const currentTop = stack[at];
+				if (currentTop?.kind !== "viewer" || currentTop.key !== key) return;
 				askLeave([screenScope(currentTop, at)], () => {
-					if (screensRef.current[at] === currentTop)
+					if (screensRef.current === stack)
 						replace({ kind: "viewer", request, key: nextKey.current++ });
 				});
 			},
 			open,
 			tools: openTools,
-			locate: (_key, id) => {
+			locate: (key, id) => {
+				if (shownKey.current !== key) return;
 				const entry = recentList().find((e) => e.id === id);
-				back();
-				pick(entry);
+				// Locating a replacement stays in this app.
+				close();
+				void pick(entry);
 			},
 			focus: () => {},
 		}),
-		[close, replace, open, openTools, back, pick, recentList],
+		[closeViewer, close, replace, open, openTools, pick, recentList],
 	);
 	const narrowLeft = narrowHalves[0] === "1";
 	const narrowRight = narrowHalves[1] === "1";
@@ -1588,11 +1762,11 @@ function Root() {
 export default function App() {
 	return (
 		<SettingsProvider>
-			<RecentsProvider>
-				<NavigationProvider>
+			<NavigationProvider>
+				<RecentsProvider>
 					<Root />
-				</NavigationProvider>
-			</RecentsProvider>
+				</RecentsProvider>
+			</NavigationProvider>
 		</SettingsProvider>
 	);
 }

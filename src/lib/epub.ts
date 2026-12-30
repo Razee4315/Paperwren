@@ -189,7 +189,7 @@ function mathMarkup(math: Element): string {
 
 /** Read an EPUB. Throws EpubError: "drm" for a locked book, "corrupt"
  * for one that is not a readable EPUB. */
-export function parseEpub(bytes: Uint8Array): EpubBook {
+export function parseEpub(bytes: Uint8Array, prefix = ""): EpubBook {
 	let entries: Record<string, Uint8Array>;
 	try {
 		entries = guardedUnzip(bytes, {
@@ -263,7 +263,12 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
 			? chapterOf.get(resolvePath(from, file))
 			: chapterOf.get(from);
 		if (n === undefined) return null;
-		return fragment ? anchorId(n, fragment) : chapterId(n);
+		try {
+			const id = decodeURIComponent(fragment);
+			return prefix + (id ? anchorId(n, id) : chapterId(n));
+		} catch {
+			return null;
+		}
 	};
 
 	// --- the chapters ---
@@ -297,7 +302,7 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
 			math.replaceWith(place);
 		}
 		for (const el of body.querySelectorAll("[id]"))
-			el.setAttribute("id", anchorId(n, el.getAttribute("id") ?? ""));
+			el.setAttribute("id", prefix + anchorId(n, el.getAttribute("id") ?? ""));
 		for (const a of body.querySelectorAll("a[href]")) {
 			const href = a.getAttribute("href") ?? "";
 			if (/^[a-z][a-z0-9+.-]*:/i.test(href)) continue;
@@ -356,7 +361,7 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
 		const dir =
 			body.getAttribute("dir") ?? doc.documentElement.getAttribute("dir");
 		book.chapters.push({
-			id: chapterId(n),
+			id: prefix + chapterId(n),
 			html,
 			dir:
 				dir === "rtl" || dir === "ltr"

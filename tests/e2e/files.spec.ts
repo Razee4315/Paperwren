@@ -88,6 +88,21 @@ async function endPrint(page: Page) {
 	await expect(page.locator("#pw-print > *")).toHaveCount(0);
 }
 
+async function waitForDocument(page: Page, file: string) {
+	const selectors: Record<string, string> = {
+		xlsx: '[data-testid="sheet-grid"] [data-r][data-c]',
+		docx: '[data-testid="doc-scroll"] section.docx',
+		pdf: '[data-page-number="1"] canvas',
+		pptx: '[data-testid="slide"]',
+		txt: '[data-testid="text-scroll"] pre',
+		doc: '[data-testid="reflow-scroll"] p',
+		png: '[data-testid="image-size"]',
+		cbz: '[data-testid="picture-page"]',
+	};
+	const selector = selectors[file.split(".").pop() ?? ""];
+	await expect(page.locator(selector).first()).toBeVisible({ timeout: 20_000 });
+}
+
 const PRINTS: Array<[string, string, number, string]> = [
 	["viewer-regressions/grid.xlsx", "table tr", 65, "Region 60"],
 	["viewer-regressions/multipage.docx", "section.docx", 3, "the last page"],
@@ -108,7 +123,7 @@ for (const [file, unit, count, text] of PRINTS) {
 		await expect(page.getByTestId("viewer")).toBeVisible({ timeout: 20_000 });
 		await expect(page.getByTestId("file-more")).toBeVisible();
 		// Wait for the document itself, not only its frame.
-		await page.waitForTimeout(1500);
+		await waitForDocument(page, file);
 		await startPrint(page);
 		const paper = page.locator("#pw-print");
 		// Only the paper layout shows; the app is hidden.
@@ -161,7 +176,7 @@ for (const [file, sheets] of [
 		await expect(page.getByTestId("file-more")).toBeVisible({
 			timeout: 20_000,
 		});
-		await page.waitForTimeout(1500);
+		await waitForDocument(page, file);
 		await startPrint(page);
 		for (const format of ["A4", "Letter"])
 			for (const landscape of [false, true]) {
@@ -366,6 +381,38 @@ test("a folder of hundreds of documents opens a page of them at a time", async (
 	await expect(files.first()).toContainText("scan 1");
 });
 
+test("next picture follows the visible order of a nested search", async ({
+	page,
+}) => {
+	const root = mkdtempSync(join(tmpdir(), "paperwren-"));
+	const folder = join(root, "Pictures");
+	mkdirSync(join(folder, "2026"), { recursive: true });
+	for (const name of ["day 1.png", "day 2.png", "night.png"])
+		copyFileSync("fixtures/sample.png", join(folder, "2026", name));
+	await boot(page);
+	const [chooser] = await Promise.all([
+		page.waitForEvent("filechooser"),
+		page.getByTestId("browse-folder").click(),
+	]);
+	await chooser.setFiles(folder);
+	await page.getByTestId("folder-search").fill("day");
+	const rows = page.getByTestId("folder-file");
+	await expect(rows).toHaveCount(2);
+	const second = await rows
+		.last()
+		.getByText(/day [12]\.png/)
+		.innerText();
+	await rows
+		.first()
+		.getByText(/day [12]\.png/)
+		.click();
+	await expect(page.getByTestId("image-prev")).toBeDisabled();
+	await page.getByTestId("image-next").click();
+	await expect(page.getByTestId("image-next")).toBeDisabled();
+	await expect(page.getByTestId("image-prev")).toBeEnabled();
+	await expect(page.getByTestId("image")).toHaveAttribute("alt", second);
+});
+
 test("a folder's documents are listed, searched and opened", async ({
 	page,
 }) => {
@@ -440,6 +487,16 @@ test("a folder's documents are listed, searched and opened", async ({
 	// Opening from a folder adds the file to recents.
 	await page.getByTestId("place-recent").click();
 	await expect(page.getByTestId("recent").first()).toContainText("people.csv");
+
+	// The Recents query stays with Recents. A folder has its own search.
+	await page.getByTestId("search-input").fill("not-in-history");
+	await expect(page.getByTestId("no-match")).toBeVisible();
+	await place.click();
+	await expect(page.getByTestId("folder-search")).toHaveValue("");
+	await expect(files).toHaveCount(3);
+	await page.getByTestId("place-recent").click();
+	await expect(page.getByTestId("search-input")).toHaveValue("not-in-history");
+	await page.getByTestId("search-input").fill("");
 
 	// A saved folder is reachable from the visible folder list too.
 	await page.getByTestId("show-folders").click();

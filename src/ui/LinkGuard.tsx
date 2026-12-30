@@ -45,8 +45,10 @@ export function LinkGuard() {
 			if (rawHref === null) return;
 			e.preventDefault();
 			const href = rawHref.trim();
-			if (href.startsWith("#")) scrollToAnchor(href);
-			else if (EXTERNAL.test(href)) setLink(href);
+			if (href.startsWith("#")) {
+				// EPUB handles its own anchors within the owning article.
+				if (!anchor.closest("article[data-pw-epub]")) scrollToAnchor(href);
+			} else if (EXTERNAL.test(href)) setLink(href);
 		};
 		// Capture: before a viewer's own handlers; "auxclick" is the
 		// middle button, which would open a window.

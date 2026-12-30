@@ -1,0 +1,158 @@
+"""Small regression cases for the CI checks themselves."""
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+import browser_timings
+import emulator_state as emulator
+
+
+class Emulator(unittest.TestCase):
+    def test_only_the_foreground_activity_counts(self):
+        foreground = "mResumedActivity: ActivityRecord{abc u0 app.paperwren.docs/.MainActivity t34}"
+        self.assertEqual(emulator.foreground(foreground), emulator.PACKAGE)
+        self.assertIsNone(emulator.foreground(foreground.replace("mResumedActivity", "history")))
+        self.assertEqual(emulator.foreground(foreground.replace(emulator.PACKAGE, "com.android.settings")),
+                         "com.android.settings")
+        current = foreground.replace("mResumedActivity", "topResumedActivity")
+        settings = current.replace(emulator.PACKAGE, "com.android.settings")
+        self.assertEqual(emulator.foreground(foreground + "\n" + settings), "com.android.settings")
+        self.assertIsNone(emulator.foreground(current + "\n" + settings))
+
+    def test_blank_or_unrelated_screen_fails(self):
+        probe = "Paperwren probe warm 27491"
+        xml = f'<hierarchy><node package="{emulator.PACKAGE}" text="{probe}"/></hierarchy>'
+        self.assertTrue(emulator.contains(xml, probe))
+        self.assertFalse(emulator.contains(xml, probe.replace("warm", "cold")))
+        self.assertFalse(emulator.contains(xml.replace(emulator.PACKAGE, "other"), probe))
+        self.assertFalse(emulator.contains("<hierarchy/>", probe))
+        self.assertFalse(emulator.contains("", probe))
+
+    def test_only_visible_words_and_one_consistent_crash_preview_count(self):
+        node = f'<node package="{emulator.PACKAGE}" text="Skip" bounds="[10,20][50,80]"/>'
+        self.assertEqual(emulator.button_center(node, "Skip"), (30, 50))
+        self.assertFalse(emulator.contains(node.replace("50,80", "10,20"), "Skip"))
+        self.assertFalse(emulator.contains(node.replace("<node", '<node visible-to-user="false"'), "Skip"))
+        preview = node.replace("Skip", "IllegalStateException")
+        self.assertTrue(emulator.contains(preview, "IllegalStateException", "Private"))
+        self.assertFalse(emulator.contains(preview.replace("Exception", "Exception: /Private"),
+                                           "IllegalStateException", "Private"))
+        self.assertFalse(emulator.contains("", "IllegalStateException", "Private"))
+
+    def test_never_select_another_apps_renderer(self):
+        def service(pid, client):
+            return (f"* ServiceRecord{{service{pid}}}\n"
+                    f"  app=ProcessRecord{{abc {pid}:webview:sandboxed_process0/u0i1}}\n"
+                    f"  * Client AppBindRecord{{xyz ProcessRecord{{def {client}:{emulator.PACKAGE}/u0a1}}}}\n")
+        services = service(1234, 852) + service(5678, 900)
+        self.assertEqual(emulator.renderer(services, "852"), "1234")
+        with self.assertRaises(ValueError):
+            emulator.renderer(services, "1")
+        with self.assertRaises(ValueError):
+            emulator.renderer(services + service(6789, 852), "852")
+
+
+class Toolchain(unittest.TestCase):
+    def test_playwright_runner_and_browser_are_locked_together(self):
+        package = json.loads(Path("package.json").read_bytes())
+        lock = json.loads(Path("package-lock.json").read_bytes())["packages"]
+        runner = package["devDependencies"]["@playwright/test"]
+        self.assertRegex(runner, r"^\d+\.\d+\.\d+$")
+        self.assertEqual(lock[""]["devDependencies"]["@playwright/test"], runner)
+        for name in ("@playwright/test", "playwright", "playwright-core"):
+            self.assertEqual(lock["node_modules/" + name]["version"], runner)
+        node = Path(".node-version").read_text().strip()
+        self.assertRegex(node, r"^\d+\.\d+\.\d+$")
+        for root in (Path("."), Path("website")):
+            config = json.loads((root / "package.json").read_bytes())
+            runtime = config["engines"]["node"]
+            package_lock = json.loads((root / "package-lock.json").read_bytes())["packages"][""]
+            self.assertEqual(package_lock["engines"]["node"], runtime)
+            self.assertRegex(runtime, r"^\^\d+\.\d+\.\d+$")
+            self.assertEqual(node.split(".")[0], runtime[1:].split(".")[0])
+            self.assertGreaterEqual(tuple(map(int, node.split("."))), tuple(map(int, runtime[1:].split("."))))
+
+    def test_generated_gradle_patch_refuses_an_unexpected_signing_configuration(self):
+        template = 'android {\n    buildTypes {\n        getByName("release") {\n        }\n    }\n}\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "build.gradle.kts")
+            command = ["node", "scripts/patch-android-signing.mjs", path]
+            path.write_text(template)
+            subprocess.run(command, check=True)
+            once = path.read_text()
+            self.assertIn('else -> error("Release signing requires keystore.properties")', once)
+            self.assertIn('System.getenv("PAPERWREN_TEST_KEY") == "true"', once)
+            subprocess.run(command, check=True)
+            self.assertEqual(path.read_text(), once)
+            path.write_text(template.replace('("release") {', '("release") { signingConfig = debug'))
+            mismatch = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(mismatch.returncode, 0)
+            self.assertIn("Unexpected Android signing configuration", mismatch.stderr)
+
+    def test_disposable_fixture_generation_preserves_every_manifest_entry(self):
+        # Put the copy below the repository so Node can resolve the locked
+        # dependencies, but the generator only sees a disposable fixture tree.
+        with tempfile.TemporaryDirectory(dir=".") as tmp:
+            directory = Path(tmp, "fixtures/viewer-regressions")
+            directory.mkdir(parents=True)
+            script = Path("scripts/make-viewer-fixtures.mjs")
+            Path(tmp, "scripts").mkdir()
+            shutil.copyfile(script, Path(tmp, script))
+            target = directory / "manifest.json"
+            original = json.loads(Path("fixtures/viewer-regressions/manifest.json").read_text())
+            original["archive.doc"] = {"tests": "separate generator"}
+            target.write_text(json.dumps(original))
+            first = None
+            for _ in range(2):
+                subprocess.run(["node", script], cwd=tmp, check=True)
+                for workbook in ("grid-align.xlsx", "merges.xlsx"):
+                    with ZipFile(directory / workbook) as archive:
+                        self.assertIn("xl/worksheets/sheet1.xml", archive.namelist())
+                generated = json.loads(target.read_text())
+                self.assertEqual(set(generated), set(original))
+                for name in original:
+                    if not (directory / name).exists():
+                        self.assertEqual(generated[name], original[name])
+                if first is not None:
+                    self.assertEqual(generated, first)
+                first = generated
+
+    def test_workflow_dependencies_are_immutable(self):
+        workflows = Path(".github/workflows")
+        for path in workflows.glob("*.yml"):
+            text = path.read_text(encoding="utf-8")
+            for action in re.findall(r"uses: ([^\n]+)", text):
+                self.assertRegex(action, r"^[\w./-]+@[0-9a-f]{40} # \S+$")
+            self.assertNotIn("node-version: ", text)
+            if path.name != "release.yml":
+                self.assertNotIn("contents: write", text)
+            else:
+                self.assertNotIn("PAPERWREN_TEST_KEY", text)
+                self.assertNotIn("testkey", text)
+                self.assertIn("needs: [version, desktop, android]", text)
+
+    def test_timings_include_nested_suites_without_counting_retry_as_a_new_case(self):
+        history = []
+        for duration in [1, 2, 3, 4, 50]:
+            retry = [{"duration": t, "status": "passed"} for t in [duration, 8]]
+            spec = {"id": "test", "file": "one.ts", "title": "name", "tests": [{"results": retry}]}
+            report = {"suites": [{"suites": [{"specs": [spec]}]}]}
+            history.append({"cases": list(browser_timings.cases(report))})
+        row, = browser_timings.stats(history)
+        self.assertEqual((row["p50"], row["p95"], row["retries"], row["samples"]), (3, 50, 1, 5))
+
+    def test_timeouts_cannot_be_reported_as_successful_first_attempts(self):
+        failed = {"duration": 30000, "status": "timedOut"}
+        passed = {"duration": 50, "status": "passed"}
+        def run(results):
+            spec = {"id": "test", "file": "one.ts", "title": "name", "tests": [{"results": results}]}
+            return {"cases": list(browser_timings.cases({"specs": [spec]}))}
+        timeout, = browser_timings.stats([run([failed])])
+        self.assertIsNone(timeout["p95"])
+        current, = browser_timings.stats([run([failed, passed]), run([passed])])
+        self.assertEqual((current["samples"], current["p95"], current["runs_retried"]), (1, 50, 1))

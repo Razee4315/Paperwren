@@ -2,7 +2,9 @@ import { isDesktop } from "@/lib/env";
 import { explainFailure } from "@/lib/errors";
 import { fitWhenSettled } from "@/lib/fullscreen";
 import { t, uiDir } from "@/lib/i18n";
+import { materialize, presentationStart } from "@/lib/office/deck";
 import type { DeckResult } from "@/lib/parseWorker";
+import { usePositionCapture } from "@/lib/positionCapture";
 import {
 	type Gradient,
 	type Para,
@@ -18,6 +20,7 @@ import { textZoom } from "@/lib/textZoom";
 import { useSetting } from "@/state/settings";
 import {
 	Button,
+	Dialog,
 	ErrorArt,
 	IconButton,
 	Sheet,
@@ -695,14 +698,10 @@ async function loadDeck(
 				signal,
 			);
 			if (!result.ok) return { failed: result.reason };
-			const { materialize } = await import("@/lib/office/deck");
 			return { deck: materialize(result.deck), textOnly: result.textOnly };
 		}
 		if (format === "odp") {
-			const [{ parseOdp }, { materialize }] = await Promise.all([
-				import("@/lib/office/odf"),
-				import("@/lib/office/deck"),
-			]);
+			const { parseOdp } = await import("@/lib/office/odf");
 			return {
 				deck: materialize(parseOdp(new Uint8Array(data))),
 				textOnly: false,
@@ -769,6 +768,7 @@ export default function SlidesView({
 	const [notes, setNotes] = useState(false);
 	const [chromeHidden, setChromeHidden] = useState(false);
 	const [presenting, setPresenting] = useState(false);
+	const [allowHidden, setAllowHidden] = useState(false);
 	const [thumbsOpen, setThumbsOpen] = useState(false);
 	const find = useDomFind(list, scroller);
 	const tapTurn = useTapToTurn(scroller, (dir) => stepRef.current(dir));
@@ -779,6 +779,8 @@ export default function SlidesView({
 		setError(null);
 		setFault(null);
 		setDeck(null);
+		setPresenting(false);
+		setAllowHidden(false);
 		setTextOnly(false);
 		setMeasured(false);
 		setCurrent(0);
@@ -1015,16 +1017,31 @@ export default function SlidesView({
 		if (find.open && find.state.query) cancelResize.current();
 	}, [find.open, find.state.query, find.state.current]);
 
-	const goTo = useCallback((i: number) => {
-		cancelResize.current();
-		const frames = list.current?.children;
-		if (!frames?.length) return;
-		const idx = Math.max(0, Math.min(i, frames.length - 1));
-		const frame = frames[idx] as HTMLElement | undefined;
-		frame?.scrollIntoView({ block: "start" });
-		steady.current = { index: idx, frac: 0 };
-		setCurrent(idx);
-	}, []);
+	const capture = usePositionCapture();
+	const onPositionRef = useRef(onPosition);
+	onPositionRef.current = onPosition;
+	const rememberRef = useRef(rememberPosition);
+	rememberRef.current = rememberPosition;
+	useLayoutEffect(() => {
+		if (!rememberPosition) capture.cancel();
+	}, [rememberPosition, capture]);
+	const goTo = useCallback(
+		(i: number) => {
+			cancelResize.current();
+			const frames = list.current?.children;
+			if (!frames?.length) return;
+			const idx = Math.max(0, Math.min(i, frames.length - 1));
+			const frame = frames[idx] as HTMLElement | undefined;
+			frame?.scrollIntoView({ block: "start" });
+			steady.current = { index: idx, frac: 0 };
+			setCurrent(idx);
+			if (rememberRef.current)
+				capture.schedule(() =>
+					onPositionRef.current({ kind: "slides", slide: idx }),
+				);
+		},
+		[capture],
+	);
 
 	// Restore the saved slide once the deck is laid out.
 	const positionRef = useRef(position);
@@ -1041,17 +1058,12 @@ export default function SlidesView({
 	}, [deck, measured, rememberPosition, goTo]);
 
 	// Current slide = the one crossing the upper third of the viewport.
-	const saveTimer = useRef(0);
 	const scrollRaf = useRef(0);
-	const onPositionRef = useRef(onPosition);
-	onPositionRef.current = onPosition;
-	const rememberRef = useRef(rememberPosition);
-	rememberRef.current = rememberPosition;
 	const syncSlide = () => {
 		scrollRaf.current = 0;
 		const el = scroller.current;
 		const frames = list.current?.children;
-		if (!el || !frames?.length) return;
+		if (!el?.clientHeight || !frames?.length) return;
 		// Ignore scroll events caused by container clamping during rotation
 		// or Android bar/inset transitions until layout has settled.
 		if (
@@ -1085,20 +1097,24 @@ export default function SlidesView({
 				: Math.max(0, Math.min(0.99, (bandTop - box.top) / box.height));
 		steady.current = { index: idx, frac };
 		if (idx !== currentRef.current) setCurrent(idx);
-		if (!rememberRef.current) return;
-		window.clearTimeout(saveTimer.current);
-		saveTimer.current = window.setTimeout(
-			() => onPositionRef.current({ kind: "slides", slide: idx }),
-			400,
-		);
 	};
 	const onScroll = () => {
 		if (!scrollRaf.current)
 			scrollRaf.current = requestAnimationFrame(syncSlide);
+		if (!rememberRef.current || resizing.current) return;
+		capture.schedule(() => {
+			// A close or pagehide can arrive before the next animation frame.
+			if (scrollRaf.current) {
+				cancelAnimationFrame(scrollRaf.current);
+				syncSlide();
+			}
+			const slide = steady.current?.index;
+			if (slide !== undefined && rememberRef.current)
+				onPositionRef.current({ kind: "slides", slide });
+		});
 	};
 	useEffect(
 		() => () => {
-			window.clearTimeout(saveTimer.current);
 			cancelAnimationFrame(scrollRaf.current);
 		},
 		[],
@@ -1108,7 +1124,7 @@ export default function SlidesView({
 	const stepRef = useRef((_: number) => {});
 	stepRef.current = (dir) => goTo(current + dir);
 	useEffect(() => {
-		if (!active || presenting) return;
+		if (!active || presenting || !deck?.slides.length) return;
 		const onKey = (e: KeyboardEvent) => {
 			if (!ownsKeys()) return;
 			if ((e.target as HTMLElement).closest?.("input, textarea")) return;
@@ -1123,12 +1139,12 @@ export default function SlidesView({
 		};
 		document.addEventListener("keydown", onKey);
 		return () => document.removeEventListener("keydown", onKey);
-	}, [active, presenting]);
+	}, [active, presenting, deck]);
 
 	const total = deck?.slides.length ?? 0;
 	const hasNotes = deck?.slides.some((sl) => sl.notes) ?? false;
-	// A deck that hides every slide still has to show something.
-	const someShown = deck?.slides.some((sl) => !sl.hidden) ?? false;
+	const start =
+		deck && presenting ? presentationStart(deck.slides, current) : null;
 
 	const goToRef = useRef(goTo);
 	goToRef.current = goTo;
@@ -1164,6 +1180,7 @@ export default function SlidesView({
 			progressOf={scroller}
 			// Page Up / Down step through the slides here.
 			pageKeys={false}
+			onStep={total > 1 ? (dir) => goTo(current + dir) : undefined}
 			side={side}
 			speech={deck ? speech : undefined}
 			details={details}
@@ -1361,14 +1378,33 @@ export default function SlidesView({
 					</div>
 				)}
 			</div>
-			{deck && presenting && (
+			{deck && presenting && total > 0 && start === null && !allowHidden && (
+				<Dialog
+					open
+					title={t("All slides are hidden")}
+					onClose={() => setPresenting(false)}
+					actions={
+						<>
+							<Button variant="ghost" onClick={() => setPresenting(false)}>
+								{t("Cancel")}
+							</Button>
+							<Button onClick={() => setAllowHidden(true)}>
+								{t("Show hidden slides")}
+							</Button>
+						</>
+					}
+				>
+					{t("Presenting will show every hidden slide.")}
+				</Dialog>
+			)}
+			{deck && presenting && (start !== null || allowHidden) && (
 				<Present
 					active={active}
 					width={deck.width}
 					height={deck.height}
 					total={total}
-					start={current}
-					skip={(i) => someShown && !!deck.slides[i]?.hidden}
+					start={start ?? current}
+					skip={(i) => !allowHidden && !!deck.slides[i]?.hidden}
 					notes={hasNotes ? (i) => deck.slides[i]?.notes : undefined}
 					render={(i) => (
 						<SlideCanvas
@@ -1379,6 +1415,7 @@ export default function SlidesView({
 					)}
 					onClose={(at) => {
 						setPresenting(false);
+						setAllowHidden(false);
 						goTo(at);
 					}}
 				/>

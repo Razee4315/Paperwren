@@ -81,6 +81,7 @@ export function ReadingPen({
 		let points = 0;
 		let drawing = -1;
 		let pointer = -1;
+		let drawingByTouch = false;
 		let left = 0;
 		let top = 0;
 		let ratio = 1;
@@ -220,18 +221,23 @@ export function ReadingPen({
 			ended[drawing] = Number.POSITIVE_INFINITY;
 			kind[drawing] = k;
 			pointer = e.pointerId;
+			drawingByTouch = e.pointerType === "touch";
 			add(e.clientX, e.clientY);
 		};
 		const onMove = (e: PointerEvent) => {
 			if (e.pointerId === pointer) add(e.clientX, e.clientY);
 		};
 		const onUp = (e: PointerEvent) => {
+			// Capturing a touch on the scroller transfers it from the page
+			// underneath. That page's lost capture is not the end of the stroke.
+			if (e.type === "lostpointercapture" && e.target !== container) return;
 			if (e.pointerId === pointer) finish();
 		};
-		// One finger draws. Two go on to the viewer's own pinch, which also
-		// moves the pages (useZoom), so the pen ends its stroke.
+		// Two fingers can take over a finger stroke for a pinch. A palm on
+		// the page while the stylus is down must not interrupt the pen.
 		const onTouchStart = (e: TouchEvent) => {
-			if (e.touches.length > 1) return finish();
+			if (e.touches.length > 1 && (drawing < 0 || drawingByTouch))
+				return finish();
 			e.preventDefault();
 			e.stopPropagation();
 		};

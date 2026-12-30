@@ -41,11 +41,35 @@
 	scroll-padding-block: var(--bars-top, 0px) var(--bars-bottom, 0px);
 }
 /* On paper the sheet supplies the margins. */
+.printed[data-theme] {
+	background: #fff;
+}
 .printed .plain,
 .printed .md {
 	max-width: none;
 	padding: 0;
 	color: #000;
+}
+.printed .block {
+	content-visibility: visible;
+}
+.printed .nowrap,
+.printed .md pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.printed .md pre,
+.printed .md table {
+	overflow: visible;
+}
+.printed .md table {
+	display: table;
+	width: 100%;
+	table-layout: fixed;
+}
+.printed .md td,
+.printed .md th {
+	overflow-wrap: anywhere;
 }
 .stage {
 	width: 100%;

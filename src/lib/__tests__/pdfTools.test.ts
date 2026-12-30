@@ -3,15 +3,16 @@ import { readFileSync } from "node:fs";
 import {
 	PDFDict,
 	PDFDocument,
+	PDFForm,
 	PDFName,
 	PDFNumber,
-	type PDFRawStream,
+	PDFRawStream,
 	PDFString,
 	StandardFonts,
 	degrees,
 } from "@cantoo/pdf-lib";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	addPageNumbers,
 	addTextLayer,
@@ -25,6 +26,7 @@ import {
 	pageCount,
 	pagePoint,
 	parsePages,
+	pdfInfo,
 	protect,
 	splitPdf,
 	standardText,
@@ -192,6 +194,17 @@ describe("filling a form", () => {
 		return doc.save();
 	}
 
+	it("only reports actual form entries when reviewing a page export", async () => {
+		const blank = await PDFDocument.create();
+		blank.addPage();
+		blank.getForm();
+		const empty = await pdfInfo(await blank.save(), undefined, true);
+		expect(empty.hasForm).toBeUndefined();
+		const filled = await form();
+		expect((await pdfInfo(filled, undefined, true)).hasForm).toBe(true);
+		expect((await pdfInfo(filled)).hasForm).toBeUndefined();
+	});
+
 	it("writes each kind of field", async () => {
 		const out = await fillAndSign(await form(), {
 			fields: [
@@ -226,7 +239,118 @@ describe("filling a form", () => {
 		])
 			await expect(fillAndSign(source, { fields })).rejects.toMatchObject({
 				reason: "fields",
+				message: fields[0].name,
 			});
+	});
+
+	it("distinguishes clearing optional choices from an unknown answer", async () => {
+		const doc = await PDFDocument.load(await form());
+		const fields = doc.getForm();
+		fields.getDropdown("colour").select("Green");
+		fields
+			.getDropdown("colour")
+			.acroField.dict.set(PDFName.of("I"), doc.context.obj([1]));
+		const radio = fields.getRadioGroup("size");
+		radio.enableOffToggling();
+		radio.select("S");
+		const clear = [
+			{ name: "colour", value: null },
+			{ name: "size", value: null },
+		];
+		const out = await fillAndSign(await doc.save(), { fields: clear });
+		const saved = (await PDFDocument.load(out)).getForm();
+		expect(saved.getDropdown("colour").getSelected()).toEqual([]);
+		expect(
+			saved.getDropdown("colour").acroField.dict.has(PDFName.of("I")),
+		).toBe(false);
+		expect(saved.getRadioGroup("size").getSelected()).toBeUndefined();
+		radio.disableOffToggling();
+		fields.getDropdown("colour").enableRequired();
+		const locked = await doc.save();
+		for (const field of clear)
+			await expect(
+				fillAndSign(locked, { fields: [field] }),
+			).rejects.toMatchObject({
+				reason: "fields",
+				message: field.name,
+			});
+	});
+
+	it("selects the exact radio widget when two options have the same label", async () => {
+		const doc = await PDFDocument.load(await form());
+		const radio = doc.getForm().getRadioGroup("size").acroField;
+		const second = radio.getOnValues()[1];
+		radio.dict.set(
+			PDFName.of("Opt"),
+			doc.context.obj([PDFString.of("Same"), PDFString.of("Same")]),
+		);
+		const bytes = await fillAndSign(await doc.save(), {
+			fields: [{ name: "size", value: second.decodeText() }],
+		});
+		const saved = (await PDFDocument.load(bytes))
+			.getForm()
+			.getRadioGroup("size");
+		expect(saved.acroField.dict.get(PDFName.of("V"))?.toString()).toBe(
+			second.toString(),
+		);
+	});
+
+	it("writes the export value even when another option uses it as a display label", async () => {
+		const doc = await PDFDocument.load(await form());
+		doc
+			.getForm()
+			.getDropdown("colour")
+			.acroField.dict.set(
+				PDFName.of("Opt"),
+				doc.context.obj([
+					[PDFString.of("one"), PDFString.of("two")],
+					[PDFString.of("two"), PDFString.of("Green")],
+				]),
+			);
+		const bytes = await fillAndSign(await doc.save(), {
+			fields: [{ name: "colour", value: "two" }],
+		});
+		const saved = (await PDFDocument.load(bytes)).getForm();
+		expect(saved.getDropdown("colour").getSelected()).toEqual(["two"]);
+	});
+
+	it("refuses to flatten a blank option label as its export value", async () => {
+		const doc = await PDFDocument.load(await form());
+		doc
+			.getForm()
+			.getDropdown("colour")
+			.acroField.dict.set(
+				PDFName.of("Opt"),
+				doc.context.obj([[PDFString.of("internal"), PDFString.of("")]]),
+			);
+		await expect(
+			fillAndSign(await doc.save(), {
+				fields: [{ name: "colour", value: "internal" }],
+				flatten: true,
+			}),
+		).rejects.toMatchObject({ reason: "flatten" });
+	});
+
+	it("never falls back to editable fields when flattening was requested", async () => {
+		const bytes = await form();
+		const fields = [{ name: "name", value: "Ayesha" }];
+		const fail = vi.spyOn(PDFForm.prototype, "updateFieldAppearances");
+		try {
+			fail.mockImplementationOnce(() => {
+				throw new Error("appearance failure");
+			});
+			await expect(
+				fillAndSign(bytes, { fields, flatten: true }),
+			).rejects.toMatchObject({
+				reason: "flatten",
+			});
+			const retry = await fillAndSign(bytes, { fields, flatten: true });
+			expect(
+				(await PDFDocument.load(retry)).getForm().getFields(),
+			).toHaveLength(0);
+		} finally {
+			fail.mockRestore();
+		}
 	});
 
 	it("flattens on request, and keeps a script Helvetica lacks", async () => {
@@ -251,7 +375,7 @@ describe("filling a form", () => {
 				fields: [{ name: "name", value: "عائشہ خان" }],
 				flatten: true,
 			}),
-		).rejects.toMatchObject({ reason: "fields" });
+		).rejects.toMatchObject({ reason: "flatten" });
 		const asked: string[] = [];
 		const paint = async (text: string) => {
 			asked.push(text);
@@ -321,6 +445,13 @@ describe("pages", () => {
 		expect(parsePages("8-", 9)).toEqual([7, 8]);
 		expect(parsePages("3-1", 9)).toEqual([2, 1, 0]);
 		expect(parsePages("2 4", 9)).toEqual([1, 3]);
+		expect(parsePages("2 - 3", 5)).toEqual([1, 2]);
+		expect(parsePages("1\t  –\n 2\u00a0 , \t4", 5)).toEqual([0, 1, 3]);
+		expect(parsePages("1-", Number.MAX_SAFE_INTEGER)).toBeNull();
+		expect(parsePages("۳ – ٢، ٢ ؛ ۵", 5)).toEqual([2, 1, 1, 4]);
+		expect(parsePages("- 2, 4 -", 5)).toEqual([0, 1, 3, 4]);
+		for (const invalid of ["-", "–", "1,-,3", "2 -- 3", "3,", "1,,2"])
+			expect(parsePages(invalid, 5)).toBeNull();
 		expect(parsePages("0", 9)).toBeNull();
 		expect(parsePages("10", 9)).toBeNull();
 		expect(parsePages("a", 9)).toBeNull();
@@ -409,6 +540,105 @@ describe("pages", () => {
 			);
 		// Only the pages named.
 		expect(out[1].words.some((w) => w.text.includes("COPY"))).toBe(false);
+	});
+
+	it("removes camera details and places all eight JPEG orientations", async () => {
+		const original = fixture("photo.jpg");
+		const rotations = Array.from({ length: 8 }, (_, index) => {
+			const tag = Buffer.alloc(36);
+			tag.set([0xff, 0xe1, 0, 34]);
+			tag.write("Exif\0\0MM\0*", 4, "latin1");
+			tag.writeUInt32BE(8, 14);
+			tag.writeUInt16BE(1, 18);
+			tag.writeUInt16BE(0x0112, 20);
+			tag.writeUInt16BE(3, 22);
+			tag.writeUInt32BE(1, 24);
+			tag.writeUInt16BE(index + 1, 28);
+			const bytes = new Uint8Array(
+				Buffer.concat([
+					original.subarray(0, 2),
+					// Fill bytes before APP1 may not hide the orientation.
+					Buffer.from(index === 5 ? [0xff] : []),
+					tag,
+					original.subarray(2),
+				]),
+			);
+			return { type: "jpg" as const, bytes };
+		});
+		const pdf = await imagesToPdf(rotations);
+		const contents = Buffer.from(pdf).toString("latin1");
+		expect(contents).not.toMatch(/Canon|Exif|2024:05/);
+		const reader = await pdfjs.getDocument({ data: pdf.slice(), verbosity: 0 })
+			.promise;
+		try {
+			const first = (await reader.getPage(1)).getViewport({ scale: 1 });
+			for (let i = 0; i < 8; i++) {
+				const page = await reader.getPage(i + 1);
+				const shown = page.getViewport({ scale: 1 });
+				expect(shown.width).toBe(i < 4 ? first.width : first.height);
+				expect(shown.height).toBe(i < 4 ? first.height : first.width);
+				const ops = await page.getOperatorList();
+				const matrix = ops.argsArray[
+					ops.fnArray.indexOf(pdfjs.OPS.transform)
+				] as number[];
+				const [a, b, c, d] = matrix;
+				expect(a * d - b * c < 0).toBe([2, 4, 5, 7].includes(i + 1));
+			}
+		} finally {
+			await reader.destroy();
+		}
+	});
+
+	it("places PNG pixels upright without retaining their EXIF data", async () => {
+		const { crc32 } = await import("../clean/pictures");
+		const original = readFileSync("fixtures/sample.png");
+		const chunk = Buffer.alloc(12 + 26 + 10);
+		chunk.writeUInt32BE(chunk.length - 12, 0);
+		chunk.write("eXIfMM\0*", 4, "latin1");
+		chunk.writeUInt32BE(8, 12);
+		chunk.writeUInt16BE(1, 16);
+		chunk.writeUInt16BE(0x0112, 18);
+		chunk.writeUInt16BE(3, 20);
+		chunk.writeUInt32BE(1, 22);
+		chunk.writeUInt16BE(6, 26);
+		chunk.write("GPSprivate", 34);
+		chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
+		const bytes = new Uint8Array(
+			Buffer.concat([original.subarray(0, 33), chunk, original.subarray(33)]),
+		);
+		const out = await imagesToPdf([{ bytes, type: "png" }]);
+		const page = (await PDFDocument.load(out)).getPage(0);
+		expect(page.getWidth()).toBe(original.readUInt32BE(20) * 0.75);
+		expect(page.getHeight()).toBe(original.readUInt32BE(16) * 0.75);
+		expect(Buffer.from(out).toString("latin1")).not.toContain("GPSprivate");
+	});
+
+	it("preserves JPEG calibration and compressed pixels without the camera tags", async () => {
+		const original = fixture("photo.jpg");
+		const profile = Buffer.from("ICC_PROFILE\0\x01\x01profile!", "latin1");
+		const tagged = new Uint8Array(
+			Buffer.concat([
+				original.subarray(0, 2),
+				Buffer.from([0xff, 0xe2, 0, profile.length + 2]),
+				profile,
+				original.subarray(2),
+			]),
+		);
+		const copy = await imagesToPdf([{ type: "jpg", bytes: tagged }]);
+		const doc = await PDFDocument.load(copy);
+		const images = doc
+			.getPage(0)
+			.node.Resources()
+			?.lookup(PDFName.of("XObject"), PDFDict);
+		const object = images?.entries()[0][1];
+		if (!object) throw new Error("missing image");
+		const image = doc.context.lookup(object) as PDFRawStream;
+		const extracted = Buffer.from(image.getContents());
+		expect(extracted.includes(profile)).toBe(true);
+		expect(extracted.toString("latin1")).not.toMatch(/Exif|Canon|2024:05/);
+		const entropy = (b: Buffer) =>
+			b.subarray(b.indexOf(Buffer.from([0xff, 0xda])));
+		expect(entropy(extracted)).toEqual(entropy(Buffer.from(original)));
 	});
 
 	it("turns pictures into pages", async () => {
@@ -540,6 +770,132 @@ describe("what a copy keeps", () => {
 		const f = (await PDFDocument.load(filled)).getForm();
 		expect(f.getTextField("fullname").getText() ?? "").toBe("");
 		expect(f.getTextField("fullname_2").getText()).toBe("Second");
+	});
+
+	it("respects the attachment choice in every member and preserves labels", async () => {
+		const doc = await PDFDocument.load(fixture("extras.pdf"));
+		doc.catalog.set(
+			PDFName.of("PageLabels"),
+			doc.context.obj({ Nums: [0, { S: "r" }] }),
+		);
+		const source = { bytes: await doc.save() };
+		expect((await pdfInfo(source.bytes, undefined, true)).attachments).toBe(1);
+		for (const includeAttachments of [false, true]) {
+			const options = { includeAttachments };
+			const selected = await buildPdf(
+				[source],
+				[{ file: 0, page: 1 }],
+				options,
+			);
+			const parts = await splitPdf(source, [1, 0, 1], options);
+			for (const bytes of [selected, ...parts.map((part) => part.bytes)]) {
+				const data = await extras(bytes);
+				expect(data.attachments).toEqual(
+					includeAttachments ? ["notes.txt"] : [],
+				);
+				expect(data.labels).toHaveLength(1);
+				if (!includeAttachments)
+					expect(Buffer.from(bytes).toString("latin1")).not.toContain(
+						"/EmbeddedFile",
+					);
+			}
+		}
+	});
+
+	it("also omits associated files and page attachments outside the name tree", async () => {
+		const doc = await PDFDocument.create();
+		const page = doc.addPage();
+		const ctx = doc.context;
+		const stream = ctx.register(
+			ctx.stream("private", { Type: "EmbeddedFile" }),
+		);
+		const spec = ctx.register(
+			ctx.obj({
+				Type: "Filespec",
+				F: PDFString.of("detail.txt"),
+				EF: { F: stream },
+			}),
+		);
+		doc.catalog.set(PDFName.of("AF"), ctx.obj([spec]));
+		page.node.addAnnot(
+			ctx.register(
+				ctx.obj({
+					Type: "Annot",
+					Subtype: "FileAttachment",
+					Rect: [0, 0, 20, 20],
+					FS: spec,
+				}),
+			),
+		);
+		const source = { bytes: await doc.save() };
+		expect((await pdfInfo(source.bytes, undefined, true)).attachments).toBe(1);
+		for (const includeAttachments of [false, true]) {
+			const [part] = await splitPdf(source, [0], { includeAttachments });
+			const result = await pdfInfo(part.bytes, undefined, true);
+			expect(result.attachments).toBe(includeAttachments ? 1 : 0);
+			const saved = await PDFDocument.load(part.bytes);
+			expect(saved.catalog.has(PDFName.of("AF"))).toBe(includeAttachments);
+			const embedded = saved.context
+				.enumerateIndirectObjects()
+				.some(
+					([, value]) =>
+						value instanceof PDFRawStream &&
+						value.dict.get(PDFName.of("Type")) === PDFName.of("EmbeddedFile"),
+				);
+			expect(embedded).toBe(includeAttachments);
+		}
+	});
+
+	it("honours the attachment choice for links to pins on omitted pages", async () => {
+		const doc = await PDFDocument.create();
+		const first = doc.addPage();
+		const other = doc.addPage();
+		const ctx = doc.context;
+		const payload = ctx.register(ctx.stream("extra", { Type: "EmbeddedFile" }));
+		const spec = ctx.register(
+			ctx.obj({
+				Type: "Filespec",
+				F: PDFString.of("pin.txt"),
+				EF: { F: payload },
+			}),
+		);
+		other.node.addAnnot(
+			ctx.register(
+				ctx.obj({
+					Type: "Annot",
+					Subtype: "FileAttachment",
+					Rect: [0, 0, 20, 20],
+					FS: spec,
+				}),
+			),
+		);
+		first.node.addAnnot(
+			ctx.register(
+				ctx.obj({
+					Type: "Annot",
+					Subtype: "Link",
+					Rect: [20, 20, 60, 60],
+					A: {
+						S: "GoToE",
+						T: { R: "C", N: PDFString.of("pin.txt") },
+						D: [0, "Fit"],
+					},
+				}),
+			),
+		);
+		const source = { bytes: await doc.save() };
+		const pick = [{ file: 0, page: 0 }];
+		const omitted = await PDFDocument.load(await buildPdf([source], pick));
+		expect(omitted.getPage(0).node.Annots()?.size() ?? 0).toBe(0);
+		const include = { includeAttachments: true };
+		const selected = await buildPdf([source], pick, include);
+		const parts = await splitPdf(source, [0, 1], include);
+		for (const bytes of [selected, ...parts.map((p) => p.bytes)])
+			expect((await extras(bytes)).attachments).toEqual(["pin.txt"]);
+		await expect(splitPdf(source, [0, 2])).rejects.toThrow();
+		await expect(
+			buildPdf([source], [...pick, { file: 0, page: 2 }]),
+		).rejects.toThrow();
 	});
 
 	it("extracting and splitting keep what belongs to the pages taken", async () => {

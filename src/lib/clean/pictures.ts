@@ -54,11 +54,19 @@ function note(found: Findings, facts: PhotoFacts) {
 }
 
 const turned = (facts: PhotoFacts) =>
-	facts.turn && facts.turn > 1 && facts.turn <= 8 ? facts.turn : 0;
+	facts.turn &&
+	Number.isInteger(facts.turn) &&
+	facts.turn > 1 &&
+	facts.turn <= 8
+		? facts.turn
+		: 0;
 
-function jpeg(bytes: Uint8Array, found: Findings): Uint8Array {
+function jpeg(
+	bytes: Uint8Array,
+	found?: Findings,
+	facts = readExif(bytes),
+): Uint8Array {
 	const parts = [bytes.subarray(0, 2)];
-	const facts = readExif(bytes);
 	const turn = turned(facts);
 	let other = false;
 	let at = 2;
@@ -83,9 +91,23 @@ function jpeg(bytes: Uint8Array, found: Findings): Uint8Array {
 			// JFIF, its colour profile and Adobe's colour transform.
 			marker < 0xe0 ||
 			(marker === 0xe0 && head.startsWith("JFIF\0")) ||
-			(marker === 0xe2 && head.startsWith("ICC_PROFILE")) ||
+			(marker === 0xe2 && head === "ICC_PROFILE\0") ||
 			(marker === 0xee && head.startsWith("Adobe"));
-		if (keep) {
+		if (keep && marker === 0xe0 && end - at > 18) {
+			// JFIF thumbnails can show a different, uncropped picture.
+			const jfif = new Uint8Array(bytes.subarray(at, at + 18));
+			jfif.set([0, 16], 2);
+			jfif.set([0, 0], 16);
+			parts.push(jfif);
+			turnAt = parts.length;
+			other = true;
+		} else if (keep && marker === 0xee && end - at > 16) {
+			// Adobe's colour transform occupies twelve payload bytes.
+			const adobe = new Uint8Array(bytes.subarray(at, at + 16));
+			adobe.set([0, 14], 2);
+			parts.push(adobe);
+			other = true;
+		} else if (keep) {
 			parts.push(bytes.subarray(at, end));
 			if (marker === 0xe0) turnAt = parts.length;
 		} else if (
@@ -117,15 +139,38 @@ function jpeg(bytes: Uint8Array, found: Findings): Uint8Array {
 	// What follows the picture: a second picture, a short film, a maker's
 	// own notes.
 	if (at < bytes.length) other = true;
-	if (turn) {
+	if (turn && found) {
 		const tiff = turnOnly(turn);
 		const head = new Uint8Array(10);
 		head.set([0xff, 0xe1, 0, tiff.length + 8, 0x45, 0x78, 0x69, 0x66, 0, 0]);
 		parts.splice(turnAt, 0, head, tiff);
 	}
-	note(found, facts);
-	if (other) found.add(LABEL.other);
+	if (found) note(found, facts);
+	if (other) found?.add(LABEL.other);
 	return join(parts);
+}
+
+/** A PDF places the pixels itself, so it must not leave an orientation
+ * tag for a second reader to act on. No decoding or recompression. */
+export function jpegForPdf(bytes: Uint8Array) {
+	const facts = readExif(bytes);
+	return { bytes: jpeg(bytes, undefined, facts), turn: turned(facts) || 1 };
+}
+
+/** The PDF encoder embeds only a PNG's pixels and transparency. Read
+ * orientation before that step discards the eXIf chunk. */
+export function pngTurnForPdf(bytes: Uint8Array): number {
+	const data = view(bytes);
+	for (let at = 8; at + 12 <= bytes.length; ) {
+		const end = at + 12 + data.getUint32(at);
+		if (end > bytes.length) break;
+		const kind = latin(bytes, at + 4, 4);
+		if (kind === "IEND") break;
+		if (kind === "eXIf")
+			return turned(readTiffFacts(bytes.subarray(at + 8, end - 4))) || 1;
+		at = end;
+	}
+	return 1;
 }
 
 const PNG_KEEP = new Set(

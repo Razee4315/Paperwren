@@ -50,8 +50,11 @@ export function PdfThumbs({
 		const root = grid.current;
 		if (!root) return;
 		let alive = true;
-		const wanted = new Set<HTMLElement>();
+		// A visit, not the canvas pixels, determines whether we have tried
+		// a page. A failed context or render can leave no canvas at all.
+		const wanted = new Map<HTMLElement, { tried: boolean }>();
 		let busy = false;
+		let drawing: HTMLElement | null = null;
 		let activeRender: { cell: HTMLElement; cancel: () => void } | null = null;
 		const density = Math.min(2, window.devicePixelRatio || 1);
 
@@ -62,11 +65,11 @@ export function PdfThumbs({
 			delete canvas.dataset.drawn;
 		};
 
-		const draw = async (cell: HTMLElement) => {
+		const draw = async (cell: HTMLElement, current: () => boolean) => {
 			const canvas = cell.querySelector("canvas");
 			if (!canvas || canvas.dataset.drawn) return;
 			const page = await doc.getPage(Number(cell.dataset.page));
-			if (!alive || !wanted.has(cell)) return;
+			if (!current()) return;
 			const turn = (page.rotate + rotation) % 360;
 			const base = page.getViewport({ scale: 1, rotation: turn });
 			const viewport = page.getViewport({
@@ -88,47 +91,51 @@ export function PdfThumbs({
 			} finally {
 				if (activeRender?.cell === cell) activeRender = null;
 			}
-			if (!alive || !wanted.has(cell)) {
-				releaseCanvas(canvas);
-				return;
-			}
+			if (!current()) return;
 			canvas.dataset.drawn = "1";
 		};
 		const pump = async () => {
 			if (busy) return;
 			busy = true;
-			while (alive && wanted.size) {
-				let next: HTMLElement | undefined;
-				for (const cell of wanted) {
-					if (!cell.querySelector("canvas")?.dataset.drawn) {
-						next = cell;
+			while (alive && !document.hidden && wanted.size) {
+				let next: [HTMLElement, { tried: boolean }] | undefined;
+				for (const entry of wanted) {
+					if (!entry[1].tried) {
+						next = entry;
 						break;
 					}
 				}
 				if (!next) break;
+				const [cell, visit] = next;
+				drawing = cell;
+				visit.tried = true;
+				const current = () => alive && wanted.get(cell) === visit;
 				try {
-					await draw(next);
+					await draw(cell, current);
 				} catch {
-					// A cancelled render (scrolled out of view) stays undrawn so
-					// returning to it renders again; a broken page keeps its blank card.
-					if (alive && wanted.has(next)) {
-						const canvas = next.querySelector("canvas");
-						if (canvas) {
-							canvas.width = 0;
-							canvas.height = 0;
-							canvas.dataset.drawn = "1";
-						}
-					}
+					if (current()) releaseCanvas(cell.querySelector("canvas"));
+				} finally {
+					drawing = null;
 				}
 			}
 			busy = false;
 		};
+		const visibility = () => {
+			if (!document.hidden) {
+				void pump();
+				return;
+			}
+			if (drawing && wanted.has(drawing)) wanted.set(drawing, { tried: false });
+			activeRender?.cancel();
+		};
+		document.addEventListener("visibilitychange", visibility);
 		const seen = new IntersectionObserver(
 			(entries) => {
 				for (const entry of entries) {
 					const cell = entry.target as HTMLElement;
-					if (entry.isIntersecting) wanted.add(cell);
-					else {
+					if (entry.isIntersecting) {
+						if (!wanted.has(cell)) wanted.set(cell, { tried: false });
+					} else {
 						wanted.delete(cell);
 						if (activeRender?.cell === cell) activeRender.cancel();
 						const canvas = cell.querySelector("canvas");
@@ -156,6 +163,7 @@ export function PdfThumbs({
 				: 0;
 		return () => {
 			alive = false;
+			document.removeEventListener("visibilitychange", visibility);
 			if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
 			activeRender?.cancel();
 			activeRender = null;

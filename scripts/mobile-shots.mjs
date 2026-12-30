@@ -1,10 +1,10 @@
 /**
  * Screenshot every screen on an emulated phone (touch, DPR 2).
  * Usage: node scripts/mobile-shots.mjs [baseUrl] [outDir]
- * Needs @playwright/test (npm i --no-save @playwright/test).
+ * Run npm ci and install Playwright's Chromium first.
  */
 import { readFileSync } from "node:fs";
-import { chromium, devices } from "@playwright/test";
+import { chromium, devices, expect } from "@playwright/test";
 
 const base = process.argv[2] ?? "http://127.0.0.1:1420";
 const out = process.argv[3] ?? "mobile-shots";
@@ -20,26 +20,39 @@ async function run(theme) {
 	const page = await ctx.newPage();
 	const errors = [];
 	page.on("pageerror", (e) => errors.push(e.message));
-	const shot = (n) => page.screenshot({ path: `${out}/${theme}-${n}.png` });
+	const checkTheme = (name) =>
+		expect(page.locator("html")).toHaveAttribute("data-theme", name);
+	const shot = async (n, expected = theme, prefix = theme) => {
+		await checkTheme(expected);
+		await page.evaluate(() => document.fonts.ready.then(() => true));
+		await page.screenshot({
+			path: `${out}/${prefix}-${n}.png`,
+			animations: "disabled",
+		});
+	};
 	await page.goto(base);
 	// First run: the welcome.
 	await page.waitForSelector("[data-testid=onboarding]");
 	for (let i = 0; i < 3; i++) {
-		await page.waitForTimeout(1300);
-		await shot(`00-onboarding-${i + 1}`);
+		const welcome = page.getByTestId("onboarding");
+		await expect(welcome.getByRole("tab").nth(i)).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await shot(`00-onboarding-${i + 1}`, `plain-${theme}`);
 		if (i < 2) await page.getByTestId("onboarding-next").tap();
 	}
-	await page
-		.getByTestId(theme === "dark" ? "theme-plain-dark" : "theme-sepia")
-		.tap();
-	await page.waitForTimeout(700);
-	await shot("00-onboarding-5-picked");
+	const picked = theme === "dark" ? "plain-dark" : "sepia";
+	const choice = page.getByTestId(`theme-${picked}`);
+	await choice.tap();
+	await expect(choice).toHaveAttribute("aria-checked", "true");
+	await shot("00-onboarding-3-picked", picked);
 	await page.getByTestId(theme === "dark" ? "theme-dark" : "theme-light").tap();
 	await page.getByTestId("onboarding-next").tap();
 	await page.waitForSelector("[data-testid=onboarding]", { state: "detached" });
-	await page.waitForTimeout(900);
+	await expect(page.getByTestId("empty-state")).toBeVisible();
 	await shot("01-home-empty");
-	const open = async (f) => {
+	const open = async (f, selector) => {
 		const b64 = readFileSync(`fixtures/${f}`).toString("base64");
 		await page.evaluate(
 			({ b64, f }) => {
@@ -51,76 +64,84 @@ async function run(theme) {
 			{ b64, f },
 		);
 		await page.getByTestId("open-file").tap();
-		await page.getByTestId("viewer").waitFor();
-		await page.waitForTimeout(1400);
+		await page.locator(selector).first().waitFor({ state: "visible" });
+		await checkTheme(theme);
 	};
 	const shots = [
-		["sample.pdf", "pdf"],
-		["report.docx", "docx"],
-		["sample.xlsx", "xlsx"],
-		["sample.pptx", "pptx"],
-		["sample.doc", "doc"],
-		["sample.txt", "txt"],
+		["sample.pdf", "pdf", ".page canvas"],
+		["report.docx", "docx", "section.docx"],
+		["sample.xlsx", "xlsx", "[data-testid=sheet-grid] [data-r][data-c]"],
+		["sample.pptx", "pptx", "[data-testid=slide]"],
+		["sample.doc", "doc", "[data-testid=reflow-scroll] p"],
+		["sample.txt", "txt", "[data-testid=text-scroll] pre"],
 	];
-	for (const [f, n] of shots) {
-		await open(f);
+	for (const [f, n, selector] of shots) {
+		await open(f, selector);
+		if (n === "pdf")
+			await expect(page.getByTestId("viewer")).toContainText(
+				"Paperwren test page 1 of 3",
+				{ timeout: 20_000 },
+			);
+		if (n === "pptx")
+			await expect(page.getByTestId("slide").first()).toContainText(
+				"Quarterly Review",
+			);
 		await shot(`02-view-${n}`);
 		if (n === "pdf") {
 			await page.getByTestId("pdf-find").tap();
-			await page.getByTestId("find-input").fill("page");
-			await page.waitForTimeout(700);
+			await page.getByTestId("find-input").fill("test page");
+			await expect(page.getByTestId("find-count")).toHaveText("1 of 3");
+			await expect(page.getByTestId("find-next")).toBeEnabled();
 			await shot("03-pdf-find");
-			await page
-				.getByTestId("pdf-more")
-				.tap()
-				.catch(() => {});
-			await page.waitForTimeout(500);
+			await page.getByRole("button", { name: "Close find" }).tap();
+			await page.getByTestId("file-more").tap();
+			await expect(page.getByTestId("file-menu")).toBeVisible();
 			await shot("04-pdf-menu");
 			await page.keyboard.press("Escape");
+			await expect(page.getByTestId("file-menu")).toBeHidden();
 		}
-		for (let i = 0; i < 4; i++) {
-			const consumed = await page.evaluate(() =>
-				window.__paperwrenHandleBack?.(),
-			);
-			await page.waitForTimeout(250);
-			if (!consumed) break;
-		}
+		await page.getByTestId("viewer-back").tap();
+		await expect(page.getByTestId("viewer")).toBeHidden();
+		await expect(page.getByTestId("recent").first()).toContainText(f);
 	}
+	await expect(page.getByTestId("recent").first()).toBeVisible();
 	await shot("05-home-list");
 	await page
 		.getByRole("button", { name: /More actions/ })
 		.first()
 		.tap();
-	await page.waitForTimeout(500);
+	await expect(page.getByTestId("menu-details")).toBeVisible();
 	await shot("06-row-menu");
 	await page.keyboard.press("Escape");
+	await expect(page.getByTestId("menu-details")).toBeHidden();
 	await page.getByTestId("open-settings").tap();
-	await page.waitForTimeout(600);
+	await expect(page.getByTestId("settings")).toBeVisible();
 	await shot("07-settings");
-	await page.evaluate(() => window.__paperwrenHandleBack?.());
-	await open("not-a-document.zip").catch(() => {});
-	await page.waitForTimeout(600);
+	await page.getByTestId("settings-back").tap();
+	await open("not-a-document.zip", "[data-testid=open-error]");
+	await expect(page.getByTestId("open-error")).toContainText(
+		"Paperwren can't open this kind of file",
+	);
 	await shot("08-error");
 	if (theme === "light") {
-		for (const t of ["paper", "sepia", "glass", "aurora"]) {
-			await page.evaluate((t) => {
-				const s = JSON.parse(
-					localStorage.getItem("paperwren.settings_v2") || "{}",
-				);
-				localStorage.setItem(
-					"paperwren.settings_v2",
-					JSON.stringify({ ...s, theme: t }),
-				);
-			}, t);
-			await page.reload();
-			await page.waitForSelector("[data-testid=recent]");
-			await page.waitForTimeout(900);
-			await page.screenshot({ path: `${out}/theme-${t}.png` });
+		await page.getByTestId("error-ok").tap();
+		for (const t of ["light", "sepia", "plain-light", "plain-dark", "dark"]) {
+			await page.getByTestId("open-settings").tap();
+			const radio = page.getByTestId(`theme-${t}`);
+			await radio.tap();
+			await expect(radio).toHaveAttribute("aria-checked", "true");
+			await page.getByTestId("settings-back").tap();
+			await expect(page.getByTestId("settings")).toBeHidden();
+			await expect(page.getByTestId("recent").first()).toBeVisible();
+			await shot(t, t, "theme");
 		}
 	}
-	console.log(theme, "errors:", errors);
+	expect(errors).toEqual([]);
 	await ctx.close();
 }
-await run("light");
-await run("dark");
-await browser.close();
+try {
+	await run("light");
+	await run("dark");
+} finally {
+	await browser.close();
+}

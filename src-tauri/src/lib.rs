@@ -3,7 +3,7 @@
 //! here (`read_document`, `document_info`), not through the fs plugin:
 //! on Linux and macOS the plugin's `**` scope never matches a folder
 //! whose name starts with a dot, so a document in `~/.cache/...` could
-//! not be opened (#107). On a phone the fs plugin reads `content://`
+//! not be opened (#107). On a phone MainActivity transfers `content://`
 //! URIs and managed copies. A large PDF is read a piece at a time
 //! instead (`read_file_range`), so it is never held whole in memory.
 //!
@@ -151,13 +151,7 @@ impl RangeCache {
         prune_idle(&mut entries, now);
     }
 
-    fn read_range<F>(
-        &self,
-        path: &str,
-        offset: u64,
-        length: u64,
-        resolve: F,
-    ) -> AppResult<Vec<u8>>
+    fn read_range<F>(&self, path: &str, offset: u64, length: u64, resolve: F) -> AppResult<Vec<u8>>
     where
         F: FnOnce(&str) -> AppResult<PathBuf>,
     {
@@ -236,10 +230,8 @@ impl RangeCache {
             prune_idle(&mut entries, now);
             entries.retain(|e| e.raw_path != path && e.canonical != canonical);
             if entries.len() >= RANGE_CACHE_CAP {
-                if let Some((oldest, _)) = entries
-                    .iter()
-                    .enumerate()
-                    .min_by_key(|(_, e)| e.last_used)
+                if let Some((oldest, _)) =
+                    entries.iter().enumerate().min_by_key(|(_, e)| e.last_used)
                 {
                     entries.swap_remove(oldest);
                 }
@@ -341,7 +333,8 @@ fn imports_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
 }
 
 /// A panic ends the app at once (release builds abort), and on a phone
-/// it just disappears. Write what panicked, and where, to the note that
+/// it just disappears. Record the kind of failure, without thread names,
+/// file paths or document content from a panic message, in the note that
 /// MainActivity reads at the next start (`last-crash.txt` in
 /// `Context.filesDir`, which is `<dataDir>/files` as for the imports),
 /// then let the default hook log it as before.
@@ -355,18 +348,12 @@ fn note_panics(files: PathBuf) {
         use std::io::Write;
         let full = matches!(std::fs::metadata(&note), Ok(m) if m.len() > MAX_NOTE);
         if !full {
-            let thread = std::thread::current();
-            let text = format!(
-                "Rust panic on thread \"{}\": {}\n\n",
-                thread.name().unwrap_or("unnamed"),
-                info
-            );
             if let Ok(mut file) = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(&note)
             {
-                let _ = file.write_all(text.as_bytes());
+                let _ = file.write_all(b"Rust panic\n\n");
             }
         }
         previous(info);
@@ -386,28 +373,39 @@ where
 }
 
 #[tauri::command]
-async fn store_get(app: tauri::AppHandle, key: String) -> AppResult<Value> {
+async fn store_get(
+    app: tauri::AppHandle,
+    key: String,
+    documents: Option<bool>,
+) -> AppResult<Value> {
     let dir = data_dir(&app, "store")?;
+    if documents == Some(true) {
+        return blocking(move || store::document_keys(&dir, &key)).await;
+    }
     blocking(move || store::get(&dir, &key)).await
 }
 
-/// Once written, a computer's other windows are told the key changed
-/// (windows.rs), so they read it again.
+/// Only a successful write tells a computer's other windows to read the
+/// key again (windows.rs). A stale expectation leaves the key untouched.
 #[tauri::command]
 async fn store_set(
     app: tauri::AppHandle,
     webview: tauri::Webview,
     key: String,
     value: Value,
-) -> AppResult<()> {
+    expected: Option<store::Expected>,
+) -> AppResult<bool> {
     let dir = data_dir(&app, "store")?;
-    let written = key.clone();
-    blocking(move || store::set(&dir, &key, &value)).await?;
     #[cfg(desktop)]
-    windows::store_written(&app, webview.label(), &written);
+    let changed_key = key.clone();
+    let written = blocking(move || store::set_if(&dir, &key, &value, expected.as_ref())).await?;
+    #[cfg(desktop)]
+    if written {
+        windows::store_written(&app, webview.label(), &changed_key);
+    }
     #[cfg(not(desktop))]
-    let _ = (webview, written);
-    Ok(())
+    let _ = webview;
+    Ok(written)
 }
 
 #[tauri::command]
@@ -420,23 +418,22 @@ async fn imports_stats(app: tauri::AppHandle) -> AppResult<imports::Stats> {
 async fn imports_clear(app: tauri::AppHandle) -> AppResult<()> {
     let root = imports_dir(&app)?;
     blocking(move || {
-        app.state::<RangeCache>().invalidate_all();
-        imports::clear(&root)
+        windows::with_single_window(&app, || {
+            app.state::<RangeCache>().invalidate_all();
+            imports::clear(&root)
+        })
     })
     .await
 }
 
 #[tauri::command]
 async fn imports_remove(app: tauri::AppHandle, paths: Vec<String>) -> AppResult<u64> {
-    // Another window may have one of them open: they wait until one
-    // window is left, and the pruning at its next start.
-    if windows::several(&app) {
-        return Ok(0);
-    }
     let root = imports_dir(&app)?;
     blocking(move || {
-        app.state::<RangeCache>().invalidate_all();
-        Ok(imports::remove(&root, &paths))
+        windows::with_single_window(&app, || {
+            app.state::<RangeCache>().invalidate_all();
+            imports::remove(&root, &paths)
+        })
     })
     .await
 }
@@ -448,19 +445,17 @@ async fn imports_prune(
     app: tauri::AppHandle,
     keep: Vec<String>,
 ) -> AppResult<imports::PruneReport> {
-    // `keep` names what this window has open, not what the others do.
-    if windows::several(&app) {
-        return Ok(imports::PruneReport::default());
-    }
     let root = imports_dir(&app)?;
     blocking(move || {
-        app.state::<RangeCache>().invalidate_all();
-        Ok(imports::prune(
-            &root,
-            &keep,
-            IMPORTS_MAX_BYTES,
-            SystemTime::now(),
-        ))
+        windows::with_single_window(&app, || {
+            app.state::<RangeCache>().invalidate_all();
+            Ok(imports::prune(
+                &root,
+                &keep,
+                IMPORTS_MAX_BYTES,
+                SystemTime::now(),
+            ))
+        })
     })
     .await
 }
@@ -578,7 +573,7 @@ async fn list_folder(
     path: String,
     extensions: Vec<String>,
     limits: folder::Limits,
-) -> AppResult<Vec<folder::Found>> {
+) -> AppResult<folder::Listing> {
     #[cfg(desktop)]
     {
         let extensions: std::collections::HashSet<String> = extensions
@@ -610,7 +605,7 @@ async fn list_folder(
                 ));
             }
             not_private(&app, &real, false)?;
-            folder::list(&root, &extensions, limits, &private_dirs(&app).dirs)
+            folder::scan(&root, &extensions, limits, &private_dirs(&app).dirs)
         })
         .await
     }
@@ -1064,6 +1059,8 @@ fn percent_decoded(text: &str) -> Option<String> {
 /// Save bytes the app made (the body) as a new file where the reader
 /// says, in the system's save dialog, suggesting the name in the
 /// `x-name` header. Returns the path, or None when the reader cancels.
+/// With `x-new-file`, even a confirmed replacement is refused.
+/// `x-lease-only` updates this window's open paths without a picker or write.
 ///
 /// The body is lent to the command by the IPC layer (`Request` holds
 /// only a reference). Both the dialog and the disk write run off the
@@ -1093,6 +1090,13 @@ async fn save_as(
                 "the copy is too large to save",
             ));
         }
+        let leases = app.state::<save::Leases>().inner().clone();
+        if request.headers().contains_key("x-lease-only") {
+            let from = window.label().to_owned();
+            let snapshot = bytes.to_vec();
+            blocking(move || leases.publish(&from, &snapshot)).await?;
+            return Ok(None);
+        }
         let name = request
             .headers()
             .get("x-name")
@@ -1106,19 +1110,16 @@ async fn save_as(
             .get("x-open")
             .and_then(|v| v.to_str().ok())
             .and_then(percent_decoded)
-            .map(|list| save::open_paths(&list))
-            .unwrap_or_default();
+            .ok_or_else(|| AppError::new(error::ErrorKind::Path, "missing open files"))?;
+        let new_file = request.headers().contains_key("x-new-file");
         use tauri_plugin_dialog::DialogExt;
-        let mut dialog = app
-            .dialog()
-            .file()
-            .set_parent(&window)
-            .set_file_name(&name);
+        let mut dialog = app.dialog().file().set_parent(&window).set_file_name(&name);
         if let Some(ext) = save::extension_of(&name) {
             dialog = dialog.add_filter(ext.to_uppercase(), &[ext.as_str()]);
         }
         let check_app = app.clone();
         let picked = blocking(move || {
+            let open = save::open_paths(open.as_bytes())?;
             let Some(picked) = dialog.blocking_save_file() else {
                 return Ok(None);
             };
@@ -1136,24 +1137,17 @@ async fn save_as(
             // The opened file is never changed: the reader is told, and
             // asked again.
             if save::is_open(&path, &open) {
-                return Err(AppError::new(
-                    error::ErrorKind::IsOpen,
-                    "that is a file you have open",
-                ));
+                return Err(save::open_file());
             }
-            Ok(Some(path))
+            Ok(Some((path, open)))
         })
         .await?;
-        let Some(path) = picked else {
+        let Some((path, open)) = picked else {
             return Ok(None);
         };
         let owned = bytes.to_vec();
         let write_path = path.clone();
-        blocking(move || {
-            save::write_copy(&write_path, &owned)?;
-            Ok(())
-        })
-        .await?;
+        blocking(move || leases.write(&write_path, &owned, &open, new_file)).await?;
         Ok(path.to_str().map(str::to_owned))
     }
     #[cfg(not(desktop))]
@@ -1193,6 +1187,14 @@ pub fn run() {
     // The clock for PAPERWREN_TRACE starts here.
     trace::start();
     let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = {
+        // As for additional windows, register before construction so the
+        // first publication cannot race ahead of the setup callback.
+        let leases = save::Leases::default();
+        leases.watch(windows::MAIN);
+        builder.manage(leases)
+    };
     // First of all: a second start hands over and ends before anything
     // else of it runs.
     #[cfg(desktop)]
@@ -1492,7 +1494,10 @@ mod tests {
 
         let real = statable_in(&text(&disk), &private).unwrap();
         assert_eq!(fs::metadata(real).unwrap().len(), 10);
-        let own = statable_in(&text(&data.join("store").join("settings_v2.json")), &private);
+        let own = statable_in(
+            &text(&data.join("store").join("settings_v2.json")),
+            &private,
+        );
         assert_eq!(own.unwrap_err().kind, ErrorKind::Path);
         let folder = statable_in(&text(&root.join("Downloads")), &private);
         assert_eq!(folder.unwrap_err().kind, ErrorKind::NotFound);
@@ -1518,7 +1523,10 @@ mod tests {
             "http://tauri.localhost/",
             "https://tauri.localhost/viewer",
         ] {
-            assert!(navigation_allowed_for(&url(always_ok), false), "{always_ok}");
+            assert!(
+                navigation_allowed_for(&url(always_ok), false),
+                "{always_ok}"
+            );
             assert!(navigation_allowed_for(&url(always_ok), true), "{always_ok}");
         }
 
@@ -1527,8 +1535,14 @@ mod tests {
             "https://localhost:1420/",
             "http://127.0.0.1:1420/index.html",
         ] {
-            assert!(!navigation_allowed_for(&url(debug_only), false), "{debug_only}");
-            assert!(navigation_allowed_for(&url(debug_only), true), "{debug_only}");
+            assert!(
+                !navigation_allowed_for(&url(debug_only), false),
+                "{debug_only}"
+            );
+            assert!(
+                navigation_allowed_for(&url(debug_only), true),
+                "{debug_only}"
+            );
         }
 
         for never_ok in [
@@ -1653,9 +1667,8 @@ mod tests {
         let b = dir.join("b.pdf");
         fs::write(&a, b"aaaa").unwrap();
         fs::write(&b, b"bbbb").unwrap();
-        let resolve = |p: &str| -> crate::error::AppResult<PathBuf> {
-            Ok(PathBuf::from(p).canonicalize()?)
-        };
+        let resolve =
+            |p: &str| -> crate::error::AppResult<PathBuf> { Ok(PathBuf::from(p).canonicalize()?) };
         let cache = RangeCache::new();
         let t0 = Instant::now();
         let (a_text, b_text) = (a.to_str().unwrap(), b.to_str().unwrap());

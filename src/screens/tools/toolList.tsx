@@ -44,6 +44,7 @@ export interface Findable<Id extends string = string> {
 	hint: string;
 	/** What people also call it. Looked in, never shown. */
 	words: string;
+	actions?: string[];
 }
 
 /** The tools, as the list shows them. */
@@ -54,6 +55,7 @@ export const TOOLS: Findable<ToolId>[] = [
 		title: msg("Fill & sign"),
 		hint: msg("Fill in a form and sign it"),
 		words: msg("sign signature signing fill form initials date stamp"),
+		actions: [msg("Signature"), msg("Initials"), msg("Stamp"), msg("Date")],
 	},
 	{
 		id: "scan",
@@ -223,6 +225,8 @@ export function findTools<T extends Findable>(
 		const places = [tool.title, tool.words, ...(hints ? [tool.hint] : [])].map(
 			(text) => [...split(t(text)), ...split(text)],
 		);
+		for (const label of tool.actions ?? [])
+			places[1].push(...split(t(label)), ...split(label));
 		const ranks = typed.map((one) =>
 			places.findIndex((words) => words.some((word) => hits(one, word))),
 		);

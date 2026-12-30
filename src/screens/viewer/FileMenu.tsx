@@ -1,7 +1,7 @@
 import { type FileRef, backend } from "@/lib/backend";
 import { isDesktop } from "@/lib/env";
 import { t } from "@/lib/i18n";
-import { printDocument } from "@/lib/print";
+import { type PrintJob, printDocument } from "@/lib/print";
 import { hintFor, matches } from "@/lib/shortcuts";
 import { withFeedback } from "@/lib/taskFeedback";
 import type { OpenRequest, Reopen } from "@/lib/types";
@@ -86,7 +86,7 @@ export function FileMenu({
 	/** What the viewer knows about the document, for Details. */
 	details?: Array<[string, string]> | (() => Array<[string, string]>);
 	/** Lay the document out for paper inside `root`. */
-	onPrint?: (root: HTMLElement) => Promise<void> | void;
+	onPrint?: PrintJob;
 	active: boolean;
 }) {
 	const context = useContext(ViewerFileContext);
@@ -97,8 +97,15 @@ export function FileMenu({
 	const pair = useContext(SideBySideContext);
 	const [besideOpen, setBesideOpen] = useState(false);
 	const close = useCallback(() => setOpen(false), []);
+	const canRetry = useRef(active ? context?.file : undefined);
+	useEffect(() => {
+		canRetry.current = active ? context?.file : undefined;
+		return () => {
+			canRetry.current = undefined;
+		};
+	}, [active, context?.file]);
 
-	const print = useCallback(() => {
+	const print = useCallback((): void => {
 		if (!context || !onPrint) return;
 		setOpen(false);
 		withFeedback("print", () => printDocument(context.file, onPrint)).catch(
@@ -107,6 +114,12 @@ export function FileMenu({
 					t(
 						"Couldn't get this file ready to print. Close it, open it again, then try once more.",
 					),
+					{
+						label: t("Try again"),
+						run: () => {
+							if (canRetry.current === context.file) printRef.current();
+						},
+					},
 				),
 		);
 	}, [context, onPrint]);

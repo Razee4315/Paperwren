@@ -43,9 +43,13 @@ let opening = false;
 
 /** Open another window, with `files` (windowFileOf) as its first tabs.
  * Rejects when it could not be opened. A second ask while one is being
- * opened (a key held down, a menu and its keys) does nothing. */
+ * opened can ignore a repeated shortcut. A tab move needs a real
+ * destination before the caller may close its source. */
 export async function newWindow(files: string[] = []): Promise<void> {
-	if (!isDesktop || opening) return;
+	if (!isDesktop || opening) {
+		if (files.length) throw new Error("No destination window");
+		return;
+	}
 	opening = true;
 	try {
 		const asked = window.__paperwrenTestWindows;
@@ -67,13 +71,13 @@ export async function newWindow(files: string[] = []): Promise<void> {
 }
 
 /** How many of the app's windows are open; one where only one can be. */
-export async function windowCount(): Promise<number> {
+export async function windowCount(reserve?: boolean): Promise<number> {
 	if (!isTauri || !isDesktop) return 1;
 	try {
 		const { invoke } = await import("@tauri-apps/api/core");
-		return await invoke<number>("window_count");
+		return await invoke<number>("window_count", { reserve });
 	} catch {
-		return 1;
+		return 0;
 	}
 }
 
@@ -87,6 +91,6 @@ export async function isFirstWindow(): Promise<boolean> {
 		);
 		return getCurrentWebviewWindow().label === FIRST;
 	} catch {
-		return true;
+		return false;
 	}
 }

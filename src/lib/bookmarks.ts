@@ -5,8 +5,8 @@
  * plain data, so every rule is unit-tested without React.
  */
 
-import { cleanPosition } from "./recents";
-import type { Position } from "./types";
+import { cleanPosition, idForReopen, legacyIdForReopen } from "./recents";
+import type { Position, Reopen } from "./types";
 
 export interface Bookmark {
 	id: string;
@@ -19,6 +19,28 @@ export interface Bookmark {
 
 /** Every file's bookmarks, by file id. */
 export type Bookmarks = Record<string, Bookmark[]>;
+
+/** Older ids can name multiple documents. Keep unmatched and ambiguous
+ * records available for explicit assignment in the bookmark panel. */
+export function migrateBookmarkKeys(
+	all: Bookmarks,
+	sources: Reopen[],
+): Bookmarks {
+	const targets = new Map<string, string | null>();
+	for (const source of sources) {
+		const old = legacyIdForReopen(source);
+		if (!all[old]) continue;
+		const id = idForReopen(source);
+		targets.set(old, targets.has(old) && targets.get(old) !== id ? null : id);
+	}
+	const next = { ...all };
+	for (const [old, id] of targets) {
+		if (!id || next[id]) continue;
+		next[id] = next[old];
+		delete next[old];
+	}
+	return next;
+}
 
 export const BOOKMARKS_KEY = "bookmarks_v1";
 /** A file keeps this many; more is a list nobody reads. */
@@ -91,12 +113,71 @@ const tidyLabel = (label: string) => {
 
 /** Add a bookmark (or rename the one already at that place), keeping
  * the list in reading order. */
+export function bookmarkChange(list: Bookmark[], mark: Bookmark) {
+	const added = { ...mark, label: tidyLabel(mark.label) };
+	const displaced = list.filter((b) => samePlace(b.position, mark.position));
+	const kept = list.filter((b) => !displaced.includes(b));
+	if (kept.length >= MAX_PER_FILE) return null;
+	const ordered = (items: Bookmark[]) =>
+		items.sort((a, b) => inOrder(a.position, b.position));
+	const next = ordered([...kept, added]);
+	return {
+		next,
+		undo(current: Bookmark[]): Bookmark[] | null {
+			const matching = current.find((b) => b.id === added.id);
+			if (
+				!matching ||
+				matching.at !== added.at ||
+				matching.label !== added.label ||
+				JSON.stringify(cleanPosition(matching.position)) !==
+					JSON.stringify(cleanPosition(added.position))
+			)
+				return null;
+			const others = removeBookmark(current, added.id);
+			if (others.length + displaced.length > MAX_PER_FILE) return null;
+			if (
+				displaced.some((old) =>
+					others.some(
+						(b) => b.id === old.id || samePlace(b.position, old.position),
+					),
+				)
+			)
+				return null;
+			return ordered([...others, ...displaced]);
+		},
+	};
+}
+
 export function addBookmark(list: Bookmark[], mark: Bookmark): Bookmark[] {
-	const label = tidyLabel(mark.label);
-	const kept = list.filter((b) => !samePlace(b.position, mark.position));
-	return [...kept, { ...mark, label }]
-		.sort((a, b) => inOrder(a.position, b.position))
-		.slice(0, MAX_PER_FILE);
+	return bookmarkChange(list, mark)?.next ?? list;
+}
+
+/** Assign older records without replacing current labels or losing overflow.
+ * Unassigned bookmarks can still be claimed after making room. */
+export function recoverBookmarks(
+	all: Bookmarks,
+	file: string,
+	legacy: string,
+): Bookmarks {
+	const older = all[legacy];
+	if (!older || file === legacy) return all;
+	let list = all[file] ?? [];
+	const remaining: Bookmark[] = [];
+	for (const mark of older) {
+		if (
+			list.length >= MAX_PER_FILE ||
+			list.some((b) => b.id === mark.id || samePlace(b.position, mark.position))
+		) {
+			remaining.push(mark);
+		} else {
+			list = addBookmark(list, mark);
+		}
+	}
+	if (remaining.length === older.length) return all;
+	const next = { ...all, [file]: list };
+	if (remaining.length) next[legacy] = remaining;
+	else delete next[legacy];
+	return next;
 }
 
 export function removeBookmark(list: Bookmark[], id: string): Bookmark[] {

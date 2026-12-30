@@ -7,7 +7,7 @@ const ways: Array<{ id: Platform; name: string; needs: string; file: string; mor
 	{ id: "android", name: "Android", needs: "Android 8 or later", file: "APK", more: [["Smaller, for 64-bit ARM phones", "androidArm"]] },
 	{ id: "windows", name: "Windows", needs: "Windows 10 or 11", file: "Installer" },
 	{ id: "mac", name: "Mac", needs: "Apple silicon or Intel", file: "Disk image" },
-	{ id: "linux", name: "Linux", needs: "64-bit", file: "AppImage", more: [[".deb", "deb"], [".rpm", "rpm"]] },
+	{ id: "linux", name: "Linux", needs: "x86-64", file: "AppImage", more: [[".deb", "deb"], [".rpm", "rpm"]] },
 ];
 ---
 
@@ -34,7 +34,7 @@ const ways: Array<{ id: Platform; name: string; needs: string; file: string; mor
 				<p><strong>Android</strong> asks once whether your browser may install apps. Paperwren itself asks for no permission at all.</p>
 				<p><strong>Mac</strong>: Apple has not notarised it. Go to System Settings, Privacy &amp; Security, and press Open Anyway.</p>
 			</details>
-			<p class="fine" data-perch="text">Version {SITE.version}. Every file comes from <a class="link" href={SITE.releases} rel="noopener">GitHub Releases</a>, built in the open from the <a class="link" href={SITE.repo} rel="noopener">public source</a>. <a class="link" href={url("/whats-new/")}>What's new</a></p>
+			<p class="fine" data-perch="text">{SITE.date ? `Version ${SITE.version}.` : `Source version ${SITE.version}. Choose your download on the release page.`} Every file comes from <a class="link" href={SITE.releases} rel="noopener">GitHub Releases</a>, built in the open from the <a class="link" href={SITE.repo} rel="noopener">public source</a>. <a class="link" href={url("/whats-new/")}>What's new</a></p>
 		</div>
 	</div>
 </section>

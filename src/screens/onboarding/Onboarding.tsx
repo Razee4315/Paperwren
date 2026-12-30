@@ -1,3 +1,4 @@
+import { hasCamera } from "@/lib/env";
 import { isRtl, msg, t } from "@/lib/i18n";
 import { useBackClose } from "@/state/navigation";
 import { useSettings } from "@/state/settings";
@@ -35,7 +36,7 @@ function LookScene() {
 
 const STEPS = [
 	{
-		title: msg("Opens everything"),
+		title: msg("Read your documents"),
 		body: msg(
 			"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.",
 		),
@@ -43,9 +44,13 @@ const STEPS = [
 	},
 	{
 		title: msg("Sign, scan and mark up"),
-		body: msg(
-			"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.",
-		),
+		body: hasCamera
+			? msg(
+					"Fill in a form and sign it. Turn paper into a clean PDF with your camera. Highlight words and add notes.",
+				)
+			: msg(
+					"Fill in a form and sign it. Scan from pictures. Highlight words and add notes.",
+				),
 		Scene: WorkScene,
 	},
 	{
@@ -199,11 +204,7 @@ export default function Onboarding({
 					</div>
 					<p className={s.promise}>
 						<Lock size={16} aria-hidden="true" />
-						<span>
-							{t(
-								"No internet, no accounts, no ads. Your files never leave your device.",
-							)}
-						</span>
+						<span>{t("Works offline. No accounts or ads.")}</span>
 					</p>
 				</div>
 			</div>

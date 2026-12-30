@@ -114,6 +114,17 @@ test("recents survive a reload and reopen", async ({ page }) => {
 	);
 });
 
+test("reopening requires history even if the previous preference is on", async ({
+	page,
+}) => {
+	await boot(page, { settings_v2: { keepRecents: false, reopenLast: true } });
+	await page.getByTestId("open-settings").click();
+	const reopen = page.getByTestId("reopen-last");
+	await expect(reopen).toBeDisabled();
+	await expect(reopen).toHaveAttribute("aria-checked", "false");
+	await expect(reopen).toContainText("Turn on recent files");
+});
+
 test("the last document is not reopened once after the page died", async ({
 	page,
 }) => {
@@ -164,8 +175,9 @@ test("search, filter, pin and remove recents", async ({ page }) => {
 	await expect(page.getByTestId("recent")).toHaveCount(2);
 	await page.getByTestId("filter-sheet").click();
 	await expect(page.getByTestId("recent")).toHaveCount(1);
-	await page.getByTestId("filter-all").click();
 	await page.getByTestId("search-input").fill("sample.pdf");
+	await expect(page.getByTestId("no-match")).toBeVisible();
+	await page.getByTestId("filter-all").click();
 	await expect(page.getByTestId("recent")).toHaveCount(1);
 	await page.getByTestId("search-input").fill("");
 	await page
@@ -178,6 +190,22 @@ test("search, filter, pin and remove recents", async ({ page }) => {
 		.click();
 	await page.getByTestId("menu-remove").click();
 	await expect(page.getByTestId("recent")).toHaveCount(1);
+	await page.getByTestId("search-input").fill("sample.csv");
+	await page
+		.getByRole("button", { name: "More actions for sample.csv" })
+		.click();
+	await page.getByTestId("menu-remove").click();
+	await expect(page.getByTestId("empty-state")).toBeVisible();
+	await expect(page.getByTestId("open-tools")).toBeVisible();
+	await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
+	await expect(page.getByTestId("search-input")).toHaveValue("");
+});
+
+test("Home explains disabled history", async ({ page }) => {
+	await boot(page, { settings_v2: { keepRecents: false } });
+	await expect(page.getByTestId("empty-state")).toContainText(
+		"Recent file history is off.",
+	);
 });
 
 test("PDF paging, zoom and find", async ({ page }) => {
@@ -332,6 +360,12 @@ test("the Sand theme applies instantly and persists", async ({ page }) => {
 	await expect(page.locator("html")).toHaveAttribute("data-theme", "sepia");
 });
 
+test("the phone welcome offers the camera", async ({ page }) => {
+	await page.goto("/?touch");
+	await page.getByTestId("onboarding-next").click();
+	await expect(page.getByText(/with your camera/)).toBeVisible();
+});
+
 test("first run: a playful welcome that can restyle the app", async ({
 	page,
 }) => {
@@ -346,7 +380,7 @@ test("first run: a playful welcome that can restyle the app", async ({
 			"true",
 		);
 		await expect(
-			welcome.getByText("Your files never leave your device"),
+			welcome.getByText("Works offline. No accounts or ads."),
 		).toBeVisible();
 		await page.getByTestId("onboarding-next").click();
 	}
@@ -382,6 +416,9 @@ test("the welcome ends in a first file, and its words never wait on an animation
 	expect(shown).toBe(true);
 	// The arrows step through it; Back steps back.
 	await page.keyboard.press("ArrowRight");
+	await expect(
+		welcome.getByText("Scan from pictures.", { exact: false }),
+	).toBeVisible();
 	await page.keyboard.press("ArrowRight");
 	await expect(welcome.getByRole("tab").nth(2)).toHaveAttribute(
 		"aria-selected",
@@ -425,7 +462,7 @@ test("the welcome fits small, sideways, tall and wide screens", async ({
 			const next = page.getByTestId("onboarding-next");
 			await expect(next).toBeInViewport({ ratio: 1 });
 			await expect(
-				welcome.getByText("Your files never leave your device"),
+				welcome.getByText("Works offline. No accounts or ads."),
 			).toBeInViewport({ ratio: 1 });
 			// The step marker: evenly spaced, and in the middle.
 			const marks = await welcome
@@ -504,6 +541,58 @@ const MISSING = {
 		},
 	],
 };
+
+test("navigating during startup cancels reopening the last file", async ({
+	page,
+}) => {
+	await page.clock.install({ time: new Date("2026-08-12T12:00:00Z") });
+	await page.clock.pauseAt(new Date("2026-08-12T12:01:00Z"));
+	await boot(page, { ...MISSING, settings_v2: { reopenLast: true } });
+	await expect(page.getByTestId("recent")).toHaveCount(1);
+	// Dispatch the action without a pointer event. Navigation itself
+	// must cancel the launch even when a shortcut initiated it.
+	await page.getByTestId("open-settings").dispatchEvent("click");
+	await expect(page.getByTestId("settings")).toBeVisible();
+	// Return before the startup timer fires. A busy screen alone would
+	// prevent opening, even if navigation hadn't cancelled the timer.
+	await page.getByTestId("settings-back").dispatchEvent("click");
+	await expect(page.getByTestId("home")).toBeVisible();
+	await page.clock.fastForward(1000);
+	await expect(page.getByTestId("home")).toBeVisible();
+	await expect(page.getByTestId("open-error")).toHaveCount(0);
+	await expect(page.getByTestId("viewer")).toHaveCount(0);
+});
+
+test("a failed history removal keeps the missing file dialog for retry", async ({
+	page,
+}) => {
+	await boot(page, MISSING);
+	await page.getByTestId("recent").first().getByRole("button").first().click();
+	const dialog = page.getByTestId("open-error");
+	await expect(dialog).toContainText("File not found");
+	await page.evaluate(() => {
+		const save = Storage.prototype.setItem;
+		Storage.prototype.setItem = function (key, value) {
+			if (key === "paperwren.recents_v2" && value === "[]") {
+				Storage.prototype.setItem = save;
+				throw new DOMException("Storage full", "QuotaExceededError");
+			}
+			save.call(this, key, value);
+		};
+	});
+	await dialog.getByRole("button", { name: "Remove" }).click();
+	const retry = page.getByTestId("toast").getByRole("button", {
+		name: "Try again",
+	});
+	await expect(retry).toBeVisible();
+	await expect(dialog).toBeVisible();
+	expect(
+		await page.evaluate(() => localStorage.getItem("paperwren.recents_v2")),
+	).toContain("Moved report.pdf");
+	await retry.click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByTestId("empty-state")).toBeVisible();
+});
 
 test("a missing recent can be removed from the not-found dialog", async ({
 	page,
@@ -591,7 +680,7 @@ test("recents sort by name, and a removal can be undone", async ({ page }) => {
 test.describe("a file another app opened with Paperwren (#83)", () => {
 	/** Android hands over a copy of the file, saying whether that start
 	 * began Paperwren ("started") or found it running ("woken"). */
-	const deliver = async (page: Page, name: string, caller: string | null) => {
+	const enqueue = async (page: Page, name: string, caller: string | null) => {
 		const b64 = readFileSync("fixtures/sample.pdf").toString("base64");
 		await page.evaluate(
 			({ b64, name, caller }) => {
@@ -613,6 +702,9 @@ test.describe("a file another app opened with Paperwren (#83)", () => {
 			},
 			{ b64, name, caller },
 		);
+	};
+	const deliver = async (page: Page, name: string, caller: string | null) => {
+		await enqueue(page, name, caller);
 		await expect(page.locator(".pdfViewer .page").first()).toBeVisible({
 			timeout: 20_000,
 		});
@@ -650,7 +742,7 @@ test.describe("a file another app opened with Paperwren (#83)", () => {
 		expect(await left(page)).toBeUndefined();
 		// Then Back leaves, to the app that opened it.
 		expect(await pressBack(page)).toBe(true);
-		expect(await left(page)).toBe(true);
+		await expect.poll(() => left(page)).toBe(true);
 	});
 
 	test("Paperwren already running steps aside, and keeps what was open", async ({
@@ -661,12 +753,43 @@ test.describe("a file another app opened with Paperwren (#83)", () => {
 		await expect(page.getByTestId("viewer")).toContainText("plain text");
 		await deliver(page, "from-files.pdf", "woken");
 		expect(await pressBack(page)).toBe(true);
-		expect(await left(page)).toBe(false);
+		await expect.poll(() => left(page)).toBe(false);
 		// Coming back, the document read before is there, as it was.
 		await expect(page.locator(".pdfViewer")).toHaveCount(0);
 		await expect(page.getByTestId("viewer")).toContainText("plain text");
 		// Back from it now is the app's own again: Home.
 		expect(await pressBack(page)).toBe(true);
+		await expect(page.getByTestId("home")).toBeVisible();
+	});
+
+	test("two incoming files wait for a sheet and open in order", async ({
+		page,
+	}) => {
+		await boot(page);
+		for (const name of ["sample.csv", "sample.txt"]) {
+			await openFixture(page, name);
+			await page.getByTestId("viewer-back").click();
+		}
+		await page.getByTestId("sort").click();
+		await expect(page.getByTestId("sort-name")).toBeVisible();
+		await enqueue(page, "first.pdf", null);
+		await enqueue(page, "second.pdf", null);
+		await expect(page.getByTestId("sort-name")).toBeVisible();
+		await expect(page.getByTestId("viewer")).toHaveCount(0);
+		await page.getByTestId("sort-name").click();
+		await expect(page.getByTestId("viewer")).toContainText("second.pdf");
+		expect(await pressBack(page)).toBe(true);
+		await expect(page.getByTestId("viewer")).toContainText("first.pdf");
+		expect(await pressBack(page)).toBe(true);
+		await expect(page.getByTestId("home")).toBeVisible();
+		expect(await left(page)).toBeUndefined();
+	});
+
+	test("the viewer arrow also returns a warm handoff", async ({ page }) => {
+		await boot(page);
+		await deliver(page, "arrow.pdf", "woken");
+		await page.getByTestId("viewer-back").click();
+		await expect.poll(() => left(page)).toBe(false);
 		await expect(page.getByTestId("home")).toBeVisible();
 	});
 
@@ -830,7 +953,6 @@ test.describe("where the reader stopped (#139)", () => {
 		await on(page, 1);
 		await goTo(page, 25);
 		await on(page, 25);
-		await page.waitForTimeout(600);
 		await leave(page);
 		await expect.poll(() => kept(page)).toContain('"page":25');
 		// Which file it was is not said, and it is not listed.
@@ -862,8 +984,17 @@ test.describe("where the reader stopped (#139)", () => {
 		await on(page, 1);
 		await goTo(page, 25);
 		await on(page, 25);
-		await page.waitForTimeout(600);
 		await leave(page);
+		await expect
+			.poll(() =>
+				page.evaluate(() => {
+					const [row] = JSON.parse(
+						localStorage.getItem("paperwren.recents_v2") ?? "[]",
+					);
+					return row?.position?.page;
+				}),
+			)
+			.toBe(25);
 		const size = page.viewportSize() ?? { width: 412, height: 800 };
 		await deliver(page, "content://files/3", longPdf(40), true);
 		await page.locator(".pdfViewer").waitFor({ state: "attached" });

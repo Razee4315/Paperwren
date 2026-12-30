@@ -17,6 +17,11 @@ on:
   pull_request:
     paths:
       - "website/**"
+      - "tests/website/**"
+      - "CHANGELOG.md"
+      - ".node-version"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/website.yml"
   # The version, sizes and download links are read from the latest release.
   workflow_run:
@@ -27,53 +32,101 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
+  actions: read
 
 concurrency:
   group: pages-${{ github.event_name == 'pull_request' && github.ref || 'live' }}
   cancel-in-progress: false
 
 jobs:
+  published:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          version=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?per_page=100" --jq \
+            '.artifacts[].name | select(test("^public-release-[0-9]+\\.[0-9]+\\.[0-9]+$")) | sub("^public-release-"; "")')
+          [[ -z "$version" || "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    needs: published
+    if: >-
+      !cancelled() && (github.event_name == 'pull_request' ||
+      (github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' ||
+      (needs.published.result == 'success' && needs.published.outputs.version != ''))))
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: website
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          node-version: 22
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: website/package-lock.json
 
       - run: npm ci
 
-      - name: Test the hero's strings and bird
+      - name: Check website copy, assets, releases and interactions
         run: node --test tests/*.test.ts
 
       - name: Build
         run: npm run build
         env:
+          PAPERWREN_EXPECTED_VERSION: ${{ needs.published.outputs.version }}
           GITHUB_TOKEN: ${{ github.token }}
           SITE_URL: ${{ vars.SITE_URL }}
           BASE_PATH: ${{ vars.BASE_PATH }}
 
-      - uses: actions/upload-pages-artifact@v5
+      - name: Exercise navigation and capture desktop and phone route evidence
+        if: github.event_name == 'pull_request'
+        id: render
+        working-directory: .
+        env:
+          BASE_PATH: ${{ vars.BASE_PATH }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          PLAYWRIGHT_HTML_OPEN: never
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/playwright-report
+        run: |
+          npm ci
+          npx playwright install chromium --with-deps
+          npx playwright test -c tests/website/playwright.config.ts --reporter=list,html
+
+      - name: Keep rendered site evidence
+        if: always() && (steps.render.outcome == 'success' || steps.render.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: website-browser-report
+          path: playwright-report/
+          if-no-files-found: error
+          overwrite: true
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         if: github.event_name != 'pull_request'
         with:
           path: website/dist
 
   deploy:
     needs: build
-    if: github.event_name != 'pull_request'
+    if: "!cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'"
+    permissions:
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

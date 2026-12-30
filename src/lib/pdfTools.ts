@@ -21,7 +21,14 @@ import type {
 } from "@cantoo/pdf-lib";
 
 import type { AnswerBox } from "./fieldPicture";
-import { adoptStrayFields, assemble, reorderInPlace } from "./pdfKeep";
+import {
+	adoptStrayFields,
+	assemble,
+	embeddedFiles,
+	extraAttachments,
+	hasWidgets,
+	reorderInPlace,
+} from "./pdfKeep";
 
 const lib = () => import("@cantoo/pdf-lib");
 
@@ -89,13 +96,20 @@ export type Mark = Placement &
  * chosen option of a list or a group of radio buttons. */
 export interface FieldValue {
 	name: string;
-	value: string | boolean;
+	/** null clears a choice. An empty string can itself be an export value. */
+	value: string | boolean | null;
 }
 
 /** What could not be done, for the reader. */
 export class ToolError extends Error {
 	constructor(
-		readonly reason: "password" | "corrupt" | "locked" | "empty" | "fields",
+		readonly reason:
+			| "password"
+			| "corrupt"
+			| "locked"
+			| "empty"
+			| "fields"
+			| "flatten",
 		detail?: string,
 	) {
 		super(detail ?? reason);
@@ -460,12 +474,12 @@ export async function fillAndSign(
 	};
 
 	let needsReader = false;
-	if (fields.length) {
+	if (fields.length || flatten) {
 		const form = doc.getForm();
 		// Values that could not be written: the copy is not saved
 		// without them, rather than saying "Saved" over an empty field.
-		let missed = 0;
-		let adopted = false;
+		let adopted = flatten;
+		if (flatten) adoptStrayFields(await lib(), doc);
 		for (const { name, value } of fields) {
 			let field = form.getFieldMaybe(name);
 			if (!field && !adopted) {
@@ -475,87 +489,88 @@ export async function fillAndSign(
 				if (adoptStrayFields(await lib(), doc))
 					field = form.getFieldMaybe(name);
 			}
-			if (!field) {
-				missed++;
-				continue;
-			}
-			// The editor offers no box for a field the file locks.
-			if (field.isReadOnly()) continue;
-			if (
-				(field instanceof PDFDropdown || field instanceof PDFOptionList) &&
-				typeof value === "string" &&
-				!field.getOptions().includes(value)
-			) {
-				// pdf.js offers a list's export values, pdf-lib its shown
-				// ones: an export value is written as it is.
-				const known = field.acroField
-					.getOptions()
-					.some((o) => o.value.decodeText() === value);
-				if (!known) {
-					missed++;
-					continue;
-				}
-				field.acroField.setValues([PDFHexString.fromText(value)]);
-				form.markFieldAsDirty(field.ref);
-				continue;
-			}
-			if (
-				field instanceof PDFRadioGroup &&
-				typeof value === "string" &&
-				!field.getOptions().includes(value)
-			) {
-				// pdf.js names a button by its on state; pdf-lib by the
-				// export value the file lists for it.
-				const at = field.acroField
-					.getOnValues()
-					.findIndex((v) => v.decodeText() === value);
-				const option = at >= 0 ? field.getOptions()[at] : undefined;
-				if (option === undefined) missed++;
-				else field.select(option);
-				continue;
-			}
-			if (
-				(field instanceof PDFRadioGroup ||
+			if (!field || field.isReadOnly()) throw new ToolError("fields", name);
+			try {
+				if (field instanceof PDFTextField && typeof value === "string") {
+					field.setText(value || undefined);
+				} else if (field instanceof PDFCheckBox && typeof value === "boolean") {
+					if (value) field.check();
+					else field.uncheck();
+				} else if (field instanceof PDFRadioGroup) {
+					if (value === null) {
+						// ISO 32000, button field flags bit 15 (NoToggleToOff).
+						if (field.isRequired() || field.acroField.getFlags() & (1 << 14))
+							throw new ToolError("fields", name);
+						field.clear();
+					} else {
+						// pdf.js supplies the on-state. It can differ from /Opt.
+						const on = field.acroField
+							.getOnValues()
+							.find((v) => v.decodeText() === value);
+						if (on) {
+							// /Opt labels need not be unique. Selecting by label
+							// can activate a different widget with the same label.
+							field.acroField.setValue(on);
+							form.markFieldAsDirty(field.ref);
+						} else {
+							if (
+								typeof value !== "string" ||
+								!field.getOptions().includes(value)
+							)
+								throw new ToolError("fields", name);
+							field.select(value);
+						}
+					}
+				} else if (
 					field instanceof PDFDropdown ||
-					field instanceof PDFOptionList) &&
-				!(typeof value === "string" && field.getOptions().includes(value))
-			) {
-				missed++;
-				continue;
-			}
-			if (field instanceof PDFTextField) {
-				const text = String(value);
-				field.setText(text || undefined);
-			} else if (field instanceof PDFCheckBox) {
-				if (value) field.check();
-				else field.uncheck();
-			} else if (field instanceof PDFRadioGroup) {
-				if (typeof value === "string" && field.getOptions().includes(value))
-					field.select(value);
-			} else if (
-				field instanceof PDFDropdown ||
-				field instanceof PDFOptionList
-			) {
-				if (typeof value === "string" && field.getOptions().includes(value))
-					field.select(value);
+					field instanceof PDFOptionList
+				) {
+					if (value === null) {
+						if (field.isRequired()) throw new ToolError("fields", name);
+						field.clear();
+						field.acroField.dict.delete(PDFName.of("I"));
+					} else {
+						// A display label can itself be another option's export value.
+						const index = field.acroField
+							.getOptions()
+							.findIndex((o) => o.value.decodeText() === value);
+						if (typeof value !== "string" || index < 0)
+							throw new ToolError("fields", name);
+						const dict = field.acroField.dict;
+						dict.set(PDFName.of("V"), PDFHexString.fromText(value));
+						if (dict.has(PDFName.of("I")))
+							dict.set(PDFName.of("I"), doc.context.obj([index]));
+						form.markFieldAsDirty(field.ref);
+					}
+				} else throw new ToolError("fields", name);
+			} catch {
+				throw new ToolError("fields", name);
 			}
 		}
-		if (missed) throw new ToolError("fields", `${missed} not written`);
 		for (const field of form.getFields()) {
 			const text = answerOf(await lib(), field);
-			if (!text || plainAnswer(text)) continue;
+			const mapped =
+				(field instanceof PDFDropdown || field instanceof PDFOptionList) &&
+				field.getSelected().join("\n") !== text;
+			// A deliberately blank label must not show its internal value.
+			if (text === null || (!mapped && (!text || plainAnswer(text)))) continue;
 			const drawn = field.acroField
 				.getWidgets()
 				.every((widget) => widget.getAppearances()?.normal);
 			// An answer that was there before, and drawn, stays as it is.
 			if (drawn && !form.fieldIsDirty(field.ref)) continue;
-			if (paint)
-				await drawAnswer(await lib(), doc, field, text, await font(), paint);
-			else needsReader = true;
+			if (!paint) needsReader = true;
+			else {
+				try {
+					await drawAnswer(await lib(), doc, field, text, await font(), paint);
+				} catch {
+					if (flatten) throw new ToolError("flatten");
+					throw new ToolError("fields", field.getName());
+				}
+			}
 		}
 		// Never a page with question marks where the answers were.
-		if (needsReader && flatten)
-			throw new ToolError("fields", "no way to draw an answer");
+		if (needsReader && flatten) throw new ToolError("flatten");
 		if (needsReader) {
 			// Text in a script Helvetica lacks: the reader's app draws the
 			// fields from their values instead of a drawn appearance.
@@ -563,12 +578,15 @@ export async function fillAndSign(
 		} else {
 			try {
 				form.updateFieldAppearances(await font());
+				if (flatten) {
+					form.flatten({ updateFieldAppearances: false });
+					if (form.getFields().length || hasWidgets(await lib(), doc))
+						throw new ToolError("flatten");
+				}
 			} catch {
+				if (flatten) throw new ToolError("flatten");
 				form.acroForm.dict.set(PDFName.of("NeedAppearances"), PDFBool.True);
-				needsReader = true;
 			}
-			if (flatten && !needsReader)
-				form.flatten({ updateFieldAppearances: false });
 		}
 	}
 	for (const mark of marks) await drawMark(doc, mark, markFont);
@@ -586,18 +604,35 @@ export interface PagePick {
 /**
  * A new document from pages of one or more: merge (every page of each,
  * in turn), extract (some pages, in any order, a page more than once).
- * The form fields, bookmarks, attached files and page labels of the
- * pages taken come along (lib/pdfKeep).
+ * Form fields, bookmarks and page labels follow their pages. Whole-file
+ * merges keep attachments. A subset must explicitly opt in.
  */
 export async function buildPdf(
 	sources: Array<{ bytes: Uint8Array; password?: string }>,
 	picks: PagePick[],
+	{ includeAttachments }: { includeAttachments?: boolean } = {},
 ): Promise<Uint8Array> {
 	if (!picks.length) throw new ToolError("empty");
 	const L = await lib();
 	const docs = await Promise.all(sources.map((s) => open(s.bytes, s.password)));
+	const selected = docs.map(() => new Set<number>());
+	for (const { file, page } of picks) {
+		if (
+			!docs[file] ||
+			!Number.isInteger(page) ||
+			page < 0 ||
+			page >= docs[file].getPageCount()
+		)
+			throw new ToolError("corrupt");
+		selected[file].add(page);
+	}
+	const include =
+		includeAttachments ??
+		docs.every((doc, i) => selected[i].size === doc.getPageCount());
 	const out = await L.PDFDocument.create();
-	assemble(L, docs, picks, out);
+	const extra =
+		includeAttachments && docs.length === 1 ? extraAttachments(L, docs[0]) : [];
+	assemble(L, docs, picks, out, include, extra);
 	return out.save({ updateFieldAppearances: false });
 }
 
@@ -621,15 +656,18 @@ export async function organizePdf(
 export async function splitPdf(
 	source: { bytes: Uint8Array; password?: string },
 	pages: number[],
+	{ includeAttachments = false } = {},
 ): Promise<Array<{ page: number; bytes: Uint8Array }>> {
 	if (!pages.length) throw new ToolError("empty");
 	const L = await lib();
 	const doc = await open(source.bytes, source.password);
 	const parts: Array<{ page: number; bytes: Uint8Array }> = [];
+	const extra = includeAttachments ? extraAttachments(L, doc) : [];
 	for (const page of pages) {
+		if (!Number.isInteger(page) || page < 0 || page >= doc.getPageCount())
+			throw new ToolError("corrupt");
 		const out = await L.PDFDocument.create();
-		assemble(L, [doc], [{ file: 0, page }], out);
-		if (!out.getPageCount()) continue;
+		assemble(L, [doc], [{ file: 0, page }], out, includeAttachments, extra);
 		parts.push({
 			page,
 			bytes: await out.save({ updateFieldAppearances: false }),
@@ -698,11 +736,33 @@ export const isProtected = (bytes: Uint8Array) => holds(bytes, ENCRYPT_MARK);
 export async function pdfInfo(
 	bytes: Uint8Array,
 	password?: string,
-): Promise<{ pages: number; protected: boolean }> {
+	countAttachments = false,
+): Promise<{
+	pages: number;
+	protected: boolean;
+	attachments?: number;
+	hasForm?: boolean;
+}> {
 	const doc = await open(bytes, password);
+	const extras: { attachments?: number; hasForm?: boolean } = {};
+	if (countAttachments) {
+		const L = await lib();
+		extras.attachments = embeddedFiles(L, doc);
+		// Some writers add an empty AcroForm to every new document. Read
+		// the field list without creating a form or scanning all widgets.
+		const form = doc.catalog.lookup(L.PDFName.of("AcroForm"));
+		if (form instanceof L.PDFDict) {
+			const fields = form.lookup(L.PDFName.of("Fields"));
+			if (fields instanceof L.PDFArray && fields.size()) extras.hasForm = true;
+		}
+	}
 	// pdf-lib forgets the encryption once it has read the file, so this is
 	// read from the bytes: the dictionary every protected file carries.
-	return { pages: doc.getPageCount(), protected: isProtected(bytes) };
+	return {
+		pages: doc.getPageCount(),
+		protected: isProtected(bytes),
+		...extras,
+	};
 }
 
 /** How many pages a PDF has. */
@@ -728,27 +788,7 @@ export function pdfProtection(file: {
 	return file.password ? "password" : "limits";
 }
 
-/** Pages as "1-3, 5, 8-": 0-based page numbers, in the order typed.
- * Arabic-Indic and Persian digits and the Arabic comma read as their
- * plain forms. Null when it names a page the document does not have,
- * or none. ToolsScreen keeps a copy in step with this one. */
-export function parsePages(text: string, count: number): number[] | null {
-	const out: number[] = [];
-	const plain = text
-		.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
-		.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
-		.replace(/[،؛]/g, ",");
-	for (const part of plain.split(/[,;\s]+/).filter(Boolean)) {
-		const m = /^(\d*)\s*[-–]\s*(\d*)$/.exec(part) ?? /^(\d+)$/.exec(part);
-		if (!m) return null;
-		const from = Number(m[1] || 1);
-		const to = m[2] === undefined ? from : Number(m[2] || count);
-		if (from < 1 || to < 1 || from > count || to > count) return null;
-		const step = from <= to ? 1 : -1;
-		for (let p = from; p !== to + step; p += step) out.push(p - 1);
-	}
-	return out.length ? out : null;
-}
+export { parsePages } from "./pageRange";
 
 /** Paper sizes for pictures turned into pages, in points. */
 export const PAPER = {
@@ -775,36 +815,62 @@ export async function imagesToPdf(
 	{ turn = "auto", margin = 24 }: { turn?: PaperTurn; margin?: number } = {},
 ): Promise<Uint8Array> {
 	if (!images.length) throw new ToolError("empty");
-	const { PDFDocument } = await lib();
+	const {
+		PDFDocument,
+		pushGraphicsState,
+		concatTransformationMatrix,
+		popGraphicsState,
+	} = await lib();
+	const { jpegForPdf, pngTurnForPdf } = await import("./clean/pictures");
 	const doc = await PDFDocument.create();
 	for (const picture of images) {
-		const image =
-			picture.type === "jpg"
-				? await doc.embedJpg(picture.bytes)
-				: await doc.embedPng(picture.bytes);
-		if (paper === "fit") {
-			// 96 pixels to the inch, as a screen shows it.
-			const w = (image.width * 72) / 96;
-			const h = (image.height * 72) / 96;
-			doc.addPage([w, h]).drawImage(image, { x: 0, y: 0, width: w, height: h });
-			continue;
+		const jpg = picture.type === "jpg" ? jpegForPdf(picture.bytes) : null;
+		const image = jpg
+			? await doc.embedJpg(jpg.bytes)
+			: await doc.embedPng(picture.bytes);
+		const orientation = jpg?.turn ?? pngTurnForPdf(picture.bytes);
+		const sw = orientation >= 5 ? image.height : image.width;
+		const sh = orientation >= 5 ? image.width : image.height;
+		// 96 pixels to the inch, bounded by the standard 200-inch page.
+		// Keep even an oversized picture at its full resolution.
+		let scale = Math.min(72 / 96, 14_400 / Math.max(sw, sh));
+		let pw = sw * scale;
+		let ph = sh * scale;
+		if (paper !== "fit") {
+			const [a, b] = PAPER[paper];
+			const wide = turn === "auto" ? sw > sh : turn === "landscape";
+			[pw, ph] = wide ? [b, a] : [a, b];
+			scale = Math.min((pw - margin * 2) / sw, (ph - margin * 2) / sh);
 		}
-		const [a, b] = PAPER[paper];
-		const wide =
-			turn === "auto" ? image.width > image.height : turn === "landscape";
-		const [pw, ph] = wide ? [b, a] : [a, b];
-		const scale = Math.min(
-			(pw - margin * 2) / image.width,
-			(ph - margin * 2) / image.height,
+		const page = doc.addPage([pw, ph]);
+		const w = sw * scale;
+		const h = sh * scale;
+		// EXIF uses a top-left origin, the PDF uses bottom-left. Each
+		// transform places the JPEG's unit square in the upright w × h box.
+		const matrices = [
+			[w, 0, 0, h, 0, 0],
+			[-w, 0, 0, h, w, 0],
+			[-w, 0, 0, -h, w, h],
+			[w, 0, 0, -h, 0, h],
+			[0, -h, -w, 0, w, h],
+			[0, -h, w, 0, 0, h],
+			[0, h, w, 0, 0, 0],
+			[0, h, -w, 0, w, 0],
+		];
+		const [a, b, c, d, x, y] = matrices[orientation - 1];
+		page.pushOperators(
+			pushGraphicsState(),
+			concatTransformationMatrix(
+				a,
+				b,
+				c,
+				d,
+				x + (pw - w) / 2,
+				y + (ph - h) / 2,
+			),
 		);
-		const w = image.width * scale;
-		const h = image.height * scale;
-		doc.addPage([pw, ph]).drawImage(image, {
-			x: (pw - w) / 2,
-			y: (ph - h) / 2,
-			width: w,
-			height: h,
-		});
+		page.drawImage(image, { x: 0, y: 0, width: 1, height: 1 });
+		page.pushOperators(popGraphicsState());
 	}
 	return doc.save();
 }

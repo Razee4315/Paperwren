@@ -31,7 +31,7 @@ export const guides: Guide[] = [
 			"Sign a PDF on your phone or computer without printing or uploading it. Draw, type or photograph your signature. Free, offline, no account.",
 		heading: "Sign a PDF <em>without uploading it.</em>",
 		answer:
-			"Open the PDF in Paperwren, press Sign, draw your signature and save a copy. It takes three taps plus the drawing, works offline, and the file never leaves your device.",
+			"Open the PDF in Paperwren, press Sign, draw your signature and save a copy. You can do it all offline.",
 		shot: "sign",
 		alt: "A signature placed on the tenant's line of a rental agreement in Paperwren on a phone",
 		steps: [
@@ -39,7 +39,7 @@ export const guides: Guide[] = [
 			{ do: "Press Sign, or the pen at the top.", note: "Where a page asks for a signature the button says Sign. It is also in the menu as Fill & sign." },
 			{ do: "Draw your signature and press Use it.", note: "Or type your name in a handwriting style, or take a photo of a signature on paper: its background is removed." },
 			{ do: "Check where it landed.", note: "Paperwren puts it on the line drawn for it, on the page that asks for one. Drag it, or tap where it should go." },
-			{ do: "Press Save a copy.", note: "You get a new file ending in (signed), and it opens so you can check it. The original is not changed." },
+			{ do: "Save a copy.", note: "Choose where to save the signed PDF. Open it to check the signature before sharing." },
 		],
 		good: [
 			"Tick Keep it on this device for next time, and the next signature is one tap.",
@@ -48,7 +48,7 @@ export const guides: Guide[] = [
 		],
 		faq: [
 			{ q: "Is a drawn signature legally valid?", a: "In many places a drawn or typed signature is accepted for everyday agreements, but the rules depend on the country and the kind of document. If the other side needs a certificate-based digital signature, Paperwren can sign with a digital ID file. When a lot depends on it, ask the person who sent you the document." },
-			{ q: "Is my signature uploaded anywhere?", a: "No. It is stored only if you choose to keep it, and only on your device. The Android app has no internet permission at all." },
+			{ q: "Is my signature uploaded anywhere?", a: "Signing happens on your device. You can keep a signature in the app for next time. Each signed PDF also contains the signature, so check where you save or share it." },
 			{ q: "Can I sign a PDF on Android without Adobe or an account?", a: "Yes. Paperwren needs no account, no subscription and no other app." },
 		],
 		related: ["fill-in-a-pdf-form", "scan-to-pdf", "remove-hidden-details"],
@@ -69,7 +69,7 @@ export const guides: Guide[] = [
 			{ do: "Tap a box and type.", note: "The page moves closer so the box and its label can be read. Enter or Next goes to the next box." },
 			{ do: "Tick, choose and sign.", note: "Tick boxes, lists and signature fields work as they should." },
 			{ do: "No fields in the file? Use Text.", note: "Press Text and tap where the words go. They can be moved and resized, and break at the edge of the page." },
-			{ do: "Press Save a copy.", note: "Choose Make the form's answers part of the page if they should not be changed afterwards." },
+			{ do: "Press Save a copy.", note: "If offered, choose Flatten the form to draw answers on the page and remove interactive fields." },
 		],
 		good: [
 			"Answers in Arabic, Urdu, Russian, Chinese, Hindi and other scripts are saved so every PDF reader shows them.",
@@ -78,7 +78,7 @@ export const guides: Guide[] = [
 		],
 		faq: [
 			{ q: "Why can't I type in some PDF forms?", a: "Many forms are only a picture of a form, with no fields inside. In Paperwren, use Text to write anywhere on the page instead." },
-			{ q: "Can the person I send it to change my answers?", a: "Yes, unless you choose Make the form's answers part of the page when you save the copy." },
+			{ q: "Can the person I send it to change my answers?", a: "A recipient can type in any fields you leave interactive. Flattening removes those fields. Someone with a PDF editor can still change the page itself." },
 			{ q: "Does it work without internet?", a: "Yes. Filling in, signing and saving all happen on the device." },
 		],
 		related: ["sign-a-pdf", "scan-to-pdf", "merge-pdf"],
@@ -118,7 +118,7 @@ export const guides: Guide[] = [
 		name: "Merge PDFs",
 		title: "How to merge PDF files offline, free and private",
 		description:
-			"Combine several PDFs into one on your phone or computer, in the order you want. Nothing is uploaded, and there is no page limit or watermark.",
+			"Combine several PDFs into one on your phone or computer, in the order you want. Nothing is uploaded and no watermark is added.",
 		heading: "Merge PDFs <em>on your own device.</em>",
 		answer:
 			"In Paperwren, open Tools, choose Merge PDFs, pick the files and press Merge. They become one PDF on your device. Nothing is uploaded and no watermark is added.",
@@ -126,7 +126,7 @@ export const guides: Guide[] = [
 		alt: "Three PDFs listed in Paperwren's Merge PDFs tool, ready to be put together",
 		steps: [
 			{ do: "Open Merge PDFs.", note: "It is on Home, and under Tools." },
-			{ do: "Pick the files.", note: "Choose as many as you like at once." },
+			{ do: "Pick the files.", note: "You can choose several at once." },
 			{ do: "Put them in order.", note: "Move them with the arrows, or use Sort by name." },
 			{ do: "Press Merge and choose where to save.", note: "The files you started with stay as they were." },
 		],
@@ -136,7 +136,7 @@ export const guides: Guide[] = [
 			"Photos can become pages too: use Pictures to PDF first.",
 		],
 		faq: [
-			{ q: "Is there a limit on files or pages?", a: "Paperwren sets none. Very large files need more memory, so a computer handles them better than a phone." },
+			{ q: "What if the files are too large?", a: "Try fewer files at a time or use a computer with more available memory." },
 			{ q: "Is it safe to merge private documents?", a: "The work is done on your device. The Android app has no internet permission, so it could not send them anywhere." },
 		],
 		related: ["compress-pdf", "scan-to-pdf", "sign-a-pdf"],
@@ -159,13 +159,13 @@ export const guides: Guide[] = [
 			{ do: "Save the copy.", note: "If the file cannot get smaller, Paperwren says so and makes no copy." },
 		],
 		good: [
-			"The pictures are made smaller. Text stays text, so it can still be searched and copied.",
+			"Keep pictures as they are preserves image quality. Smaller files may be possible if you allow the tool to reduce picture quality.",
 			"When even that is too big, Paperwren offers to turn the pages into pictures.",
 			"A scan shrinks the most. A PDF that is only text is usually small already.",
 		],
 		faq: [
 			{ q: "Why does a form ask for a PDF under 500 KB?", a: "Many offices limit the size of uploads. Type 500 KB as the size to aim for, and Paperwren picks the best quality that fits." },
-			{ q: "Will it look worse?", a: "Pictures lose some detail at smaller sizes. Balanced is hard to tell apart on a screen. Your original is kept, so you can try again." },
+			{ q: "Will it look worse?", a: "Choose Keep pictures as they are to preserve picture quality. Other settings can lose detail. Check the result before sharing it." },
 		],
 		related: ["merge-pdf", "scan-to-pdf", "fill-in-a-pdf-form"],
 	},
@@ -177,11 +177,11 @@ export const guides: Guide[] = [
 			"Turn paper into a clean, straight PDF with your phone's camera. Edges are found for you. No account, no subscription, nothing uploaded.",
 		heading: "Turn paper into <em>a clean PDF.</em>",
 		answer:
-			"Open Scan a document in Paperwren, take a photo of the page, check the corners and save. The page is straightened and its shadows removed, on the phone itself.",
+			"Open Scan a document in Paperwren. Photograph each page, tap Done, check the corners and save. The phone straightens the pages and removes shadows.",
 		shot: "scan",
 		alt: "Paperwren finding the edges of a receipt photographed on a wooden table",
 		steps: [
-			{ do: "Open Scan a document.", note: "Take a photo, or choose pictures you have already taken." },
+			{ do: "Open Scan a document.", note: "Choose existing pictures or take a photo of each page. Tap Done when you have the last one." },
 			{ do: "Check the corners.", note: "Paperwren finds the page by itself. Drag a corner if one is off." },
 			{ do: "Choose a look.", note: "Clean, Original, Grey, or Black & white. Clean makes the paper evenly white." },
 			{ do: "Add more pages.", note: "They can be put in another order, changed or removed." },
@@ -217,7 +217,7 @@ export const guides: Guide[] = [
 		],
 		good: [
 			"Clear print reads best. Handwriting and Nastaliq Urdu come out with mistakes.",
-			"Pages already read are not read twice.",
+			"Paperwren can reuse recognized text from a PDF. It forgets text from password-protected PDFs when you close them.",
 			"Everything it needs is in the app: nothing is downloaded first.",
 		],
 		faq: [
@@ -241,7 +241,7 @@ export const guides: Guide[] = [
 			{ do: "Open the file.", note: "A PDF, a picture, or an Office or OpenDocument file." },
 			{ do: "Open the menu and choose Details." },
 			{ do: "Press Remove hidden details.", note: "You see what whoever gets the file can read: the author, dates, the program used, or where a photo was taken." },
-			{ do: "Press Save a copy.", note: "The copy has none of it. Your own file stays as it is." },
+			{ do: "Review what stays, then press Save a copy.", note: "Check the saved copy before sending it. Information written on a page or inside an attachment can still identify you." },
 		],
 		good: [
 			"Before you send a photo of something you are selling, check it for your home's location.",

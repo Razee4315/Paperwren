@@ -47,7 +47,7 @@ The bytes decide the format, not the file name: content URIs without extensions 
 - **Print** lays the whole document out again for paper, including pages that were never scrolled into view.
 - **Folders**: pick a folder on Home to browse the documents inside it, with the same search and type filters as recents.
 - **Large files**: a file big enough to be slow, or to be more than a phone can hold, asks before it is read. A sheet with more cells than can be held is shown up to its last whole row that fits, and says so.
-- **Links** in a document are never followed (the app has no network access): a link within the document scrolls to its target, and a web or mail address is shown so it can be copied.
+- **Links** within a document scroll to their target. A web or mail address is shown so it can be copied. An external app or website you choose to open handles its own network connection.
 - **Bookmarks**: Ctrl+D (or the menu) marks the place, named after its page, slide or the words at the top of the screen; they are listed in the menu and the side panel, per file.
 - **Read aloud** with the device's own voices (only those that work offline), sentence by sentence with the words highlighted, at the pace chosen. It starts where you are reading.
 - **Page colour**: original, sepia, dark or the theme's own paper, for PDFs, documents and books; the pictures in a page keep their colours.
@@ -86,14 +86,16 @@ The scanner finds the page with two finders that run on the device: a small neur
 
 ## Notes
 
-**Notes** on Home keeps what you write, on this device: typed text and sheets of handwriting in one note, in any language, saved as you go and found by searching their words. A note can be saved as a PDF (drawn as pictures of its pages, so every script comes out as written, but the words cannot be selected). Notes go with the app if it is removed, so **Back up all notes** saves them all to one file, and **Bring back from a backup** adds them back, keeping whichever copy of a note was changed last. This answers [issue #40](https://github.com/Razee4315/Paperwren/issues/40).
+**Notes** on Home keeps typed text and handwriting together on this device. Search finds typed words. Saving a note as a PDF draws pictures of the pages, so every script comes out as written but the words cannot be selected.
+
+**Back up notes and PDF marks** saves both in one file. Locked notes stay encrypted. Keep your Notes password and the original PDFs separately. **Bring back from a backup** adds the contents and keeps newer changes on the device. Back up before uninstalling. Uninstalling can leave desktop data behind. See [how to clear local data](https://razee4315.github.io/Paperwren/privacy/). Backups and exported files stay where you saved them.
 
 ## On Windows
 
 The same web layer, laid out for a mouse and a keyboard:
 
 - **One bar.** The app draws the window's frame itself, so the bar that names the document is also the title bar: back, the file's name, the page number, zoom, find, the menu, and the window's own buttons. Drag it to move the window, double-click it to maximise. Nothing sits at the foot of a document except a workbook's sheet tabs.
-- **One window.** A file opened while Paperwren is running becomes a tab in the window that is already there, on Windows and on Linux.
+- **New window** opens another desktop window. On Windows and Linux, files opened from outside the app normally arrive as tabs in an existing window.
 - **Tabs.** Each document opened is a tab in the window's top row: Ctrl+Tab moves between them, Ctrl+1 to Ctrl+9 picks one, Ctrl+W or a middle click closes it, and the plus goes back to Home for another. Tabs can be dragged into another order, moved with Ctrl+Shift+Page Up and Ctrl+Shift+Page Down, and have a right-click menu. Several files dropped together open a tab each.
 - **A side panel** that stays open while reading: a PDF's pages, contents, comments, attachments and layers, a Word document's or a Markdown file's headings, a deck's slides, and bookmarks.
 - **A file changed by another app** while it is open says so, and reloads at the place you had reached.
@@ -127,7 +129,7 @@ On Windows the keyboard works from the moment a file opens, and keeps working af
 | Ctrl+D | Bookmark this place |
 | Ctrl+Shift+U | Read aloud |
 | Ctrl+F | Find in the document (on Home: search your files) |
-| F3, Shift+F3 (or Enter, Shift+Enter in the field) | Next and previous match. Esc closes the search |
+| F3, Shift+F3 or Ctrl+G, Ctrl+Shift+G | Next and previous match. Enter and Shift+Enter also work in the field. Esc closes the search |
 | Ctrl+P | Print |
 | Ctrl `+`, Ctrl `-`, Ctrl `0` | Zoom in, zoom out, back to the natural fit |
 | F, F11 | Full screen. Esc leaves |
@@ -153,7 +155,8 @@ On Windows the keyboard works from the moment a file opens, and keeps working af
 ## Look and feel
 
 - Flat and calm: solid colours, no gradients, blur or drop shadows, and only short one-shot transitions.
-- Three themes tuned for long reading, plus Auto (Paper by day, Ink at night):
+- Five themes are available. Auto follows the device between Light and Dark.
+  - **Light** and **Dark** use plain backgrounds.
   - **Paper**: warm off-white with a faint paper-fibre texture and a pine-teal accent.
   - **Sand**: low-blue-light parchment with a fine sand grain and a terracotta accent.
   - **Ink**: soft charcoal (not pure black) with ink splatters in the corners and a mint accent.
@@ -170,11 +173,11 @@ The same app on Windows:
 ## Privacy
 
 - No analytics. The Android app has no network access: the release APK requests zero Android permissions, and the release pipeline fails if one appears.
-- On Windows and macOS, Paperwren asks once whether to check for updates. If you agree, it asks GitHub for the release feed when it starts and offers a new version; nothing about you or your files is sent. Updates are signed, and one whose signature does not match the key built into the app is refused. Turn it off, or check by hand, in Settings under Updates.
-- Recents and settings live in app-private storage. On Android, files opened from the picker or shared into the app are kept as private copies (deduplicated by content hash, capped at 250 MB) so recents still reopen after the app is closed; they can be deleted in Settings.
+- On Windows, macOS and Linux, the first window asks GitHub for the release feed on startup only if you agree. GitHub sees your IP address. No document data is sent. Turn checks off or check manually in Settings under Updates. The desktop updater verifies the signature on the download. For packages managed by a Linux distribution, use the package manager.
+- Recents and settings live in app-private storage. Android normally opens documents in place. A temporary grant can expire after that session. Shared text becomes a private text file. Use **Delete stored copies** in Settings to remove it and copies kept by older versions.
 - Passwords (PDF and Office) are used once, in memory, and never stored.
 - A signature, initials or stamp you ask to keep are stored as pictures in app-private storage, and can be forgotten whenever you sign or in Settings.
-- Scanning asks for no camera permission: the phone's camera app takes the photo. The photos are worked on in memory; the copy the camera app writes into the app's own folder is deleted the next time the app starts.
+- On Android the phone's camera app takes the photo and writes it to Paperwren's folder. Paperwren needs no camera permission. If a scan is interrupted, reopening within an hour can recover the photo. Paperwren tries to clean up leftover photos and old temporary files on startup.
 - Notes are stored in app-private storage and go nowhere unless you save one as a PDF or back them up, which writes a file where you pick it.
 - The app never changes a file it opened. It writes only a copy a tool made, where you pick it in the system's save screen (never over a file you have open: it says so and asks again), and a file you rename. On a desktop both are done by the Rust side (`src-tauri/src/save.rs`), which checks the name: the web layer's file access stays read-only.
 

@@ -30,7 +30,7 @@ const files = [
    {files.map(() => <g class="hang"><path class="cord" /></g>)}
    {files.map(() => <g class="peg"><rect x="-3.6" y="-9" width="3.4" height="21" rx="1.5" /><rect class="lit" x=".2" y="-9" width="3.4" height="21" rx="1.5" /><path d="M-4.6 1.2 H4.6" /></g>)}
   </svg>
-  <div class="hanging-files" role="group" aria-label="Example files on strings. Select one to open it on the phone below, or drag it.">
+  <div class="hanging-files" role="group" aria-label="Example files. Select one to open it on the phone below.">
    {files.map((f, i) => <button class={`hanging-file file-${i}`} type="button" data-file={f.id} data-name={f.label} aria-label={`Open the ${f.label} example`} aria-describedby="swing-help" aria-pressed={i === 0 ? 'true' : 'false'}>
     <svg class="tie back" viewBox="0 0 20 30" aria-hidden="true"><path d="M10 1 C 13.6 4.5, 13.4 11.5, 11 17.5" /></svg>
     <span class="file-art" aria-hidden="true" set:html={f.svg.replace(/<\?xml[^>]*>/, '')}></span>
@@ -46,7 +46,7 @@ const files = [
      <a class="btn" data-for={os} data-hero="cta" data-perch href={SITE.downloads[os].url}>{os === "android" || os === "windows" ? <Icon name={os} /> : null} Get it for {label} <Icon name="down" /></a>)}
     <a class="windows-link" data-hero="cta" data-perch="bottom" href={url("/#download")}>All downloads <span aria-hidden="true">↓</span></a>
    </div>
-   <p class="swing-help" id="swing-help">Pull a file down to open it.</p>
+   <p class="swing-help" id="swing-help">Select a file<span> or pull it down</span> to open it.</p>
   </div>
  </div>
  <div class="product wrap">
@@ -61,21 +61,21 @@ const files = [
  </div>
 </section>
 <style>
- .hero { background: #c5c5b8; overflow: clip; }
+ .hero { --hero-detail: #303f32; background: #c5c5b8; overflow: clip; }
  .hero-sky { position: relative; isolation: isolate; padding: 185px 0 60px; max-width: 1600px; margin: auto; background-image: linear-gradient(#53655308 1px, transparent 1px), linear-gradient(90deg, #53655308 1px, transparent 1px); background-size: 64px 64px; }
  .copy { text-align: center; position: relative; z-index: 2; pointer-events: none; }
  .copy a { pointer-events: auto; }
- .copy .label { font-size: .7rem; letter-spacing: .15em; color: #475748; }
+ .copy .label { font-size: .7rem; letter-spacing: .15em; color: var(--hero-detail); }
  h1 { font-size: clamp(3rem, 6.8vw, 6.5rem); line-height: 1.08; font-weight: 550; letter-spacing: -.065em; margin: 24px 0; padding: 0 .08em; }
  h1 em { color: #46634c; }
- .lede { font-size: clamp(.95rem, 1.4vw, 1.16rem); line-height: 1.7; color: #465347; margin: auto; }
+ .lede { font-size: clamp(.95rem, 1.4vw, 1.16rem); line-height: 1.7; color: var(--hero-detail); margin: auto; }
  .ctas { display: flex; align-items: center; justify-content: center; gap: 26px; margin: 30px 0 0; }
  .btn { --bg: #294936; --fg: #f1eee4; border-radius: 8px; }
  .windows-link { display: inline-flex; align-items: center; gap: 10px; font-size: .85rem; text-decoration: none; padding: 12px 0; border-bottom: 1px solid #87907e; }
  .windows-link :global(svg) { width: 16px; }
  .windows-link span { transition: translate .3s; }
  .windows-link:hover span { translate: 3px -3px; }
- .swing-help { margin-top: 25px; font-size: .7rem; color: #596654; }
+ .swing-help { margin-top: 25px; font-size: .7rem; color: var(--hero-detail); }
  .strings { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 0; }
  .strings path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
  .strings .line { stroke: #5e5445; stroke-width: 2.2; } .strings .line.shade { stroke: #35442e; stroke-opacity: .13; stroke-width: 3; transform: translateY(5px); }
@@ -120,7 +120,10 @@ const files = [
  .tie { z-index: 2; } .tie.back { z-index: 0; }
  .tie.back path { stroke: #5e5445; }
  .hanging-file:active, .hanging-file[data-dragging] { cursor: grabbing; z-index: 4; }
- .hanging-file:focus { outline: none; }
+ .hanging-file:focus-visible { outline-color: var(--hero-detail); }
+ @media (forced-colors: active) {
+  .hanging-file[aria-pressed="true"] .file-art { outline: 3px solid Highlight; }
+ }
  .product { padding-bottom: 38px; }
  /* Window and phone stand side by side on one baseline, like two devices on a desk. */
  .device-stage { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 36px; width: min(100%, 1120px); margin: auto; padding: 28px 0 64px; }
@@ -130,8 +133,8 @@ const files = [
  .mobile-preview .phone { box-shadow: 0 20px 30px #29352c35; border-radius: 30px; padding: 7px; background: #29352f; }
  .mobile-preview :global(img), .mobile-preview :global(picture) { border-radius: 24px; }
  .mobile-preview [hidden] { display: none; }
- .mobile-label { display: block; position: absolute; top: 100%; left: 0; right: 0; text-align: center; font-size: .72rem; line-height: 1.6; color: #43513f; margin-top: 14px; }
- .preview-status { font-size: .7rem; color: #56634f; text-align: center; margin-top: 28px; }
+ .mobile-label { display: block; position: absolute; top: 100%; left: 0; right: 0; text-align: center; font-size: .72rem; line-height: 1.6; color: var(--hero-detail); margin-top: 14px; }
+ .preview-status { font-size: .7rem; color: var(--hero-detail); text-align: center; margin-top: 28px; }
  @media(max-width: 900px) { .file-0 { left: 11%; width: 78px; } .file-3 { right: 11%; width: 78px; } .file-4 { left: 3%; } .file-5 { right: 3%; } .file-1 { left: 21%; top: 120px; } .file-2 { right: 21%; top: 135px; } .device-stage { gap: 22px; } .mobile-preview { width: 176px; } }
  @media(max-width: 600px) {
   .hero-sky { padding: 300px 0 34px; background-size: 42px 42px; }
@@ -142,7 +145,7 @@ const files = [
   .copy .label { font-size: .69rem; letter-spacing: .1em; } .ctas { flex-direction: column; gap: 10px; margin-top: 24px; } .swing-help { margin-top: 16px; }
   .device-stage { flex-direction: column; align-items: stretch; gap: 22px; padding: 12px 0 0; } .device-stage::after { display: none; } .mobile-preview { width: 150px; margin: 0 auto; } .mobile-label { position: static; } .mobile-preview .phone { border-radius: 18px; padding: 4px; } .mobile-preview :global(img), .mobile-preview :global(picture) { border-radius: 14px; } .mobile-label { font-size: .72rem; } .preview-status { font-size: .72rem; margin-top: 10px; }
  }
- @media(prefers-reduced-motion: reduce) { .far-file { animation: none; } .hanging-file { cursor: pointer; } }
+ @media(prefers-reduced-motion: reduce) { .far-file, .mobile-preview .phone[data-arrive] { animation: none; } .hanging-file { cursor: pointer; touch-action: auto; } .swing-help span { display: none; } }
 </style>
 <script>
  import { initTethers } from '../scripts/tethers';
@@ -155,24 +158,39 @@ const files = [
   const buttons = [...hero.querySelectorAll<HTMLButtonElement>('[data-file]')];
   const status = hero.querySelector('[data-preview-status]');
   let turn = 0;
+  let flight: Animation | undefined;
+  const cancelFlight = () => { flight?.cancel(); flight = undefined; };
   const show = (id: string, name: string) => {
-   for (const p of phones) { p.hidden = p.dataset.preview !== id; p.removeAttribute('data-arrive'); if (!p.hidden && !still.matches) { void p.offsetWidth; p.setAttribute('data-arrive', ''); } }
+   for (const p of phones) { p.hidden = p.dataset.preview !== id; p.removeAttribute('data-arrive'); if (!p.hidden && !still.matches && !document.hidden) { void p.offsetWidth; p.setAttribute('data-arrive', ''); } }
    if (status) status.textContent = `${name}, open on your phone`;
   };
+  const settle = () => {
+   if (!still.matches && !document.hidden) return;
+   const chosen = buttons.find(b => b.getAttribute('aria-pressed') === 'true');
+   if (!chosen) return;
+   turn++;
+   cancelFlight();
+   show(chosen.dataset.file ?? '', chosen.dataset.name ?? '');
+  };
+  still.addEventListener('change', settle);
+  document.addEventListener('visibilitychange', settle);
   /** The page slips out of its file, flutters down an arc and lands in the phone. */
   const open = async (button: HTMLButtonElement) => {
    const id = button.dataset.file ?? '', name = button.dataset.name ?? '';
    const next = phones.find(p => p.dataset.preview === id);
    if (!next) return;
    const mine = ++turn;
+   cancelFlight();
    for (const b of buttons) b.setAttribute('aria-pressed', String(b === button));
    const seen = phones.find(p => !p.hidden) ?? next;
-   if (still.matches || seen === next) { show(id, name); return; }
+   if (still.matches || document.hidden || seen === next) { show(id, name); return; }
    const image = next.querySelector('img');
-   // Hidden, it has not been asked for yet.
-   if (image) { image.loading = 'eager'; next.style.cssText = 'position:absolute;visibility:hidden'; next.hidden = false; await image.decode().catch(() => {}); next.hidden = true; next.style.cssText = ''; }
+   // A later selection can finish first. An old decode must never hide
+   // the selected phone or leave two previews exposed while loading.
+   if (image) { image.loading = 'eager'; await image.decode().catch(() => {}); }
    if (mine !== turn) return;
    const home = hero.getBoundingClientRect(), from = button.getBoundingClientRect(), to = (seen.querySelector('img') ?? seen).getBoundingClientRect();
+   if (!from.width || !to.width) { show(id, name); return; }
    const page = document.createElement('div');
    page.className = 'flying-page'; page.setAttribute('aria-hidden', 'true');
    page.style.width = `${to.width}px`; page.style.height = `${to.height}px`;
@@ -189,12 +207,13 @@ const files = [
     return { transform: `translate(${x}px, ${y}px) perspective(900px) scale(${scale}) rotate(${tilt}deg) rotateY(${turnY}deg)`, opacity: t < .04 ? 0 : 1, borderRadius: `${6 + 18 * t}px` };
    });
    const far = Math.hypot(x1 - x0, y1 - y0);
-   await page.animate(frames, { duration: Math.min(1250, 620 + far * .6), easing: 'cubic-bezier(.35,.05,.45,1)', fill: 'forwards' }).finished.catch(() => {});
-   if (mine === turn) show(id, name);
+   flight = page.animate(frames, { duration: Math.min(1250, 620 + far * .6), easing: 'cubic-bezier(.35,.05,.45,1)', fill: 'forwards' });
+   await flight.finished.catch(() => {});
+   if (mine === turn) { flight = undefined; show(id, name); }
    page.remove();
   };
   for (const button of buttons) {
-   button.addEventListener('click', () => { if (button.dataset.dragged !== 'true') void open(button); });
+   button.addEventListener('click', event => { if (!event.detail || button.dataset.dragged !== 'true') void open(button); });
    button.addEventListener('file-open', () => void open(button));
   }
  }

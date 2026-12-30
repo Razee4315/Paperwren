@@ -25,12 +25,17 @@ import s from "./Overlay.module.css";
 
 /** Open sheets and dialogs; the app is inert while there is one. */
 let modals = 0;
+const layers: Array<{
+	depth: { current: number };
+	opener: HTMLElement | null;
+	panel: HTMLElement | null;
+}> = [];
 let appInert = false;
 
 /** Told when the first layer opens or the last one closes: the toast
  * moves out of a sheet's way while one is open. */
 const modalWatchers = new Set<() => void>();
-function watchModals(on: () => void) {
+export function watchModals(on: () => void) {
 	modalWatchers.add(on);
 	return () => {
 		modalWatchers.delete(on);
@@ -42,17 +47,13 @@ function modalsChanged() {
 }
 
 /** True while a sheet, menu or dialog is open over the app. */
-export const modalOpen = () => modals - leaving > 0;
-/** Dialogs Esc has closed that are still on screen until the next
- * render: they no longer count, so a second quick Esc goes on to what
- * is under them instead of being lost. */
-let leaving = 0;
+export const modalOpen = () => modals > 0;
 
 /** Who has the keyboard: the app itself while nothing is over it
  * (`depth` 0), else the top dialog or tool (its depth, which
  * useModalFocus hands back). Every key handler asks this one thing, so
  * a key reaches only the layer that is on top. */
-export const ownsKeys = (depth = 0) => modals - leaving === depth;
+export const ownsKeys = (depth = 0) => modals === depth;
 
 /** Where the pointer last went down, and whether that was a right
  * click: on a desktop a menu opens there, not at the foot of the
@@ -153,29 +154,23 @@ export function useModalFocus(
 		// Overlays are portalled beside the app, so the app itself can be
 		// taken out of reach of Tab and assistive tech while one is open.
 		const app = document.getElementById("root");
-		const depth = ++modals;
+		const layer = { depth: own, opener, panel: root.current };
+		layers.push(layer);
+		modals = layers.length;
 		notifyModalDepth(modals);
-		if (depth === 1) modalsChanged();
-		own.current = depth;
-		let left = false;
-		let gone = false;
+		if (modals === 1) modalsChanged();
+		own.current = modals;
 		const onKey = (e: KeyboardEvent) => {
 			// Only the top dialog handles keys (for example Save over the editor).
-			if (left || !ownsKeys(depth)) return;
+			if (!ownsKeys(own.current) || e.defaultPrevented) return;
 			// A field recording a new shortcut owns every key, Esc and Tab
 			// included (Settings, Keyboard shortcuts).
 			if ((e.target as Element | null)?.closest?.("[data-records-keys]"))
 				return;
 			if (e.key === "Escape") {
 				e.stopPropagation();
-				left = true;
-				leaving++;
-				// A dialog that turns Esc down (busy) counts again shortly.
-				window.setTimeout(() => {
-					if (gone || !left) return;
-					left = false;
-					leaving--;
-				}, 400);
+				e.preventDefault();
+				if (e.repeat || e.isComposing) return;
 				closeRef.current();
 			} else if (e.key === "Tab" && root.current) {
 				const modalItems = [
@@ -214,10 +209,19 @@ export function useModalFocus(
 		window.addEventListener("keydown", onKey, true);
 		return () => {
 			window.removeEventListener("keydown", onKey, true);
-			gone = true;
 			own.current = -1;
-			if (left) leaving--;
-			const remaining = --modals;
+			const at = layers.indexOf(layer);
+			if (at < 0) return;
+			layers.splice(at, 1);
+			const remaining = layers.length;
+			modals = remaining;
+			// A covered dialog can finish asynchronously. Keep the survivor
+			// on top and restore focus past the panel that disappeared.
+			for (let i = at; i < remaining; i++) {
+				const above = layers[i];
+				above.depth.current = i + 1;
+				if (layer.panel?.contains(above.opener)) above.opener = layer.opener;
+			}
 			// Strict Mode remounts a dialog during the same commit. Only a
 			// real dismissal should cancel a pending Discard action.
 			queueMicrotask(() => notifyModalDepth(modals));
@@ -226,8 +230,11 @@ export function useModalFocus(
 				app?.removeAttribute("inert");
 				appInert = false;
 			}
-			if (opener?.isConnected) {
-				opener.focus();
+			if (at !== remaining) return;
+			if (layer.opener?.isConnected) {
+				layer.opener.focus();
+			} else if (remaining > 0) {
+				layers[remaining - 1].panel?.focus();
 			} else if (remaining === 0) {
 				const fallback =
 					document.querySelector<HTMLElement>("main, [role='main']") ??
@@ -291,7 +298,7 @@ export function Sheet({
 	wide = false,
 }: PanelProps & { open: boolean; wide?: boolean }) {
 	const id = useId();
-	const close = useBackClose(`sheet${id}`, open, onClose);
+	const close = useBackClose(`sheet${id}`, open, onClose, true);
 	if (!open) return null;
 	const Panel = isDesktop && !wide ? MenuPanel : SheetPanel;
 	return createPortal(
@@ -307,7 +314,7 @@ function SheetPanel({ title, onClose, children, testId }: PanelProps) {
 	const titleId = useId();
 	const [drag, setDrag] = useState(0);
 	const [dragging, setDragging] = useState(false);
-	const start = useRef<number | null>(null);
+	const start = useRef<{ pointer: number; y: number } | null>(null);
 	useModalFocus(ref, onClose);
 	// Retained sheet exits exceeded the throttled frame budget.
 
@@ -317,19 +324,22 @@ function SheetPanel({ title, onClose, children, testId }: PanelProps) {
 	const onDown = (e: React.PointerEvent) => {
 		if ((e.target as Element).closest("button, a, input, select, textarea"))
 			return;
-		start.current = e.clientY;
+		if (start.current || !e.isPrimary || e.button !== 0) return;
+		start.current = { pointer: e.pointerId, y: e.clientY };
 		setDragging(true);
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	};
 	const onMove = (e: React.PointerEvent) => {
-		if (start.current !== null) setDrag(Math.max(0, e.clientY - start.current));
+		if (start.current?.pointer === e.pointerId)
+			setDrag(Math.max(0, e.clientY - start.current.y));
 	};
-	const onUp = () => {
-		if (start.current === null) return;
+	const onUp = (e: React.PointerEvent) => {
+		if (start.current?.pointer !== e.pointerId) return;
+		const dismiss = e.type === "pointerup" && e.clientY - start.current.y > 90;
 		start.current = null;
 		setDragging(false);
-		if (drag > 90) onClose();
-		else setDrag(0);
+		setDrag(0);
+		if (dismiss) onClose();
 	};
 
 	return (
@@ -350,10 +360,12 @@ function SheetPanel({ title, onClose, children, testId }: PanelProps) {
 				}}
 			>
 				<div
+					className={s.grip}
 					onPointerDown={onDown}
 					onPointerMove={onMove}
 					onPointerUp={onUp}
 					onPointerCancel={onUp}
+					onLostPointerCapture={onUp}
 				>
 					<div className={s.handle} />
 					<div className={s.sheetHead}>
@@ -604,6 +616,7 @@ export function SheetTile({
 			data-testid={testId}
 		>
 			{icon}
+			{checked && <Check size={15} className={s.tileCheck} aria-hidden />}
 			<span className={s.tileText}>{children}</span>
 			{hint && <span className="visually-hidden">{`. ${hint}`}</span>}
 		</button>
@@ -655,7 +668,7 @@ export function Dialog({
 	holds?: boolean;
 }) {
 	const id = useId();
-	const close = useBackClose(`dialog${id}`, open, onClose);
+	const close = useBackClose(`dialog${id}`, open, onClose, true);
 	if (!open) return null;
 	return createPortal(
 		<DialogPanel

@@ -162,13 +162,20 @@ let printing = false;
  * the "which pages" question): the job ends quietly. */
 export class PrintCancelled extends Error {}
 
+/** A PDF can use the original only after the reader chooses its entire
+ * unmodified contents. Other formats just fill the printable container. */
+export type PrintJob = (
+	root: HTMLElement,
+	printOriginal: () => Promise<boolean>,
+) => void | Promise<void> | Promise<AbortSignal | undefined>;
+
 /**
  * Print a document: the original file when the host can (exact), else
  * the page `fill` lays out for paper.
  */
 export async function printDocument(
 	file: FileRef,
-	fill: (root: HTMLElement) => Promise<void> | void,
+	fill: PrintJob,
 ): Promise<void> {
 	if (printing) {
 		toast(t("A print job is already in progress"));
@@ -176,10 +183,16 @@ export async function printDocument(
 	}
 	printing = true;
 	try {
-		if (await backend.printOriginal(file)) return;
 		const root = printRoot();
+		let signal: AbortSignal | undefined;
 		try {
-			await fill(root);
+			let original = false;
+			const prepared = await fill(root, async () => {
+				original = await backend.printOriginal(file);
+				return original;
+			});
+			if (original) return;
+			if (prepared) signal = prepared;
 		} catch (err) {
 			root.replaceChildren();
 			if (err instanceof PrintCancelled) return;
@@ -195,6 +208,7 @@ export async function printDocument(
 
 		// The system's print screen is the reader's to answer: no "Loading"
 		// while it is up.
+		if (signal && (signal.aborted || document.hidden)) return;
 		if (await backend.printPage(file.name)) {
 			// The host's print screen reads the page while it is open and
 			// covers the app; tidy up once the app is back in front.

@@ -190,8 +190,8 @@ html.desktop body {
 	--on-format: #ffffff;
 	--code-keyword: #8f3f71;
 	--code-string: #2b6e2f;
-	--code-number: #9a5b00;
-	--code-comment: #706e68;
+	--code-number: #8a5000;
+	--code-comment: #63615b;
 	--code-title: #1f5f8b;
 	--code-type: #6d4aa8;
 	--code-attr: #a4502e;
@@ -239,14 +239,14 @@ html.desktop body {
 	--line-control: #756956;
 	--on-format: #ffffff;
 	--code-keyword: #8a3b5c;
-	--code-string: #4f6b1f;
-	--code-number: #9a4f12;
-	--code-comment: #716455;
+	--code-string: #465f1c;
+	--code-number: #8b4610;
+	--code-comment: #635747;
 	--code-title: #2f5a7a;
 	--code-type: #6a4c8c;
 	--code-attr: #984929;
 	--code-meta: #6a5a47;
-	--code-add: #4f6b1f;
+	--code-add: #465f1c;
 	--code-del: #b0312c;
 }
 
@@ -291,7 +291,7 @@ html.desktop body {
 	--code-keyword: #e39ac3;
 	--code-string: #9fd28e;
 	--code-number: #f0b968;
-	--code-comment: #93908a;
+	--code-comment: #999790;
 	--code-title: #8cc4ee;
 	--code-type: #c3a6f0;
 	--code-attr: #f0a07a;

@@ -806,6 +806,16 @@ interface Ph {
 	idx: string | null;
 }
 
+/** Only the object's own nonvisual properties control visibility.
+ * A hidden group suppresses its entire subtree and any media lookups. */
+function hiddenObject(el: Element) {
+	for (let nv = el.firstElementChild; nv; nv = nv.nextElementSibling) {
+		if (!nv.localName.startsWith("nv")) continue;
+		return xmlBool(attrOf(kid(nv, "cNvPr"), "hidden")?.trim());
+	}
+	return false;
+}
+
 function placeholderOf(sp: Element): Ph | null {
 	const nv = kids(sp).find((c) => c.localName.startsWith("nv"));
 	const ph = path(nv, "nvPr", "ph");
@@ -823,7 +833,9 @@ const masterKind = (type: string) =>
 			: "body";
 
 const placeholders = (tree: Element | null) =>
-	kids(tree).filter((e) => e.localName === "sp");
+	tree && !hiddenObject(tree)
+		? kids(tree).filter((e) => e.localName === "sp" && !hiddenObject(e))
+		: [];
 
 /** The layout's placeholder a slide's one was made from: the same
  * number, else the same kind. */
@@ -1555,8 +1567,9 @@ function readTree(
 	out: SlideElement[],
 	inheritOnly: boolean,
 ) {
-	if (!tree || ctx.depth >= MAX_TREE_DEPTH) return;
+	if (!tree || ctx.depth >= MAX_TREE_DEPTH || hiddenObject(tree)) return;
 	for (const el of kids(tree)) {
+		if (hiddenObject(el)) continue;
 		switch (el.localName) {
 			case "sp":
 			case "cxnSp":
@@ -1813,7 +1826,7 @@ function* readDeck(bytes: Uint8Array): Generator<undefined, Presentation> {
 
 		const elements: SlideElement[] = [];
 		const showMaster = (el: Element | null) =>
-			xmlBool(attrOf(el, "showMasterSp"), true);
+			xmlBool(attrOf(el, "showMasterSp")?.trim(), true);
 		if (showMaster(slideRoot) && showMaster(layoutRoot)) {
 			readTree(
 				masterTree,
@@ -1845,7 +1858,10 @@ function* readDeck(bytes: Uint8Array): Generator<undefined, Presentation> {
 		if (notesDoc) {
 			const texts: string[] = [];
 			for (const sp of Array.from(notesDoc.getElementsByTagNameNS("*", "sp"))) {
-				if (placeholderOf(sp)?.type !== "body") continue;
+				if (placeholderOf(sp)?.type !== "body" || hiddenObject(sp)) continue;
+				let group = sp.parentElement;
+				while (group && !hiddenObject(group)) group = group.parentElement;
+				if (group) continue;
 				for (const p of Array.from(sp.getElementsByTagNameNS("*", "p"))) {
 					const line = Array.from(p.getElementsByTagNameNS("*", "t"))
 						.map((t) => t.textContent)
@@ -1860,7 +1876,9 @@ function* readDeck(bytes: Uint8Array): Generator<undefined, Presentation> {
 			elements,
 			notes,
 			// PowerPoint marks a hidden slide show="0" on its root.
-			...(!xmlBool(attrOf(slideRoot, "show"), true) ? { hidden: true } : {}),
+			...(!xmlBool(attrOf(slideRoot, "show")?.trim(), true)
+				? { hidden: true }
+				: {}),
 		});
 		yield;
 	}

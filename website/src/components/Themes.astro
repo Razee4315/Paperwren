@@ -18,7 +18,7 @@ const screens = [
 	<div class="wrap section">
 		<div class="top">
 			<div>
-				<p class="label" data-perch="text">Three calm themes</p>
+				<p class="label" data-perch="text">Preview three of five themes</p>
 				<h2 class="h1" id="themes-title" data-split data-perch="text">Find your <em>reading light.</em></h2>
 			</div>
 			<div class="pick">
@@ -40,7 +40,7 @@ const screens = [
 						</p>
 					))
 				}
-				<p class="auto">Or choose Auto: Paper by day, Ink at night.</p>
+				<p class="auto">Prefer a plain background? Auto follows your device and switches between Light and Dark.</p>
 			</div>
 		</div>
 
@@ -48,7 +48,7 @@ const screens = [
             <span class="mood-orbit" aria-hidden="true"></span>
 			{
 				themes.map((t, i) => (
-					<div class="set" data-set={t.id} data-active={i === 0 ? "" : undefined}>
+					<div class="set" data-set={t.id} data-active={i === 0 ? "" : undefined} aria-hidden={i !== 0}>
 						{screens.map((s, k) => (
 							<div class={`phone p${k}`}>
 								<Shot name={`${t.id}-${s.n}`} alt={`Paperwren in the ${t.name} theme: ${s.alt}`} sizes="(max-width: 860px) 68vw, 300px" />
@@ -68,27 +68,26 @@ const screens = [
 		--tex-bg: var(--t-bg);
 		--t-bg: #d7d5c9;
 		--t-text: #23221f;
-		--t-text-2: #5b5952;
+		--t-text-2: #42413a;
 		--t-accent: #2b6e66;
 		--t-line: #d9d4c9;
 		background: var(--tex);
 		background-color: var(--t-bg);
 		color: var(--t-text);
-		transition:
-			background-color 0.7s var(--ease),
-			color 0.7s var(--ease);
+		/* Switch text and paper together. A dark-to-light crossfade
+		 * would pass through equal luminance. The screenshots still fade. */
 	}
 	.themes[data-theme="sepia"] {
 		--t-bg: #d5c3a4;
 		--t-text: #3a2e22;
-		--t-text-2: #6a5a47;
-		--t-accent: #a4502e;
+		--t-text-2: #493723;
+		--t-accent: #793415;
 		--t-line: #d3c2a5;
 	}
 	.themes[data-theme="dark"] {
 		--t-bg: #2b3334;
 		--t-text: #e6e2da;
-		--t-text-2: #aaa69e;
+		--t-text-2: #c8c3ba;
 		--t-accent: #7cc2b4;
 		--t-line: #3d4349;
 	}
@@ -96,11 +95,9 @@ const screens = [
 	.desc,
 	.auto {
 		color: var(--t-text-2);
-		transition: color 0.7s var(--ease);
 	}
 	.themes :global(h2 em) {
 		color: var(--t-accent);
-		transition: color 0.7s var(--ease);
 	}
 	.top {
 		display: grid;
@@ -125,6 +122,9 @@ const screens = [
  button:hover .swatch { translate: 0 -7px; rotate: 0deg; }
  button[aria-pressed="true"] .swatch { rotate: 0deg; translate: 0 -8px; box-shadow: 0 0 0 3px var(--t-bg), 0 0 0 4px var(--t-accent), 0 12px 20px #18282022; }
  button:focus-visible { outline-color: var(--t-accent); }
+ @media (forced-colors: active) {
+  button[aria-pressed="true"] .swatch { outline: 3px solid Highlight; }
+ }
  .stage { position: relative; isolation: isolate; min-width: 0; }
  .stage:focus-visible { outline: 2px solid var(--t-accent); outline-offset: 5px; }
  .mood-orbit { position: absolute; width: 80%; height: 75%; border-radius: 50%; border: 1px solid var(--t-accent); opacity: .15; left: 10%; top: 10%; rotate: -12deg; z-index: -1; transition: rotate 1.2s var(--ease); }
@@ -211,6 +211,7 @@ const screens = [
 				for (const o of buttons) o.setAttribute("aria-pressed", String(o === b));
 				for (const s of section.querySelectorAll<HTMLElement>("[data-set]")) {
 					s.toggleAttribute("data-active", s.dataset.set === id);
+					s.setAttribute("aria-hidden", String(s.dataset.set !== id));
 				}
 				for (const d of section.querySelectorAll<HTMLElement>("[data-desc]")) {
 					d.hidden = d.dataset.desc !== id;

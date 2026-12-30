@@ -6,7 +6,7 @@
  */
 
 import type { PageScale } from "./docMarks";
-import { formatNumber, locale } from "./i18n";
+import { formatNumber } from "./i18n";
 import type { Markup } from "./pdfMarkup";
 
 type Measure = Extract<Markup, { kind: "measure" }>;
@@ -16,9 +16,17 @@ export const UNITS = ["mm", "cm", "m", "km", "in", "ft", "yd", "mi"];
 
 const POINTS_PER_INCH = 72;
 
-/** Real paper, in what the reader's country measures it with. */
-export function paperScale(): PageScale {
-	return /-US$/i.test(locale() ?? "")
+// Only needed on first measurement. Changing the UI language shouldn't
+// change a drawing's units. A locale without a region stays metric.
+let deviceLocale: string | undefined;
+function defaultLocale() {
+	deviceLocale ??= new Intl.NumberFormat().resolvedOptions().locale;
+	return deviceLocale;
+}
+
+export function paperScale(region?: string): PageScale {
+	const tag = region ?? defaultLocale();
+	return /^[a-z]{2,3}-(?:[a-z]{4}-)?US(?:-|$)/i.test(tag)
 		? { perPoint: 1 / POINTS_PER_INCH, unit: "in" }
 		: { perPoint: 2.54 / POINTS_PER_INCH, unit: "cm" };
 }

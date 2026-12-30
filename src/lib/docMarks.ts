@@ -11,10 +11,17 @@
  */
 
 import { backend } from "./backend";
-import { BLACK_INK, PEN_INKS } from "./inks";
+import { clearDocuments, recoverClear } from "./documentClear";
+import { PEN_INKS } from "./inks";
 import { sha512 } from "./office/sha";
 import type { Markup } from "./pdfMarkup";
+import { StoreChanged } from "./serializedWriter";
 import { onStoreChangedUnder } from "./storeSync";
+import {
+	type StoredRecord,
+	readStoredRecord,
+	withDocumentWrites,
+} from "./storedValue";
 
 export type DocMark = Markup & {
 	id: string;
@@ -61,7 +68,10 @@ export const MARKER_COLORS = [
 ];
 
 const LIST_KEY = "marks_v1";
+const PENDING_KEY = "marks_pending_v1";
 const docKey = (key: string) => `marks_${key}`;
+const isDocKey = (key: unknown): key is string =>
+	typeof key === "string" && /^[0-9a-f]{32}$/.test(key);
 /** How much of each end of a file its key is read from. */
 const SAMPLE = 1 << 20;
 
@@ -140,16 +150,30 @@ export function validMark(raw: unknown): DocMark | null {
 	const m = raw as Partial<Record<keyof DocMark | string, unknown>> | null;
 	if (!m || typeof m.id !== "string" || !m.id) return null;
 	if (!Number.isInteger(m.page) || (m.page as number) < 0) return null;
+	if (!Number.isFinite(m.createdAt)) return null;
 	const base = {
 		id: m.id,
 		page: m.page as number,
-		createdAt: Number(m.createdAt) || 0,
+		createdAt: m.createdAt as number,
 	};
-	const color = typeof m.color === "string" ? m.color : BLACK_INK;
+	if (m.kind === "note") {
+		if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return null;
+		if (typeof m.text !== "string") return null;
+		return {
+			...base,
+			kind: "note",
+			x: m.x as number,
+			y: m.y as number,
+			text: m.text,
+		};
+	}
+	const color = m.color;
+	if (typeof color !== "string") return null;
 	switch (m.kind) {
 		case "ink":
 			if (!Array.isArray(m.points) || !m.points.every(isPoint)) return null;
 			if (!m.points.length || !Number.isFinite(m.width)) return null;
+			if (m.marker !== undefined && typeof m.marker !== "boolean") return null;
 			return {
 				...base,
 				kind: "ink",
@@ -163,23 +187,17 @@ export function validMark(raw: unknown): DocMark | null {
 		case "strike":
 			if (!Array.isArray(m.boxes) || !m.boxes.every(isBox)) return null;
 			if (!m.boxes.length) return null;
+			if (typeof m.text !== "string") return null;
+			if (m.note !== undefined && typeof m.note !== "string") return null;
 			return {
 				...base,
 				kind: m.kind,
-				boxes: m.boxes as Array<{ x: number; y: number; w: number; h: number }>,
+				// The native store may reorder object keys. Keep the same
+				// field order on both sides of an editor's version check.
+				boxes: m.boxes.map(({ x, y, w, h }) => ({ x, y, w, h })),
 				color,
-				text: typeof m.text === "string" ? m.text : "",
-				note: typeof m.note === "string" && m.note ? m.note : undefined,
-			};
-		case "note":
-			if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return null;
-			if (typeof m.text !== "string") return null;
-			return {
-				...base,
-				kind: "note",
-				x: m.x as number,
-				y: m.y as number,
 				text: m.text,
+				note: m.note || undefined,
 			};
 		case "text":
 			if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return null;
@@ -199,6 +217,7 @@ export function validMark(raw: unknown): DocMark | null {
 		case "measure":
 			if (!Array.isArray(m.points) || !m.points.every(isPoint)) return null;
 			if ((m.points as unknown[]).length < 2) return null;
+			if (m.closed !== undefined && typeof m.closed !== "boolean") return null;
 			return {
 				...base,
 				kind: "measure",
@@ -244,37 +263,108 @@ export function validDoc(raw: unknown, key: string): DocMarks | null {
 	};
 }
 
-function validList(raw: unknown): DocSummary[] {
-	if (!Array.isArray(raw)) return [];
-	return raw.filter(
-		(n): n is DocSummary =>
-			!!n &&
-			typeof n.key === "string" &&
-			/^[0-9a-f]{32}$/.test(n.key) &&
-			typeof n.name === "string" &&
-			Number.isFinite(n.count) &&
-			Number.isFinite(n.updatedAt),
+/** A partial record is unsafe to edit or back up. Saving it would
+ * silently discard anything the reader could not understand. */
+function checkedDoc(raw: unknown, key: string): DocMarks {
+	const saved = raw as Partial<DocMarks> | null;
+	if (
+		!saved ||
+		saved.key !== key ||
+		typeof saved.name !== "string" ||
+		typeof saved.note !== "string" ||
+		!Number.isFinite(saved.updatedAt) ||
+		!Array.isArray(saved.marks) ||
+		(saved.scales !== undefined &&
+			(!saved.scales ||
+				typeof saved.scales !== "object" ||
+				Array.isArray(saved.scales)))
+	)
+		throw new Error("Invalid document marks");
+	const doc = validDoc(saved, key);
+	if (
+		!doc ||
+		doc.marks.length !== saved.marks.length ||
+		new Set(doc.marks.map((m) => m.id)).size !== doc.marks.length ||
+		Object.keys(doc.scales ?? {}).length !==
+			Object.keys(saved.scales ?? {}).length
+	)
+		throw new Error("Incomplete document marks");
+	return doc;
+}
+
+function checkedList(raw: unknown): DocSummary[] {
+	if (raw === null) return [];
+	if (!Array.isArray(raw)) throw new Error("Invalid marks list");
+	const keys = new Set<string>();
+	for (const row of raw) {
+		if (
+			!isDocKey(row?.key) ||
+			keys.has(row.key) ||
+			typeof row.name !== "string" ||
+			!Number.isSafeInteger(row.count) ||
+			row.count < 0 ||
+			!Number.isFinite(row.updatedAt)
+		)
+			throw new Error("Invalid marks list entry");
+		keys.add(row.key);
+	}
+	return raw;
+}
+
+const readList = () => readStoredRecord(LIST_KEY, checkedList);
+const readPending = () =>
+	readStoredRecord(PENDING_KEY, (raw): string[] | null => {
+		if (raw === null) return null;
+		if (
+			!Array.isArray(raw) ||
+			!raw.every(isDocKey) ||
+			new Set(raw).size !== raw.length
+		)
+			throw new Error("Invalid pending marks");
+		return raw;
+	});
+
+function readDoc(key: string) {
+	if (!isDocKey(key)) throw new Error("Invalid marks key");
+	return readStoredRecord(docKey(key), (raw) =>
+		raw === null ? null : checkedDoc(raw, key),
 	);
 }
 
-export const loadMarkList = async () =>
-	validList(await backend.storeGet(LIST_KEY).catch(() => null));
+export class MarksCleared extends Error {}
 
-export async function loadMarks(key: string): Promise<DocMarks | null> {
-	return validDoc(await backend.storeGet(docKey(key)).catch(() => null), key);
-}
+// A failed first generation read leaves no number to compare. Keep
+// track of clears heard since the draft's first edit as well.
+let observedClears = 0;
+export const marksClearEvents = () => observedClears;
 
-// Windows of one document never race; the list is shared by them all,
-// so its changes wait their turn.
-let listing: Promise<unknown> = Promise.resolve();
+export const readMarksGeneration = () =>
+	withDocumentWrites(() => recoverClear("marks"));
 
-function changeList(edit: (list: DocSummary[]) => DocSummary[]) {
-	const next = listing.then(async () => {
-		const current = validList(await backend.storeGet(LIST_KEY));
-		await backend.storeSet(LIST_KEY, edit(current));
+export const loadMarkList = () =>
+	withDocumentWrites(async () => {
+		await recoverClear("marks");
+		return (await readList()).value;
 	});
-	listing = next.catch(() => {});
-	return next;
+
+export const markCount = () =>
+	withDocumentWrites(async () => {
+		await recoverClear("marks");
+		const keys = new Set((await readList()).value.map((row) => row.key));
+		for (const key of (await backend.documentKeys?.("marks_")) ?? [])
+			keys.add(key);
+		return keys.size;
+	});
+
+/** Only a missing record means that the document has no marks. */
+export async function loadMarks(key: string): Promise<DocMarks | null> {
+	return withDocumentWrites(async () => {
+		await recoverClear("marks");
+		const doc = (await readDoc(key)).value;
+		if (!doc && (await readList()).value.some((row) => row.key === key))
+			throw new Error("Missing document marks");
+		return doc;
+	});
 }
 
 const watchers = new Map<string, Set<(from: unknown) => void>>();
@@ -299,22 +389,58 @@ const announce = (key: string, from?: unknown) => {
 	for (const heard of watchers.get(key) ?? []) heard(from);
 };
 
+function announceClear() {
+	observedClears++;
+	for (const key of watchers.keys()) announce(key);
+}
+
 // Another window of a computer wrote a document's record: what is shown
 // of it here follows (storeSync).
 onStoreChangedUnder("marks_", (written) => {
+	if (written === "marks_clear_v1") {
+		announceClear();
+		return;
+	}
 	const key = written.slice("marks_".length);
 	if (watchers.has(key)) announce(key);
 });
 
 /** Keep a document's record, or drop it once there is nothing in it.
- * `from` is who wrote it, and already knows. */
-export async function saveMarks(doc: DocMarks, from?: unknown): Promise<void> {
-	await backend.storeSet(docKey(doc.key), isEmpty(doc) ? null : doc);
-	await changeList((list) => listed(list, [doc]));
-	announce(doc.key, from);
+ * `from` is who wrote it, and already knows. The editor passes the last
+ * record it saw, including null if it saw an unmarked document. */
+export async function saveMarks(
+	doc: DocMarks,
+	from?: unknown,
+	expected?: DocMarks | null,
+	generation?: number,
+): Promise<void> {
+	await withDocumentWrites(async () => {
+		const current = await recoverClear("marks");
+		if (generation !== undefined && current !== generation)
+			throw new MarksCleared();
+		const index = await readList();
+		const record = await readDoc(doc.key);
+		if (!record.value && index.value.some((row) => row.key === doc.key))
+			throw new Error("Missing document marks");
+		if (expected !== undefined) {
+			const seen = expected && checkedDoc(expected, doc.key);
+			if (JSON.stringify(seen) !== JSON.stringify(record.value))
+				throw new StoreChanged(doc.key);
+		}
+		const checked = checkedDoc(doc, doc.key);
+		const next = isEmptyMarks(checked) ? null : checked;
+		const commit = await prepareMarkWrites(
+			index,
+			[checked],
+			[{ record, next }],
+		);
+		if (current !== (await recoverClear("marks"))) throw new MarksCleared();
+		await commit();
+		announce(doc.key, from);
+	});
 }
 
-const isEmpty = (doc: DocMarks) =>
+export const isEmptyMarks = (doc: DocMarks) =>
 	!doc.marks.length &&
 	!doc.note.trim() &&
 	!Object.keys(doc.scales ?? {}).length;
@@ -330,60 +456,242 @@ function listed(list: DocSummary[], docs: DocMarks[]): DocSummary[] {
 		const doc = docs[i];
 		if (seen.has(doc.key)) continue;
 		seen.add(doc.key);
-		if (isEmpty(doc)) continue;
+		if (isEmptyMarks(doc)) continue;
 		const { key, name, updatedAt } = doc;
 		top.push({ key, name, updatedAt, count: doc.marks.length });
 	}
 	return [...top, ...list.filter((n) => !written.has(n.key))];
 }
 
-/** Every document's record: for a backup, and to undo clearing them. */
-export async function allMarks(): Promise<DocMarks[]> {
-	const docs: DocMarks[] = [];
-	for (const { key } of await loadMarkList()) {
-		const doc = await loadMarks(key);
-		if (doc) docs.push(doc);
+type MarkRecord = StoredRecord<DocMarks | null>;
+type MarkWrite = { record: MarkRecord; next: DocMarks | null };
+
+/** Stale keys are harmless. If a concurrent writer added another key,
+ * leave its pending list alone. */
+async function releasePending(
+	pending: StoredRecord<string[] | null> | null,
+	done: Set<string>,
+) {
+	if (!pending?.value) return;
+	const rest = pending.value.filter((key) => !done.has(key));
+	if (rest.length < pending.value.length)
+		await pending.replace(rest.length ? rest : null).catch(() => {});
+}
+
+/** A new body is invisible to a backup until its list entry is saved.
+ * Keep only the affected keys so a crash or failed rollback cannot hide
+ * those bodies. Even the pending list is read before a restore writes. */
+async function prepareMarkWrites(
+	index: StoredRecord<DocSummary[]>,
+	updates: DocMarks[],
+	writes: MarkWrite[],
+) {
+	const list = listed(index.value, updates);
+	const added = new Set<string>();
+	for (const doc of updates) if (!isEmptyMarks(doc)) added.add(doc.key);
+	for (const row of index.value) added.delete(row.key);
+	const pending = added.size ? await readPending() : null;
+	const keys = new Set(pending?.value);
+	let publishing = false;
+	for (const { next } of writes)
+		if (next && added.has(next.key)) {
+			keys.add(next.key);
+			publishing = true;
+		}
+	return async () => {
+		if (pending && publishing) await pending.replace([...keys]);
+		await writeMarks(index, list, writes);
+		await releasePending(pending, added);
+	};
+}
+
+/** The caller holds the write lock. Keep the old records until the
+ * list is safe too, including when clearing the marks for Undo. */
+async function writeMarks(
+	index: StoredRecord<DocSummary[]>,
+	list: DocSummary[],
+	writes: MarkWrite[],
+) {
+	const undo: Array<() => Promise<void>> = [];
+	try {
+		for (const { record, next } of writes) {
+			const previous = record.value;
+			await record.replace(next);
+			undo.push(() => record.replace(previous));
+		}
+		await index.replace(list);
+	} catch (error) {
+		// If one rollback fails, still try every other document. The
+		// original failure reaches the caller in either case.
+		for (const restore of undo.reverse()) await restore().catch(() => {});
+		throw error;
 	}
-	return docs;
+}
+
+/** An interrupted first save can leave a body outside the list. Include
+ * it in backups and Clear, and check even absent pending bodies again
+ * before export in case a writer was still adding them. */
+async function readAll() {
+	const generation = await recoverClear("marks");
+	const pending = await readPending();
+	const index = await readList();
+	const records: MarkRecord[] = [];
+	const docs: DocMarks[] = [];
+	const unlisted = new Set(pending.value);
+	for (const key of (await backend.documentKeys?.("marks_")) ?? [])
+		unlisted.add(key);
+	for (const row of index.value) {
+		unlisted.delete(row.key);
+		const record = await readDoc(row.key);
+		const doc = record.value;
+		if (!doc) throw new Error("Missing document marks");
+		if (
+			isEmptyMarks(doc) ||
+			doc.updatedAt !== row.updatedAt ||
+			doc.name !== row.name ||
+			doc.marks.length !== row.count
+		)
+			throw new Error("Inconsistent document marks");
+		records.push(record);
+		docs.push(doc);
+	}
+	for (const key of unlisted) {
+		const record = await readDoc(key);
+		records.push(record);
+		if (!record.value) continue;
+		if (isEmptyMarks(record.value)) throw new Error("Empty document marks");
+		docs.push(record.value);
+	}
+	return { generation, index, pending, records, docs };
+}
+
+/** Recheck raw values after gathering the rest of the backup. Comparing
+ * summaries alone misses edits that share a timestamp and mark count. */
+export async function readMarksSnapshot(): Promise<{
+	docs: DocMarks[];
+	verify: () => Promise<void>;
+}> {
+	const { generation, index, pending, records, docs } = await readAll();
+	return {
+		docs,
+		async verify() {
+			for (const record of records) await record.assertCurrent();
+			await index.assertCurrent();
+			await pending.assertCurrent();
+			if (generation !== (await recoverClear("marks")))
+				throw new MarksCleared();
+		},
+	};
+}
+
+/** Every document's record for a backup. */
+export async function allMarks(): Promise<DocMarks[]> {
+	return withDocumentWrites(async () => {
+		const { docs, verify } = await readMarksSnapshot();
+		await verify();
+		return docs;
+	});
 }
 
 /** Forget the marks of every document. Returns them, for Undo. */
 export async function clearAllMarks(): Promise<DocMarks[]> {
-	const docs = await allMarks();
-	for (const { key } of docs) await backend.storeSet(docKey(key), null);
-	await changeList(() => []);
-	for (const { key } of docs) announce(key);
-	return docs;
+	return withDocumentWrites(async () => {
+		const { generation, index, pending, records, docs } = await readAll();
+		const bodies = records.flatMap((record) =>
+			record.value ? [{ key: record.value.key, record }] : [],
+		);
+		await clearDocuments("marks", generation, index, bodies);
+		await releasePending(pending, new Set(pending.value));
+		announceClear();
+		return docs;
+	});
 }
 
-/** Bring back records from a backup or an Undo. A document that is here
- * too keeps whichever copy was changed last. How many came in. */
-export async function restoreMarks(docs: unknown[]): Promise<number> {
-	// Each record is written as it is read; the shared list once at the
-	// end, not once per document (a backup of hundreds rewrote it as
-	// many times).
-	const written: DocMarks[] = [];
+/** Check every affected record before writing any part of a backup. Notes and
+ * marks share one write lock, held by the caller through commit. */
+export async function prepareMarksRestore(
+	docs: unknown[],
+	mode: "merge" | "undo" = "merge",
+): Promise<() => Promise<number>> {
+	const generation = await recoverClear("marks");
+	const incoming = new Map<string, DocMarks>();
 	for (const raw of docs) {
 		const key = (raw as { key?: unknown } | null)?.key;
-		if (typeof key !== "string" || !/^[0-9a-f]{32}$/.test(key)) continue;
-		const doc = validDoc(raw, key);
-		if (!doc) continue;
-		const here = await loadMarks(key);
-		if (here && here.updatedAt >= doc.updatedAt) continue;
-		await backend.storeSet(docKey(key), isEmpty(doc) ? null : doc);
-		written.push(doc);
+		if (!isDocKey(key)) throw new Error("Invalid backup marks key");
+		const doc = checkedDoc(raw, key);
+		// A backup never contains deletions.
+		if (isEmptyMarks(doc)) throw new Error("Empty backup marks");
+		const previous = incoming.get(key);
+		if (!previous || previous.updatedAt < doc.updatedAt) incoming.set(key, doc);
 	}
-	if (written.length) await changeList((list) => listed(list, written));
-	for (const doc of written) announce(doc.key);
-	return written.length;
+	const index = await readList();
+	const summaries = new Map(index.value.map((row) => [row.key, row]));
+	const writes: MarkWrite[] = [];
+	const updates: DocMarks[] = [];
+	const repairs: MarkRecord[] = [];
+	for (const [key, doc] of incoming) {
+		const row = summaries.get(key);
+		const record = await readDoc(key);
+		const here = record.value;
+		if (row && !here) throw new Error("Missing document marks");
+		if (
+			here &&
+			(mode === "undo" ||
+				here.updatedAt >= doc.updatedAt ||
+				(row && row.updatedAt >= doc.updatedAt))
+		) {
+			// A previous attempt may have written the record but failed
+			// to update its list entry. Never move a newer list backwards.
+			if (
+				!row ||
+				here.updatedAt > row.updatedAt ||
+				(here.updatedAt === row.updatedAt &&
+					(row.name !== here.name || row.count !== here.marks.length))
+			) {
+				updates.push(here);
+				repairs.push(record);
+			}
+			continue;
+		}
+		writes.push({ record, next: doc });
+		updates.push(doc);
+	}
+	const commit = updates.length
+		? await prepareMarkWrites(index, updates, writes)
+		: null;
+	return async () => {
+		if (commit) {
+			for (const record of repairs) await record.assertCurrent();
+			if (generation !== (await recoverClear("marks")))
+				throw new MarksCleared();
+			await commit();
+			for (const { key } of updates) announce(key);
+		}
+		return writes.length;
+	};
+}
+
+/** A backup keeps the newer copy. Undo must never replace marks made
+ * after Clear, even when the device clock has moved backwards. */
+export async function restoreMarks(
+	docs: unknown[],
+	mode: "merge" | "undo" = "merge",
+): Promise<number> {
+	return withDocumentWrites(async () => {
+		const commit = await prepareMarksRestore(docs, mode);
+		return commit();
+	});
 }
 
 /** How far down its page a mark starts. */
 function topOf(mark: DocMark): number {
 	switch (mark.kind) {
 		case "ink":
-		case "measure":
-			return Math.min(...mark.points.map((p) => p[1]));
+		case "measure": {
+			let highest = Number.POSITIVE_INFINITY;
+			for (const point of mark.points) highest = Math.min(highest, point[1]);
+			return highest;
+		}
 		case "note":
 		case "text":
 			return mark.y;

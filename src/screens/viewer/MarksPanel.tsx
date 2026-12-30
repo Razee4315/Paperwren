@@ -22,51 +22,13 @@ import {
 } from "lucide-react";
 import {
 	type ReactNode,
-	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
 import s from "./PdfView.module.css";
 import type { MarkStore } from "./useDocMarks";
-
-/** A field that keeps its words after a pause and on leaving it, and
- * leaves what is being typed alone. */
-function useDraft(value: string, keep: (text: string) => void) {
-	const [draft, setDraft] = useState(value);
-	const timer = useRef(0);
-	const focused = useRef(false);
-	const latest = useRef({ draft, value, keep });
-	latest.current = { draft, value, keep };
-	useEffect(() => {
-		if (!focused.current) setDraft(value);
-	}, [value]);
-	useEffect(
-		() => () => {
-			window.clearTimeout(timer.current);
-			const now = latest.current;
-			if (now.draft !== now.value) now.keep(now.draft);
-		},
-		[],
-	);
-	return {
-		value: draft,
-		onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-			const next = e.target.value;
-			setDraft(next);
-			window.clearTimeout(timer.current);
-			timer.current = window.setTimeout(() => keep(next), 500);
-		},
-		onFocus: () => {
-			focused.current = true;
-		},
-		onBlur: () => {
-			focused.current = false;
-			window.clearTimeout(timer.current);
-			if (draft !== value) keep(draft);
-		},
-	};
-}
 
 /** A text field as tall as its words. */
 function Growing(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
@@ -92,13 +54,15 @@ function MarkCard({
 	mark: DocMark;
 	label: string;
 	onShow: (mark: DocMark) => void;
-	onNote: (mark: DocMark, note: string) => void;
+	onNote: MarkStore["typeMarkNote"];
 	onRemove: (mark: DocMark) => void;
 }) {
-	const noted = "boxes" in mark;
-	const note = useDraft(noted ? (mark.note ?? "") : "", (text) =>
-		onNote(mark, text.trim()),
-	);
+	// Echo keystrokes here until the editor publishes the updated list.
+	// A refresh may have merged other words even while this field has focus.
+	const [note, setNote] = useState("boxes" in mark ? (mark.note ?? "") : "");
+	useLayoutEffect(() => {
+		setNote("boxes" in mark ? (mark.note ?? "") : "");
+	}, [mark]);
 	const color = mark.kind === "note" ? "#ffd93b" : mark.color;
 	return (
 		<li
@@ -114,13 +78,19 @@ function MarkCard({
 				<small>{label}</small>
 				<span dir="auto">{markText(mark)}</span>
 			</button>
-			{noted && (
+			{"boxes" in mark && (
 				<Growing
 					className={s.markNote}
 					rows={1}
 					placeholder={t("Add a note")}
 					aria-label={t("Note")}
-					{...note}
+					value={note}
+					onChange={(event) => {
+						const text = event.currentTarget.value;
+						setNote(text);
+						onNote(mark.id, text);
+					}}
+					onBlur={() => onNote(mark.id, null)}
 				/>
 			)}
 			<IconButton
@@ -166,9 +136,8 @@ export function MarksPanel({
 	/** The marks and notes saved in the file itself, if it has any. */
 	inFile?: ReactNode;
 }) {
-	const note = useDraft(store.note, store.setNote);
-	const marks = sortMarks(store.list);
-	const written = marks.filter(hasWords);
+	const marks = store.list;
+	const written = useMemo(() => sortMarks(marks).filter(hasWords), [marks]);
 	const drawn = marks.length - written.length;
 	const any = marks.length > 0 || !!store.note.trim();
 
@@ -260,7 +229,8 @@ export function MarksPanel({
 				placeholder={t("Notes about this document")}
 				aria-label={t("Notes about this document")}
 				data-testid="doc-note"
-				{...note}
+				value={store.note}
+				onChange={(event) => store.setNote(event.currentTarget.value)}
 			/>
 			{written.length ? (
 				<ul className={s.markList}>
@@ -270,14 +240,12 @@ export function MarksPanel({
 							mark={mark}
 							label={label(mark.page)}
 							onShow={onShow}
-							onNote={(target, text) =>
-								store.edit(target.id, { note: text || undefined })
-							}
+							onNote={store.typeMarkNote}
 							onRemove={remove}
 						/>
 					))}
 				</ul>
-			) : (
+			) : store.ready && !store.readFailed ? (
 				<div className={s.marksEmpty} data-testid="marks-empty">
 					<Highlighter size={22} aria-hidden="true" />
 					<p>
@@ -286,7 +254,7 @@ export function MarksPanel({
 						)}
 					</p>
 				</div>
-			)}
+			) : null}
 			{inFile}
 			{drawn > 0 && (
 				<p className={s.marksFoot}>
@@ -333,13 +301,27 @@ export function MarksPanel({
 					</Button>
 				</div>
 			)}
-			<p className={s.marksFoot}>
-				{store.persist
-					? t("Kept on this device. The PDF itself is not changed.")
-					: t(
-							"This PDF has a password, so nothing is kept. Save a copy to keep your marks.",
-						)}
-			</p>
+			{store.retry ? (
+				<div className={s.marksFoot}>
+					{store.readFailed
+						? t("Couldn't load your marks")
+						: t("Couldn't save that change on this device")}
+					<Button variant="ghost" onClick={store.retry}>
+						{t("Try again")}
+					</Button>
+				</div>
+			) : (
+				store.ready &&
+				!store.recovering && (
+					<p className={s.marksFoot}>
+						{store.persist
+							? t("Kept on this device. The PDF itself is not changed.")
+							: t(
+									"This PDF has a password, so nothing is kept. Save a copy to keep your marks.",
+								)}
+					</p>
+				)
+			)}
 		</div>
 	);
 }

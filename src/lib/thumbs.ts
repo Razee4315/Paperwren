@@ -4,6 +4,7 @@
  */
 
 import { backend } from "./backend";
+import { readStoredRecord } from "./storedValue";
 
 const key = (id: string) => `thumb_${id}`;
 
@@ -59,17 +60,23 @@ export function watchThumb(id: string, heard: () => void): () => void {
 
 export async function saveThumb(id: string, url: string) {
 	keep(id, url);
-	await backend.storeSet(key(id), url).catch(() => {});
+	await readStoredRecord(key(id), (raw) => raw)
+		.then((picture) => {
+			if (kept.get(id) === url) return picture.replace(url);
+		})
+		.catch(() => {});
 	for (const heard of waiting.get(id) ?? []) heard();
 }
 
 /** Null removes the picture's key: the shell deletes its file
  * (store.rs), the browser its entry, so nothing is left per entry that
  * ever left Recent files. */
-export const forgetThumb = (id: string) => {
+export const deleteThumb = async (id: string) => {
 	keep(id, null);
-	return backend.storeSet(key(id), null).catch(() => {});
+	const picture = await readStoredRecord(key(id), (raw) => raw);
+	if (picture.value !== null) await picture.replace(null);
 };
+export const forgetThumb = (id: string) => deleteThumb(id).catch(() => {});
 
 /** A file renamed where it is has a new id: its picture goes along. */
 export async function moveThumb(from: string, to: string) {

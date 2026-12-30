@@ -22,7 +22,8 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# Conditional writes compare pen coordinates after a JavaScript round trip.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 # Updates on Windows and macOS only: Android updates through its store,
 # and its APK must carry no network permission.
@@ -32,6 +33,10 @@ tauri-plugin-process = "2"
 # One window: a document opened while the app runs (a double-click in
 # Explorer or a file manager) becomes a tab in it, not a second app.
 tauri-plugin-single-instance = "2"
+
+[target.'cfg(windows)'.dependencies]
+# Windows file IDs also match hard links with different canonical names.
+same-file = "1"
 
 
 [profile.release]

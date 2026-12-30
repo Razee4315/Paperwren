@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	changeShortcut,
 	comboOf,
 	defaultKeys,
 	hintFor,
+	invokeShortcut,
 	isReserved,
 	keysFor,
 	matches,
@@ -69,6 +71,12 @@ describe("comboOf", () => {
 			comboOf(press("Control", "ControlLeft", { ctrlKey: true })),
 		).toBeNull();
 	});
+
+	it("never records menu actions or incomplete text input as a shortcut", () => {
+		expect(comboOf(press("Unidentified", "", { metaKey: true }))).toBeNull();
+		expect(comboOf(press("Dead", "KeyE", { altKey: true }))).toBeNull();
+		expect(comboOf(press("Process", "KeyA"))).toBeNull();
+	});
 });
 
 describe("matches", () => {
@@ -109,6 +117,50 @@ describe("matches", () => {
 });
 
 describe("choosing keys", () => {
+	it("reclaims defaults on reset and resolves legacy duplicates once", () => {
+		const reassigned = changeShortcut({}, "close", ["Ctrl+O"]);
+		expect(keysFor("open", reassigned)).toEqual([]);
+		const reset = changeShortcut(reassigned, "open");
+		expect(keysFor("open", reset)).toEqual(["Ctrl+O"]);
+		expect(keysFor("close", reset)).toEqual([]);
+		expect(normalizeShortcuts(reset)).toEqual(reset);
+		const legacy = normalizeShortcuts({
+			close: ["Ctrl+O", "Ctrl+O", "Ctrl+A"],
+			find: ["Ctrl+O", "Ctrl+K"],
+		});
+		expect(legacy).toEqual({ open: [], close: ["Ctrl+O"], find: ["Ctrl+K"] });
+		expect(changeShortcut(reset, "print", ["Ctrl+Z"])).toBe(reset);
+	});
+
+	it("recovers every default without stealing unrelated combinations", () => {
+		const before = { rotate: [], open: ["R"], close: ["Ctrl+]", "J"] };
+		const reset = changeShortcut(before, "rotate");
+		expect(keysFor("rotate", reset)).toEqual(defaultKeys("rotate"));
+		expect(keysFor("open", reset)).toEqual([]);
+		expect(keysFor("close", reset)).toEqual(["J"]);
+		expect(before.open).toEqual(["R"]);
+	});
+
+	it("routes a menu click to its action even after disabling or moving it", () => {
+		setCustomShortcuts({ open: [], close: ["Ctrl+O"] });
+		const heard: string[] = [];
+		const listen = (event: KeyboardEvent) => {
+			for (const id of ["open", "close"] as const) {
+				if (!matches(event, id)) continue;
+				heard.push(id);
+				event.preventDefault();
+			}
+		};
+		document.addEventListener("keydown", listen);
+		try {
+			expect(invokeShortcut("open")).toBe(true);
+			expect(invokeShortcut("close")).toBe(true);
+			expect(heard).toEqual(["open", "close"]);
+		} finally {
+			document.removeEventListener("keydown", listen);
+		}
+	});
+
 	it("finds the shortcut that has keys now", () => {
 		expect(whoHas("F", {})).toBe("fullscreen");
 		expect(whoHas("F", {}, "fullscreen")).toBeNull();
@@ -121,6 +173,10 @@ describe("choosing keys", () => {
 		expect(isReserved("Escape")).toBe(true);
 		expect(isReserved("Ctrl+Z")).toBe(true);
 		expect(isReserved("Ctrl+3")).toBe(true);
+		expect(isReserved("Ctrl+G")).toBe(true);
+		expect(isReserved("Ctrl+Shift+G")).toBe(true);
+		expect(isReserved("Alt+F3")).toBe(true);
+		expect(isReserved("Shift+F11")).toBe(true);
 		expect(isReserved("Ctrl+]")).toBe(false);
 		expect(isReserved("J")).toBe(false);
 	});
@@ -138,12 +194,19 @@ describe("choosing keys", () => {
 	it("reads back only what it can use", () => {
 		expect(
 			normalizeShortcuts({
+				close: ["Ctrl+G"],
+				open: [],
+				print: ["Ctrl+Unidentified"],
+			}),
+		).toEqual({ open: [] });
+		expect(
+			normalizeShortcuts({
 				nextPage: ["Ctrl+]"],
 				nope: ["X"],
 				rotate: "R",
 				find: [1, "Ctrl+F"],
 			}),
-		).toEqual({ nextPage: ["Ctrl+]"], find: ["Ctrl+F"] });
+		).toEqual({ nextPage: ["Ctrl+]"], rotate: ["R"], find: ["Ctrl+F"] });
 		expect(normalizeShortcuts(null)).toEqual({});
 		expect(keysFor("find", { find: [] })).toEqual([]);
 		expect(keysFor("find", {})).toEqual(defaultKeys("find"));

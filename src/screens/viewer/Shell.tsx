@@ -1,17 +1,19 @@
 import { backend } from "@/lib/backend";
 import type { Bookmark as Mark } from "@/lib/bookmarks";
-import { isDesktop } from "@/lib/env";
+import { isDesktop, isMac } from "@/lib/env";
 import type { FindOptions } from "@/lib/find";
 import type { FileFormat } from "@/lib/formats";
 import { inFullscreen, toggleFullscreen } from "@/lib/fullscreen";
 import { msg, t, uiDir } from "@/lib/i18n";
 import { FULLSCREEN_KEYS } from "@/lib/keys";
-import { idForReopen } from "@/lib/recents";
+import type { PrintJob } from "@/lib/print";
+import { idForReopen, legacyIdForReopen } from "@/lib/recents";
 import { screenStop } from "@/lib/screenStep";
 import { MAX_DIM, PAGE_COLORS, resolvePageColor } from "@/lib/settings";
 import { hintFor, matches } from "@/lib/shortcuts";
 import { FIND_EVENT, SELECT_ALL_EVENT } from "@/lib/signals";
 import { canSpeak } from "@/lib/speech";
+import { storeFailed } from "@/lib/storedValue";
 import type { PageColor, Position } from "@/lib/types";
 import { useBookmarks } from "@/state/bookmarks";
 import { useBackClose } from "@/state/navigation";
@@ -32,6 +34,7 @@ import {
 	ownsKeys,
 	toast,
 } from "@/ui";
+import { watchModals } from "@/ui/Overlay";
 import {
 	ArrowLeft,
 	Bookmark,
@@ -211,17 +214,19 @@ export interface BookmarkSource {
 
 function BookmarkList({
 	list,
+	recover,
 	onPick,
 	onRemove,
 	compact = false,
 }: {
 	list: Mark[];
+	recover?: () => void;
 	onPick: (mark: Mark) => void;
 	onRemove: (mark: Mark) => void;
 	compact?: boolean;
 }) {
 	const bookmarkKey = hintFor("bookmark");
-	if (!list.length)
+	if (!list.length && !recover)
 		return (
 			<p className={s.sideEmpty}>
 				{isDesktop && bookmarkKey
@@ -233,6 +238,11 @@ function BookmarkList({
 		);
 	return (
 		<>
+			{recover && (
+				<button type="button" className={s.listItem} onClick={recover}>
+					{t("Assign unmatched older bookmarks to this file")}
+				</button>
+			)}
 			{list.map((mark) => (
 				<div key={mark.id} className={s.mark} data-testid="bookmark">
 					<button
@@ -460,7 +470,7 @@ export function Shell({
 	/** What the viewer knows about the document, for Details. */
 	details?: Array<[string, string]> | (() => Array<[string, string]>);
 	/** Lay the document out for paper; enables Print. */
-	onPrint?: (root: HTMLElement) => Promise<void> | void;
+	onPrint?: PrintJob;
 	/** Where `useZoom` writes the level during a gesture. */
 	hud?: RefObject<HTMLDivElement>;
 	/** The scroller whose reading progress the top bar shows. */
@@ -541,19 +551,51 @@ export function Shell({
 		bookmarks && viewing && viewing.file.reopen.kind !== "memory"
 			? idForReopen(viewing.file.reopen)
 			: null;
-	const marks = useBookmarks(fileId);
+	const marks = useBookmarks(
+		fileId,
+		fileId && viewing ? legacyIdForReopen(viewing.file.reopen) : undefined,
+	);
 	const [marksOpen, setMarksOpen] = useState(false);
 	const sourceRef = useRef(bookmarks);
 	sourceRef.current = bookmarks;
+	const savingBookmark = useRef(false);
 	const addMark = () => {
 		const place = sourceRef.current?.here();
 		if (!place || !fileId) return;
 		const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-		marks.add({ id, ...place, at: Date.now() });
-		toast(t("Bookmark added"), {
-			label: t("Undo"),
-			run: () => marks.remove(id),
-		});
+		const mark = { id, ...place, at: Date.now() };
+		const save = async () => {
+			if (savingBookmark.current) return;
+			savingBookmark.current = true;
+			try {
+				const undo = await marks.add(mark);
+				if (!undo) {
+					toast(t("This file already has 500 bookmarks"), {
+						label: t("Bookmarks"),
+						run: () => setMarksOpen(true),
+					});
+					return;
+				}
+				let undoing = false;
+				const restore = async () => {
+					if (undoing) return;
+					undoing = true;
+					try {
+						if (!(await undo())) toast(t("Bookmarks changed elsewhere"));
+					} catch {
+						storeFailed(restore);
+					} finally {
+						undoing = false;
+					}
+				};
+				toast(t("Bookmark added"), { label: t("Undo"), run: restore });
+			} catch {
+				storeFailed(save);
+			} finally {
+				savingBookmark.current = false;
+			}
+		};
+		void save();
 	};
 	const addRef = useRef(addMark);
 	addRef.current = addMark;
@@ -604,31 +646,36 @@ export function Shell({
 	useEffect(() => {
 		if (!active || !canScroll) setScrolling(false);
 	}, [active, canScroll]);
-	const turnPage = useRef<(dir: 1 | -1) => void>(() => {});
-	turnPage.current = (dir) => {
-		if (stepRef.current) stepRef.current(dir);
-		else {
-			const el = progressOf?.current;
-			if (el) el.scrollTop += dir * el.clientHeight * 0.9;
-		}
-	};
+	const stepRef = useRef(onStep);
+	stepRef.current = onStep;
+	const finding = !!find;
+	const canTurn = !!onStep && active && !reading && !finding && !tool;
 	useEffect(() => {
 		const bridge = window.__paperwrenAndroidExtras;
-		if (!active || !settings.volumeKeys || !bridge?.volumeKeys) return;
-		bridge.volumeKeys(true);
+		if (!canTurn || !settings.volumeKeys || !bridge?.volumeKeys) return;
+		const enabled = () => !document.hidden && ownsKeys() && !!stepRef.current;
+		const sync = () => bridge.volumeKeys?.(enabled());
 		window.__paperwrenVolumeKey = (dir) => {
-			if (ownsKeys()) turnPage.current(dir < 0 ? -1 : 1);
+			if (enabled()) stepRef.current?.(dir < 0 ? -1 : 1);
 		};
+		const stop = watchModals(sync);
+		document.addEventListener("visibilitychange", sync);
+		sync();
 		return () => {
+			stop();
+			document.removeEventListener("visibilitychange", sync);
 			bridge.volumeKeys?.(false);
 			window.__paperwrenVolumeKey = undefined;
 		};
-	}, [active, settings.volumeKeys]);
+	}, [canTurn, settings.volumeKeys]);
 	// What the bars do while reading (Settings, "Bars while reading"):
 	// stay; go as the reader scrolls on and come back as they scroll
 	// back or tap; or go as they scroll on and come back only for a tap.
 	// A computer keeps them.
-	const barMode = isDesktop ? "always" : settings.readingBars;
+	const barMode =
+		isDesktop || chromeHiddenGiven === undefined
+			? "always"
+			: settings.readingBars;
 	// Only where a tap can bring the bars back: a spreadsheet opened in
 	// a session in full screen keeps its bars.
 	const canFull = !isDesktop && chromeHiddenGiven !== undefined;
@@ -662,7 +709,7 @@ export function Shell({
 				// Shown only on a tap: scrolling back leaves them gone.
 				if (comeBack) setAutoHidden(false);
 				last = y;
-			} else if (y < last) last = Math.max(y, last - 48);
+			}
 		};
 		el.addEventListener("scroll", onScroll, { passive: true });
 		return () => el.removeEventListener("scroll", onScroll);
@@ -824,7 +871,7 @@ export function Shell({
 								})
 							: undefined
 					}
-					checked={settings.dim > 0 || undefined}
+					checked={settings.dim > 0}
 					onClick={() => {
 						close();
 						setDimOpen(true);
@@ -886,8 +933,6 @@ export function Shell({
 
 	// The keyboard scrolls the document from the moment it opens, without
 	// a click into it first: Space, Page Up / Down, Home, End, the arrows.
-	const stepRef = useRef(onStep);
-	stepRef.current = onStep;
 	const turnRef = useRef(turnPages);
 	turnRef.current = turnPages;
 	const edgeRef = useRef(onEdge);
@@ -1014,7 +1059,6 @@ export function Shell({
 
 	const findRef = useRef(onFind);
 	findRef.current = onFind;
-	const finding = !!find;
 	useEffect(() => {
 		if (!active) return;
 		const onKey = (e: KeyboardEvent) => {
@@ -1108,6 +1152,7 @@ export function Shell({
 								content: (
 									<BookmarkList
 										list={marks.list}
+										recover={marks.recover}
 										onPick={goMark}
 										onRemove={(mark) => marks.remove(mark.id)}
 										compact
@@ -1161,11 +1206,12 @@ export function Shell({
 				{barsHidden && (
 					<button
 						type="button"
-						className="visually-hidden"
+						className={`${s.revealBars} ${autoHidden ? "" : s.revealOnFocus}`}
 						onClick={showBars}
 						data-testid="show-bars"
 					>
-						{t("Show bars")}
+						<ChevronDown size={18} aria-hidden="true" />
+						<span className="visually-hidden">{t("Show bars")}</span>
 					</button>
 				)}
 				<header
@@ -1238,17 +1284,24 @@ export function Shell({
 								data-testid="dim-layer"
 							/>
 						)}
-						{scrolling && progressOf && (
-							<AutoScroll of={progressOf} onClose={() => setScrolling(false)} />
-						)}
-						{reading && active && speech && (
-							<Suspense fallback={null}>
-								<ReadAloud
-									source={speech}
-									active={active}
-									onClose={() => setReading(false)}
-								/>
-							</Suspense>
+						{active && (scrolling || reading) && (
+							<div className={s.readingControls}>
+								{scrolling && progressOf && (
+									<AutoScroll
+										of={progressOf}
+										onClose={() => setScrolling(false)}
+									/>
+								)}
+								{reading && speech && (
+									<Suspense fallback={null}>
+										<ReadAloud
+											source={speech}
+											active={active}
+											onClose={() => setReading(false)}
+										/>
+									</Suspense>
+								)}
+							</div>
 						)}
 						{hud && (
 							<div
@@ -1287,6 +1340,7 @@ export function Shell({
 						{marksOpen && (
 							<BookmarkList
 								list={marks.list}
+								recover={marks.recover}
 								onPick={goMark}
 								onRemove={(mark) => marks.remove(mark.id)}
 							/>
@@ -1427,6 +1481,7 @@ export function ZoomControl({
 export interface FindState {
 	query: string;
 	total: number;
+	limited?: boolean;
 	current: number; // 0-based, -1 when none
 	busy?: boolean;
 }
@@ -1537,7 +1592,9 @@ export function FindBar({
 		? "…"
 		: state.query
 			? state.total
-				? t("{n} of {total}", { n: state.current + 1, total: state.total })
+				? state.limited
+					? t("{n} of {total}+", { n: state.current + 1, total: state.total })
+					: t("{n} of {total}", { n: state.current + 1, total: state.total })
 				: t("No results")
 			: "";
 	return (
@@ -1640,7 +1697,7 @@ export function FindBar({
 			<IconButton
 				label={t("Previous match")}
 				className={s.findStep}
-				shortcut="Shift+F3"
+				shortcut={isMac ? "Ctrl+Shift+G" : "Shift+F3"}
 				disabled={!state.total}
 				onClick={() => onStep(-1)}
 			>
@@ -1649,7 +1706,7 @@ export function FindBar({
 			<IconButton
 				label={t("Next match")}
 				className={s.findStep}
-				shortcut="F3"
+				shortcut={isMac ? "Ctrl+G" : "F3"}
 				disabled={!state.total}
 				onClick={() => onStep(1)}
 				data-testid="find-next"

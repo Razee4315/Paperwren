@@ -40,7 +40,7 @@ const SLIDE = `<p:sld ${NS}><p:cSld><p:spTree>
 <p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="1800"/><a:t>Caption</a:t></a:r></a:p></p:txBody></p:sp>
 </p:spTree></p:cSld></p:sld>`;
 
-function deck() {
+function deck(slide = SLIDE) {
 	return zipSync({
 		"ppt/presentation.xml": strToU8(
 			`<p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:sldSz cx="9144000" cy="5143500"/></p:presentation>`,
@@ -48,7 +48,7 @@ function deck() {
 		"ppt/_rels/presentation.xml.rels": strToU8(
 			rels(["rId1", "slide", "slides/slide1.xml"]),
 		),
-		"ppt/slides/slide1.xml": strToU8(SLIDE),
+		"ppt/slides/slide1.xml": strToU8(slide),
 		"ppt/slides/_rels/slide1.xml.rels": strToU8(
 			rels(["rId1", "image", "../media/image1.png"]),
 		),
@@ -96,6 +96,18 @@ describe("parsePptx on a modern, master-less deck", () => {
 		expect(pic.src).toBe("blob:picture");
 		expect(pic.crop).toEqual([0.25, 0, 0.25, 0]);
 		expect(pic.round).toBe("ellipse");
+	});
+
+	it("omits hidden pictures without suppressing the visible use of the same media", () => {
+		const hidden = SLIDE.replace('name="Photo"', 'name="Photo" hidden="1"');
+		const parsed = parsePptx(deck(hidden));
+		expect(parsed.slides[0].elements.map((el) => el.kind)).toEqual([
+			"shape",
+			"shape",
+		]);
+		expect(parsed.slides[0].elements[1]).toMatchObject({
+			image: "blob:picture",
+		});
 	});
 
 	it("reads picture fills on shapes", () => {
@@ -152,6 +164,20 @@ const place = (w: number, h: number, attrs = "") =>
 const run = (text: string) => `<a:r><a:t>${text}</a:t></a:r>`;
 
 describe("placing text as PowerPoint does (#137)", () => {
+	it("excludes hidden objects, groups and inherited artwork before layout", () => {
+		const text = (label: string) =>
+			box(place(100, 50), `<a:bodyPr/><a:p>${run(label)}</a:p>`);
+		const hide = (xml: string) =>
+			xml.replace("<p:cNvPr ", '<p:cNvPr hidden="1" ');
+		const group = `<p:grpSp><p:nvGrpSpPr><p:cNvPr hidden="true"/></p:nvGrpSpPr>${text("group")}</p:grpSp>`;
+		const result = templated(hide(text("draft")) + group + text("public"), {
+			"ppt/slideLayouts/slideLayout1.xml": `<p:sldLayout ${NS}><p:cSld><p:spTree>${hide(text("layout"))}</p:spTree></p:cSld></p:sldLayout>`,
+			"ppt/slideMasters/slideMaster1.xml": `<p:sldMaster ${NS}><p:cSld><p:spTree>${hide(text("master"))}</p:spTree></p:cSld></p:sldMaster>`,
+		});
+		expect(result).toHaveLength(1);
+		expect(JSON.stringify(result)).toContain("public");
+	});
+
 	it("does not take a footer's look for content with the same number", () => {
 		const [el] = templated(
 			`<p:sp><p:nvSpPr><p:cNvPr id="2" name="x"/><p:cNvSpPr/><p:nvPr><p:ph sz="half" idx="3"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p>${run("one")}</a:p><a:p>${run("two")}</a:p></p:txBody></p:sp>`,

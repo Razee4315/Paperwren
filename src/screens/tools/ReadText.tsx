@@ -10,8 +10,10 @@ import {
 	linesOfTable,
 	textOfLines,
 } from "@/lib/ocr";
-import { loadRead, saveRead } from "@/lib/ocrStore";
+import { onReadsCleared, readSnapshot, saveRead } from "@/lib/ocrStore";
 import { copyNote } from "@/lib/protection";
+import { storeFailed } from "@/lib/storedValue";
+import type { Reopen } from "@/lib/types";
 import { holdScreen } from "@/lib/wake";
 import { useBackClose } from "@/state/navigation";
 import { Button, Dialog, IconButton, toast } from "@/ui";
@@ -30,6 +32,7 @@ import {
 import {
 	useCallback,
 	useEffect,
+	useId,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -37,7 +40,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CopyWarnings } from "./CopyWarnings";
+import { ExportSummary } from "./ExportSummary";
 import s from "./ReadText.module.css";
+import { readsInScope, switchReadLanguage } from "./readScope";
 import { LOOKING_DPI, READING_DPI, type ReadSource } from "./readSource";
 
 interface PageRead {
@@ -94,12 +99,14 @@ function allText(reads: Record<number, PageRead>, numbered: boolean) {
  */
 export function ReadText({
 	source,
+	original,
 	docKey,
 	start = 0,
 	onClose,
 	onSaved,
 }: {
 	source: ReadSource;
+	original?: Reopen;
 	/** Where what is read is kept; none for a password-protected file. */
 	docKey?: string | null;
 	/** The page to begin from, when opened from a page. */
@@ -130,9 +137,10 @@ export function ReadText({
 	/** The language of the pages read so far. */
 	const readIn = useRef<Language>(lang);
 	const [scope, setScope] = useState<"all" | "this">("all");
-	const [reads, setReads] = useState<Record<number, PageRead>>({});
-	const readsRef = useRef(reads);
-	readsRef.current = reads;
+	const [cache, setReads] = useState<Record<number, PageRead>>({});
+	const languages = useRef(new Map<Language, Record<number, PageRead>>());
+	const readsRef = useRef(cache);
+	readsRef.current = cache;
 	const [shown, setShown] = useState(start);
 	const [working, setWorking] = useState<number | null>(null);
 	const [share, setShare] = useState(0);
@@ -157,6 +165,7 @@ export function ReadText({
 	const followText = useRef(true);
 	const alive = useRef(true);
 	const started = useRef(false);
+	const generation = useRef<number | null>(null);
 
 	const stop = useCallback(() => {
 		reader.current?.stop();
@@ -180,9 +189,29 @@ export function ReadText({
 	useEffect(() => {
 		if (!docKey) return;
 		let live = true;
-		loadRead(docKey)
-			.then((kept) => {
-				if (!live || !kept || started.current) return;
+		let request = 0;
+		let changedWhileLoading = false;
+		generation.current = null;
+		const refresh = async () => {
+			const current = ++request;
+			try {
+				const { read: kept, generation: next } = await readSnapshot(docKey);
+				if (!live || current !== request) return;
+				if (
+					changedWhileLoading ||
+					(generation.current !== null && generation.current !== next)
+				) {
+					stop();
+					started.current = false;
+					languages.current.clear();
+					readsRef.current = {};
+					setReads({});
+					setLit(null);
+					setPhase("ready");
+				}
+				changedWhileLoading = false;
+				generation.current = next;
+				if (!kept || started.current) return;
 				// A previous read may have used the original, uncorrected image.
 				const rotation = source.rotation ?? 0;
 				const reversed = !!source.reversed && kept.rotation === rotation - 180;
@@ -194,14 +223,28 @@ export function ReadText({
 				if (!Object.keys(pages).length) return;
 				setLang(kept.language);
 				readIn.current = kept.language;
+				readsRef.current = pages;
 				setReads(pages);
 				setPhase("done");
-			})
-			.catch(() => {});
+			} catch {
+				if (live && current === request)
+					storeFailed(() => {
+						if (live && current === request) void refresh();
+					});
+			}
+		};
+		void refresh();
+		const unsubscribe = onReadsCleared(() => {
+			// Never stamp an earlier scan with the generation after Clear,
+			// even if the first read of its generation had failed.
+			if (generation.current === null) changedWhileLoading = true;
+			void refresh();
+		}, docKey);
 		return () => {
 			live = false;
+			unsubscribe();
 		};
-	}, [docKey, source]);
+	}, [docKey, source, stop]);
 
 	const showPicture = (page: number, bytes: Uint8Array, ratio: number) => {
 		const url = URL.createObjectURL(
@@ -245,6 +288,11 @@ export function ReadText({
 				: Array.from({ length: source.pages }, (_, i) => i),
 		[scope, start, source.pages],
 	);
+	const sameLanguage = readIn.current === lang;
+	const reads = useMemo(
+		() => readsInScope(cache, pagesWanted, sameLanguage),
+		[cache, pagesWanted, sameLanguage],
+	);
 	const missing = pagesWanted.filter((page) => !reads[page]?.lines.length);
 
 	const keep = (next: Record<number, PageRead>, language: Language) => {
@@ -253,10 +301,16 @@ export function ReadText({
 		for (const [page, read] of Object.entries(next))
 			if (!read.own && read.lines.length) pages[page] = read.lines;
 		const rotation = (source.rotation ?? 0) - (next[0]?.reversed ? 180 : 0);
-		void saveRead(
-			docKey,
-			Object.keys(pages).length ? { language, pages, rotation } : null,
-		).catch(() => {});
+		const expected = generation.current;
+		if (expected === null) return;
+		const save = () => {
+			void saveRead(
+				docKey,
+				Object.keys(pages).length ? { language, pages, rotation } : null,
+				expected,
+			).catch(() => storeFailed(save));
+		};
+		save();
 	};
 
 	const run = async () => {
@@ -267,13 +321,16 @@ export function ReadText({
 		// Read in another language, what was read before gives way now
 		// that it is being replaced, and not a moment sooner.
 		if (lang !== readIn.current) {
-			const kept: Record<number, PageRead> = {};
-			for (const [page, read] of Object.entries(readsRef.current))
-				if (read.own) kept[Number(page)] = read;
+			languages.current.set(readIn.current, readsRef.current);
+			const kept = switchReadLanguage(
+				readsRef.current,
+				languages.current.get(lang),
+			);
+			languages.current.delete(lang);
 			readsRef.current = kept;
 			setReads(kept);
 			readIn.current = lang;
-			dirty = true;
+			dirty = pagesWanted.some((page) => kept[page] && !kept[page].own);
 		}
 		const todo = pagesWanted.filter(
 			(page) => !readsRef.current[page]?.lines.length,
@@ -350,7 +407,9 @@ export function ReadText({
 			if (alive.current && reader.current === job)
 				toast(t("Couldn't read this page"));
 		} finally {
-			if (dirty) keep(readsRef.current, lang);
+			// A clear from Settings cancels this generation and may already
+			// have loaded different results. A normal Stop keeps partial text.
+			if (dirty && started.current) keep(readsRef.current, lang);
 			release();
 			job.stop();
 			if (reader.current === job) reader.current = null;
@@ -359,7 +418,7 @@ export function ReadText({
 				setWorking(null);
 				setLoading(false);
 				setShare(0);
-				setPhase("done");
+				if (started.current) setPhase("done");
 			}
 		}
 	};
@@ -368,7 +427,9 @@ export function ReadText({
 		setLang(next);
 		if (phase === "reading") return;
 		// Only what was worked out depends on the language.
-		const scannedPages = Object.values(reads).some((read) => !read.own);
+		const scannedPages =
+			languages.current.size > 0 ||
+			Object.values(cache).some((read) => !read.own);
 		if (!scannedPages) return;
 		// Back to the language it was read in: nothing to do after all.
 		setPhase(next === readIn.current ? "done" : "ready");
@@ -397,12 +458,17 @@ export function ReadText({
 			?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
 	};
 
+	const copying = useRef(false);
 	const copy = async (numbered: boolean) => {
+		if (copying.current) return;
+		copying.current = true;
 		try {
 			await navigator.clipboard.writeText(allText(reads, numbered));
 			toast(t("Copied"));
 		} catch {
 			toast(t("Couldn't copy. Please try again."));
+		} finally {
+			copying.current = false;
 		}
 	};
 	const saveText = async () => {
@@ -415,6 +481,7 @@ export function ReadText({
 				`${splitName(source.name)[0]}.txt`,
 				data,
 				"text/plain",
+				[original],
 			);
 			if (saved && alive.current) onSaved?.(saved, data.byteLength);
 		} catch {
@@ -453,11 +520,17 @@ export function ReadText({
 			});
 	};
 	const scanned = useMemo(
-		() => Object.entries(reads).filter(([, read]) => !read.own),
+		() =>
+			Object.entries(reads).filter(
+				([, read]) => !read.own && read.lines.length,
+			),
 		[reads],
 	);
+	const latest = useRef(reads);
+	const reviewId = useId();
+	latest.current = reads;
 	const saveSearchable = async (signedOk = false) => {
-		if (!source.pdf || savingPdfRef.current) return;
+		if (!source.pdf || !scanned.length || savingPdfRef.current) return;
 		savingPdfRef.current = true;
 		setSaving(true);
 		try {
@@ -465,10 +538,11 @@ export function ReadText({
 				"@/lib/pdfTools"
 			);
 			const pdf = await source.pdf();
+			if (!alive.current || latest.current !== reads) return;
 			// The copy is written anew, which breaks a digital signature:
 			// asked first, with the bytes already in hand for the scan.
 			if (!signedOk && (await digitallySignedSliced(pdf))) {
-				if (alive.current) setAskSigned(true);
+				if (alive.current && latest.current === reads) setAskSigned(true);
 				return;
 			}
 			const bytes = await addTextLayer(
@@ -479,11 +553,12 @@ export function ReadText({
 				})),
 				{ password: source.password },
 			);
-			if (!alive.current) return;
+			if (!alive.current || latest.current !== reads) return;
 			const saved = await backend.saveFile(
 				copyName(source.name, t("searchable")),
 				bytes,
 				"application/pdf",
+				[original],
 			);
 			if (saved && alive.current) onSaved?.(saved, bytes.byteLength);
 		} catch {
@@ -525,12 +600,38 @@ export function ReadText({
 					: t("No words were found")
 				: "";
 
+	const exporting = saving || savingText || noteBusy;
+	const scopePicker = source.pages > 1 && (
+		<div className={s.scope}>
+			<button
+				type="button"
+				aria-pressed={scope === "all"}
+				disabled={exporting}
+				onClick={() => setScope("all")}
+				data-testid="read-scope-all"
+			>
+				{tn(source.pages, "All {n} page", "All {n} pages")}
+			</button>
+			<button
+				type="button"
+				aria-pressed={scope === "this"}
+				disabled={exporting}
+				onClick={() => {
+					setScope("this");
+					setShown(start);
+				}}
+				data-testid="read-scope-this"
+			>
+				{t("Only page {n}", { n: start + 1 })}
+			</button>
+		</div>
+	);
 	const languagePicker = (
 		<label className={s.language}>
 			<span>{t("Language of the document")}</span>
 			<select
 				value={lang}
-				disabled={phase === "reading"}
+				disabled={phase === "reading" || exporting}
 				onChange={(e) => changeLanguage(e.target.value as Language)}
 				data-testid="read-language"
 			>
@@ -681,26 +782,7 @@ export function ReadText({
 								)}
 							</p>
 							{languagePicker}
-							{source.pages > 1 && (
-								<div className={s.scope}>
-									<button
-										type="button"
-										aria-pressed={scope === "all"}
-										onClick={() => setScope("all")}
-										data-testid="read-scope-all"
-									>
-										{tn(source.pages, "All {n} page", "All {n} pages")}
-									</button>
-									<button
-										type="button"
-										aria-pressed={scope === "this"}
-										onClick={() => setScope("this")}
-										data-testid="read-scope-this"
-									>
-										{t("Only page {n}", { n: start + 1 })}
-									</button>
-								</div>
-							)}
+							{scopePicker}
 							<Button block onClick={run} data-testid="read-start">
 								<Play size={18} /> {t("Start reading")}
 							</Button>
@@ -718,6 +800,7 @@ export function ReadText({
 								</output>
 								{phase === "done" && languagePicker}
 							</div>
+							{phase === "done" && scopePicker}
 							{phase === "reading" && (
 								<div className={s.track} aria-hidden="true">
 									<div style={{ transform: `scaleX(${overall})` }} />
@@ -839,7 +922,7 @@ export function ReadText({
 						</p>
 					)}
 					{missing.length > 0 && (
-						<Button onClick={run} data-testid="read-more">
+						<Button onClick={run} disabled={exporting} data-testid="read-more">
 							<Play size={16} />
 							{tn(missing.length, "Read {n} more page", "Read {n} more pages")}
 						</Button>
@@ -908,6 +991,7 @@ export function ReadText({
 									void saveSearchable(true);
 								}}
 								data-testid="read-signed-save"
+								aria-describedby={reviewId}
 							>
 								{t("Save")}
 							</Button>
@@ -916,10 +1000,10 @@ export function ReadText({
 				}
 			>
 				{askSigned && (
-					<>
-						<CopyWarnings signed />
+					<ExportSummary id={reviewId} total={source.pages}>
+						<CopyWarnings signed protection={source.protection} />
 						{t("A new PDF is made; the file you opened stays as it was.")}
-					</>
+					</ExportSummary>
 				)}
 			</Dialog>
 			{phase === "done" && !words && (

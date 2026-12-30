@@ -55,6 +55,8 @@ function drawn(
 	const ctx = canvas.getContext("2d");
 	if (!ctx) throw new Error("no canvas");
 	ctx.imageSmoothingQuality = "high";
+	ctx.fillStyle = "#fff";
+	ctx.fillRect(0, 0, canvas.width, canvas.height);
 	ctx.drawImage(from, 0, 0, canvas.width, canvas.height);
 	return canvas;
 }

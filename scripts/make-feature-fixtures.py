@@ -277,6 +277,12 @@ def heic_and_avif():
     pillow_heif.register_heif_opener()
     Image.new("RGB", (160, 120), (200, 60, 60)).save(os.path.join(OUT, "photo.heic"), quality=80)
     Image.new("RGB", (160, 120), (60, 160, 60)).save(os.path.join(OUT, "photo.avif"))
+    # A harmless XMP marker, independent of each encoder's metadata support.
+    uuid = bytes.fromhex("be7acfcb97a942e89c71999491e3afac")
+    payload = b"uuid" + uuid + b"<x:xmpmeta>PaperwrenPrivacyProbe</x:xmpmeta>"
+    for name in ("photo.heic", "photo.avif"):
+        with open(os.path.join(OUT, name), "ab") as photo:
+            photo.write((len(payload) + 4).to_bytes(4, "big") + payload)
 
 
 def form_pdf():

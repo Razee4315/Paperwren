@@ -106,6 +106,28 @@ describe("parseEpub", () => {
 		expect(two).toContain('href="https://example.com/"');
 	});
 
+	it("scopes the same chapters to each pane and decodes fragments once", () => {
+		const bytes = book(
+			{
+				"OEBPS/nav.xhtml": NAV.replace("middle", "caf%C3%A9"),
+				"OEBPS/text/one.xhtml": chapter(
+					'<a href="two.xhtml#caf%C3%A9">Note</a><a href="#bad%">Bad</a><a href="#%2520">Literal</a>',
+				),
+				"OEBPS/text/two.xhtml": chapter('<p id="café">Other</p>'),
+			},
+			OPF3,
+		);
+		for (const prefix of ["left-", "right-"]) {
+			const book = parseEpub(bytes, prefix);
+			const target = `${prefix}pw-c1-café`;
+			expect(book.toc[1].target).toBe(target);
+			expect(book.chapters[1].html).toContain(`id="${target}"`);
+			expect(book.chapters[0].html).toContain(`href="#${target}"`);
+			expect(book.chapters[0].html).toContain(`href="#${prefix}pw-c0-%20"`);
+			expect(book.chapters[0].html).not.toContain("bad%");
+		}
+	});
+
 	it("keeps text after an empty anchor out of the link", () => {
 		const host = document.createElement("div");
 		host.innerHTML = read.chapters[0].html;
@@ -171,7 +193,7 @@ describe("parseEpub", () => {
 </package>`;
 		const ncx = `<?xml version="1.0"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>
- <navPoint id="p1"><navLabel><text>Chapter One</text></navLabel><content src="one.html#s1"/></navPoint>
+ <navPoint id="p1"><navLabel><text>Chapter One</text></navLabel><content src="one.html#s%31"/></navPoint>
 </navMap></ncx>`;
 		const old = parseEpub(
 			book(
@@ -181,9 +203,10 @@ describe("parseEpub", () => {
 				},
 				opf,
 			),
+			"ncx-",
 		);
 		expect(old.toc).toEqual([
-			{ label: "Chapter One", target: "pw-c0-s1", items: [] },
+			{ label: "Chapter One", target: "ncx-pw-c0-s1", items: [] },
 		]);
 	});
 

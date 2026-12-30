@@ -283,6 +283,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 			const moved: ArrayBuffer[] = [];
 			const sheets = result.sheets.map(({ cells, ...sheet }) => {
 				const packed = packCells(cells);
+				if (packed.numbers) moved.push(packed.numbers.buffer as ArrayBuffer);
 				moved.push(
 					packed.keys.buffer as ArrayBuffer,
 					packed.styles.buffer as ArrayBuffer,

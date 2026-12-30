@@ -9,12 +9,13 @@ import {
 	mimeOf,
 } from "@/lib/formats";
 import { t } from "@/lib/i18n";
+import { holdSources } from "@/lib/openFiles";
 import { withFeedback } from "@/lib/taskFeedback";
 import type { OpenRequest } from "@/lib/types";
 import { announceSaved } from "@/screens/tools/saved";
 import { Button, Dialog, SheetItem, SheetTile, toast } from "@/ui";
 import { AppWindow, Download, EyeOff, FolderOpen, Share2 } from "lucide-react";
-import { type ReactNode, Suspense, lazy, useState } from "react";
+import { type ReactNode, Suspense, lazy, useRef, useState } from "react";
 import s from "./FileActions.module.css";
 
 const HiddenDetails = lazy(() =>
@@ -73,7 +74,10 @@ export function HiddenDetailsHost(props: {
 /** The same, from a list of tools: choose the file, then the dialog. */
 export function useHiddenDetails() {
 	const [file, setFile] = useState<FileRef | null>(null);
+	const picking = useRef(false);
 	const pick = () => {
+		if (picking.current) return;
+		picking.current = true;
 		backend
 			.pickFile()
 			.then(
@@ -85,7 +89,10 @@ export function useHiddenDetails() {
 						reopen: request.reopen,
 					}),
 			)
-			.catch(() => toast(t("Couldn't show your files. Please try again.")));
+			.catch(() => toast(t("Couldn't show your files. Please try again.")))
+			.finally(() => {
+				picking.current = false;
+			});
 	};
 	return {
 		pick,
@@ -180,13 +187,19 @@ async function saveCopyOf(
 	file: FileRef,
 	onOpen?: (request: OpenRequest) => void,
 ) {
-	const bytes = new Uint8Array(await backend.read(file.reopen));
-	const saved = await backend.saveFile(
-		file.name,
-		bytes,
-		mimeOf(file.format, file.name),
-	);
-	if (saved) announceSaved(saved, onOpen, bytes.length);
+	const release = holdSources([file.reopen]);
+	try {
+		const bytes = new Uint8Array(await backend.read(file.reopen));
+		const saved = await backend.saveFile(
+			file.name,
+			bytes,
+			mimeOf(file.format, file.name),
+			[file.reopen],
+		);
+		if (saved) announceSaved(saved, onOpen, bytes.length);
+	} finally {
+		release();
+	}
 }
 
 type ItemProps = {

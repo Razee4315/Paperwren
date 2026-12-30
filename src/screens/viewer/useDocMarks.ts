@@ -1,12 +1,21 @@
 import {
 	type DocMark,
+	type DocMarks,
+	MarksCleared,
 	type Scales,
+	isEmptyMarks,
 	loadMarks,
+	marksClearEvents,
+	readMarksGeneration,
 	saveMarks,
 	watchMarks,
 } from "@/lib/docMarks";
-import { registerFlush, storeFailed } from "@/lib/storedValue";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { t } from "@/lib/i18n";
+import { StoreChanged } from "@/lib/serializedWriter";
+import { registerMarksFlush, storeFailed } from "@/lib/storedValue";
+import { useLeaveGuard } from "@/state/leave";
+import { createStore } from "@/state/store";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 /** A step that can be undone: the marks as they were. */
 const MAX_STEPS = 100;
@@ -33,6 +42,11 @@ export interface MarkStore {
 	ready: boolean;
 	/** They are kept on the device (not for a password-protected file). */
 	persist: boolean;
+	/** Read again before trying to save a change that failed. */
+	retry: (() => void) | null;
+	readFailed: boolean;
+	/** Edits that are waiting for a safe read and a successful save. */
+	recovering: boolean;
 	list: DocMark[];
 	note: string;
 	scales: Scales;
@@ -41,6 +55,8 @@ export interface MarkStore {
 	add: (marks: DocMark[]) => void;
 	/** Change one mark in place. */
 	edit: (id: string, patch: Partial<DocMark>) => void;
+	/** Type a highlight's note as one undo step. Null ends the edit. */
+	typeMarkNote: (id: string, text: string | null) => void;
 	remove: (id: string) => void;
 	/** Take one mark out, as one step of undo. Gives back what puts that
 	 * same mark back (as a new step), for a message's Undo: the newest
@@ -54,387 +70,494 @@ export interface MarkStore {
 	canRedo: boolean;
 }
 
+type Draft = Pick<MarkStore, "list" | "note" | "scales">;
+
+function mergeMark(old: DocMark, local: DocMark, kept: DocMark): DocMark {
+	if (local === old) return kept;
+	if ("boxes" in old && "boxes" in local && "boxes" in kept) {
+		const note = mergeNote(old.note ?? "", local.note ?? "", kept.note ?? "");
+		return {
+			...kept,
+			color: local.color === old.color ? kept.color : local.color,
+			note: note || undefined,
+		};
+	}
+	return local;
+}
+
 /**
- * The marks of the document with this content key: read when it opens,
- * and written shortly after every change, and at once when the app goes
- * to the background (a phone may never bring it back).
+ * Apply local changes to what we just read. Undo steps share unchanged
+ * marks by reference. A deletion can only apply to a mark we had seen.
  */
+function mergeLists(before: DocMark[], kept: DocMark[]) {
+	const seen = new Map(before.map((mark) => [mark.id, mark]));
+	return (list: DocMark[]) => {
+		const local = new Map(list.map((mark) => [mark.id, mark]));
+		const next: DocMark[] = [];
+		for (const mark of kept) {
+			const old = seen.get(mark.id);
+			const edit = local.get(mark.id);
+			if (edit) {
+				next.push(old ? mergeMark(old, edit, mark) : mark);
+				local.delete(mark.id);
+			} else if (!old) next.push(mark);
+		}
+		for (const mark of local.values()) {
+			if (mark !== seen.get(mark.id)) next.push(mark);
+		}
+		return next;
+	};
+}
+
+function mergeNote(before: string, local: string, kept: string) {
+	if (local === before || local === kept) return kept;
+	if (kept === before || !kept) return local;
+	// Both sides have words we couldn't see while typing.
+	return local ? [kept, local].join("\n\n") : kept;
+}
+
+function mergeScales(before: Scales, local: Scales, kept: Scales) {
+	const next = { ...kept };
+	for (const page of Object.keys(before)) {
+		if (!local[page]) delete next[page];
+	}
+	for (const [page, scale] of Object.entries(local)) {
+		if (scale !== before[page]) next[page] = scale;
+	}
+	return next;
+}
+
+/** A final save failed after the editor closed. Retain just the record and
+ * its precondition. A retry must never merge old ink into a file that has
+ * since been changed or cleared. */
+function keepFinalWrite(
+	doc: DocMarks,
+	expected: DocMarks | null,
+	generation: number,
+) {
+	let pending: Promise<boolean> | null = null;
+	let finished = false;
+	const retry = (): Promise<boolean> => {
+		if (finished) return Promise.resolve(false);
+		pending ??= saveMarks(doc, undefined, expected, generation)
+			.then(
+				() => {
+					finished = true;
+					return true;
+				},
+				(error) => {
+					if (error instanceof StoreChanged || error instanceof MarksCleared)
+						finished = true;
+					else storeFailed(retry);
+					return false;
+				},
+			)
+			.finally(() => {
+				pending = null;
+				if (finished) unregister();
+			});
+		return pending;
+	};
+	const unregister = registerMarksFlush(
+		async (backup) => pending ?? (backup ? retry() : false),
+	);
+	storeFailed(retry);
+}
+
+/** Each editor owns its draft, undo steps and outstanding writes. A late
+ * read, retry or field cleanup cannot change the next document. */
+function createEditor() {
+	let base: Draft = { list: [], note: "", scales: {} };
+	let draft = base;
+	let past: DocMark[][] = [];
+	let future: DocMark[][] = [];
+	let dirty = false;
+	let ready = false;
+	let open = false;
+	let clearCount = 0;
+	let editedAfter = 0;
+	let earlyGeneration: Promise<number | undefined> | null = null;
+	let released: { draft: Draft } | null = null;
+	const release = () => {
+		const permission = { draft };
+		released = permission;
+		return () => {
+			if (released === permission) released = null;
+		};
+	};
+	let typing: string | null = null;
+	const snapshot = (
+		recovering: boolean,
+		retry: (() => void) | null = null,
+		readFailed = false,
+	) => ({
+		...draft,
+		ready,
+		recovering,
+		retry,
+		readFailed,
+		canUndo: past.length > 0,
+		canRedo: future.length > 0,
+	});
+	const view = createStore(snapshot(false));
+	let changed: (defer?: boolean) => void = () => view.set(snapshot(true));
+
+	const editDraft = (next: Partial<Draft>, defer = false) => {
+		if (!dirty) editedAfter = marksClearEvents();
+		draft = { ...draft, ...next };
+		dirty = true;
+		changed(defer);
+	};
+
+	const set = (list: DocMark[]) => {
+		typing = null;
+		past = [...past, draft.list].slice(-MAX_STEPS);
+		future = [];
+		editDraft({ list });
+	};
+
+	const actions = {
+		set,
+		add: (marks: DocMark[]) => set([...draft.list, ...marks]),
+		edit: (id: string, patch: Partial<DocMark>) =>
+			set(
+				draft.list.map((mark) =>
+					mark.id === id ? ({ ...mark, ...patch } as DocMark) : mark,
+				),
+			),
+		typeMarkNote(id: string, text: string | null) {
+			if (text === null && typing !== id) return;
+			const at = draft.list.findIndex((mark) => mark.id === id);
+			const mark = draft.list[at];
+			if (!mark || !("boxes" in mark)) return;
+			if (typing !== id) {
+				past = [...past, draft.list].slice(-MAX_STEPS);
+				future = [];
+			}
+			typing = text === null ? null : id;
+			const note = text ?? mark.note?.trim();
+			if (text === null && mark.note === note) {
+				changed();
+				return;
+			}
+			const list = [...draft.list];
+			list[at] = { ...mark, note: note || undefined };
+			editDraft({ list }, typing !== null);
+		},
+		remove: (id: string) => set(draft.list.filter((mark) => mark.id !== id)),
+		takeOut(id: string) {
+			const at = draft.list.findIndex((mark) => mark.id === id);
+			if (at < 0) return null;
+			const mark = draft.list[at];
+			const version = clearCount;
+			set(draft.list.filter((m) => m.id !== id));
+			return () => {
+				if (!open || version !== clearCount) return;
+				const next = withMarkBack(draft.list, mark, at);
+				if (next) set(next);
+			};
+		},
+		setNote: (note: string) => editDraft({ note }),
+		setScales: (scales: Scales) => editDraft({ scales }),
+		undo() {
+			const last = past.pop();
+			if (!last) return;
+			typing = null;
+			future.push(draft.list);
+			editDraft({ list: last });
+		},
+		redo() {
+			const next = future.pop();
+			if (!next) return;
+			typing = null;
+			past.push(draft.list);
+			editDraft({ list: next });
+		},
+	};
+
+	const accept = (doc: DocMarks | null) => {
+		const kept = {
+			list: doc?.marks ?? [],
+			note: doc?.note ?? "",
+			scales: doc?.scales ?? {},
+		};
+		let list = draft.list;
+		if (JSON.stringify(kept.list) === JSON.stringify(base.list)) {
+			kept.list = base.list;
+		} else if (dirty) {
+			// Undoing an early stroke must leave the stored ink intact.
+			const merge = mergeLists(base.list, kept.list);
+			list = merge(list);
+			past = past.map(merge);
+			future = future.map(merge);
+		} else {
+			typing = null;
+			past = [];
+			future = [];
+		}
+		draft = dirty
+			? {
+					list,
+					note: mergeNote(base.note, draft.note, kept.note),
+					scales: mergeScales(base.scales, draft.scales, kept.scales),
+				}
+			: kept;
+		base = kept;
+		ready = true;
+	};
+
+	function connect(key: string | null, name: string, persist: boolean) {
+		open = true;
+		if (!key || !persist) {
+			// While the key is being worked out, retain early edits. Once
+			// identified, protected files have their own leave question.
+			ready = !!key;
+			changed = () => {
+				// No document data leaves this editor. Remember only the global
+				// clear generation from the first edit before identification.
+				if (!key && dirty)
+					earlyGeneration ??= readMarksGeneration().catch(() => undefined);
+				view.set(snapshot(!key && dirty));
+			};
+			changed();
+			const stop = key
+				? null
+				: registerMarksFlush(
+						async (backup) => !dirty || (!backup && released?.draft === draft),
+					);
+			return () => {
+				open = false;
+				stop?.();
+			};
+		}
+
+		let timer = 0;
+		let reload = false;
+		let reading = false;
+		let failed: "read" | "write" | null = null;
+		let due = false;
+		let cancelled = false;
+		let expected: DocMarks | null = null;
+		let generation: number | undefined;
+		let pending: Promise<void> | null = null;
+		const blocked = () => !ready || reading || reload || failed !== null;
+		const retry = () => {
+			if (open && !cancelled && failed && !pending) follow();
+		};
+		const show = () => {
+			// Once a draft has needed recovery, keep the leave question
+			// until the write succeeds, even after a successful reread.
+			const guard = dirty && (blocked() || view.get().recovering);
+			view.set(snapshot(guard, failed ? retry : null, failed === "read"));
+		};
+
+		const read = async () => {
+			reload = false;
+			reading = true;
+			let doc: DocMarks | null;
+			let before: number;
+			try {
+				if (earlyGeneration) generation ??= await earlyGeneration;
+				before = await readMarksGeneration();
+				if (
+					generation === undefined &&
+					before > 0 &&
+					dirty &&
+					editedAfter !== marksClearEvents()
+				)
+					generation = -1;
+				generation ??= before;
+				if (cancelled || reload) return;
+				doc = await loadMarks(key);
+				if (cancelled || reload) return;
+				if (before !== (await readMarksGeneration())) {
+					reload = true;
+					return;
+				}
+			} catch (error) {
+				if (cancelled || reload) return;
+				throw error;
+			}
+			// A second change during the read supersedes that read.
+			if (cancelled || reload) return;
+			if (generation !== before) {
+				// Clear applies to every draft and undo step from before it,
+				// including edits made on a previously unmarked document.
+				clearCount++;
+				typing = null;
+				past = [];
+				future = [];
+				dirty = false;
+				due = false;
+				generation = before;
+			}
+			accept(doc);
+			expected = doc;
+			reading = false;
+			failed = null;
+			show();
+		};
+
+		const record = (): DocMarks => ({
+			key,
+			name,
+			marks: draft.list,
+			note: draft.note,
+			scales: draft.scales,
+			updatedAt: Date.now(),
+		});
+		const write = async () => {
+			due = false;
+			const sent = draft;
+			const doc = record();
+			if (generation === undefined) throw new Error("Marks not read");
+			try {
+				await saveMarks(doc, view, expected, generation);
+			} catch (error) {
+				if (!(error instanceof MarksCleared)) throw error;
+				// A clear won the race with the debounce or a final save.
+				if (open) reload = true;
+				else cancelled = true;
+				return;
+			}
+			expected = isEmptyMarks(doc) ? null : doc;
+			base = sent;
+			dirty = draft !== sent;
+			if (!dirty && view.get().recovering) show();
+		};
+
+		// Read and write one at a time. A refresh requested during a write
+		// goes before any further edits can be written.
+		const run = () => {
+			pending ??= Promise.resolve().then(async () => {
+				try {
+					while (!cancelled && (reload || (due && dirty && !failed))) {
+						if (reload) await read();
+						else await write();
+					}
+				} catch {
+					if (cancelled) return;
+					failed = reading ? "read" : "write";
+					if (!open && failed === "write" && generation !== undefined) {
+						keepFinalWrite(record(), expected, generation);
+						return;
+					}
+					reading = false;
+					show();
+					storeFailed(
+						retry,
+						failed === "read" ? t("Couldn't load your marks") : undefined,
+					);
+				} finally {
+					pending = null;
+				}
+			});
+			return pending;
+		};
+
+		const flush = async () => {
+			window.clearTimeout(timer);
+			if (view.get().list !== draft.list) show();
+			due = dirty;
+			if (pending || (due && !blocked())) await run();
+			return !failed && !dirty;
+		};
+		const follow = () => {
+			reload = true;
+			if (dirty) {
+				due = true;
+				show();
+			}
+			void run();
+		};
+		changed = (defer) => {
+			// The field has the typed text already. Publish the list on
+			// pause or blur so each key does not repaint every PDF page.
+			if (!defer || blocked()) show();
+			window.clearTimeout(timer);
+			if (blocked()) due = true;
+			else if (!open) void flush();
+			else timer = window.setTimeout(flush, SAVE_AFTER);
+		};
+
+		const stop = watchMarks(key, (from) => {
+			if (from !== view) follow();
+		});
+		const unregister = registerMarksFlush(async (backup) => {
+			// Discard authorizes only this draft and only the pending exit.
+			// Keep it on screen if another store or the installer fails.
+			if (!backup && released?.draft === draft) {
+				const leaving = draft;
+				if (pending && ready && !reading) await pending;
+				return !dirty || draft === leaving;
+			}
+			const ok = await flush();
+			// Capture a new edit made during the save. If edits keep coming,
+			// refuse the backup instead of waiting indefinitely.
+			if (backup && !cancelled && dirty && !blocked()) return flush();
+			return ok;
+		});
+		const hide = () => {
+			if (document.visibilityState === "hidden") void flush();
+		};
+		document.addEventListener("visibilitychange", hide);
+		window.addEventListener("pagehide", flush);
+		window.addEventListener("focus", follow);
+		follow();
+		return () => {
+			open = false;
+			stop();
+			document.removeEventListener("visibilitychange", hide);
+			window.removeEventListener("pagehide", flush);
+			window.removeEventListener("focus", follow);
+			window.clearTimeout(timer);
+			// The guard covers drafts that cannot safely be written. A
+			// cancelled read or stale Try again must never revive them.
+			if (blocked() || view.get().recovering) {
+				cancelled = true;
+				// A write already sent may still be finishing before a
+				// requested refresh. A discarded read needs no such wait.
+				if (pending && !reading && ready) void pending.finally(unregister);
+				else unregister();
+			} else {
+				// Backups must wait for this write even after the tab closes.
+				void flush().finally(unregister);
+			}
+		};
+	}
+
+	return { actions, view, connect, release };
+}
+
+/** Start a fresh editor on a document change. Resolving the first key
+ * belongs to the document already being marked. */
 export function useDocMarks(
 	key: string | null,
 	name: string,
 	persist: boolean,
 ): MarkStore {
-	const [list, setList] = useState<DocMark[]>([]);
-	const [note, setNoteState] = useState("");
-	const [scales, setScalesState] = useState<Scales>({});
-	const [ready, setReady] = useState(false);
-	const [steps, setSteps] = useState({ back: 0, forward: 0 });
-	const past = useRef<DocMark[][]>([]);
-	const future = useRef<DocMark[][]>([]);
-	const current = useRef({ key, name, list, note, scales, persist });
-	const unsaved = useRef(false);
-	const saveGen = useRef(0);
-	const flushedGen = useRef(0);
-	const inFlight = useRef(0);
-	/** The writes on their way, for flushAllStores to wait on. */
-	const writing = useRef(new Set<Promise<void>>());
-	const pendingFollow = useRef(false);
-	const followRef = useRef<(() => void) | null>(null);
-	const timer = useRef(0);
-	/** What was kept has been read for the document now open: nothing is
-	 * written before, or it would go over what is stored. */
-	const loaded = useRef<string | null>(null);
-
-	/** Write `doc` down. One that cannot be is said, and stays unsaved
-	 * (here, while it is the one open) to be written with the next change
-	 * or Try again. */
-	const write = useCallback((doc: typeof current.current, gen?: number) => {
-		if (!doc.key || !doc.persist) return;
-		const sameDoc = current.current.key === doc.key;
-		if (sameDoc && gen !== undefined) flushedGen.current = gen;
-		inFlight.current++;
-		const run = saveMarks(
-			{
-				key: doc.key,
-				name: doc.name,
-				note: doc.note,
-				marks: doc.list,
-				scales: doc.scales,
-				updatedAt: Date.now(),
-			},
-			current,
-		)
-			.then(
-				() => {
-					if (
-						current.current.key === doc.key &&
-						gen !== undefined &&
-						saveGen.current === gen
-					)
-						unsaved.current = false;
-				},
-				() => {
-					const retry = () => {
-						if (current.current.key === doc.key) {
-							unsaved.current = true;
-							flushedGen.current = -1;
-							flushRef.current();
-						} else write(doc);
-					};
-					if (current.current.key === doc.key) {
-						unsaved.current = true;
-						flushedGen.current = -1;
-					}
-					storeFailed(retry);
-				},
-			)
-			.finally(() => {
-				inFlight.current = Math.max(0, inFlight.current - 1);
-				writing.current.delete(run);
-				if (
-					inFlight.current === 0 &&
-					!unsaved.current &&
-					pendingFollow.current
-				) {
-					pendingFollow.current = false;
-					followRef.current?.();
-				}
-			});
-		writing.current.add(run);
-	}, []);
-
-	const flush = useCallback(() => {
-		window.clearTimeout(timer.current);
-		if (!unsaved.current) return;
-		const doc = current.current;
-		if (loaded.current !== doc.key) return;
-		const gen = saveGen.current;
-		if (flushedGen.current === gen && inFlight.current > 0) return;
-		write(doc, gen);
-	}, [write]);
-	const flushRef = useRef(flush);
-	flushRef.current = flush;
-
-	// Another document: what is waiting to be written belongs to the last
-	// one, and goes under its key (once drawn, below) before this one's
-	// takes over.
-	const outgoing = useRef<typeof current.current | null>(null);
-	if (current.current.key !== key) {
-		if (unsaved.current && loaded.current === current.current.key)
-			outgoing.current = current.current;
-		unsaved.current = false;
-		pendingFollow.current = false;
-		saveGen.current++;
-		flushedGen.current = 0;
+	const [file, setFile] = useState(() => ({
+		key,
+		name,
+		persist,
+		editor: createEditor(),
+	}));
+	if (file.key !== key || file.name !== name || file.persist !== persist) {
+		const resolving = !file.key && file.name === name;
+		setFile({
+			key,
+			name,
+			persist,
+			editor: resolving ? file.editor : createEditor(),
+		});
 	}
-	current.current = { key, name, list, note, scales, persist };
-	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the document changes
-	useEffect(() => {
-		const doc = outgoing.current;
-		outgoing.current = null;
-		if (doc) write(doc);
-	}, [key, write]);
 
-	const changed = useCallback(() => {
-		saveGen.current++;
-		unsaved.current = true;
-		window.clearTimeout(timer.current);
-		timer.current = window.setTimeout(flush, SAVE_AFTER);
-	}, [flush]);
-
-	useEffect(() => {
-		setReady(false);
-		setList([]);
-		setNoteState("");
-		setScalesState({});
-		past.current = [];
-		future.current = [];
-		setSteps({ back: 0, forward: 0 });
-		loaded.current = null;
-		if (!key) return;
-		if (!persist) {
-			loaded.current = key;
-			setReady(true);
-			return;
-		}
-		let alive = true;
-		loadMarks(key).then((doc) => {
-			if (!alive) return;
-			// Marks made before what was kept came (a stroke as the editor
-			// opened) are added to it, and written with it.
-			const early = unsaved.current ? current.current : null;
-			const kept = doc?.marks ?? [];
-			const marks = early
-				? [
-						...kept,
-						...early.list.filter((m) => !kept.some((k) => k.id === m.id)),
-					]
-				: kept;
-			const text = early?.note || (doc?.note ?? "");
-			const sizes = { ...doc?.scales, ...early?.scales };
-			current.current = {
-				...current.current,
-				list: marks,
-				note: text,
-				scales: sizes,
-			};
-			setList(marks);
-			setNoteState(text);
-			setScalesState(sizes);
-			loaded.current = key;
-			setReady(true);
-			if (early) changed();
-		});
-		return () => {
-			alive = false;
-		};
-	}, [key, persist, changed]);
-
-	// Changed elsewhere (Mark up from the tools, another tab or window,
-	// Settings): what is shown here follows, or the next save here would
-	// put the old marks back. Work not yet written here comes first.
-	useEffect(() => {
-		if (!key || !persist) return;
-		let alive = true;
-		const follow = () => {
-			if (unsaved.current || inFlight.current > 0) {
-				pendingFollow.current = true;
-				return;
-			}
-			const genAtStart = saveGen.current;
-			loadMarks(key)
-				.then((doc) => {
-					if (
-						!alive ||
-						unsaved.current ||
-						inFlight.current > 0 ||
-						saveGen.current !== genAtStart
-					)
-						return;
-					const marks = doc?.marks ?? [];
-					const same =
-						JSON.stringify(marks) === JSON.stringify(current.current.list);
-					if (!same) {
-						past.current = [];
-						future.current = [];
-						setSteps({ back: 0, forward: 0 });
-						current.current.list = marks;
-						setList(marks);
-					}
-					const text = doc?.note ?? "";
-					current.current.note = text;
-					setNoteState(text);
-					const sizes = doc?.scales ?? {};
-					current.current.scales = sizes;
-					setScalesState(sizes);
-				})
-				.catch(() => {});
-		};
-		followRef.current = follow;
-		const stop = watchMarks(key, (from) => {
-			if (from !== current) follow();
-		});
-		// A desktop's other windows write to the same store.
-		window.addEventListener("focus", follow);
-		return () => {
-			alive = false;
-			if (followRef.current === follow) followRef.current = null;
-			stop();
-			window.removeEventListener("focus", follow);
-		};
-	}, [key, persist]);
-
-	// Written now, and waited for, when the app is about to end without
-	// a word to the page (an update installing).
-	useEffect(
-		() =>
-			registerFlush(async () => {
-				flushRef.current();
-				await Promise.all([...writing.current]);
-				// Marks of a file opened with a password are never kept.
-				return !unsaved.current || !current.current.persist;
-			}),
-		[],
-	);
-
-	// Written before the document goes, and whenever the app is put away.
-	useEffect(() => {
-		const hide = () => {
-			if (document.visibilityState === "hidden") flush();
-		};
-		document.addEventListener("visibilitychange", hide);
-		window.addEventListener("pagehide", flush);
-		return () => {
-			document.removeEventListener("visibilitychange", hide);
-			window.removeEventListener("pagehide", flush);
-			flush();
-		};
-	}, [flush]);
-
-	const step = useCallback(() => {
-		setSteps({ back: past.current.length, forward: future.current.length });
-		changed();
-	}, [changed]);
-
-	const set = useCallback(
-		(next: DocMark[]) => {
-			past.current = [...past.current, current.current.list].slice(-MAX_STEPS);
-			future.current = [];
-			current.current.list = next;
-			setList(next);
-			step();
-		},
-		[step],
-	);
-
-	const undo = useCallback(() => {
-		const last = past.current[past.current.length - 1];
-		if (!last) return;
-		past.current = past.current.slice(0, -1);
-		future.current = [current.current.list, ...future.current];
-		current.current.list = last;
-		setList(last);
-		step();
-	}, [step]);
-
-	const redo = useCallback(() => {
-		const [next, ...rest] = future.current;
-		if (!next) return;
-		future.current = rest;
-		past.current = [...past.current, current.current.list];
-		current.current.list = next;
-		setList(next);
-		step();
-	}, [step]);
-
-	const add = useCallback(
-		(marks: DocMark[]) => set([...current.current.list, ...marks]),
-		[set],
-	);
-	const edit = useCallback(
-		(id: string, patch: Partial<DocMark>) =>
-			set(
-				current.current.list.map((mark) =>
-					mark.id === id ? ({ ...mark, ...patch } as DocMark) : mark,
-				),
-			),
-		[set],
-	);
-	const remove = useCallback(
-		(id: string) => set(current.current.list.filter((mark) => mark.id !== id)),
-		[set],
-	);
-	const takeOut = useCallback(
-		(id: string) => {
-			const doc = current.current.key;
-			const list = current.current.list;
-			const at = list.findIndex((mark) => mark.id === id);
-			if (at < 0) return null;
-			const mark = list[at];
-			set(list.filter((m) => m.id !== id));
-			return () => {
-				// Another document is open in this place now: the mark is not
-				// its to take.
-				if (current.current.key !== doc) return;
-				const next = withMarkBack(current.current.list, mark, at);
-				if (next) set(next);
-			};
-		},
-		[set],
-	);
-	const setNote = useCallback(
-		(text: string) => {
-			// Also from a field going away, when state no longer updates.
-			current.current.note = text;
-			setNoteState(text);
-			changed();
-		},
-		[changed],
-	);
-	const setScales = useCallback(
-		(next: Scales) => {
-			current.current.scales = next;
-			setScalesState(next);
-			changed();
-		},
-		[changed],
-	);
-
+	const { view, actions, connect } = file.editor;
+	useEffect(() => connect(key, name, persist), [connect, key, name, persist]);
+	const state = useSyncExternalStore(view.subscribe, view.get);
+	useLeaveGuard(state.recovering, undefined, file.editor.release);
 	return useMemo(
-		() => ({
-			ready,
-			persist,
-			list,
-			note,
-			scales,
-			set,
-			add,
-			edit,
-			remove,
-			takeOut,
-			setNote,
-			setScales,
-			undo,
-			redo,
-			canUndo: steps.back > 0,
-			canRedo: steps.forward > 0,
-		}),
-		[
-			ready,
-			persist,
-			list,
-			note,
-			scales,
-			set,
-			add,
-			edit,
-			remove,
-			takeOut,
-			setNote,
-			setScales,
-			undo,
-			redo,
-			steps,
-		],
+		() => ({ ...state, ...actions, persist }),
+		[state, actions, persist],
 	);
 }

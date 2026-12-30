@@ -17,7 +17,7 @@ The format is decided by what is inside the file, so a file with the wrong name 
 
 <b>PDF tools, on the device</b>
 • Scan a document into a PDF
-• Read text from a PDF, a scan or a photo (nine languages)
+• Read text from a PDF, a scan or a photo (ten languages)
 • Merge, split, extract and organize pages
 • Compress, or aim for a size such as 500 KB
 • Add or remove a password
@@ -27,12 +27,12 @@ The format is decided by what is inside the file, so a file with the wrong name 
 Every tool saves a new file where you choose. The original stays as it was.
 
 <b>Reading</b>
-• Three themes: Paper, Sand and Ink, plus Light and Dark
+• Five themes including Paper, Sand, Ink, Light and Dark
 • Picks up on the page where you stopped
 • Bars that step aside while you read, and a full screen
 • Read aloud with the device's own voices
 • Open from any app with "Open with" or "Share", or set it as the default viewer
-• Interface in English, Chinese, Hindi, Spanish, French, Portuguese, Russian, Arabic and Urdu
+• Interface in English, Chinese, Hindi, Spanish, French, Portuguese, Russian, Turkish, Arabic and Urdu
 
 <b>Privacy</b>
 No analytics, no account, no ads. The release APK requests no Android permissions, and the release build fails if one appears. The scanner and text reader run on the device with bundled models and engines; nothing is downloaded.

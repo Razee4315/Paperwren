@@ -1,8 +1,9 @@
 import { backend } from "@/lib/backend";
 import { splitName } from "@/lib/fileName";
 import { t } from "@/lib/i18n";
+import { holdSources } from "@/lib/openFiles";
 import { pictureExtension } from "@/lib/pagePicture";
-import type { OpenRequest } from "@/lib/types";
+import type { OpenRequest, Reopen } from "@/lib/types";
 import { announceSaved } from "@/screens/tools/saved";
 import { toast } from "@/ui";
 
@@ -19,10 +20,13 @@ export function pageFileName(name: string, page: number, type: string) {
 export async function savePicture(
 	make: () => Promise<{ bytes: Uint8Array; type: string; name: string }>,
 	open?: (request: OpenRequest) => void,
+	source?: Reopen,
 ): Promise<boolean> {
+	// Rendering may outlive the tab that requested it.
+	const release = holdSources([source]);
 	try {
 		const { bytes, type, name } = await make();
-		const saved = await backend.saveFile(name, bytes, type);
+		const saved = await backend.saveFile(name, bytes, type, [source]);
 		if (saved) announceSaved(saved, open, bytes.length);
 		return true;
 	} catch {
@@ -30,5 +34,7 @@ export async function savePicture(
 			t("Couldn't save the picture. Try another folder, or free some space."),
 		);
 		return false;
+	} finally {
+		release();
 	}
 }

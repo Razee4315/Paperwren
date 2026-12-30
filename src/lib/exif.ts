@@ -80,6 +80,11 @@ function exifBlock(bytes: Uint8Array): DataView | null {
 	if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
 	let at = 2;
 	while (at + 4 < bytes.length && bytes[at] === 0xff) {
+		// JPEG permits extra fill bytes before a marker, including APP1.
+		if (bytes[at + 1] === 0xff) {
+			at++;
+			continue;
+		}
 		const marker = bytes[at + 1];
 		const length = (bytes[at + 2] << 8) | bytes[at + 3];
 		if (length < 2) return null;

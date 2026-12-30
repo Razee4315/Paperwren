@@ -59,12 +59,14 @@ export function Switch({
 	label,
 	hint,
 	checked,
+	disabled,
 	onChange,
 	testId,
 }: {
 	label: string;
 	hint?: string;
 	checked: boolean;
+	disabled?: boolean;
 	onChange: (value: boolean) => void;
 	testId?: string;
 }) {
@@ -72,6 +74,7 @@ export function Switch({
 		<button
 			type="button"
 			role="switch"
+			disabled={disabled}
 			aria-checked={checked}
 			className={s.switchRow}
 			onClick={() => onChange(!checked)}

@@ -1,0 +1,67 @@
+name: Promote to Play
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Successful published Release run ID"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: play-promotion
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    environment: play
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the source of the Android artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .path == ".github/workflows/release.yml" and .event == "workflow_dispatch" and
+            .conclusion == "success" and .head_repository.full_name == $repo and .head_branch == "main"'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: stage-android
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: android
+      - name: Require the exact bundle recorded on the public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(jq -er .version android/manifest.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          commit=$(jq -er 'select(.platform == "android") | .commit' android/manifest.json)
+          [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" | jq -e --arg sha "$commit" \
+            '(.draft == false and .prerelease == false and .target_commitish == $sha)'
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" --jq .object.sha)" == "$commit" ]]
+          gh release download "v$version" --repo "$GITHUB_REPOSITORY" -p build.json
+          file="Paperwren-v$version-play.aab"
+          sha=$(sha256sum "android/$file" | cut -d ' ' -f1)
+          for manifest in android/manifest.json build.json; do
+            jq -e --arg key "$file" --arg digest "sha256:$sha" --arg commit "$commit" --arg version "$version" \
+              '.commit == $commit and .version == $version and .files[$key] == $digest' "$manifest"
+          done
+          cp "android/$file" play.aab
+      - name: Upload to the internal track as a draft
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: app.paperwren.docs
+          releaseFiles: play.aab
+          track: internal
+          status: draft

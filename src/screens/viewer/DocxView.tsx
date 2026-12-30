@@ -68,6 +68,7 @@ import {
 	useSideways,
 } from "./paged";
 import { PaneContext, onShow } from "./pane";
+import { printWordCharts } from "./printContent";
 import { domSpeech } from "./speechSources";
 import type { ViewerProps } from "./types";
 import { useDomFind } from "./useDomFind";
@@ -634,7 +635,7 @@ export default function DocxView({
 							const source = document.createElement("div");
 							source.className = s.docx;
 							root.appendChild(source);
-							await renderDocx(
+							const figures = await renderDocx(
 								data,
 								source,
 								{
@@ -650,6 +651,7 @@ export default function DocxView({
 								},
 								true,
 							);
+							await printWordCharts(figures);
 							await fitPages(
 								root,
 								Array.from(

@@ -19,6 +19,7 @@ const places = createStoredValue<Places>({
 	initial: {},
 	normalize: normalizePlaces,
 	shared: storeIsShared,
+	checked: true,
 	delay: 5000,
 });
 
@@ -38,18 +39,18 @@ export function setPlace(key: string, position: Position) {
 export const flushPlaces = () => void places.flush();
 
 /** Forget them all. Returns them, for Undo. */
-export function clearPlaces(): Places {
-	const previous = places.value.get();
-	void places.load();
-	places.edit(() => ({}));
-	void places.flush();
+export async function clearPlaces(): Promise<Places> {
+	let previous: Places = {};
+	await places.commit((all) => {
+		previous = all;
+		return {};
+	});
 	return previous;
 }
 
 /** Put back places cleared a moment ago. */
 export function restorePlaces(previous: Places) {
-	places.edit((all) => ({ ...previous, ...all }));
-	void places.flush();
+	return places.commit((all) => ({ ...previous, ...all }));
 }
 
 /** Whether any place is kept. */

@@ -4,6 +4,7 @@ import { unreadNote } from "@/lib/errors";
 import { copyName, splitName } from "@/lib/fileName";
 import { msg, t, tn } from "@/lib/i18n";
 import { drawPage } from "@/lib/pagePicture";
+import { parsePages, plainDigits } from "@/lib/pageRange";
 import type { Fitted, SizeLimit } from "@/lib/pdfCompress";
 import { openPdf } from "@/lib/pdfEngine";
 import type {
@@ -40,12 +41,14 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useId,
 	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
 import { SearchField } from "../home/ListTools";
 import { useDocMarks } from "../viewer/useDocMarks";
+import { ExportSummary, pageOrder } from "./ExportSummary";
 import s from "./Tools.module.css";
 import {
 	Choice,
@@ -94,29 +97,34 @@ function standardText(text: string): boolean {
 	return /^[ -~\u00a0-\u00ff–—‘’“”•…€]*$/.test(text);
 }
 
-/** Arabic-Indic and Persian digits as 0-9: an Urdu or Arabic keyboard
- * types them, and the reader means the same number. */
-function plainDigits(text: string): string {
-	return text
-		.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
-		.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+function PageSummary({
+	pages,
+	total = 0,
+}: {
+	pages: number[] | null | undefined;
+	total?: number;
+}) {
+	const count = pages === undefined ? total : (pages?.length ?? 0);
+	if (!count) return null;
+	return (
+		<p className={s.hint} aria-live="polite" data-testid="tool-page-summary">
+			{tn(count, "{n} page", "{n} pages")} ·{" "}
+			<bdi dir="ltr">
+				{pages ? pageOrder(pages) : total === 1 ? "1" : `1–${total}`}
+			</bdi>
+		</p>
+	);
 }
 
-/** Kept in step with parsePages in lib/pdfTools, which the tests read:
- * importing that here would load the PDF tools with the hub. */
-function parsePages(text: string, count: number): number[] | null {
-	const out: number[] = [];
-	const plain = plainDigits(text).replace(/[،؛]/g, ",");
-	for (const part of plain.split(/[,;\s]+/).filter(Boolean)) {
-		const m = /^(\d*)\s*[-–]\s*(\d*)$/.exec(part) ?? /^(\d+)$/.exec(part);
-		if (!m) return null;
-		const from = Number(m[1] || 1);
-		const to = m[2] === undefined ? from : Number(m[2] || count);
-		if (from < 1 || to < 1 || from > count || to > count) return null;
-		const step = from <= to ? 1 : -1;
-		for (let p = from; p !== to + step; p += step) out.push(p - 1);
-	}
-	return out.length ? out : null;
+// ZIP members with repeated page numbers must have distinct names.
+function memberNames(stem: string, extension: string) {
+	const seen = new Map<number, number>();
+	return (page: number) => {
+		const next = (seen.get(page) ?? 0) + 1;
+		seen.set(page, next);
+		const suffix = next === 1 ? "" : ` (${next})`;
+		return `${stem} - ${t("page {n}", { n: page + 1 })}${suffix}.${extension}`;
+	};
 }
 
 /** The first page asked for that the document does not have. */
@@ -178,7 +186,7 @@ const GUIDANCE: Partial<Record<ToolId, string>> = {
 		"Choose a PDF, write on it or highlight its words, then save a copy.",
 	),
 	compress: msg(
-		"Choose a PDF and how small to make it. Its pictures are stored again at a lower quality.",
+		"Choose a PDF, then choose a size or keep the original pictures.",
 	),
 	ocr: msg(
 		"Choose a PDF or a picture. You'll watch it being read, and its text will appear on the screen.",
@@ -473,34 +481,12 @@ function OnePdf({
 				left={left}
 			/>
 			{kit.dialog}
-			{rewrites && <SignedNote files={kit.files} />}
+			{rewrites && (
+				<SignedNote names={kit.signedNames} checking={kit.checkingSignatures} />
+			)}
 			{copy && <CopyNote files={kit.files} />}
 		</>
 	);
-}
-
-function useSigned(bytes: Uint8Array | undefined): boolean {
-	const [signed, setSigned] = useState(false);
-	useEffect(() => {
-		if (!bytes) {
-			setSigned(false);
-			return;
-		}
-		let live = true;
-		setSigned(false);
-		import("@/lib/pdfTools")
-			.then(({ digitallySignedSliced }) =>
-				digitallySignedSliced(bytes, () => !live),
-			)
-			.then((found) => {
-				if (live) setSigned(found);
-			})
-			.catch(() => {});
-		return () => {
-			live = false;
-		};
-	}, [bytes]);
-	return signed;
 }
 
 /** The copy an editor saved, and the file it was made from. */
@@ -517,7 +503,6 @@ function SignTool({ file, onOpen }: ToolProps) {
 	useEffect(() => {
 		void import("./FillSign");
 	}, []);
-	const signed = useSigned(picked?.bytes);
 	useOpenOnPick(!!doc, picked?.key, setOpen);
 	return (
 		<>
@@ -562,10 +547,13 @@ function SignTool({ file, onOpen }: ToolProps) {
 				<Suspense fallback={null}>
 					<FillSign
 						doc={doc}
+						fileSize={picked.bytes.length}
+						source={picked.reopen}
 						name={picked.name}
 						password={picked.password}
 						canMark
-						signed={signed}
+						signed={kit.signedNames.length > 0}
+						checkingSignatures={kit.checkingSignatures}
 						protection={picked.protection}
 						onClose={() => setOpen(false)}
 						onSaved={(saved, size) => {
@@ -621,7 +609,6 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 			alive = false;
 		};
 	}, [picked]);
-	const signed = useSigned(picked?.bytes);
 	useOpenOnPick(!!doc, picked?.key, setOpen);
 	const store = useDocMarks(key, picked?.name ?? "", !picked?.password);
 	return (
@@ -642,10 +629,12 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 				<Suspense fallback={null}>
 					<MarkUp
 						doc={doc}
+						source={picked.reopen}
 						name={picked.name}
 						password={picked.password}
 						store={store}
-						signed={signed}
+						signed={kit.signedNames.length > 0}
+						checkingSignatures={kit.checkingSignatures}
 						protection={picked.protection}
 						onClose={() => setOpen(false)}
 						onSaved={(saved, size) => {
@@ -704,7 +693,7 @@ const ALREADY_SMALL = msg(
 
 function CompressTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("pdf", file);
-	const { running, run, feedback } = useRun(onOpen);
+	const { running, run, feedback } = useRun(onOpen, undefined, kit.files);
 	const [way, setWay] = useState<Squeeze>("balanced");
 	const [typed, setTyped] = useState("");
 	const [unit, setUnit] = useState<"kb" | "mb">("kb");
@@ -967,13 +956,13 @@ function CompressTool({ file, onOpen }: ToolProps) {
 						options={[["lossless", t("Keep pictures as they are")]]}
 						testId="compress-way"
 					/>
-					{way === "lossless" && (
-						<p className={s.hint}>
-							{t(
-								"No picture is changed: only what nothing uses is taken out, and the rest is packed tighter.",
-							)}
-						</p>
-					)}
+					<p className={s.hint} data-testid="compress-mode-hint">
+						{way === "lossless"
+							? t(
+									"No picture is changed: only what nothing uses is taken out, and the rest is packed tighter.",
+								)
+							: t("This option may reduce picture quality.")}
+					</p>
 				</>
 			)}
 			{running && progress && (
@@ -1015,7 +1004,7 @@ function CompressTool({ file, onOpen }: ToolProps) {
 					</label>
 					<Button
 						variant="secondary"
-						disabled={running}
+						disabled={running || kit.checkingSignatures}
 						aria-busy={running || undefined}
 						onClick={() => go(asPictures)}
 						data-testid="compress-pictures"
@@ -1027,7 +1016,9 @@ function CompressTool({ file, onOpen }: ToolProps) {
 			{feedback}
 			<Go
 				label={t("Compress")}
-				disabled={!picked || (way === "typed" && !limit)}
+				disabled={
+					!picked || kit.checkingSignatures || (way === "typed" && !limit)
+				}
 				running={running}
 				onClick={() => go(compress)}
 			/>
@@ -1085,6 +1076,7 @@ function ReadTool({ file, onOpen }: ToolProps) {
 				<Suspense fallback={null}>
 					<ReadText
 						source={source}
+						original={picked.reopen}
 						docKey={key}
 						onClose={() => {
 							setSource(null);
@@ -1099,27 +1091,37 @@ function ReadTool({ file, onOpen }: ToolProps) {
 }
 
 function MergeTool({ file, onOpen }: ToolProps) {
-	const kit = useToolFiles("pdf", file, { several: true });
-	const { running, run, feedback } = useRun(onOpen);
+	const reviewId = useId();
+	const kit = useToolFiles("pdf", file, {
+		several: true,
+		countAttachments: true,
+	});
+	const order = kit.files.map((item) => item.key).join(",");
+	const { running, run, feedback } = useRun(onOpen, order, kit.files);
 	const total = kit.files.reduce((n, f) => n + (f.pages ?? 0), 0);
+	const attachments = kit.files.reduce((n, f) => n + (f.attachments ?? 0), 0);
 	return (
 		<>
 			<FileList kit={kit} several addLabel={t("Add PDFs")} disabled={running} />
 			{kit.dialog}
-			<SignedNote files={kit.files} />
-			<CopyNote files={kit.files} />
 			{kit.files.length < 2 && (
 				<p className={s.hint}>{t("Add at least two PDFs to continue.")}</p>
 			)}
-			{kit.files.length > 0 && (
-				<p className={s.hint}>
-					{tn(total, "{n} page in all", "{n} pages in all")}
-				</p>
-			)}
-			{feedback}
+			<ExportSummary
+				id={reviewId}
+				total={total}
+				merge
+				attachments={attachments || undefined}
+				fields={kit.files.some((f) => f.hasForm) ? "possible" : undefined}
+			>
+				<SignedNote names={kit.signedNames} checking={kit.checkingSignatures} />
+				<CopyNote files={kit.files} />
+			</ExportSummary>
+			{!kit.blocked && feedback}
 			<Go
 				label={t("Merge")}
-				disabled={kit.files.length < 2}
+				describedBy={total ? reviewId : undefined}
+				disabled={kit.blocked || kit.checkingSignatures || kit.files.length < 2}
 				running={running}
 				onClick={() =>
 					run(async () => {
@@ -1208,11 +1210,15 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("pdf", file);
 	const picked = kit.files[0];
 	const doc = usePdf(picked);
-	const { running, run, feedback } = useRun(onOpen);
 	const [order, setOrder] = useState<Array<{
 		page: number;
 		turn: number;
 	}> | null>(null);
+	const { running, run, feedback } = useRun(
+		onOpen,
+		JSON.stringify([picked?.key, order]),
+		kit.files,
+	);
 	const [selected, setSelected] = useState<Set<number>>(new Set());
 	const fileKey = picked?.key;
 	// A replacement file starts with its own pages, never the old selection.
@@ -1447,7 +1453,7 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 			{feedback}
 			<Go
 				label={t("Save a copy")}
-				disabled={!changed}
+				disabled={!changed || kit.checkingSignatures}
 				running={running}
 				onClick={async () => {
 					const savingOrder = order;
@@ -1470,12 +1476,16 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 }
 
 function ExtractTool({ file, onOpen }: ToolProps) {
-	const kit = useToolFiles("pdf", file);
+	const reviewId = useId();
+	const kit = useToolFiles("pdf", file, { countAttachments: true });
 	const picked = kit.files[0];
-	const { running, run, feedback } = useRun(onOpen);
 	const [which, setWhich] = useState("");
 	const [touched, setTouched] = useState(false);
 	const [each, setEach] = useState(false);
+	const [includeFor, setIncludeFor] = useState<number | null>(null);
+	const includeAttachments = picked?.key === includeFor;
+	const draft = JSON.stringify([picked?.key, which, each, includeAttachments]);
+	const { running, run, feedback } = useRun(onOpen, draft, kit.files);
 	const pages = picked?.pages ?? 0;
 	const list = picked
 		? parsePages(which || (each ? `1-${pages}` : ""), pages)
@@ -1487,7 +1497,7 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 	const wrongRange = !!which && !list && (touched || !unfinished);
 	return (
 		<>
-			<OnePdf kit={kit} disabled={running} />
+			<OnePdf kit={kit} disabled={running} rewrites={false} copy={false} />
 			{picked && (
 				<>
 					<label className={s.label} htmlFor="tool-pages-field">
@@ -1497,6 +1507,7 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 						id="tool-pages-field"
 						className={s.field}
 						value={which}
+						disabled={running}
 						onChange={(e) => setWhich(e.target.value)}
 						onBlur={() => setTouched(true)}
 						aria-invalid={wrongRange || undefined}
@@ -1505,6 +1516,22 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 						dir="ltr"
 						data-testid="tool-pages-field"
 					/>
+					{!!picked.attachments && (
+						<label className={s.keep}>
+							<input
+								type="checkbox"
+								checked={includeAttachments}
+								disabled={running}
+								onChange={(e) =>
+									setIncludeFor(e.target.checked ? picked.key : null)
+								}
+								data-testid="tool-attachments"
+							/>
+							{t("Include attachments in each PDF · {n}", {
+								n: picked.attachments,
+							})}
+						</label>
+					)}
 					<p
 						id="extract-range-hint"
 						className={s.hint}
@@ -1525,6 +1552,7 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 						<input
 							type="checkbox"
 							checked={each}
+							disabled={running}
 							onChange={(e) => setEach(e.target.checked)}
 							data-testid="tool-each"
 						/>
@@ -1532,12 +1560,34 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 							? t("Each of these pages as its own PDF")
 							: t("Every page as its own PDF")}
 					</label>
+					<ExportSummary
+						key={picked.key}
+						id={reviewId}
+						total={list?.length ?? 0}
+						order={list ?? undefined}
+						split={each}
+						attachments={
+							picked.attachments
+								? includeAttachments
+									? picked.attachments
+									: 0
+								: undefined
+						}
+						fields={picked.hasForm ? "possible" : undefined}
+					>
+						<SignedNote
+							names={kit.signedNames}
+							checking={kit.checkingSignatures}
+						/>
+						<CopyNote files={kit.files} />
+					</ExportSummary>
 				</>
 			)}
 			{feedback}
 			<Go
 				label={each ? t("Split") : t("Save these pages")}
-				disabled={!list}
+				describedBy={list ? reviewId : undefined}
+				disabled={!list || kit.checkingSignatures}
 				running={running}
 				onClick={() =>
 					run(async () => {
@@ -1549,17 +1599,18 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 								bytes: await buildPdf(
 									[picked],
 									list.map((page) => ({ file: 0, page })),
+									{ includeAttachments },
 								),
 								mime: PDF,
 							};
 						const [stem] = splitName(picked.name);
 						const [{ zipSync }, split] = await Promise.all([
 							import("fflate"),
-							splitPdf(picked, list),
+							splitPdf(picked, list, { includeAttachments }),
 						]);
 						const parts: Record<string, Uint8Array> = {};
-						for (const { page, bytes } of split)
-							parts[`${stem} - ${t("page {n}", { n: page + 1 })}.pdf`] = bytes;
+						const member = memberNames(stem, "pdf");
+						for (const { page, bytes } of split) parts[member(page)] = bytes;
 						return {
 							name: copyName(picked.name, t("pages"), ".zip"),
 							bytes: zipSync(parts, { level: 0 }),
@@ -1574,7 +1625,6 @@ function ExtractTool({ file, onOpen }: ToolProps) {
 
 function ImagesTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("image", file, { several: true });
-	const { running, run, feedback } = useRun(onOpen);
 	const [paper, setPaper] = useState<"fit" | keyof typeof PAPER>("a4");
 	const [turn, setTurn] = useState<PaperTurn>("auto");
 	const [margin, setMargin] = useState<"0" | "12" | "24">("24");
@@ -1586,6 +1636,7 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 		margin,
 	]);
 	const [savedDraft, setSavedDraft] = useState("");
+	const { running, run, feedback } = useRun(onOpen, draft, kit.files);
 	useLeaveGuard(kit.files.length > 0 && draft !== savedDraft);
 	return (
 		<>
@@ -1633,10 +1684,21 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 					/>
 				</>
 			)}
-			{feedback}
+			{kit.files.length > 0 && (
+				<p className={s.hint}>
+					{tn(
+						kit.files.reduce((n, f) => n + (f.pictures?.length ?? 1), 0),
+						"{n} page",
+						"{n} pages",
+					)}
+					{" · "}
+					{t("Camera details are removed. JPEG colour profiles stay.")}
+				</p>
+			)}
+			{!kit.blocked && feedback}
 			<Go
 				label={t("Make a PDF")}
-				disabled={!kit.files.length}
+				disabled={kit.blocked || !kit.files.length}
 				running={running}
 				onClick={async () => {
 					const saved = await run(async () => {
@@ -1669,16 +1731,17 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 }
 
 function PicturesTool({ file, onOpen }: ToolProps) {
-	const kit = useToolFiles("pdf", file);
+	const kit = useToolFiles("pdf", file, { rewrites: false });
 	const picked = kit.files[0];
 	const doc = usePdf(picked);
-	const { running, run, feedback } = useRun(onOpen);
 	const [which, setWhich] = useState("");
 	const [format, setFormat] = useState<"jpg" | "png">("jpg");
 	const [dpi, setDpi] = useState<"96" | "150" | "300">("150");
+	const draft = JSON.stringify([picked?.key, which, format, dpi]);
+	const { running, run, feedback } = useRun(onOpen, draft, kit.files);
 	const pages = picked?.pages ?? 0;
 	const list = picked ? parsePages(which || `1-${pages}`, pages) : null;
-	const wrongRange = !!which.trim() && !list;
+	const wrongRange = !!which && !list;
 	return (
 		<>
 			<OnePdf kit={kit} copy={false} rewrites={false} disabled={running} />
@@ -1698,6 +1761,7 @@ function PicturesTool({ file, onOpen }: ToolProps) {
 						dir="ltr"
 						data-testid="tool-pages-field"
 					/>
+					<PageSummary pages={list} />
 					{wrongRange && (
 						<p id="pictures-range-error" className={s.hint} role="alert">
 							{rangeMessage(which, pages)}
@@ -1745,6 +1809,7 @@ function PicturesTool({ file, onOpen }: ToolProps) {
 						const [stem] = splitName(picked.name);
 						const type = format === "png" ? "image/png" : "image/jpeg";
 						const shots: Record<string, Uint8Array> = {};
+						const member = memberNames(stem, format);
 						for (const page of list) {
 							const sheet = await doc.getPage(page + 1);
 							const { width, height } = sheet.getViewport({ scale: 1 });
@@ -1756,8 +1821,7 @@ function PicturesTool({ file, onOpen }: ToolProps) {
 								dpi: Math.min(Number(dpi), most),
 								type,
 							});
-							shots[`${stem} - ${t("page {n}", { n: page + 1 })}.${format}`] =
-								bytes;
+							shots[member(page)] = bytes;
 						}
 						const names = Object.keys(shots);
 						if (names.length === 1)
@@ -1782,7 +1846,7 @@ function PicturesTool({ file, onOpen }: ToolProps) {
 function NumbersTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("pdf", file);
 	const picked = kit.files[0];
-	const { running, run, feedback } = useRun(onOpen);
+	const { running, run, feedback } = useRun(onOpen, undefined, kit.files);
 	const [spot, setSpot] = useState<NumberSpot>("bottom-center");
 	const [edge, side] = spot.split("-") as [
 		"top" | "bottom",
@@ -1877,7 +1941,7 @@ function NumbersTool({ file, onOpen }: ToolProps) {
 			{feedback}
 			<Go
 				label={t("Number the pages")}
-				disabled={!picked || first < 1}
+				disabled={!picked || kit.checkingSignatures || first < 1}
 				running={running}
 				onClick={() =>
 					run(async () => {
@@ -1904,7 +1968,6 @@ function NumbersTool({ file, onOpen }: ToolProps) {
 function WatermarkTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("pdf", file);
 	const picked = kit.files[0];
-	const { running, run, feedback } = useRun(onOpen);
 	// Written only with the letters a PDF's standard fonts have: where the
 	// word is in others, the tool would begin with an error.
 	const [text, setText] = useState(() =>
@@ -1916,15 +1979,26 @@ function WatermarkTool({ file, onOpen }: ToolProps) {
 	const [color, setColor] = useState<keyof typeof MARK_COLORS>("red");
 	const [slant, setSlant] = useState<"slant" | "level">("slant");
 	const [which, setWhich] = useState("");
+	const draft = JSON.stringify([
+		picked?.key,
+		text,
+		size,
+		tiled,
+		opacity,
+		color,
+		slant,
+		which,
+	]);
+	const { running, run, feedback } = useRun(onOpen, draft, kit.files);
 	const pages = picked?.pages ?? 0;
 	// Every page, unless some are named.
-	const list = which.trim() ? parsePages(which, pages) : undefined;
+	const list = which ? parsePages(which, pages) : undefined;
 	const usable = !!text.trim() && standardText(text);
 	return (
 		<>
 			<OnePdf kit={kit} disabled={running} />
 			<label className={s.label} htmlFor="tool-mark">
-				{t("Words")}
+				{t("Watermark text")}
 			</label>
 			<input
 				id="tool-mark"
@@ -2014,6 +2088,10 @@ function WatermarkTool({ file, onOpen }: ToolProps) {
 						dir="ltr"
 						data-testid="tool-mark-pages"
 					/>
+					<PageSummary
+						pages={list ? [...new Set(list)].sort((a, b) => a - b) : list}
+						total={pages}
+					/>
 					{list === null && (
 						<p id="watermark-pages-error" className={s.hint} role="alert">
 							{tn(
@@ -2028,10 +2106,11 @@ function WatermarkTool({ file, onOpen }: ToolProps) {
 			{feedback}
 			<Go
 				label={t("Add the watermark")}
-				disabled={!picked || !usable || list === null}
+				disabled={!picked || kit.checkingSignatures || !usable || list === null}
 				running={running}
 				onClick={() =>
 					run(async () => {
+						if (list === null) throw new Error("invalid pages");
 						const { addWatermark } = await import("@/lib/pdfTools");
 						return {
 							name: copyName(picked.name, t("watermarked")),
@@ -2043,7 +2122,7 @@ function WatermarkTool({ file, onOpen }: ToolProps) {
 								opacity: Number(opacity),
 								color: MARK_COLORS[color],
 								slant: slant === "slant",
-								pages: list ?? undefined,
+								pages: list,
 							}),
 							mime: PDF,
 						};
@@ -2057,7 +2136,7 @@ function WatermarkTool({ file, onOpen }: ToolProps) {
 function ProtectTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("pdf", file);
 	const picked = kit.files[0];
-	const { running, run, feedback } = useRun(onOpen);
+	const { running, run, feedback } = useRun(onOpen, undefined, kit.files);
 	const [one, setOne] = useState("");
 	const [two, setTwo] = useState("");
 	const [printing, setPrinting] = useState(true);
@@ -2130,7 +2209,7 @@ function ProtectTool({ file, onOpen }: ToolProps) {
 			{feedback}
 			<Go
 				label={t("Save a locked copy")}
-				disabled={!picked || !one || !same}
+				disabled={!picked || kit.checkingSignatures || !one || !same}
 				running={running}
 				onClick={() =>
 					run(async () => {
@@ -2153,7 +2232,7 @@ function ProtectTool({ file, onOpen }: ToolProps) {
 function UnlockTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("pdf", file);
 	const picked = kit.files[0];
-	const { running, run, feedback } = useRun(onOpen);
+	const { running, run, feedback } = useRun(onOpen, undefined, kit.files);
 	return (
 		<>
 			<OnePdf kit={kit} copy={false} disabled={running} />
@@ -2165,7 +2244,7 @@ function UnlockTool({ file, onOpen }: ToolProps) {
 			{feedback}
 			<Go
 				label={t("Save an unlocked copy")}
-				disabled={!picked?.password}
+				disabled={!picked?.password || kit.checkingSignatures}
 				running={running}
 				onClick={() =>
 					run(async () => {

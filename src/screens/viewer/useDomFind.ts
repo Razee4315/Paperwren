@@ -53,14 +53,37 @@ function blockOf(node: Node, root: Node): Node {
  * so each block's text nodes are searched as one string and a match may
  * start in one node and end in another.
  */
-export function findRanges(
+export function findMatches(
 	root: Node,
 	query: string,
 	options: FindOptions = ANY_MATCH,
-): Range[] {
-	if (!query) return [];
+) {
 	const ranges: Range[] = [];
-	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+	if (!query) return { ranges, limited: false };
+	const walker = document.createTreeWalker(
+		root,
+		NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+		{
+			acceptNode(node) {
+				const parent = node.parentElement;
+				if (
+					parent?.localName === "details" &&
+					!parent.hasAttribute("open") &&
+					(node as Element).localName !== "summary"
+				)
+					return NodeFilter.FILTER_REJECT;
+				if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+				const el = node as HTMLElement;
+				return el.matches(
+					"script, style, noscript, template, [hidden], [aria-hidden='true']",
+				) ||
+					el.style?.display === "none" ||
+					el.style?.visibility === "hidden"
+					? NodeFilter.FILTER_REJECT
+					: NodeFilter.FILTER_SKIP;
+			},
+		},
+	);
 	// The text nodes of the block being read, and where each starts in
 	// their joined text.
 	let nodes: Node[] = [];
@@ -85,7 +108,7 @@ export function findRanges(
 			text,
 			query,
 			options,
-			MAX_MATCHES - ranges.length,
+			MAX_MATCHES + 1 - ranges.length,
 		)) {
 			const from = nodeAt(at, false);
 			const to = nodeAt(at + query.length, true);
@@ -101,7 +124,7 @@ export function findRanges(
 
 	for (
 		let node = walker.nextNode();
-		node && ranges.length < MAX_MATCHES;
+		node && ranges.length <= MAX_MATCHES;
 		node = walker.nextNode()
 	) {
 		const value = node.nodeValue ?? "";
@@ -116,7 +139,17 @@ export function findRanges(
 		text += value;
 	}
 	flush();
-	return ranges;
+	const limited = ranges.length > MAX_MATCHES;
+	if (limited) ranges.pop();
+	return { ranges, limited };
+}
+
+export function findRanges(
+	root: Node,
+	query: string,
+	options: FindOptions = ANY_MATCH,
+): Range[] {
+	return findMatches(root, query, options).ranges;
 }
 
 /**
@@ -137,6 +170,7 @@ export function useDomFind(
 		current: -1,
 	});
 	const ranges = useRef<Range[]>([]);
+	const selected = useRef(0);
 	const [options, setOptions] = useState<FindOptions>(ANY_MATCH);
 
 	const show = useCallback(
@@ -164,28 +198,60 @@ export function useDomFind(
 
 	useEffect(() => {
 		if (!open) return;
-		const t = window.setTimeout(() => {
-			ranges.current = root.current
-				? findRanges(root.current, state.query.trim(), options)
-				: [];
+		selected.current = 0;
+		let timer = 0;
+		const search = () => {
+			const { ranges: found, limited } = root.current
+				? findMatches(root.current, state.query.trim(), options)
+				: { ranges: [], limited: false };
+			ranges.current = found;
 			const total = ranges.current.length;
-			setState((s) => ({ ...s, total, current: total ? 0 : -1 }));
+			const current = Math.min(selected.current, total - 1);
+			selected.current = Math.max(0, current);
+			setState((s) => ({ ...s, total, limited, current, busy: false }));
 			if (total) {
 				markRanges("pw-find", ranges.current, scroller.current, owner);
-				show(0);
+				show(current);
 			} else clearHighlights(owner);
-		}, 150);
-		return () => window.clearTimeout(t);
+		};
+		const schedule = () => {
+			window.clearTimeout(timer);
+			ranges.current = [];
+			clearHighlights(owner);
+			setState((s) => ({
+				...s,
+				current: -1,
+				total: 0,
+				limited: false,
+				busy: !!s.query,
+			}));
+			timer = window.setTimeout(search, 150);
+		};
+		schedule();
+		// Word can replace every page while the host ref remains stable.
+		// Syntax highlighting and chapter folds also replace searchable text.
+		const observer = new MutationObserver(schedule);
+		if (root.current)
+			observer.observe(root.current, {
+				subtree: true,
+				characterData: true,
+				childList: true,
+				attributeFilter: ["hidden", "aria-hidden", "open"],
+			});
+		return () => {
+			window.clearTimeout(timer);
+			observer.disconnect();
+		};
 	}, [open, state.query, options, root, scroller, owner, show]);
 
 	const step = useCallback(
 		(dir: 1 | -1) => {
-			setState((s) => {
-				if (!s.total) return s;
-				const current = (s.current + dir + s.total) % s.total;
-				show(current);
-				return { ...s, current };
-			});
+			const total = ranges.current.length;
+			if (!total) return;
+			const current = (selected.current + dir + total) % total;
+			selected.current = current;
+			show(current);
+			setState((s) => ({ ...s, current }));
 		},
 		[show],
 	);

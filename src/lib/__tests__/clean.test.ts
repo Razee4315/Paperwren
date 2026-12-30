@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import {
 	PDFDocument,
@@ -74,10 +75,29 @@ describe("a picture without its details", () => {
 
 	it("blanks a HEIC's and an AVIF's details where they lie", async () => {
 		for (const name of ["photo.heic", "photo.avif"]) {
-			const source = fixture(`features/${name}`);
+			const photo = fixture(`features/${name}`);
+			// Adobe's XMP UUID box. Older fixture sets have no metadata,
+			// so add the same test marker without moving a picture offset.
+			const marker = "PaperwrenPrivacyProbe";
+			const box = Buffer.concat([
+				Buffer.alloc(4),
+				Buffer.from("uuid"),
+				Buffer.from("be7acfcb97a942e89c71999491e3afac", "hex"),
+				Buffer.from(`<x:xmpmeta>${marker}</x:xmpmeta>`),
+			]);
+			box.writeUInt32BE(box.length);
+			const source = latin(photo).includes(marker)
+				? photo
+				: new Uint8Array(Buffer.concat([photo, box]));
+			expect(latin(source)).toContain(marker);
 			const made = await clean(source, "image");
+			expect(labels(made)).toContain("Other hidden data");
 			expect(made.bytes.length).toBe(source.length);
+			expect(latin(made.bytes)).not.toContain(marker);
 			expect(latin(made.bytes)).not.toMatch(/Canon|<x:xmpmeta|2024:05/);
+			expect(made.bytes.slice(0, -box.length)).toEqual(
+				source.slice(0, -box.length),
+			);
 		}
 	});
 
@@ -121,7 +141,7 @@ describe("an Office file without its details", () => {
 			"docProps/app.xml": strToU8(app),
 			"docProps/thumbnail.jpeg": photo,
 			"word/document.xml": strToU8(
-				'<w:document><w:ins w:id="1" w:author="Olga"/>Text</w:document>',
+				'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:ins w:id="1" w:author="Olga"/>Text</w:document>',
 			),
 			"word/_rels/settings.xml.rels": strToU8(
 				'<Relationships><Relationship Id="rId1" Type="x/attachedTemplate" Target="file:///C:\\Users\\maria\\Offer.dotm" TargetMode="External"/></Relationships>',
@@ -208,7 +228,9 @@ describe("an Office file without its details", () => {
 				"[Content_Types].xml": strToU8(
 					'<Types><Override PartName="/ppt/presentation.xml" ContentType="p"/><Override PartName="/ppt/changesInfos/changesInfo1.xml" ContentType="c"/></Types>',
 				),
-				"ppt/presentation.xml": strToU8("<p:presentation/>"),
+				"ppt/presentation.xml": strToU8(
+					'<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>',
+				),
 				"ppt/_rels/presentation.xml.rels": rels(
 					["rId1", "slides/slide1.xml"],
 					["rId9", "changesInfos/changesInfo1.xml"],
@@ -232,7 +254,7 @@ describe("an Office file without its details", () => {
 					'<workbook><fileSharing readOnlyRecommended="1" userName="Maria Lopez"/></workbook>',
 				),
 				"xl/worksheets/sheet1.xml": strToU8(
-					'<worksheet><sheetData/><pageSetup paperSize="9" r:id="rId1"/><drawing r:id="rId2"/></worksheet>',
+					'<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData/><pageSetup paperSize="9" r:id="rId1"/><drawing r:id="rId2"/></worksheet>',
 				),
 				"xl/worksheets/_rels/sheet1.xml.rels": rels(
 					["rId1", "../printerSettings/printerSettings1.bin"],
@@ -240,7 +262,7 @@ describe("an Office file without its details", () => {
 				),
 				"xl/printerSettings/printerSettings1.bin": strToU8("HOME-PC-HP"),
 				"xl/drawings/drawing1.xml": strToU8(
-					'<d><xdr:cNvPr id="2" name="Picture 1" descr="C:\\Users\\maria\\a.jpg"/><xdr:cNvPr id="3" descr="A red bird"/></d>',
+					'<d xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"><xdr:cNvPr id="2" name="Picture 1" descr="C:\\Users\\maria\\a.jpg"/><xdr:cNvPr id="3" descr="A red bird"/></d>',
 				),
 			}),
 			"xlsx",
@@ -257,7 +279,7 @@ describe("an Office file without its details", () => {
 			zipSync({
 				"docProps/core.xml": strToU8(core),
 				"word/document.xml": strToU8(
-					'<w:document><w:sdt><w:sdtPr><w:dataBinding w:prefixMappings="xmlns:ns0=\'http://schemas.openxmlformats.org/package/2006/metadata/core-properties\'" w:xpath="/x" w:storeItemID="{6C3C8BC8}"/></w:sdtPr>Offer to you</w:sdt><w:rPrChange w:id="1" w:author="Olga"/></w:document>',
+					'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:sdt><w:sdtPr><w:dataBinding w:prefixMappings="xmlns:ns0=\'http://schemas.openxmlformats.org/package/2006/metadata/core-properties\'" w:xpath="/x" w:storeItemID="{6C3C8BC8}"/></w:sdtPr>Offer to you</w:sdt><w:rPrChange w:id="1" w:author="Olga"/></w:document>',
 				),
 				"word/_rels/document.xml.rels": rels([
 					"rId4",
@@ -290,14 +312,149 @@ describe("an Office file without its details", () => {
 		const made = await clean(
 			zipSync({
 				"settings.xml": strToU8(
-					'<s><config:config-item config:name="PrinterName" config:type="string">HOME-PC-HP</config:config-item><config:config-item config:name="PrinterSetup" config:type="base64Binary">SFA=</config:config-item><config:config-item config:name="Zoom" config:type="int">90</config:config-item></s>',
+					'<s xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0"><config:config-item config:name="PrinterName" config:type="string">HOME-PC-HP</config:config-item><config:config-item config:name="PrinterSetup" config:type="base64Binary">SFA=</config:config-item><config:config-item config:name="Zoom" config:type="int">90</config:config-item></s>',
 				),
-				"content.xml": strToU8("<office:document-content/>"),
+				"content.xml": strToU8(
+					'<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"/>',
+				),
 			}),
 			"odt",
 		);
 		expect(everything(made.bytes)).not.toMatch(/HOME-PC|SFA=/);
 		expect(everything(made.bytes)).toContain(">90<");
+	});
+
+	it("resolves XML names, entities and quotes and keeps unrelated links", async () => {
+		const word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+		const source = zipSync({
+			"word/document.xml": strToU8(
+				`<a:document xmlns:a='${word}'><a:ins a:author='Jo'/><a:dataBinding a:xpath='metadata/properties'/><a:t>Bound text</a:t></a:document>`,
+			),
+			"word/_rels/settings.xml.rels": strToU8(
+				"<r:Relationships xmlns:r='urn:rels'><r:Relationship Type='x/attachedTemplate' Target='f&#105;le:///private/template.dotm'></r:Relationship><r:Relationship Type='x/hyperlink' Target='file:///keep/link'/></r:Relationships>",
+			),
+			"word/embeddings/inside.xlsx": zipSync({
+				"xl/workbook.xml": strToU8(
+					"<y:workbook xmlns:y='urn:sheet'><y:fileSharing userName = 'Private'/><y:absPath url='file:///private'/></y:workbook>",
+				),
+			}),
+		});
+		const made = await clean(source, "docx");
+		const parts = unzipSync(made.bytes);
+		expect(everything(made.bytes)).toContain("Bound text");
+		expect(everything(made.bytes)).toContain("Normal.dotm");
+		expect(everything(made.bytes)).toContain("file:///keep/link");
+		expect(everything(made.bytes)).not.toMatch(/dataBinding|private/);
+		expect(everything(parts["word/embeddings/inside.xlsx"])).not.toMatch(
+			/private/i,
+		);
+		expect(made.stays).toContain("Links to other files, with their folders");
+		expect(made.stays).toContain(
+			"Comments and marked changes, with the names on them",
+		);
+	});
+
+	it("persists nested edits without a label and warns about unsupported attachments", async () => {
+		const made = await clean(
+			zipSync({
+				"docProps/core.xml": strToU8(core),
+				"word/embeddings/unsupported.bin": strToU8("keep"),
+				"word/embeddings/inside.xlsx": zipSync({
+					"xl/workbook.xml": strToU8(
+						"<workbook><fileSharing userName=''/></workbook>",
+					),
+				}),
+			}),
+			"docx",
+		);
+		expect(made.stays).toContain("Files kept inside it");
+		const inner = unzipSync(made.bytes)["word/embeddings/inside.xlsx"];
+		expect(everything(inner)).not.toContain("userName");
+	});
+
+	it("follows a renamed properties part and blanks each equal-size picture", async () => {
+		const marker = "PrivatePictureData";
+		const box = Buffer.concat([
+			Buffer.alloc(4),
+			Buffer.from("uuid"),
+			Buffer.from("be7acfcb97a942e89c71999491e3afac", "hex"),
+			Buffer.from(marker),
+		]);
+		box.writeUInt32BE(box.length);
+		const photo = new Uint8Array(
+			Buffer.concat([fixture("features/photo.heic"), box]),
+		);
+		const source = zipSync({
+			"_rels/.rels": strToU8(
+				"<Relationships><Relationship Type='x/metadata/core-properties' Target='metadata/author%20details.xml'/></Relationships>",
+			),
+			"metadata/author details.xml": strToU8(core),
+			"word/media/a.heic": photo,
+			"word/media/b.heic": photo,
+		});
+		const parts = unzipSync((await clean(source, "docx")).bytes);
+		expect(latin(parts["metadata/author details.xml"])).not.toContain("Maria");
+		for (const name of ["word/media/a.heic", "word/media/b.heic"]) {
+			expect(parts[name]).toHaveLength(photo.length);
+			expect(latin(parts[name])).not.toContain(marker);
+		}
+	});
+
+	it("refuses malformed and signed metadata", async () => {
+		await expect(
+			cleanFile(
+				zipSync({
+					"docProps/core.xml": strToU8("<document>Visible text</document>"),
+				}),
+				"docx",
+			),
+		).rejects.toMatchObject({ reason: "unreadable" });
+		await expect(
+			cleanFile(
+				zipSync({
+					"_rels/.rels": strToU8(
+						"<Relationships><Relationship Type='x/metadata/thumbnail' Target='word/media/cover.jpg'/></Relationships>",
+					),
+					"word/media/cover.jpg": fixture("features/photo.jpg"),
+				}),
+				"docx",
+			),
+		).rejects.toMatchObject({ reason: "unreadable" });
+		await expect(
+			cleanFile(
+				zipSync({
+					"meta.xml": strToU8(
+						"<x:document-meta xmlns:x='urn:unknown'><x:meta/></x:document-meta>",
+					),
+				}),
+				"odt",
+			),
+		).rejects.toMatchObject({ reason: "unreadable" });
+		await expect(
+			cleanFile(zipSync({ "word/document.xml": strToU8("<bad>") }), "docx"),
+		).rejects.toMatchObject({ reason: "unreadable" });
+		await expect(
+			cleanFile(
+				zipSync({ "_xmlsignatures/sig1.xml": strToU8("<sig/>") }),
+				"docx",
+			),
+		).rejects.toMatchObject({ reason: "signed" });
+	});
+
+	it("cleans UTF-16 metadata and reports an unsupported picture", async () => {
+		const source = zipSync({
+			"docProps/core.xml": new Uint8Array(
+				Buffer.from(
+					`\ufeff${core.replace("?>", " encoding='UTF-16'?>")}`,
+					"utf16le",
+				),
+			),
+			"word/media/unreadable.jpg": strToU8("not a picture"),
+		});
+		const made = await clean(source, "docx");
+		expect(labels(made)).toContain("Author");
+		expect(made.stays).toContain("Details in a picture that couldn't be read");
+		expect(everything(made.bytes)).not.toContain("Maria");
 	});
 
 	it("leaves a locked file alone and says why", async () => {

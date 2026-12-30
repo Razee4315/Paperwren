@@ -147,6 +147,20 @@ test("an uploaded signature is placed, kept, and saved into the PDF", async ({
 	await page.getByTestId("signature-photo").click();
 	await nextPicture(page, "clear");
 	await page.getByTestId("signature-pick").click();
+	await expect(page.getByTestId("signature-keep")).not.toBeChecked();
+	const steps = page.getByTestId("signature-trim-steps");
+	await steps.locator("summary").click();
+	await steps.getByRole("button", { name: "Left edge + 1%" }).click();
+	await steps.getByRole("button", { name: "Bottom edge − 1%" }).press("Enter");
+	await expect(steps.locator("output")).toHaveText(["1%", "0%", "100%", "99%"]);
+	await steps.getByRole("button", { name: "No crop" }).click();
+	await expect(steps.locator("output")).toHaveText([
+		"0%",
+		"0%",
+		"100%",
+		"100%",
+	]);
+	await page.getByTestId("signature-keep").check();
 	await page.getByTestId("signature-done").click();
 	// On the page at once; a tap says where it goes.
 	await expect(page.getByTestId("fill-hint")).toContainText("Drag it");
@@ -218,6 +232,8 @@ test.describe("stamps", () => {
 		expect(await inkShare(page, "stamp-preview")).toBeGreaterThan(0.03);
 		await page.getByTestId("stamp-text").fill("Checked by Lena");
 		await expect(page.getByTestId("stamp-preview")).toBeVisible();
+		await expect(page.getByTestId("stamp-keep")).not.toBeChecked();
+		await page.getByTestId("stamp-keep").check();
 		await page.getByTestId("stamp-done").click();
 		await expect(pad).toHaveCount(0);
 		await expect(page.getByTestId("fill-hint")).toContainText("Drag it");

@@ -4,6 +4,7 @@ import { CleanError, type Cleaned, type Finding } from "@/lib/clean/types";
 import { copyName } from "@/lib/fileName";
 import { mimeOf } from "@/lib/formats";
 import { locale, msg, t } from "@/lib/i18n";
+import { holdSources } from "@/lib/openFiles";
 import { copyNote } from "@/lib/protection";
 import { withFeedback } from "@/lib/taskFeedback";
 import { Button, Dialog, toast } from "@/ui";
@@ -74,12 +75,16 @@ export function HiddenDetails({
 
 	useEffect(() => {
 		let gone = false;
+		const release = holdSources([fileRef.current.reopen]);
+		const controller = new AbortController();
 		// After the dialog is drawn: a long file takes a moment.
 		const wait = setTimeout(async () => {
 			const { reopen, format } = fileRef.current;
 			let next: State;
 			try {
-				const bytes = new Uint8Array(await backend.read(reopen));
+				const bytes = new Uint8Array(
+					await backend.read(reopen, controller.signal),
+				);
 				if (gone) return;
 				next = { step: "found", made: await cleanFile(bytes, format) };
 			} catch (err) {
@@ -93,6 +98,8 @@ export function HiddenDetails({
 		return () => {
 			gone = true;
 			clearTimeout(wait);
+			controller.abort();
+			release();
 		};
 	}, []);
 
@@ -116,6 +123,7 @@ export function HiddenDetails({
 				copyName(name, t("no details")),
 				made.bytes,
 				mimeOf(format, name),
+				[fileRef.current.reopen],
 			);
 			if (!saved) return;
 			setState({

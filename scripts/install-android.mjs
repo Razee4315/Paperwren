@@ -193,12 +193,56 @@ function balanced(src) {
 	return depth === 0;
 }
 
+// A function can still compile after losing @JavascriptInterface or
+// changing its callback contract. The WebView then cannot use it.
+const BRIDGE_METHODS = [
+	"takePhoto(token: String): Boolean",
+	"recoveredPhoto(): String?",
+	"releasePhoto(token: String)",
+	"acceptPicker(token: String)",
+	"pickDocuments(token: String, pictures: Boolean, multiple: Boolean): Boolean",
+	"keepDocument(target: String): Boolean",
+	"sameDocument(first: String, second: String, token: String): Boolean",
+	"beginRead(target: String, token: String, digitalId: Boolean): Boolean",
+	"readPart(token: String, offset: Int, length: Int): String?",
+	"endRead(token: String)",
+	"pickFolder(token: String): Boolean",
+	"listFolder(treeUri: String, extensions: String, token: String): Boolean",
+	"releaseFolder(treeUri: String): Boolean",
+	"speak(text: String, lang: String, rate: Double, token: String): Boolean",
+	"stopSpeaking()",
+	"volumeKeys(on: Boolean)",
+	"saveBegin(token: String): Boolean",
+	"saveChunk(token: String, base64: String): Boolean",
+	"saveAbort(token: String)",
+	"saveFinish(token: String, name: String, mime: String, openUris: String): Boolean",
+	"readRange(target: String, offset: Long, length: Int): String?",
+	"closeRange()",
+	"closeRange(target: String)",
+];
+
+function missingBridge(src) {
+	const methods = new Set(
+		Array.from(
+			src.matchAll(/^[ \t]*@JavascriptInterface\s+fun\s+([^{}=]+?)\s*[{=]/gm),
+			(match) => match[1].replace(/\s+/g, " "),
+		),
+	);
+	return BRIDGE_METHODS.find((method) => !methods.has(method));
+}
+
 function validateActivity(src) {
+	const missing = missingBridge(src);
+	if (missing)
+		fail(`MainActivity.kt must expose @JavascriptInterface fun ${missing}`);
 	const required = [
 		"package app.paperwren.docs",
 		"class MainActivity : TauriActivity()",
 		"override fun onCreate(savedInstanceState: Bundle?)",
-		"override fun onSaveInstanceState(outState: Bundle)",
+		"private fun restorePicker()",
+		"__paperwrenRead",
+		"__paperwrenSameDocument",
+		"__paperwrenFolderList",
 		"super.onCreate(savedInstanceState)",
 		"override fun onNewIntent(intent: Intent)",
 		"__paperwrenOpenFile",
@@ -208,12 +252,8 @@ function validateActivity(src) {
 		"__paperwrenNativeError",
 		"fun immersive(on: Boolean, landscape: Boolean)",
 		"fun systemBars(dark: Boolean)",
-		"fun speak(text: String, lang: String, rate: Double, token: String)",
-		"fun stopSpeaking()",
-		"fun volumeKeys(on: Boolean)",
 		"fun decodePicture(base64: String, token: String)",
-		"fun saveAbort(token: String)",
-		"fun closeRange()",
+		"__paperwrenSaved",
 		// The share filter takes text/plain, and a shared link or quote
 		// comes as words, not a file: the activity must read them.
 		"Intent.EXTRA_TEXT",
@@ -236,6 +276,19 @@ function validateActivity(src) {
 	for (const needle of required) {
 		if (!src.includes(needle)) fail(`MainActivity.kt is missing: ${needle}`);
 	}
+	const shareStart = src.indexOf("private fun shareCrash(");
+	const copyStart = src.indexOf("private fun copyCrash(");
+	if (
+		shareStart < 0 ||
+		copyStart <= shareStart ||
+		src.slice(shareStart, copyStart).includes("copyCrash(") ||
+		!src.includes(".setMessage(report)") ||
+		!src.includes("android.content.extra.IS_SENSITIVE") ||
+		src.includes("error.printStackTrace(")
+	)
+		fail(
+			"Crash reports need sanitized details, an exact preview and a separate sensitive Copy action.",
+		);
 	const extStart = src.indexOf("private fun withExtension(");
 	if (extStart === -1) fail("MainActivity.kt is missing withExtension().");
 	const extEnd = src.indexOf("\n  }", extStart);
@@ -304,7 +357,7 @@ export function hardenManifest(original) {
  * an affected tao back in.
  */
 function validateTao(lock) {
-	const match = lock.match(/name = "tao"\nversion = "(\d+)\.(\d+)\.(\d+)"/);
+	const match = lock.match(/name = "tao"\r?\nversion = "(\d+)\.(\d+)\.(\d+)"/);
 	if (!match) fail("tao not found in src-tauri/Cargo.lock.");
 	const [major, minor] = [Number(match[1]), Number(match[2])];
 	if (major === 0 && minor < 37)
@@ -322,6 +375,18 @@ if (!readFileSync("src-tauri/src/lib.rs", "utf8").includes(`"${CRASH_NOTE}"`))
 	fail(`src-tauri/src/lib.rs no longer writes panics to ${CRASH_NOTE}.`);
 
 if (mode === "check") {
+	const hidden = activity.replace(
+		/@JavascriptInterface(\s+fun beginRead\()/,
+		"$1",
+	);
+	if (!missingBridge(hidden))
+		fail("A hidden Android reader passed bridge validation.");
+	const outdated = activity.replace(
+		/(fun beginRead\([^)]*\): )Boolean/,
+		"$1String",
+	);
+	if (!missingBridge(outdated))
+		fail("A stale Android reader passed bridge validation.");
 	const sample = `<manifest>
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:allowBackup="true">

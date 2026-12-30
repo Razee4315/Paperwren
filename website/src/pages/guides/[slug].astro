@@ -66,7 +66,7 @@ const schema = [
 			<nav class="next" aria-label="Related guides">
 				<h2 class="label">Next</h2>
 				<ul>{related.map((r) => <li><a href={url(`/guides/${r.slug}/`)}><span>{r.name}</span><Icon name="arrow" /></a></li>)}</ul>
-				<p class="done">Written for Paperwren {SITE.version}. Something not right? <a class="link" href={SITE.issues} rel="noopener">Tell us</a>.</p>
+				<p class="done">Screenshots may show an earlier version. Something not right? <a class="link" href={SITE.issues} rel="noopener">Tell us</a>.</p>
 			</nav>
 		</div>
 	</article>

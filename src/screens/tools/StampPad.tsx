@@ -147,7 +147,7 @@ export function StampPad({
 	const [clearPaper, setClearPaper] = useState(true);
 	const [depth, setDepth] = useState(0);
 	const [oneInk, setOneInk] = useState(false);
-	const [keep, setKeep] = useState(!full);
+	const [keep, setKeep] = useState(false);
 
 	const tabsId = useId();
 	const fullId = useId();
@@ -227,7 +227,7 @@ export function StampPad({
 				toast(t("No stamp was found in that picture"));
 				return;
 			}
-			if (alive.current) onDone(stamp, keep);
+			if (alive.current) onDone(stamp, keep && !full);
 		} catch {
 			toast(t("Couldn't save a copy. Try another folder, or free some space."));
 		} finally {

@@ -15,7 +15,14 @@
  * back. Printing always takes the whole page.
  */
 
-import { type CropChoice, type Share, boxByHand, byHand } from "@/lib/crop";
+import {
+	type CropChoice,
+	type Share,
+	autoFor,
+	boxByHand,
+	byHand,
+	usesAuto,
+} from "@/lib/crop";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 
 /** Left, bottom, right, top (a page's own space), or left, top, right,
@@ -476,18 +483,23 @@ export async function autoCrop(
 export async function cropPages(
 	doc: PDFDocumentProxy,
 	choice: CropChoice,
+	current: () => boolean = () => true,
 ): Promise<{ stop: () => void; trimmed: boolean }> {
-	const auto = choice.auto ? await autoCrop(doc, choice.bare) : null;
+	const auto = usesAuto(choice) ? await autoCrop(doc, choice.bare) : null;
+	// A different crop, Undo or closing the reader may have won while
+	// Auto was sampling. Never overwrite the newer page getter.
+	if (!current()) return { stop() {}, trimmed: false };
 	const touched = new Set<PDFPageProxy>();
+	let active = true;
 	const crop = async (page: PDFPageProxy, n: number) => {
-		if (!canCrop(page)) return page;
+		if (!active || !canCrop(page)) return page;
 		const share = boxByHand(choice, n);
 		const box = share
 			? fromShare(share, fullView(page))
-			: auto
+			: auto && autoFor(choice, n)
 				? await auto.boxOf(n)
 				: null;
-		if (box) {
+		if (active && box) {
 			setView(page, box);
 			touched.add(page);
 		}
@@ -498,6 +510,9 @@ export async function cropPages(
 	return {
 		trimmed: byHand(choice) || !!auto?.trimmed,
 		stop() {
+			if (!active) return;
+			active = false;
+			if (doc.getPage !== patched) return;
 			// The document's own method, on its prototype, shows again.
 			Reflect.deleteProperty(doc, "getPage");
 			for (const page of touched) {

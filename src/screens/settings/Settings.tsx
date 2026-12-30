@@ -1,9 +1,10 @@
 import { backend, formatBytes } from "@/lib/backend";
-import { clearAllMarks, loadMarkList, restoreMarks } from "@/lib/docMarks";
+import { clearAllMarks, markCount, restoreMarks } from "@/lib/docMarks";
 import { isDesktop, isTauri, isTouch, ownsFrame, sharesFrame } from "@/lib/env";
 import { LANGUAGES, type LanguageSetting, msg, t, tn } from "@/lib/i18n";
 import { scrollBehavior } from "@/lib/motion";
 import { clearReads, readCount, restoreReads } from "@/lib/ocrStore";
+import { openBrowserKeys, openManagedPaths } from "@/lib/openFiles";
 import { PAGE_VIEWS } from "@/lib/pageViews";
 import {
 	forgetAllSignatures,
@@ -15,6 +16,7 @@ import {
 	restoreSignatures,
 	restoreStamps,
 } from "@/lib/signatures";
+import { onStoreChanged } from "@/lib/storeSync";
 import type {
 	PageColor,
 	PdfFlow,
@@ -23,12 +25,13 @@ import type {
 	ReadingFont,
 } from "@/lib/types";
 import { canUpdate, checkForUpdate, useUpdateState } from "@/lib/updates";
+import { windowCount } from "@/lib/windows";
 import {
 	clearBookmarks,
 	restoreBookmarks,
 	useBookmarkCount,
 } from "@/state/bookmarks";
-import { useNavActions } from "@/state/navigation";
+import { useNavActions, useNavScreens } from "@/state/navigation";
 import { clearPlaces, restorePlaces, useHasPlaces } from "@/state/places";
 import { useRecents } from "@/state/recents";
 import { useSettings } from "@/state/settings";
@@ -403,7 +406,9 @@ function SectionList({
 
 export function SettingsScreen() {
 	const { back } = useNavActions();
-	const { settings, update } = useSettings();
+	const screens = useNavScreens();
+	const onTop = screens[screens.length - 1]?.kind === "settings";
+	const { settings, update, setHistory } = useSettings();
 	const { entries, clear, restore, settle, markUnavailable } = useRecents();
 	// Places in files another app opened go with Recent files.
 	const hasPlaces = useHasPlaces();
@@ -413,20 +418,39 @@ export function SettingsScreen() {
 	const [confirmCopies, setConfirmCopies] = useState(false);
 	const bookmarkCount = useBookmarkCount();
 	const [signatureCount, setSignatureCount] = useState(0);
-	const [markedCount, setMarkedCount] = useState(0);
+	const [markedCount, setMarkedCount] = useState<number | null>(null);
+	const [readsCount, setReadsCount] = useState<number | null>(null);
+	useEffect(() => {
+		let active = true;
+		const refresh = () => {
+			void markCount().then(
+				(n) => active && setMarkedCount(n),
+				() => active && setMarkedCount(null),
+			);
+			void readCount().then(
+				(n) => active && setReadsCount(n),
+				() => active && setReadsCount(null),
+			);
+		};
+		refresh();
+		const marks = onStoreChanged("marks_v1", refresh);
+		const reads = onStoreChanged("reads_v1", refresh);
+		return () => {
+			active = false;
+			marks();
+			reads();
+		};
+	}, []);
 	const [stampCount, setStampCount] = useState(0);
 	const [newsOpen, setNewsOpen] = useState(false);
 	useEffect(() => {
 		let alive = true;
 		Promise.all([
-			loadMarkList().catch(() => []),
-			readCount().catch(() => 0),
 			loadSignatures().catch(() => []),
 			loadStamps().catch(() => []),
 			backend.importsStats().catch(() => null),
-		]).then(([list, reads, sigs, stamps, stats]) => {
+		]).then(([sigs, stamps, stats]) => {
 			if (!alive) return;
-			setMarkedCount(Math.max(list.length, reads));
 			setSignatureCount(sigs.length);
 			setStampCount(stamps.length);
 			setStored(stats);
@@ -456,15 +480,15 @@ export function SettingsScreen() {
 	// Esc leaves Settings on a computer, as it closes any page laid over
 	// another. Nothing is lost: every choice is kept as it is made.
 	useEffect(() => {
-		if (!isDesktop) return;
+		if (!isDesktop || !onTop) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key !== "Escape" || e.defaultPrevented || !ownsKeys()) return;
+			if (!ownsKeys() || e.defaultPrevented || e.key !== "Escape") return;
 			e.preventDefault();
 			back();
 		};
 		document.addEventListener("keydown", onKey);
 		return () => document.removeEventListener("keydown", onKey);
-	}, [back]);
+	}, [back, onTop]);
 	const sections: Array<{ id: SectionId; label: string; icon: ReactNode }> = [
 		{ id: "appearance", label: t("Appearance"), icon: <Palette size={16} /> },
 		{ id: "language", label: t("Language"), icon: <Languages size={16} /> },
@@ -508,14 +532,61 @@ export function SettingsScreen() {
 		try {
 			await action();
 		} catch {
-			toast(t("Couldn't save that change on this device"));
+			toast(t("Couldn't save that change on this device"), {
+				label: t("Try again"),
+				run: () => void savedAction(action),
+			});
 		} finally {
 			clearing.current = false;
 			if (alive.current) setClearBusy(false);
 		}
 	};
+	const clearHistory = (disable: boolean) =>
+		savedAction(async () => {
+			const previous = await clear();
+			let places: Awaited<ReturnType<typeof clearPlaces>> | undefined;
+			const recover = async () => {
+				if (disable) await setHistory(true);
+				await restore(previous);
+				if (places) await restorePlaces(places);
+			};
+			try {
+				places = await clearPlaces();
+				if (disable) await setHistory(false);
+			} catch {
+				try {
+					await recover();
+				} catch {
+					toast(t("Some recent files may still be missing."), {
+						label: t("Try again"),
+						run: () => void savedAction(recover),
+					});
+					return;
+				}
+				throw new Error("History was not cleared");
+			}
+			toast(
+				disable
+					? t("Recent files cleared and turned off")
+					: t("Recent files cleared"),
+				{
+					label: t("Undo"),
+					run: () => void savedAction(recover),
+					onExpire: () => settle(previous),
+				},
+			);
+		});
 	const clearCopies = () =>
 		savedAction(async () => {
+			const count = await windowCount();
+			if (count === 0) throw new Error("Cannot check open windows");
+			if (count > 1 || openManagedPaths().length || openBrowserKeys().length) {
+				if (alive.current) setConfirmCopies(false);
+				toast(
+					t("Close stored copies and other windows before deleting copies."),
+				);
+				return;
+			}
 			await backend.importsClear();
 			if (alive.current) setConfirmCopies(false);
 			for (const e of entries)
@@ -725,8 +796,13 @@ export function SettingsScreen() {
 							)}
 							<Switch
 								label={t("Open the last document at start")}
-								hint={t("Go back to what you were reading when the app opens")}
-								checked={settings.reopenLast}
+								hint={
+									settings.keepRecents
+										? t("Go back to what you were reading when the app opens")
+										: t("Turn on recent files to reopen the last document.")
+								}
+								checked={settings.keepRecents && settings.reopenLast}
+								disabled={!settings.keepRecents}
 								onChange={(v) => update("reopenLast", v)}
 								testId="reopen-last"
 							/>
@@ -749,25 +825,12 @@ export function SettingsScreen() {
 								label={t("Keep a list of recent files")}
 								hint={t("Stored only on this device")}
 								checked={settings.keepRecents}
-								onChange={(v) => {
-									if (v) {
-										update("keepRecents", true);
-										return;
-									}
-									// One tap must not cost the whole list: it can be undone.
-									const previous = clear();
-									const places = clearPlaces();
-									update("keepRecents", false);
-									toast(t("Recent files cleared and turned off"), {
-										label: t("Undo"),
-										run: () => {
-											update("keepRecents", true);
-											restore(previous);
-											restorePlaces(places);
-										},
-										onExpire: () => settle(previous),
-									});
-								}}
+								disabled={clearBusy}
+								onChange={(v) =>
+									v
+										? void savedAction(() => setHistory(true))
+										: void clearHistory(true)
+								}
 								testId="keep-recents"
 							/>
 							{settings.keepRecents && (
@@ -787,19 +850,8 @@ export function SettingsScreen() {
 							<button
 								type="button"
 								className={s.action}
-								disabled={entries.length === 0 && !hasPlaces}
-								onClick={() => {
-									const previous = clear();
-									const places = clearPlaces();
-									toast(t("Recent files cleared"), {
-										label: t("Undo"),
-										run: () => {
-											restore(previous);
-											restorePlaces(places);
-										},
-										onExpire: () => settle(previous),
-									});
-								}}
+								disabled={clearBusy || (entries.length === 0 && !hasPlaces)}
+								onClick={() => void clearHistory(false)}
 								data-testid="clear-recents"
 							>
 								<span className={s.actionText}>
@@ -858,19 +910,19 @@ export function SettingsScreen() {
 								aria-busy={clearBusy || undefined}
 								onClick={() =>
 									savedAction(async () => {
+										if (markedCount === null) {
+											setMarkedCount(await markCount());
+											return;
+										}
 										const previous = await clearAllMarks();
-										const previousReads = await clearReads();
 										if (alive.current) setMarkedCount(0);
 										toast(t("Highlights deleted"), {
 											label: t("Undo"),
 											run: () =>
 												savedAction(async () => {
-													const [marksCount, readsCount] = await Promise.all([
-														restoreMarks(previous),
-														restoreReads(previousReads),
-													]);
-													if (alive.current)
-														setMarkedCount(Math.max(marksCount, readsCount));
+													await restoreMarks(previous, "undo");
+													const count = await markCount();
+													if (alive.current) setMarkedCount(count);
 												}),
 										});
 									})
@@ -880,11 +932,52 @@ export function SettingsScreen() {
 								<span className={s.actionText}>
 									{t("Delete highlights and notes on documents")}
 									<span className={s.hint}>
-										{tn(
-											markedCount,
-											"In {n} document, kept only on this device",
-											"In {n} documents, kept only on this device",
-										)}
+										{markedCount === null
+											? t("Try again")
+											: tn(
+													markedCount,
+													"In {n} document, kept only on this device",
+													"In {n} documents, kept only on this device",
+												)}
+									</span>
+								</span>
+							</button>
+							<button
+								type="button"
+								className={s.action}
+								disabled={clearBusy || readsCount === 0}
+								aria-busy={clearBusy || undefined}
+								onClick={() =>
+									savedAction(async () => {
+										if (readsCount === null) {
+											setReadsCount(await readCount());
+											return;
+										}
+										const previous = await clearReads();
+										if (alive.current) setReadsCount(0);
+										toast(t("Recognized text deleted"), {
+											label: t("Undo"),
+											run: () =>
+												savedAction(async () => {
+													await restoreReads(previous);
+													const count = await readCount();
+													if (alive.current) setReadsCount(count);
+												}),
+										});
+									})
+								}
+								data-testid="clear-reads"
+							>
+								<span className={s.actionText}>
+									{t("Delete recognized text from scans")}
+									<span className={s.hint}>
+										{readsCount === null
+											? t("Try again")
+											: tn(
+													readsCount,
+													"In {n} document, kept only on this device",
+													"In {n} documents, kept only on this device",
+												)}
 									</span>
 								</span>
 							</button>
@@ -904,7 +997,7 @@ export function SettingsScreen() {
 													await restoreSignatures(kept);
 													if (alive.current) setSignatureCount(kept.length);
 												}),
-											// The pictures go once Undo has.
+											// Undo holds only an in-memory copy.
 											onExpire: () => void releaseSignatures(kept),
 										});
 									})
@@ -1072,7 +1165,7 @@ export function SettingsScreen() {
 								</p>
 								<p>
 									{t(
-										"Files are read on this device. The recent list, your highlights and notes, your settings and copies of files you open live in private app storage and can be deleted above. Passwords are used once and never saved.",
+										"Your files are read on this device. Clear recent files and PDF marks in Settings. Delete notes in Notes. Back up what you need before uninstalling. On a computer, app data may remain.",
 									)}
 								</p>
 							</div>
@@ -1195,7 +1288,7 @@ export function SettingsScreen() {
 			>
 				{confirmCopies &&
 					t(
-						"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.",
+						"This deletes text shared with Paperwren and copies kept by earlier versions. Your original files stay where they are.",
 					)}
 			</Dialog>
 			{newsOpen && (

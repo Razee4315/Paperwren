@@ -72,6 +72,8 @@ function thumbOf(bitmap: ImageBitmap, quarters: number): Promise<Blob | null> {
 		canvas.height = 0;
 		return Promise.resolve(null);
 	}
+	ctx.fillStyle = "#fff";
+	ctx.fillRect(0, 0, canvas.width, canvas.height);
 	ctx.translate(canvas.width / 2, canvas.height / 2);
 	ctx.rotate((quarters * Math.PI) / 2);
 	ctx.drawImage(bitmap, -w / 2, -h / 2, w, h);
@@ -258,7 +260,16 @@ export function ScanEditor({
 	const scale = photo ? photoScale(photo) : null;
 	const good = !!quad && isConvex(quad);
 
+	const previewRevision = useRef(0);
+	const cancelDelay = useRef<(() => void) | null>(null);
 	const lookingRef = useRef(false);
+	const cancelPreview = useCallback(() => {
+		previewRevision.current++;
+		lookingRef.current = false;
+		cancelDelay.current?.();
+		cancelDelay.current = null;
+	}, []);
+	useEffect(() => cancelPreview, [cancelPreview]);
 	const toLooks = async () => {
 		if (lookingRef.current) return;
 		// A tap on Next mid-glide means the outline where it was going.
@@ -271,6 +282,8 @@ export function ScanEditor({
 			return;
 		}
 		lookingRef.current = true;
+		const revision = ++previewRevision.current;
+		const current = () => alive.current && revision === previewRevision.current;
 		setPhase("looking");
 		try {
 			const started = performance.now();
@@ -280,8 +293,16 @@ export function ScanEditor({
 				PREVIEW,
 			);
 			const wait = 450 - (performance.now() - started);
-			if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-			if (!alive.current) {
+			if (current() && wait > 0) {
+				await new Promise<void>((resolve) => {
+					const timer = window.setTimeout(resolve, wait);
+					cancelDelay.current = () => {
+						window.clearTimeout(timer);
+						resolve();
+					};
+				});
+			}
+			if (!current()) {
 				for (const b of Object.values(made)) b.close();
 				return;
 			}
@@ -290,7 +311,7 @@ export function ScanEditor({
 			setPhase("look");
 		} catch {
 			// The outline stays as it was: try again, or change it first.
-			if (!alive.current) return;
+			if (!current()) return;
 			setPhase("edges");
 			toast(
 				t(
@@ -298,7 +319,10 @@ export function ScanEditor({
 				),
 			);
 		} finally {
-			lookingRef.current = false;
+			if (current()) {
+				lookingRef.current = false;
+				cancelDelay.current = null;
+			}
 		}
 	};
 
@@ -325,8 +349,10 @@ export function ScanEditor({
 
 	const back = () => {
 		if (finished.current) return;
-		if (phase === "look") setPhase("edges");
-		else onCancel();
+		if (phase === "look" || phase === "looking") {
+			cancelPreview();
+			setPhase("edges");
+		} else onCancel();
 	};
 	useBackClose("scan-editor", true, back);
 	useModalFocus(root, back);
@@ -434,7 +460,7 @@ export function ScanEditor({
 				</Corners>
 			) : (
 				<LookView
-					bitmap={looks?.[look] ?? null}
+					bitmap={phase === "look" ? (looks?.[look] ?? null) : null}
 					quarters={quarters}
 					busy={phase === "looking"}
 				/>
@@ -470,7 +496,7 @@ export function ScanEditor({
 						<LookChoice
 							key={name}
 							name={name}
-							bitmap={looks?.[name] ?? null}
+							bitmap={phase === "look" ? (looks?.[name] ?? null) : null}
 							quarters={quarters}
 							chosen={look === name}
 							onPick={() => setLook(name)}
@@ -498,7 +524,8 @@ export function ScanEditor({
 						<>
 							<Button
 								variant="ghost"
-								onClick={() => setPhase("edges")}
+								onClick={back}
+								data-testid="scan-edges"
 								disabled={finishing}
 							>
 								<ArrowLeft size={18} className="pw-flip" />

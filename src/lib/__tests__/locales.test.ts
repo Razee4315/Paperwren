@@ -94,6 +94,27 @@ describe("translations", () => {
 });
 
 describe("t and tn", () => {
+	it("counts sheet rows and columns separately", () => {
+		expect(tn(1, "{n} row", "{n} rows")).toBe("1 row");
+		expect(tn(1, "{n} column", "{n} columns")).toBe("1 column");
+		setLanguage("ru");
+		const rows = [0, 1, 2, 11, 21].map((n) => tn(n, "{n} row", "{n} rows"));
+		expect(rows).toEqual([
+			"0 строк",
+			"1 строка",
+			"2 строки",
+			"11 строк",
+			"21 строка",
+		]);
+		setLanguage("ar");
+		expect(tn(2, "{n} column", "{n} columns")).toBe("عمودان");
+		setLanguage("zh");
+		expect(t("Not now")).toBe("暂不更新");
+		expect(t("Later")).toBe("后移");
+		expect(t("Watermark text")).toBe("水印文字");
+		expect(t("Words")).toBe("字数");
+	});
+
 	it("is English until told otherwise, and falls back to English", () => {
 		expect(t("Open file")).toBe("Open file");
 		setLanguage("es");
@@ -161,6 +182,8 @@ describe("t and tn", () => {
 		expect(resolveLanguage("system", ["pt-BR"])).toBe("pt");
 		expect(resolveLanguage("system", ["ru-RU"])).toBe("ru");
 		expect(resolveLanguage("system", ["tr-TR"])).toBe("tr");
+		expect(resolveLanguage("system", ["arn-CL", "trv-TW", "ES_mx"])).toBe("es");
+		expect(resolveLanguage("system", ["arn-CL"])).toBe("en");
 		expect(resolveLanguage("ur", ["en-US"])).toBe("ur");
 	});
 });

@@ -10,34 +10,58 @@ import type { RawDeck } from "./ppt";
 
 /** Swap every "media:<n>" reference for a blob URL. */
 export function materialize(raw: RawDeck): Presentation {
-	const urls = raw.media.map((m) =>
-		URL.createObjectURL(new Blob([m.bytes as BlobPart], { type: m.type })),
-	);
+	const urls = new Map<number, string>();
 	const url = (ref: string | null | undefined): string | null => {
 		if (!ref?.startsWith("media:")) return null;
-		return urls[Number(ref.slice(6))] ?? null;
+		const id = Number(ref.slice(6));
+		const media = raw.media[id];
+		if (!media) return null;
+		const previous = urls.get(id);
+		if (previous) return previous;
+		const made = URL.createObjectURL(
+			new Blob([media.bytes as BlobPart], { type: media.type }),
+		);
+		urls.set(id, made);
+		return made;
 	};
-	for (const slide of raw.slides) {
-		if (slide.background.startsWith("media:")) {
+	const dispose = () => {
+		for (const u of urls.values()) URL.revokeObjectURL(u);
+		urls.clear();
+	};
+	try {
+		// Master artwork may be shared by many slides. Leave its reference
+		// intact so every slide (and a reopened deck) can resolve it.
+		const slides: Slide[] = raw.slides.map((slide) => {
 			const picture = url(slide.background);
-			slide.background = picture
-				? `center / 100% 100% no-repeat url("${picture}")`
-				: "#ffffff";
-		}
-		for (const el of slide.elements) {
-			if (el.kind === "image") el.src = url(el.src);
-			else if (el.kind === "shape" && el.image)
-				el.image = url(el.image) ?? undefined;
-		}
+			return {
+				...slide,
+				background: picture
+					? `center / 100% 100% no-repeat url("${picture}")`
+					: slide.background.startsWith("media:")
+						? "#ffffff"
+						: slide.background,
+				elements: slide.elements.map((el) => {
+					if (el.kind === "image") return { ...el, src: url(el.src) };
+					if (el.kind === "shape" && el.image)
+						return { ...el, image: url(el.image) ?? undefined };
+					return el;
+				}),
+			};
+		});
+		return { width: raw.width, height: raw.height, slides, dispose };
+	} catch (error) {
+		dispose();
+		throw error;
 	}
-	return {
-		width: raw.width,
-		height: raw.height,
-		slides: raw.slides,
-		dispose() {
-			for (const u of urls) URL.revokeObjectURL(u);
-		},
-	};
+}
+
+/** Start on the requested slide, then look ahead or back for a
+ * visible one. All hidden requires an explicit choice. */
+export function presentationStart(slides: Slide[], current: number) {
+	const at = Math.max(0, Math.min(current, slides.length - 1));
+	for (let i = at; i < slides.length; i++) if (!slides[i].hidden) return i;
+	for (let i = at - 1; i >= 0; i--) if (!slides[i].hidden) return i;
+	return null;
 }
 
 /** Slides from text alone (a title and its lines), for decks whose

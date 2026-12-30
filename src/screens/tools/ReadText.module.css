@@ -293,6 +293,9 @@
 	grid-template-columns: 1fr 1fr;
 	gap: 6px;
 }
+.panel > .scope {
+	margin: 0 calc(16px + var(--safe-right)) 6px calc(16px + var(--safe-left));
+}
 .scope button {
 	min-height: 40px;
 	padding: 6px 8px;

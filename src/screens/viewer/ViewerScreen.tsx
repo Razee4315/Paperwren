@@ -14,6 +14,7 @@ import {
 	largePdfSource,
 } from "@/lib/pdfRange";
 import { placeKey } from "@/lib/places";
+import { capturePositions } from "@/lib/positionCapture";
 import { isEncryptedPackage, sniffFormat } from "@/lib/sniff";
 import type { OpenRequest, Position } from "@/lib/types";
 import { holdScreen } from "@/lib/wake";
@@ -31,6 +32,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -252,8 +254,7 @@ function Viewer({
 		flushPositions,
 		list,
 		markUnavailable,
-		remove,
-		settle,
+		forget,
 	} = useRecentsActions();
 	const isRecent = useIsRecent(request.id);
 	const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -405,6 +406,7 @@ function Viewer({
 	useEffect(() => {
 		if (!allowed) return;
 		let alive = true;
+		const controller = new AbortController();
 		const open = async () => {
 			if (mayStream(request)) {
 				// Any trouble reading it in pieces, and it is read whole, which
@@ -430,7 +432,7 @@ function Viewer({
 					return;
 				}
 			}
-			const data = await backend.read(request.reopen);
+			const data = await backend.read(request.reopen, controller.signal);
 			if (!alive) return;
 			if (data.byteLength === 0)
 				throw Object.assign(new Error("empty"), { failure: "empty" });
@@ -457,6 +459,7 @@ function Viewer({
 		});
 		return () => {
 			alive = false;
+			controller.abort();
 		};
 	}, [request, allowed, reads]);
 
@@ -468,14 +471,25 @@ function Viewer({
 	);
 	const reload = () => {
 		askLeave([scope], () => {
+			capturePositions();
 			setInitialPosition((was) => latest.current ?? was);
 			setLoaded(null);
 			setReads((n) => n + 1);
 		});
 	};
 	const onBroken = useCallback(() => {
-		if (firstOpen.current) settle(remove(request.id));
-	}, [request.id, remove, settle]);
+		if (firstOpen.current) void forget(request.id);
+	}, [request.id, forget]);
+	const visibleError = useRef<(id: string) => void>();
+	useLayoutEffect(() => {
+		if (!failure || !active) return;
+		visibleError.current = (id) => {
+			if (request.id === id) onClose();
+		};
+		return () => {
+			visibleError.current = undefined;
+		};
+	}, [active, failure, onClose, request.id]);
 
 	const onPosition = useCallback(
 		(p: Position) => {
@@ -491,6 +505,7 @@ function Viewer({
 	useEffect(() => {
 		if (active)
 			return () => {
+				capturePositions();
 				flushPositions();
 				if (place.current) flushPlaces();
 			};
@@ -566,8 +581,9 @@ function Viewer({
 								variant="danger"
 								onClick={() => {
 									// No Undo here: what it held goes at once.
-									settle(remove(request.id));
-									onClose();
+									void forget(request.id, () =>
+										visibleError.current?.(request.id),
+									);
 								}}
 							>
 								{t("Remove")}

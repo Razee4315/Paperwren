@@ -14,7 +14,7 @@ import {
 	StateView,
 } from "@/ui";
 import { ListTree, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import d from "./Doc.module.css";
 import {
 	FindBar,
@@ -48,11 +48,11 @@ type Result =
 	| { ok: true; book: EpubBook }
 	| { ok: false; reason: "drm" | "corrupt"; fault?: unknown };
 
-async function read(data: ArrayBuffer): Promise<Result> {
+async function read(data: ArrayBuffer, prefix: string): Promise<Result> {
 	try {
 		const { parseEpub, EpubError } = await import("@/lib/epub");
 		try {
-			return { ok: true, book: parseEpub(new Uint8Array(data)) };
+			return { ok: true, book: parseEpub(new Uint8Array(data), prefix) };
 		} catch (err) {
 			return {
 				ok: false,
@@ -145,7 +145,8 @@ export default function EpubView(props: ViewerProps) {
 	const stage = useRef<HTMLDivElement>(null);
 	const hud = useRef<HTMLDivElement>(null);
 	const pages = useRef<HTMLDivElement>(null);
-	const content = useRef<HTMLDivElement>(null);
+	const content = useRef<HTMLElement>(null);
+	const prefix = `book-${useId().replace(/[^\w-]/g, "")}-`;
 	const [result, setResult] = useState<Result | null>(null);
 	const [zoom, commit] = useZoomLevel(position);
 	const [chromeHidden, setChromeHidden] = useState(false);
@@ -155,7 +156,7 @@ export default function EpubView(props: ViewerProps) {
 	useEffect(() => {
 		let alive = true;
 		setResult(null);
-		read(data)
+		read(data, prefix)
 			.then((r) => {
 				if (!alive) return;
 				setResult(r);
@@ -169,7 +170,7 @@ export default function EpubView(props: ViewerProps) {
 		return () => {
 			alive = false;
 		};
-	}, [data]);
+	}, [data, prefix]);
 	const book = result?.ok ? result.book : null;
 	const [sideways] = useSideways();
 	const paged = usePaged({
@@ -233,14 +234,35 @@ export default function EpubView(props: ViewerProps) {
 	const marks = useScrollBookmarks(scroller, content);
 	const speech = useMemo(() => domSpeech(scroller, content), []);
 
-	const goTo = (entry: TocEntry) => {
+	const goTo = (entry: Pick<TocEntry, "target">) => {
 		const el = scroller.current;
-		const target = document.getElementById(entry.target);
+		const target = content.current?.querySelector(
+			`#${CSS.escape(entry.target)}`,
+		);
 		if (!el || !target) return;
 		jumpTo(el, target);
 	};
 	const pick = useRef(goTo);
 	pick.current = goTo;
+	// LinkGuard blocks native navigation. Chapter IDs have already been
+	// decoded by the EPUB parser. Never resolve one against another pane.
+	useEffect(() => {
+		const article = content.current;
+		if (!article || !book) return;
+		const follow = (event: MouseEvent) => {
+			const anchor = (event.target as Element | null)?.closest?.("a[href]");
+			const href = anchor?.getAttribute("href");
+			if (!href?.startsWith(`#${prefix}`)) return;
+			event.preventDefault();
+			pick.current({ target: href.slice(1) });
+		};
+		article.addEventListener("click", follow);
+		article.addEventListener("auxclick", follow);
+		return () => {
+			article.removeEventListener("click", follow);
+			article.removeEventListener("auxclick", follow);
+		};
+	}, [book, prefix]);
 	const side = useMemo<SideTab[]>(
 		() =>
 			book
@@ -387,6 +409,7 @@ export default function EpubView(props: ViewerProps) {
 						<div ref={pages} className={d.pages} style={{ zoom }}>
 							<article
 								ref={content}
+								data-pw-epub=""
 								className={`${d.paper} ${d.book} pw-paper pw-reading`}
 								lang={book.language}
 							>

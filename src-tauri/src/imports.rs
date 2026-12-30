@@ -176,47 +176,57 @@ pub fn clear(root: &Path) -> AppResult<()> {
 /// True when every intermediate component under `root` is a real
 /// directory (not a symlink) and the leaf itself is a real file (not a
 /// symlink).
-fn is_real_file_under(root: &Path, path: &Path) -> bool {
+fn is_real_file_under(root: &Path, path: &Path) -> AppResult<bool> {
     let Ok(rel) = path.strip_prefix(root) else {
-        return false;
+        return Ok(false);
     };
     let mut cur = root.to_path_buf();
     let mut components = rel.components().peekable();
     while let Some(comp) = components.next() {
         let Component::Normal(part) = comp else {
-            return false;
+            return Ok(false);
         };
         cur.push(part);
-        let Ok(meta) = fs::symlink_metadata(&cur) else {
-            return false;
+        let meta = match fs::symlink_metadata(&cur) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(e.into()),
         };
         if meta.file_type().is_symlink() {
-            return false;
+            return Ok(false);
         }
         if components.peek().is_some() {
             if !meta.is_dir() {
-                return false;
+                return Err(AppError::new(ErrorKind::Path, "invalid copy folder"));
             }
         } else if !meta.is_file() {
-            return false;
+            return Err(AppError::new(ErrorKind::Path, "invalid managed copy"));
         }
     }
-    cur != root
+    Ok(cur != root)
 }
 
-/// Delete specific copies. Invalid or missing paths are skipped;
-/// the return value counts real deletions.
-pub fn remove(root: &Path, rels: &[String]) -> u64 {
+/// A missing copy may have gone during a previous attempt. An I/O
+/// failure must keep the cleanup request available for retry.
+pub fn remove(root: &Path, rels: &[String]) -> AppResult<u64> {
     let mut removed = 0;
     for rel in rels {
         let Ok(path) = resolve(root, rel) else {
             continue;
         };
-        if is_real_file_under(root, &path) && remove_entry(root, &path) {
-            removed += 1;
+        if !is_real_file_under(root, &path)? {
+            continue;
+        }
+        match fs::remove_file(&path) {
+            Ok(()) => removed += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.into()),
+        }
+        if let Some(parent) = path.parent().filter(|dir| *dir != root) {
+            let _ = fs::remove_dir(parent);
         }
     }
-    removed
+    Ok(removed)
 }
 
 /// Housekeeping: drop stale temp files and unreferenced copies (but
@@ -351,9 +361,24 @@ mod tests {
             &root,
             &["abc/a.pdf".into(), "../b.pdf".into(), "missing.pdf".into()],
         );
-        assert_eq!(n, 1);
+        assert_eq!(n.unwrap(), 1);
         assert!(!root.join("abc").exists());
         assert!(root.join("b.pdf").exists());
+    }
+
+    #[test]
+    fn a_partial_removal_can_be_retried() {
+        let root = scratch("retry");
+        put(&root, "gone.pdf", 1);
+        put(&root, "blocked", 1);
+        let paths = ["gone.pdf".into(), "blocked/kept.pdf".into()];
+        assert!(remove(&root, &paths).is_err());
+        assert!(!root.join("gone.pdf").exists());
+        assert!(root.join("blocked").is_file());
+        fs::remove_file(root.join("blocked")).unwrap();
+        put(&root, "blocked/kept.pdf", 1);
+        assert_eq!(remove(&root, &paths).unwrap(), 1);
+        assert_eq!(remove(&root, &paths).unwrap(), 0);
     }
 
     #[test]
@@ -487,11 +512,8 @@ mod tests {
         // Direct leaf symlink pointing outside `root`.
         symlink(&target, root.join("direct.pdf")).unwrap();
 
-        let n = remove(
-            &root,
-            &["escape/victim.pdf".into(), "direct.pdf".into()],
-        );
-        assert_eq!(n, 0);
+        let n = remove(&root, &["escape/victim.pdf".into(), "direct.pdf".into()]);
+        assert_eq!(n.unwrap(), 0);
         assert!(target.exists());
         assert!(root.join("escape").symlink_metadata().is_ok());
         assert!(root.join("direct.pdf").symlink_metadata().is_ok());

@@ -10,6 +10,25 @@ const cells: Array<[number, number, GridCell]> = [
 ];
 
 describe("packed cells", () => {
+	it("packs numeric values without extra objects and resets duplicates", () => {
+		const packed = packCells([
+			[1, 0, { value: "1", number: 1.4 }],
+			[0, 0, { value: "0", number: 0 }],
+			[2, 0, { value: "42", number: 42 }],
+			[2, 0, { value: "0042" }],
+		]);
+		expect(packed.rich).toEqual([]);
+		expect(packed.numbers?.byteLength).toBe(4 * 8);
+		const store = new CellStore(packed);
+		expect([...store].map(([, cell]) => cell.number)).toEqual([
+			0,
+			1.4,
+			undefined,
+		]);
+		expect(store.get(cellKey(1, 0))).toEqual({ value: "1", number: 1.4 });
+		expect(packCells(cells).numbers).toBeUndefined();
+	});
+
 	it("read back as the cells they were", () => {
 		const store = new CellStore(packCells(cells));
 		expect(store.size).toBe(4);

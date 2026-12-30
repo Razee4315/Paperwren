@@ -69,8 +69,6 @@ export const hi: Table = {
 	"Removed “{name}”. Its files are untouched.":
 		"“{name}” हटा दिया गया। इसकी फ़ाइलें जैसी थीं वैसी ही हैं।",
 	"Open any document": "कोई भी दस्तावेज़ खोलें",
-	"Fast, private and offline. Everything you open shows up here.":
-		"तेज़, निजी और ऑफ़लाइन। आप जो भी खोलेंगे वह यहाँ दिखेगा।",
 	"No ads · no accounts · no tracking": "न विज्ञापन · न खाता · न ट्रैकिंग",
 	"Browse a folder": "फ़ोल्डर देखें",
 	"Clear search": "खोज साफ़ करें",
@@ -90,8 +88,6 @@ export const hi: Table = {
 	"The file itself is not deleted": "फ़ाइल खुद नहीं हटती",
 	"Remove from recents": "हाल की सूची से हटाएँ",
 	"Looking through {name}": "{name} में देखा जा रहा है",
-	"Paperwren can't reach “{name}” any more. It may have been moved, or access to it was withdrawn.":
-		"Paperwren अब “{name}” तक नहीं पहुँच पा रहा। हो सकता है इसे कहीं और ले जाया गया हो या इसकी पहुँच वापस ले ली गई हो।",
 	"Try again": "फिर कोशिश करें",
 	"Remove folder": "फ़ोल्डर हटाएँ",
 	"Search {name}": "{name} में खोजें",
@@ -101,7 +97,6 @@ export const hi: Table = {
 	"No files of this type here.": "यहाँ इस प्रकार की कोई फ़ाइल नहीं है।",
 	"Showing the first {n} documents.": "पहले {n} दस्तावेज़ दिखाए जा रहे हैं।",
 	"Meet Paperwren": "Paperwren से मिलिए",
-	"Opens everything": "सब कुछ खोलता है",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB किताबें, कॉमिक्स, चित्र और टेक्स्ट। पुरानी .doc और .ppt फ़ाइलें भी।",
 	"Pick a look": "अपना रूप चुनें",
@@ -229,7 +224,6 @@ export const hi: Table = {
 		"योग {sum} · औसत {average} · गिनती {count}",
 	"Copy value": "मान कॉपी करें",
 	"Copy cells": "सेल कॉपी करें",
-	"{rows} rows · {cols} columns": "{rows} पंक्तियाँ · {cols} कॉलम",
 	"Opening spreadsheet": "स्प्रेडशीट खुल रही है",
 	"Can't show this spreadsheet": "यह स्प्रेडशीट दिखाई नहीं जा सकती",
 	"Slide {n} of {total}": "स्लाइड {n}, कुल {total}",
@@ -258,8 +252,6 @@ export const hi: Table = {
 		"दस्तावेज़, किताबें, चित्र और टेक्स्ट फ़ाइलें",
 	"Open a document": "दस्तावेज़ खोलें",
 	"Choose a folder to browse": "देखने के लिए फ़ोल्डर चुनें",
-	"No internet, no accounts, no ads. Your files never leave your device.":
-		"न इंटरनेट, न खाता, न विज्ञापन। आपकी फ़ाइलें कभी आपके डिवाइस से बाहर नहीं जातीं।",
 	"Each theme has its own calm colour. Auto follows your device: Light by day, Dark at night.":
 		"हर थीम का अपना शांत रंग है। स्वचालित आपके डिवाइस के अनुसार चलता है: दिन में हल्का, रात में गहरा।",
 	"Same as the device": "डिवाइस के अनुसार",
@@ -306,8 +298,6 @@ export const hi: Table = {
 	Copy: "कॉपी करें",
 	"Select all": "सभी चुनें",
 	"Find this text": "यह टेक्स्ट खोजें",
-	"Drop a file anywhere on this window, or press Ctrl+O.":
-		"फ़ाइल को इस विंडो पर कहीं भी छोड़ें, या Ctrl+O दबाएँ।",
 	Keyboard: "कीबोर्ड",
 	"Open a file": "फ़ाइल खोलें",
 	"Close the document": "दस्तावेज़ बंद करें",
@@ -481,8 +471,6 @@ export const hi: Table = {
 	"Keep editing": "बदलाव जारी रखें",
 	"Keep it on this device for next time": "अगली बार के लिए इसे इस डिवाइस पर रखें",
 	"Leave without saving?": "सहेजे बिना छोड़ें?",
-	"Make the form's answers part of the page, so they can't be changed":
-		"फ़ॉर्म के जवाब पृष्ठ का हिस्सा बना दें ताकि वे बदले न जा सकें",
 	"New initials": "नए आद्याक्षर",
 	"New signature": "नया हस्ताक्षर",
 	"Pick a picture": "कोई चित्र चुनें",
@@ -684,8 +672,6 @@ export const hi: Table = {
 	"The next and the previous tab": "अगला और पिछला टैब",
 	Updates: "अपडेट",
 	"Check for updates automatically?": "अपडेट अपने आप जाँचें?",
-	"When it starts, Paperwren can ask GitHub whether a new version is out. Nothing about you or your files is sent. You can change this in Settings.":
-		"शुरू होते समय Paperwren GitHub से पूछ सकता है कि नया संस्करण आया है या नहीं। आपके या आपकी फ़ाइलों के बारे में कुछ नहीं भेजा जाता। आप इसे सेटिंग में बदल सकते हैं।",
 	"No thanks": "नहीं, धन्यवाद",
 	"Check automatically": "अपने आप जाँचें",
 	"Paperwren {version} is available": "Paperwren {version} उपलब्ध है",
@@ -855,13 +841,8 @@ export const hi: Table = {
 		"टाइप करें या हाथ से लिखें। नोट्स इसी डिवाइस पर रहते हैं और अपने-आप सहेजे जाते हैं।",
 	"No notes match your search": "आपकी खोज से कोई नोट नहीं मिला",
 	"New note": "नया नोट",
-	"Notes go with the app if it is removed. Keep this file somewhere safe.":
-		"ऐप हटाने पर नोट्स भी चले जाते हैं। इस फ़ाइल को किसी सुरक्षित जगह रखें।",
-	"Back up all notes": "सभी नोट्स का बैकअप लें",
 	"Bring back from a backup": "बैकअप से वापस लाएँ",
 	"Choose a file": "फ़ाइल चुनें",
-	"The notes in the file are added to these. Where a note is in both, the one changed last is kept.":
-		"फ़ाइल के नोट्स इनमें जोड़ दिए जाएँगे। जो नोट दोनों में हो, उसका सबसे बाद में बदला हुआ रूप रखा जाएगा।",
 	"Couldn't save this note": "यह नोट सहेजा नहीं जा सका",
 	"Add a drawing": "चित्रांकन जोड़ें",
 	"Write by hand": "हाथ से लिखें",
@@ -876,8 +857,6 @@ export const hi: Table = {
 	},
 	"Compress PDF": "PDF का आकार घटाएँ",
 	"A smaller copy, easier to send": "छोटी प्रति, भेजने में आसान",
-	"Choose a PDF and how small to make it. Its pictures are stored again at a lower quality.":
-		"PDF चुनें और तय करें कि उसे कितना छोटा करना है। उसकी तस्वीरें कम गुणवत्ता में दोबारा सहेजी जाती हैं।",
 	"How small": "कितना छोटा",
 	"Best quality": "सर्वोत्तम गुणवत्ता",
 	Balanced: "संतुलित",
@@ -998,8 +977,6 @@ export const hi: Table = {
 	"Open the last document at start": "शुरू में आख़िरी दस्तावेज़ खोलें",
 	"Go back to what you were reading when the app opens":
 		"ऐप खुलने पर वहीं लौटें जो आप पढ़ रहे थे",
-	"Files are read on this device. The recent list, your highlights and notes, your settings and copies of files you open live in private app storage and can be deleted above. Passwords are used once and never saved.":
-		"फ़ाइलें इसी डिवाइस पर पढ़ी जाती हैं। हाल की सूची, आपके हाइलाइट और नोट्स, आपकी सेटिंग और खोली गई फ़ाइलों की प्रतियाँ ऐप के निजी स्टोरेज में रहती हैं और ऊपर से हटाई जा सकती हैं। पासवर्ड एक बार इस्तेमाल होते हैं और कभी सहेजे नहीं जाते।",
 	"What's new": "नया क्या है",
 	"Press Esc to leave full screen": "फ़ुल स्क्रीन से बाहर निकलने के लिए Esc दबाएँ",
 	"Undo and redo a mark": "किसी निशान को पूर्ववत या फिर से करें",
@@ -1268,10 +1245,6 @@ export const hi: Table = {
 	"Signing…": "हस्ताक्षर हो रहे हैं…",
 	"Signed as {name}. There's no timestamp: the time comes from this device's clock.":
 		"{name} के रूप में हस्ताक्षर। इसमें टाइमस्टैम्प नहीं है: समय इस डिवाइस की घड़ी से लिया जाता है।",
-	"The earlier signature stays valid: only your digital signature is added.":
-		"पिछला हस्ताक्षर मान्य रहता है: सिर्फ़ आपका डिजिटल हस्ताक्षर जुड़ता है।",
-	"In a PDF that's already signed, only the digital signature can be added, so the earlier signature stays valid. Remove your other changes first.":
-		"जिस PDF पर पहले से हस्ताक्षर हैं, उसमें सिर्फ़ डिजिटल हस्ताक्षर जोड़ा जा सकता है, ताकि पिछला हस्ताक्षर मान्य रहे। पहले अपने बाकी बदलाव हटाएँ।",
 	"The copy will open without a password. To lock it again, use Add a password.":
 		'कॉपी बिना पासवर्ड के खुलेगी। इसे फिर से लॉक करने के लिए "पासवर्ड लगाएँ" इस्तेमाल करें।',
 	"This PDF limits what a reader may do, such as copying. The copy will have no limits.":
@@ -1561,8 +1534,6 @@ export const hi: Table = {
 		"{n} आद्याक्षर सहेजे हैं, इससे ज़्यादा नहीं हो सकते। नया सहेजने के लिए सूची से एक मिटाएँ।",
 	"{n} stamps are saved, the most there can be. Delete one in the list to save another.":
 		"{n} मुहरें सहेजी हैं, इससे ज़्यादा नहीं हो सकतीं। नई सहेजने के लिए सूची से एक मिटाएँ।",
-	"Paperwren keeps its own copy of files you open, so it can open them again later. Deleting the copies frees space and leaves your own files alone. You may have to choose some files again.":
-		"Paperwren आपकी खोली फ़ाइलों की अपनी प्रति रखता है, ताकि उन्हें बाद में फिर खोल सके। प्रतियाँ मिटाने से जगह खाली होती है और आपकी फ़ाइलें वैसी ही रहती हैं। कुछ फ़ाइलें शायद दोबारा चुननी पड़ें।",
 	"Couldn't check for updates. See that you're online, then try again.":
 		"अपडेट नहीं देखे जा सके। देखें कि इंटरनेट चालू है, फिर कोशिश करें।",
 	"Couldn't install the update. Try again later from Settings.":
@@ -1679,4 +1650,146 @@ export const hi: Table = {
 	"No comments came with this PDF. Yours are here:":
 		"इस PDF के साथ कोई टिप्पणी नहीं आई। आपकी टिप्पणियाँ यहाँ हैं:",
 	Found: "मिला",
+	"This note changed elsewhere": "यह नोट कहीं और बदल गया है",
+	"Your edits are still here. Save a copy to keep them, or discard them to return to Notes.":
+		"आपके बदलाव अभी भी यहाँ हैं। इन्हें रखने के लिए एक प्रति सहेजें या इन्हें छोड़कर नोट्स पर वापस जाएँ।",
+	"Your edits are still here. Save a locked copy to keep them, or discard them to return to Notes.":
+		"आपके बदलाव अभी भी यहाँ हैं। इन्हें रखने के लिए एक लॉक की गई कॉपी सहेजें या इन्हें छोड़कर नोट्स पर वापस जाएँ।",
+	"Couldn't bring back all notes. Some may already be in Notes.":
+		"सभी नोट वापस नहीं लाए जा सके। कुछ नोट पहले से ही नोट्स में हो सकते हैं।",
+	"Couldn't load your notes": "आपके नोट लोड नहीं हो सके",
+	"Couldn't load your marks": "आपके निशान लोड नहीं हो सके",
+	"Back up notes and PDF marks": "नोट्स और PDF के निशानों का बैकअप लें",
+	"Locked notes stay locked. PDF files are left out.":
+		"लॉक किए गए नोट्स लॉक ही रहेंगे। बैकअप में PDF फ़ाइलें शामिल नहीं होंगी।",
+	"PDFs with marks": "निशान वाली PDF फ़ाइलें",
+	"No notes or PDF marks to back up yet.":
+		"अभी बैकअप लेने के लिए कोई नोट या PDF का निशान नहीं है।",
+	"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.":
+		"बैकअप तैयार नहीं हो सका। देख लें कि आपके नोट्स और PDF के निशान सहेजे गए हैं, फिर कोशिश करें।",
+	"Keep editing or save a copy as a backup file. You can restore it from Notes.":
+		"बदलाव जारी रखें या एक प्रति बैकअप फ़ाइल के रूप में सहेजें। आप इसे नोट्स से वापस ला सकते हैं।",
+	"Keep editing or save a locked copy as a backup file. You can restore it with your Notes password.":
+		"बदलाव जारी रखें या एक लॉक की गई कॉपी बैकअप फ़ाइल के रूप में सहेजें। आप इसे नोट्स के पासवर्ड से वापस ला सकते हैं।",
+	"The backup adds notes and PDF marks. Newer changes on this device are kept.":
+		"बैकअप से नोट्स और PDF के निशान जोड़े जाएँगे। इस डिवाइस पर किए गए ज़्यादा हाल के बदलाव बने रहेंगे।",
+	"Marks restored for {n} PDFs": {
+		one: "{n} PDF फ़ाइल के निशान वापस आ गए",
+		other: "{n} PDF फ़ाइलों के निशान वापस आ गए",
+	},
+	"Download started": "डाउनलोड शुरू हो गया",
+	"Download started. Check the file before discarding your edits.":
+		"डाउनलोड शुरू हो गया। अपने बदलाव छोड़ने से पहले फ़ाइल जाँच लें।",
+	"Select a smaller range to copy.": "कॉपी करने के लिए छोटी रेंज चुनें।",
+	"Total unavailable": "योग उपलब्ध नहीं है",
+	"All slides are hidden": "सभी स्लाइड छिपी हैं",
+	"Presenting will show every hidden slide.":
+		"प्रस्तुति शुरू करने पर सभी छिपी स्लाइड दिखाई देंगी।",
+	"Show hidden slides": "छिपी स्लाइड दिखाएँ",
+	"{n} of {total}+": "{total}+ में से {n}",
+	"Print the full text?": "पूरा टेक्स्ट प्रिंट करें?",
+	"Only part of this file is visible. Printing will include the full file as plain text, including any Markdown.":
+		"फ़ाइल का केवल एक हिस्सा दिख रहा है। पूरी फ़ाइल सादे टेक्स्ट में प्रिंट होगी, जिसमें Markdown भी शामिल होगा।",
+	"Assign unmatched older bookmarks to this file":
+		"बिना मिलान वाले पुराने बुकमार्क इस फ़ाइल में जोड़ें",
+	"Saving was interrupted. Check the destination before trying again.":
+		"सहेजना बीच में रुक गया। फिर कोशिश करने से पहले चुनी गई जगह जाँचें।",
+	"The photo was interrupted. Take it again.":
+		"फ़ोटो खींचना बीच में रुक गया। फिर से खींचें।",
+	"Discard this camera photo?": "कैमरे से खींची गई यह फ़ोटो हटाएँ?",
+	"This photo has no saved copy.": "इस फ़ोटो की कोई कॉपी सहेजी नहीं गई है।",
+	"Choose this folder again to restore access.":
+		"ऐक्सेस बहाल करने के लिए यह फ़ोल्डर फिर चुनें।",
+	"Some folders could not be read.": "कुछ फ़ोल्डर पढ़े नहीं जा सके।",
+	"Showing the last available list.": "पिछली उपलब्ध सूची दिखाई जा रही है।",
+	"Grant access again": "फिर से ऐक्सेस दें",
+	"Pictures in this list": "इस सूची की तस्वीरें",
+	"Selection was interrupted. Choose again.": "चुनना बीच में रुक गया। दोबारा चुनें।",
+	"This file exceeds the 250 MiB limit for reading a whole file. Try a smaller copy.":
+		"यह फ़ाइल पूरी फ़ाइल पढ़ने की 250 MiB की सीमा से बड़ी है। छोटी कॉपी आज़माएँ।",
+	"This deletes text shared with Paperwren and copies kept by earlier versions. Your original files stay where they are.":
+		"इससे Paperwren के साथ साझा किया गया टेक्स्ट और पुराने संस्करणों में रखी गई प्रतियाँ हट जाएँगी। आपकी मूल फ़ाइलें अपनी जगह रहेंगी।",
+	"Shortcut changed": "शॉर्टकट बदल गया",
+	"Drop a file anywhere on this window, or press {key}.":
+		"फ़ाइल को इस विंडो पर कहीं भी छोड़ें या {key} दबाएँ।",
+	"Drop a file anywhere on this window.": "फ़ाइल को इस विंडो पर कहीं भी छोड़ें।",
+	"Not now": "अभी नहीं",
+	"Watermark text": "वॉटरमार्क का टेक्स्ट",
+	"Read your documents": "अपने दस्तावेज़ पढ़ें",
+	"Fill in a form and sign it. Scan from pictures. Highlight words and add notes.":
+		"फ़ॉर्म भरें और हस्ताक्षर करें। तस्वीरों से स्कैन बनाएँ। शब्द हाइलाइट करें और नोट जोड़ें।",
+	"Works offline. No accounts or ads.": "ऑफ़लाइन काम करता है। न खाता, न विज्ञापन।",
+	"Your recent files will appear here.": "आपकी हाल की फ़ाइलें यहाँ दिखेंगी।",
+	"Recent file history is off.": "हाल की फ़ाइलों का इतिहास बंद है।",
+	"Choose a PDF, then choose a size or keep the original pictures.":
+		"PDF चुनें, फिर आकार चुनें या मूल चित्र ज्यों के त्यों रखें।",
+	"This option may reduce picture quality.":
+		"इस विकल्प से चित्रों की गुणवत्ता कम हो सकती है।",
+	"{n} rows": {
+		one: "{n} पंक्ति",
+		other: "{n} पंक्तियाँ",
+	},
+	"{n} columns": {
+		one: "{n} कॉलम",
+		other: "{n} कॉलम",
+	},
+	"Your files are read on this device. Clear recent files and PDF marks in Settings. Delete notes in Notes. Back up what you need before uninstalling. On a computer, app data may remain.":
+		"आपकी फ़ाइलें इसी डिवाइस पर पढ़ी जाती हैं। सेटिंग में हाल की फ़ाइलों की सूची और PDF के निशान साफ़ करें। नोट्स में जाकर नोट हटाएँ। ऐप हटाने से पहले ज़रूरी चीज़ों का बैकअप लें। कंप्यूटर पर ऐप का डेटा बच सकता है।",
+	"Paperwren can check GitHub for updates at startup. GitHub sees your IP address. No document details are sent. You can change this in Settings.":
+		"Paperwren शुरू होते समय GitHub पर अपडेट जाँच सकता है। GitHub को आपका IP पता दिखता है। दस्तावेज़ों की कोई जानकारी नहीं भेजी जाती। आप इसे सेटिंग में बदल सकते हैं।",
+	"Turn on recent files to reopen the last document.":
+		"पिछला दस्तावेज़ फिर खोलने के लिए हाल की फ़ाइलें चालू करें।",
+	"Recognized text deleted": "पहचाना गया टेक्स्ट मिटाया गया",
+	"Delete recognized text from scans": "स्कैन से पहचाना गया टेक्स्ट मिटाएँ",
+	"Some recent files may still be missing.":
+		"हाल की कुछ फ़ाइलें अभी भी सूची से गायब हो सकती हैं।",
+	"Copy saved. Your latest changes still need saving.":
+		"कॉपी सहेजी गई। आपके नए बदलाव अभी सहेजने बाकी हैं।",
+	"Couldn’t flatten the form. Try again or keep the fields editable.":
+		"फ़ॉर्म को पेज में नहीं मिलाया जा सका। फिर कोशिश करें या फ़ील्ड को संपादन योग्य रखें।",
+	"Flatten the form by removing interactive fields and drawing answers on the page":
+		"इंटरैक्टिव फ़ील्ड हटाकर जवाबों को पेज का हिस्सा बनाएँ",
+	"Some form fields couldn’t be read. Check every page before saving.":
+		"फ़ॉर्म के कुछ फ़ील्ड पढ़े नहीं जा सके। सहेजने से पहले हर पेज जाँचें।",
+	"Only a digital signature can be appended. Remove your other changes first.":
+		"सिर्फ़ डिजिटल हस्ताक्षर जोड़ा जा सकता है। पहले अपने बाकी बदलाव हटाएँ।",
+	"Your signature will be appended. Earlier signatures may be invalid or untrusted.":
+		"आपका हस्ताक्षर अंत में जोड़ा जाएगा। पहले के हस्ताक्षर अमान्य या अविश्वसनीय हो सकते हैं।",
+	"Check signatures": "हस्ताक्षर जाँचें",
+	"Text won’t fit on this page. Shorten it before saving.":
+		"टेक्स्ट इस पेज में नहीं समा रहा है। सहेजने से पहले इसे छोटा करें।",
+	"Include attachments in each PDF · {n}": "हर PDF में अटैचमेंट शामिल करें · {n}",
+	"Document details such as title and author can stay in the copy.":
+		"कॉपी में दस्तावेज़ का शीर्षक और लेखक जैसी जानकारी रह सकती है।",
+	"Camera details are removed. JPEG colour profiles stay.":
+		"कैमरे की जानकारी हट जाती है। JPEG कलर प्रोफ़ाइल बनी रहती हैं।",
+	"Files not added · {n}": "नहीं जोड़ी गई फ़ाइलें · {n}",
+	"Original PDF": "मूल PDF",
+	"Without marks": "चिह्नों के बिना",
+	"With marks": "चिह्नों के साथ",
+	"This file already has 500 bookmarks": "इस फ़ाइल में पहले से ही 500 बुकमार्क हैं",
+	"Bookmarks changed elsewhere": "बुकमार्क कहीं और बदल गए हैं",
+	"Tab {n} of {total}": "{total} में से टैब {n}",
+	"Tab menu": "टैब मेन्यू",
+	"Move tab left": "टैब को बाईं ओर ले जाएँ",
+	"Move tab right": "टैब को दाईं ओर ले जाएँ",
+	"Couldn't finish cleaning up recent files.":
+		"हाल की फ़ाइलों की सफ़ाई पूरी नहीं हो सकी।",
+	"Restarting Paperwren": "Paperwren फिर से शुरू हो रहा है",
+	"The update is installed. Paperwren couldn't restart.":
+		"अपडेट इंस्टॉल हो गया है। Paperwren फिर से शुरू नहीं हो सका।",
+	"Close stored copies and other windows before deleting copies.":
+		"प्रतियाँ मिटाने से पहले सहेजी गई प्रतियाँ और दूसरी विंडो बंद करें।",
+	"One PDF per page": "हर पेज की अलग PDF",
+	"Attachments per PDF": "हर PDF में अटैचमेंट",
+	"Form fields kept": "फ़ॉर्म के फ़ील्ड बने रहेंगे",
+	"Form flattened": "फ़ॉर्म के जवाब पेज का हिस्सा बन जाएँगे",
+	"Page marks": "पेज पर निशान",
+	"Your local highlights and notes won’t be added to this copy.":
+		"इस कॉपी में आपके डिवाइस पर सेव किए गए हाइलाइट और नोट नहीं जोड़े जाएँगे।",
+	"Form answers on the included pages can stay in the copy.":
+		"शामिल पेजों पर फ़ॉर्म के जवाब कॉपी में बने रह सकते हैं।",
+	"Attachments can stay in the copy.": "कॉपी में अटैचमेंट बने रह सकते हैं।",
+	"Other PDF readers may let people edit these marks.":
+		"दूसरे PDF रीडर में लोग ये निशान बदल सकते हैं।",
 };

@@ -11,7 +11,11 @@ export function dayInfo(now: number) {
 	const minute = Math.floor(now / 60_000);
 	if (dayCache && dayCache.minute === minute) return dayCache;
 	const today = new Date(now);
-	const yesterday = new Date(now - 86_400_000);
+	// The previous local day may be 23 or 25 hours away. Noon also
+	// avoids a clock change at midnight.
+	const yesterday = new Date(now);
+	yesterday.setHours(12, 0, 0, 0);
+	yesterday.setDate(today.getDate() - 1);
 	dayCache = {
 		minute,
 		today: today.toDateString(),

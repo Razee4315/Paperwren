@@ -1,0 +1,27 @@
+.review {
+	color: var(--text);
+	font-size: 14px;
+	line-height: 1.5;
+	margin-block: 4px;
+	overflow-wrap: anywhere;
+}
+.review summary {
+	cursor: pointer;
+	padding-block: 10px;
+}
+.link {
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+.review details p {
+	color: var(--text-2);
+	margin: 0 0 4px;
+}
+@media (forced-colors: active) {
+	.review summary:focus-visible {
+		outline-color: Highlight;
+	}
+	.link {
+		color: LinkText;
+	}
+}

@@ -441,7 +441,7 @@ ROWS = [
     ("Page numbers", "صفحہ نمبر", "أرقام الصفحات", "页码", "पृष्ठ संख्या", "Números de página", "Numéros de page", "Номера страниц", "Números de página"),
     ("Number every page", "ہر صفحے پر نمبر لگائیں", "رقّم كل صفحة", "为每页编号", "हर पृष्ठ पर संख्या लगाएँ", "Numera cada página", "Numérotez chaque page", "Пронумеровать каждую страницу", "Numerar cada página"),
     ("Watermark", "واٹر مارک", "علامة مائية", "水印", "वॉटरमार्क", "Marca de agua", "Filigrane", "Водяной знак", "Marca d'água"),
-    ("A word such as DRAFT across every page", "ہر صفحے پر DRAFT جیسا کوئی لفظ", "كلمة مثل DRAFT على كل صفحة", "在每页上加 DRAFT 之类的字样", "हर पृष्ठ पर DRAFT जैसा कोई शब्द", "Una palabra como BORRADOR en cada página", "Un mot comme BROUILLON sur chaque page", "Слово вроде ЧЕРНОВИК на каждой странице", "Uma palavra como RASCUNHO em cada página"),
+    ("A word such as DRAFT across every page", "ہر صفحے پر DRAFT جیسا کوئی لفظ", "كلمة مثل DRAFT على كل صفحة", "在每页上加 DRAFT 之类的字样", "हर पृष्ठ पर DRAFT जैसा कोई शब्द", "Una palabra como BORRADOR en cada página", "Un mot comme BROUILLON sur chaque page", "Слово вроде DRAFT на каждой странице", "Uma palavra como RASCUNHO em cada página"),
     ("Add a password", "پاس ورڈ لگائیں", "إضافة كلمة مرور", "添加密码", "पासवर्ड लगाएँ", "Añadir una contraseña", "Ajouter un mot de passe", "Добавить пароль", "Adicionar uma senha"),
     ("A copy that asks for a password to open", "ایسی کاپی جو کھلنے کے لیے پاس ورڈ مانگے", "نسخة تطلب كلمة مرور لفتحها", "打开时需要密码的副本", "ऐसी कॉपी जो खुलने के लिए पासवर्ड माँगे", "Una copia que pide contraseña para abrirse", "Une copie qui demande un mot de passe à l'ouverture", "Копия, которая запрашивает пароль при открытии", "Uma cópia que pede senha para abrir"),
     ("Remove a password", "پاس ورڈ ہٹائیں", "إزالة كلمة مرور", "移除密码", "पासवर्ड हटाएँ", "Quitar una contraseña", "Retirer un mot de passe", "Убрать пароль", "Remover uma senha"),
@@ -449,7 +449,7 @@ ROWS = [
     ("Add the watermark", "واٹر مارک لگائیں", "إضافة العلامة المائية", "添加水印", "वॉटरमार्क लगाएँ", "Añadir la marca de agua", "Ajouter le filigrane", "Добавить водяной знак", "Adicionar a marca d'água"),
     ("All of them", "سب", "كلها", "全部", "सभी", "Todas", "Toutes", "Все", "Todas"),
     ("Choose a PDF", "کوئی PDF چنیں", "اختر ملف PDF", "选择 PDF", "कोई PDF चुनें", "Elegir un PDF", "Choisir un PDF", "Выбрать PDF", "Escolher um PDF"),
-    ("DRAFT", "DRAFT", "DRAFT", "DRAFT", "DRAFT", "BORRADOR", "BROUILLON", "ЧЕРНОВИК", "RASCUNHO"),
+    ("DRAFT", "DRAFT", "DRAFT", "DRAFT", "DRAFT", "BORRADOR", "BROUILLON", "DRAFT", "RASCUNHO"),
     ("Each page is saved as a PDF of its own, together in a ZIP file.", "ہر صفحہ الگ PDF کے طور پر، سب ایک ZIP فائل میں محفوظ ہوتے ہیں۔", "تُحفظ كل صفحة كملف PDF مستقل، وكلها معًا في ملف ZIP.", "每页都保存为单独的 PDF，并打包到一个 ZIP 文件中。", "हर पृष्ठ अलग PDF के रूप में, सब एक ZIP फ़ाइल में सहेजे जाते हैं।", "Cada página se guarda como un PDF propio, todos juntos en un archivo ZIP.", "Chaque page est enregistrée dans son propre PDF, le tout dans un fichier ZIP.", "Каждая страница сохраняется как отдельный PDF, все вместе в ZIP-файле.", "Cada página é salva como um PDF separado, todos juntos em um arquivo ZIP."),
     ("Picture size", "تصویر کا سائز", "حجم الصورة", "图片尺寸", "चित्र का आकार", "Tamaño de la imagen", "Taille de l'image", "Размер фото", "Tamanho da imagem"),
     ("Earlier", "پہلے", "قبل", "前移", "पहले", "Antes", "Avant", "Раньше", "Antes"),
@@ -961,3 +961,26 @@ from review_two import RETIRED as REVIEW_TWO_RETIRED, ROWS as REVIEW_TWO_ROWS
 ROWS = [row for row in ROWS if row[0] not in REVIEW_TWO_RETIRED] + REVIEW_TWO_ROWS
 from review_four import RETIRED as REVIEW_FOUR_RETIRED, ROWS as REVIEW_FOUR_ROWS
 ROWS = [row for row in ROWS if row[0] not in REVIEW_FOUR_RETIRED] + REVIEW_FOUR_ROWS
+
+from notes_safety import ROWS as NOTES_SAFETY_ROWS
+ROWS += NOTES_SAFETY_ROWS
+
+from notes_backup import RETIRED as NOTES_BACKUP_RETIRED, ROWS as NOTES_BACKUP_ROWS
+ROWS = [row for row in ROWS if row[0] not in NOTES_BACKUP_RETIRED] + NOTES_BACKUP_ROWS
+
+from audit_formats import ROWS as FORMAT_ROWS
+from audit_native import RETIRED as NATIVE_RETIRED, ROWS as NATIVE_ROWS
+from audit_site import RETIRED as SITE_RETIRED, ROWS as SITE_ROWS
+from audit_storage import ROWS as STORAGE_ROWS
+from audit_tools import RETIRED as TOOL_RETIRED, ROWS as TOOL_EXPORT_ROWS
+from audit_viewer import ROWS as VIEWER_ROWS
+
+AUDIT_RETIRED = NATIVE_RETIRED | SITE_RETIRED | TOOL_RETIRED
+ROWS = [row for row in ROWS if row[0] not in AUDIT_RETIRED]
+ROWS += FORMAT_ROWS + NATIVE_ROWS + SITE_ROWS + STORAGE_ROWS + TOOL_EXPORT_ROWS + VIEWER_ROWS
+
+from second_storage import ROWS as COPY_ROWS
+ROWS += COPY_ROWS
+
+from export_review import ROWS as EXPORT_REVIEW_ROWS
+ROWS += EXPORT_REVIEW_ROWS

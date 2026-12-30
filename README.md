@@ -21,9 +21,9 @@
 
 <br />
 
-Your boss sends a Word file. Your landlord sends a PDF to sign. A friend sends a comic book, for some reason. Paperwren opens all of them, fast, on Android, Windows and Mac.
+Your boss sends a Word file. Your landlord sends a PDF to sign. A friend sends a comic book, for some reason. Paperwren opens all of them on Android, Windows, Mac and Linux.
 
-It's named after a wren: a bird that weighs about as much as a coin and is far louder than it has any right to be. Same idea here: a small app that does far more than you'd expect. No ads, no account, and your files never leave your device.
+It's named after a wren, a bird that weighs about as much as a coin and is far louder than it has any right to be. Paperwren reads your files on your device, with no ads or account.
 
 <p align="center">
   <img src="docs/readme/hero.webp" width="880" alt="Paperwren's home screen on Windows, with the same screen on a phone beside it" />
@@ -37,6 +37,7 @@ Grab the file for your device from the [latest release](https://github.com/Razee
 |---|---|---|
 | Windows 10 and 11 | `Paperwren_<version>_x64-setup.exe` or `.msi` | Double-click a document and it just opens |
 | Mac, Apple silicon or Intel | `Paperwren_<version>_universal.dmg` | Apple hasn't notarized it, so the first time, go to System Settings, Privacy & Security, and press Open Anyway |
+| Linux, x86-64 | AppImage, `.deb` or `.rpm` | Use the package for your distribution or choose the standalone AppImage |
 | Android 8 and later | `Paperwren-v<version>-android.apk`, or the smaller `-android-arm64.apk` for 64-bit ARM phones, which is most of them | Use "Open with" from any app, or share a file into it |
 
 ## It opens the stuff people send you
@@ -107,10 +108,10 @@ Every tool saves a new file where you choose. Your original stays exactly as it 
 
 <img src="docs/readme/wren-hide.webp" width="104" align="right" alt="" />
 
-- **Notes**, typed or handwritten, all searchable
+- **Notes**, typed or handwritten, with search by title or typed text
 - **Read aloud** with your device's own voices
 - **Presenter view and a laser pointer** for slide decks
-- **Tabs** on Windows and Linux, one per document, in one window
+- **Tabs** for open documents and **New window** to read side by side on a computer
 - **Bars that step aside** while you read on a phone, and a full screen
 - **Volume keys** that turn pages on your phone
 - **Ten languages**: English, 中文, हिन्दी, Español, Français, Português, Русский, Türkçe, العربية and اردو
@@ -123,7 +124,7 @@ There's a lot more. [Here's the full list](docs/features.md), and yes, it's long
 
 <img src="docs/readme/wren-moods.webp" width="200" align="right" alt="" />
 
-Three themes made for long reading: Paper, Sand and Ink. Auto gives you Paper by day and Ink at night.
+Pick Paper, Sand or Ink for a textured background, or Light or Dark for a plain one. Auto follows your device between Light and Dark.
 
 <br clear="right" />
 
@@ -137,10 +138,9 @@ Three themes made for long reading: Paper, Sand and Ink. Auto gives you Paper by
 
 - No analytics, no account, no ads.
 - The Android app has no network access and asks for zero permissions. The release build fails if one sneaks in.
-- Windows and Mac ask once whether to check for updates. Say yes and Paperwren asks GitHub for a new version. Nothing about you or your files goes with it.
+- On Windows, macOS and Linux, the first window checks GitHub at startup only if you agree. GitHub sees your IP address. No document details are sent. Turn checks off or check manually under Updates in Settings.
+- Before uninstalling, use **Back up notes and PDF marks** in Notes. Keep the original PDFs separately. Uninstalling can leave desktop data behind. The [privacy policy](https://razee4315.github.io/Paperwren/privacy/#delete-data) explains where to find it.
 - It never changes a file you open. The one exception is Rename, when you ask for it.
-
-Read the [full privacy policy](https://razee4315.github.io/Paperwren/privacy).
 
 <br clear="right" />
 
@@ -148,10 +148,10 @@ Read the [full privacy policy](https://razee4315.github.io/Paperwren/privacy).
 
 <img src="docs/readme/wren-build.webp" width="104" align="right" alt="" />
 
-You need Node 20 or newer.
+Use Node 24.24.0, the version in [.node-version](.node-version).
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 

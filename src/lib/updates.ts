@@ -2,6 +2,7 @@ import type { Update } from "@tauri-apps/plugin-updater";
 import { useSyncExternalStore } from "react";
 import { isDesktop, isTauri } from "./env";
 import { flushAllStores } from "./storedValue";
+import { windowCount } from "./windows";
 
 /** A computer updates the app itself, from the GitHub release feed in
  * tauri.conf.json; a phone updates through its store. ?updates shows
@@ -21,11 +22,26 @@ export type UpdateState =
 	| { phase: "failed" }
 	| { phase: "available"; version: string; notes: string }
 	/** Downloading; percent is null while the size is unknown. */
-	| { phase: "installing"; version: string; percent: number | null }
+	| {
+			phase: "installing";
+			version: string;
+			percent: number | null;
+			restarting?: boolean;
+	  }
+	| { phase: "restart-failed"; version: string }
 	| { phase: "install-failed"; version: string };
 
 let state: UpdateState = { phase: "idle" };
 let found: Update | null = null;
+let downloaded = false;
+let installed = false;
+function releaseUpdate() {
+	const old = found;
+	found = null;
+	downloaded = false;
+	installed = false;
+	if (old) void old.close().catch(() => {});
+}
 const listeners = new Set<() => void>();
 
 function set(next: UpdateState) {
@@ -59,6 +75,7 @@ export async function checkForUpdate(
 ): Promise<UpdateState["phase"]> {
 	if (state.phase === "checking" || state.phase === "installing")
 		return state.phase;
+	releaseUpdate();
 	set({ phase: "checking" });
 	try {
 		found = await check();
@@ -89,39 +106,71 @@ const restart: Restart = async () =>
 export async function installUpdate(
 	relaunch: Restart = restart,
 	flush: () => Promise<boolean> = flushAllStores,
+	count: (reserve?: boolean) => Promise<number> = windowCount,
 ) {
 	const update = found;
 	if (!update || state.phase === "installing") return;
 	const version = update.version;
-	set({ phase: "installing", version, percent: null });
+	set({ phase: "installing", version, percent: null, restarting: installed });
+	let reserved = false;
+	let finished = false;
+	const ready = async () => {
+		if (!(await flush()) || (await count()) !== 1)
+			throw new Error("Not ready to restart");
+	};
 	try {
-		// A write that fails here has said so itself (Try again); the
-		// update goes on, as closing the window would.
-		await flush().catch(() => false);
+		reserved = (await count(true)) === 1;
+		if (!reserved) throw new Error("Could not reserve the window");
+		await ready();
 		let total = 0;
 		let done = 0;
-		await update.downloadAndInstall(
-			(event) => {
-				if (event.event === "Started") total = event.data.contentLength ?? 0;
-				else if (event.event === "Progress" && total > 0) {
-					done += event.data.chunkLength;
-					const percent = Math.min(100, Math.floor((done / total) * 100));
-					if (state.phase === "installing" && state.percent !== percent)
-						set({ phase: "installing", version, percent });
-				}
-			},
-			{ timeout: 5 * 60_000 },
-		);
+		if (!installed && !downloaded) {
+			await update.download(
+				(event) => {
+					if (event.event === "Started") total = event.data.contentLength ?? 0;
+					else if (event.event === "Progress" && total > 0) {
+						done += event.data.chunkLength;
+						const percent = Math.min(100, Math.floor((done / total) * 100));
+						if (state.phase === "installing" && state.percent !== percent)
+							set({ phase: "installing", version, percent });
+					}
+				},
+				{ timeout: 5 * 60_000 },
+			);
+			downloaded = true;
+		}
+		if (!installed) {
+			// The Windows installer can end the process before it returns.
+			await ready();
+			downloaded = false;
+			await update.install();
+			installed = true;
+			const progress = getUpdateState();
+			set({
+				phase: "installing",
+				version,
+				percent: progress.phase === "installing" ? progress.percent : null,
+				restarting: true,
+			});
+		}
+		await ready();
 		await relaunch();
 		// Still here: the new version runs at the next start.
-		found = null;
-		set({ phase: "idle" });
+		releaseUpdate();
+		finished = true;
 	} catch {
-		set({ phase: "install-failed", version });
+		// Offer Retry only after a new attempt can reserve this window.
+	} finally {
+		if (reserved) await count(false).catch(() => 0);
+		if (finished) set({ phase: "idle" });
+		else if (installed) set({ phase: "restart-failed", version });
+		else set({ phase: "install-failed", version });
 	}
 }
 
 /** "Later": the version found waits for the next check. */
 export function dismissUpdate() {
-	if (state.phase !== "installing") set({ phase: "idle" });
+	if (state.phase === "installing") return;
+	releaseUpdate();
+	set({ phase: "idle" });
 }

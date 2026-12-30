@@ -8,6 +8,7 @@ import {
 	onGuardsChange,
 	registerLeaveGuard,
 	screenScope,
+	waitForLeavePrompt,
 } from "@/state/leave";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -111,6 +112,29 @@ describe("leave guards", () => {
 		askLeave(["doc:1"], vi.fn());
 		expect(ask).toHaveBeenCalledTimes(3);
 	});
+
+	it.each(["keep", "discard"])(
+		"resumes a queued handoff once after %s",
+		(answer) => {
+			const resume = vi.fn();
+			let reply!: () => void;
+			cleanups.push(
+				registerLeaveGuard("doc:1", (go, cancel) => {
+					reply = answer === "keep" ? () => cancel?.() : go;
+				}),
+			);
+			const leave = vi.fn();
+			askLeave(["doc:1"], leave);
+			expect(waitForLeavePrompt(resume)).toBe(true);
+			expect(waitForLeavePrompt(resume)).toBe(true);
+			reply();
+			expect(resume).not.toHaveBeenCalled();
+			vi.runAllTimers();
+			expect(resume).toHaveBeenCalledOnce();
+			expect(leave).toHaveBeenCalledTimes(answer === "keep" ? 0 : 1);
+			expect(waitForLeavePrompt(resume)).toBe(false);
+		},
+	);
 
 	it("tracks scopes, holdsWork and guard change listeners", () => {
 		const listener = vi.fn();

@@ -422,8 +422,19 @@ describe("a text box's lines", () => {
 		expect(layoutText("one\ntwo", 10, 800, wide)).toEqual(["one", "two"]);
 	});
 
-	it("lets a word too long for the box stand alone", () => {
-		expect(layoutText("abcdefghijkl", 10, 50, wide)).toEqual(["abcdefghijkl"]);
+	it("wraps long labels without losing or splitting graphemes", () => {
+		expect(layoutText("abcdefghijkl", 10, 50, wide)).toEqual([
+			"abcde",
+			"fghij",
+			"kl",
+		]);
+		for (const glyph of ["e\u0301", "👩🏽‍💻", "🇵🇰"]) {
+			expect(layoutText(glyph.repeat(3), 10, wide(glyph), wide)).toEqual([
+				glyph,
+				glyph,
+				glyph,
+			]);
+		}
 	});
 
 	it("is as tall as its lines", () => {

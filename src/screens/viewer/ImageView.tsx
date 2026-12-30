@@ -5,9 +5,10 @@ import { exifDate, readExif } from "@/lib/exif";
 import { fitWhenSettled } from "@/lib/fullscreen";
 import { formatNumber, locale, t, tn } from "@/lib/i18n";
 import { type Pictures, readPictures, systemDecode } from "@/lib/pictures";
+import { usePositionCapture } from "@/lib/positionCapture";
 import { idForReopen } from "@/lib/recents";
 import { hintFor } from "@/lib/shortcuts";
-import { picturesAround } from "@/lib/siblings";
+import { picturesAround, watchPictures } from "@/lib/siblings";
 import type { OpenRequest } from "@/lib/types";
 import { type ReadSource, pictureSource } from "@/screens/tools/readSource";
 import { useAnnounceSaved } from "@/screens/tools/saved";
@@ -127,6 +128,7 @@ export default function ImageView({
 	const stage = useRef<HTMLDivElement>(null);
 	const frame = useRef<HTMLDivElement>(null);
 	const picture = useRef<HTMLImageElement>(null);
+	const savingPage = useRef(false);
 	const hud = useRef<HTMLDivElement>(null);
 	const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
 	const [failed, setFailed] = useState<"damaged" | "unshown" | null>(null);
@@ -245,15 +247,18 @@ export default function ImageView({
 
 	// The place among several, kept for next time.
 	const onPositionRef = useRef(onPosition);
+	const capture = usePositionCapture();
 	onPositionRef.current = onPosition;
-	useEffect(() => {
-		if (!several || !settings.rememberPosition) return;
-		const timer = window.setTimeout(
+	useLayoutEffect(() => {
+		if (!several || !settings.rememberPosition) {
+			capture.cancel();
+			return;
+		}
+		capture.schedule(
 			() => onPositionRef.current({ kind: "pages", page: shown }),
 			300,
 		);
-		return () => window.clearTimeout(timer);
-	}, [several, shown, settings.rememberPosition]);
+	}, [several, shown, settings.rememberPosition, capture]);
 
 	// The picture as it stands on screen: a quarter turn swaps its sides.
 	const size =
@@ -388,15 +393,25 @@ export default function ImageView({
 	useEffect(() => {
 		if (!file || !openOther) return;
 		let alive = true;
-		const here = picturesAround(idForReopen(file.reopen));
-		if (here.length) setBeside(here);
-		else if (isDesktop)
+		const id = idForReopen(file.reopen);
+		const here = picturesAround(id);
+		let fromFolder = here.length > 0;
+		setBeside(here);
+		// This tab may have been opened separately before a filtered
+		// listing reused it. A late desktop scan must not replace that list.
+		const stop = watchPictures(() => {
+			const list = picturesAround(id);
+			if (list.length) fromFolder = true;
+			if (fromFolder) setBeside(list);
+		});
+		if (isDesktop && !fromFolder)
 			backend
 				.picturesBeside(file)
-				.then((list) => alive && setBeside(list))
+				.then((list) => alive && !fromFolder && setBeside(list))
 				.catch(() => {});
 		return () => {
 			alive = false;
+			stop();
 		};
 	}, [file, openOther]);
 	const fileId = file ? idForReopen(file.reopen) : "";
@@ -406,6 +421,9 @@ export default function ImageView({
 		if (other) openOther?.(other);
 	};
 	const stepping = !several && at >= 0 && beside.length > 1;
+	const scope = stepping
+		? `${t("Pictures in this list")} · ${at + 1} / ${beside.length}`
+		: "";
 	const step = (dir: 1 | -1) => (several ? goTo(shown + dir) : stepFolder(dir));
 	const stepRef = useRef(step);
 	stepRef.current = step;
@@ -533,25 +551,38 @@ export default function ImageView({
 											n: shown + 1,
 										})}
 										onClick={() => {
+											if (savingPage.current) return;
+											savingPage.current = true;
 											close();
 											const n = shown;
 											const showing = picture.current;
-											void savePicture(async () => {
-												// As it is shown: turned or mirrored, it is drawn
-												// again; otherwise its own bytes, untouched.
-												let blob = await pictures.page(n);
-												if ((turn || flipX || flipY) && showing) {
-													const made = await posed(showing, pose);
-													blob = await (await fetch(made)).blob();
-													if (made !== showing.src) URL.revokeObjectURL(made);
-												}
-												const type = blob.type || "image/png";
-												return {
-													bytes: new Uint8Array(await blob.arrayBuffer()),
-													type,
-													name: pageFileName(name, n + 1, type),
-												};
-											}, context?.openOver);
+											void savePicture(
+												async () => {
+													// As it is shown: turned or mirrored, it is drawn
+													// again; otherwise its own bytes, untouched.
+													let blob: Blob;
+													if ((turn || flipX || flipY) && showing) {
+														const made = await posed(showing, pose);
+														if (made === showing.src)
+															throw new Error("picture unavailable");
+														try {
+															blob = await (await fetch(made)).blob();
+														} finally {
+															URL.revokeObjectURL(made);
+														}
+													} else blob = await pictures.page(n);
+													const type = blob.type || "image/png";
+													return {
+														bytes: new Uint8Array(await blob.arrayBuffer()),
+														type,
+														name: pageFileName(name, n + 1, type),
+													};
+												},
+												context?.openOver,
+												file?.reopen,
+											).finally(() => {
+												savingPage.current = false;
+											});
 										}}
 										testId="image-save-page"
 									>
@@ -597,7 +628,7 @@ export default function ImageView({
 					{stepping && (
 						<>
 							<IconButton
-								label={t("Previous picture")}
+								label={`${t("Previous picture")} · ${scope}`}
 								shortcut={hintFor("prevPage")}
 								disabled={at <= 0}
 								onClick={() => stepFolder(-1)}
@@ -606,7 +637,7 @@ export default function ImageView({
 								<ChevronLeft size={20} className="pw-flip" />
 							</IconButton>
 							<IconButton
-								label={t("Next picture")}
+								label={`${t("Next picture")} · ${scope}`}
 								shortcut={hintFor("nextPage")}
 								disabled={at >= beside.length - 1}
 								onClick={() => stepFolder(1)}
@@ -784,6 +815,7 @@ export default function ImageView({
 				<Suspense fallback={null}>
 					<ReadText
 						source={reading}
+						original={file?.reopen}
 						onClose={() => setReading(null)}
 						onSaved={(saved, size) => announce(saved, size)}
 					/>
