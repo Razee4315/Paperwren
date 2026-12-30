@@ -158,9 +158,11 @@ widths. Each language runs on both layouts. The five themes rotate across
 cases. Check the desktop print view of the reopened copy too. Chromium
 emulates print media here. Check the system print preview separately.
 
-In each `css.json`, confirm that the visible pen toolbar matches
-`penWidths` and the obsolete `penLabel` rule is absent. The signing check
-saves the screenshots and CSS report before rejecting obsolete CSS, so
+In each `css.json`, check that `penWidths` was used during signing and
+`printPage` was used during desktop printing. Reloading the saved copy
+starts a separate CSS report, so the same stylesheet can appear in both
+phases. Check that the obsolete `penLabel` rule is absent throughout.
+The check saves screenshots and CSS before rejecting obsolete rules, so
 the same check can collect evidence from an older build. Check labels,
 focus, clipping and right-to-left placement.
 Restore any removal that changes a live consumer. Compare shipped bytes

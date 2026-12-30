@@ -604,26 +604,32 @@ test.describe("fill & sign", () => {
 			.click();
 		await name.fill(initial);
 		await name.blur();
-		await expect(page.getByTestId("fill-save")).toBeDisabled();
+		const save = page.getByTestId("fill-save");
+		await expect(save).toBeDisabled();
+		const pages = editor.getByTestId("fill-pages");
+		await expect(pages).not.toHaveAttribute("data-typing");
 		await pickTool(page, "check");
 		await editor
 			.getByTestId("fill-page")
 			.first()
 			.click({ position: { x: 90, y: 65 } });
 		const mark = editor.getByTestId("fill-item");
+		await expect(save).toBeEnabled();
+		// Wait for the new mark to settle before starting the real drag.
+		await mark.hover();
 		const box = await mark.boundingBox();
 		if (!box) throw new Error("Missing check mark");
-		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 		await page.mouse.down();
+		await expect(save).toBeDisabled();
 		await page.mouse.move(box.x + 50, box.y + 50);
-		await expect(page.getByTestId("fill-save")).toBeDisabled();
+		await expect(save).toBeDisabled();
 		await mark.dispatchEvent("pointercancel", {
 			pointerId: 88,
 			pointerType: "touch",
 		});
-		await expect(page.getByTestId("fill-save")).toBeDisabled();
+		await expect(save).toBeDisabled();
 		await page.mouse.up();
-		await expect(page.getByTestId("fill-save")).toBeEnabled();
+		await expect(save).toBeEnabled();
 		const copy = await PDFDocument.load((await saveCopy(page)).bytes);
 		expect(copy.getForm().getTextField("fullname").getText() ?? "").toBe(
 			initial,

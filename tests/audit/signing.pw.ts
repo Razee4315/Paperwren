@@ -29,6 +29,26 @@ async function capture(page: Page, name: string) {
 	});
 }
 
+async function collectStyles(page: Page, phase: "signing" | "print") {
+	const sheets = await page.coverage.stopCSSCoverage();
+	return sheets.map(({ url, text, ranges }) => {
+		const usedRule = (name: string) =>
+			ranges.some(({ start, end }) => text.slice(start, end).includes(name));
+		return {
+			phase,
+			url,
+			bytes: Buffer.byteLength(text),
+			used: ranges.reduce(
+				(n, r) => n + Buffer.byteLength(text.slice(r.start, r.end)),
+				0,
+			),
+			penWidths: usedRule("penWidths"),
+			printPage: usedRule("#pw-print img.pw-page"),
+			penLabel: text.includes("penLabel"),
+		};
+	});
+}
+
 // Every language on both layouts. Rotate the theme pairing so all five
 // palettes are exercised on both layouts without a full Cartesian product.
 for (const desktop of [false, true]) {
@@ -42,7 +62,7 @@ for (const desktop of [false, true]) {
 			await page.emulateMedia({
 				reducedMotion: i % 2 ? "reduce" : "no-preference",
 			});
-			await page.coverage.startCSSCoverage({ resetOnNavigation: false });
+			await page.coverage.startCSSCoverage();
 			await boot(
 				page,
 				{ settings_v2: { language, theme } },
@@ -89,9 +109,13 @@ for (const desktop of [false, true]) {
 			const download = page.waitForEvent("download");
 			await page.getByTestId("fill-save-go").click();
 			const output = readFileSync(await (await download).path());
+			// Chromium drops rule usage for the old document on reload. Read
+			// the signing styles while that document is still attached.
+			const coverage = await collectStyles(page, "signing");
 
 			if (desktop) {
 				// Inspect the actual exported PDF, not the source fixture.
+				await page.coverage.startCSSCoverage();
 				await page.reload();
 				await expect(page.getByTestId("home")).toBeVisible();
 				await page.evaluate(() => {
@@ -119,29 +143,24 @@ for (const desktop of [false, true]) {
 					await image.evaluate((el: HTMLImageElement) => el.decode());
 				}
 				await capture(page, "print");
+				coverage.push(...(await collectStyles(page, "print")));
 				await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
 				await expect(page.locator("#pw-print img")).toHaveCount(0);
 			}
 
-			const sheets = await page.coverage.stopCSSCoverage();
-			const coverage = sheets.map(({ url, text, ranges }) => ({
-				url,
-				bytes: Buffer.byteLength(text),
-				used: ranges.reduce(
-					(n, r) => n + Buffer.byteLength(text.slice(r.start, r.end)),
-					0,
-				),
-				penWidths: ranges.some(({ start, end }) =>
-					text.slice(start, end).includes("penWidths"),
-				),
-				penLabel: text.includes("penLabel"),
-			}));
 			writeFileSync(
 				test.info().outputPath("css.json"),
 				JSON.stringify({ layout, language, theme, coverage }, null, 2),
 			);
-			// A positive match rules out an empty report or a renamed module.
-			expect(coverage.some((sheet) => sheet.penWidths)).toBe(true);
+			// Each document must have used its own rules.
+			expect(
+				coverage.some((sheet) => sheet.phase === "signing" && sheet.penWidths),
+			).toBe(true);
+			if (desktop) {
+				expect(
+					coverage.some((sheet) => sheet.phase === "print" && sheet.printPage),
+				).toBe(true);
+			}
 			expect(coverage.some((sheet) => sheet.penLabel)).toBe(false);
 		});
 	}
