@@ -134,6 +134,53 @@ test.describe("on a desktop", () => {
 });
 
 test.describe("PDF pages and links", () => {
+	test("a scan with pages of many sizes opens again at its page, fitted to the width (#130)", async ({
+		page,
+	}) => {
+		const scan = await PDFDocument.create();
+		for (const width of [500, 520, 560, 540, 620, 580, 600, 510])
+			scan
+				.addPage([width, 760])
+				.drawText(`Page ${scan.getPageCount()}`, { x: 60, y: 680, size: 40 });
+		const bytes = Buffer.from(await scan.save()).toString("base64");
+		// On a computer, whose bars do not resize the page as it opens: that
+		// would fit it again, and hide the fault.
+		await page.setViewportSize({ width: 760, height: 800 });
+		await boot(page, {}, "?desktop&frame");
+		await page.evaluate((b64) => {
+			const data = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+			window.__paperwrenTestFile = new File([data], "scan.pdf");
+		}, bytes);
+		await page.getByTestId("open-file").click();
+		const counter = page.getByTestId("pdf-page-field");
+		await expect(counter).toHaveValue("1", { timeout: 20_000 });
+		const wide = page.locator('.page[data-page-number="5"]');
+		await expect(async () => {
+			await wide.evaluate((el) => el.scrollIntoView({ block: "start" }));
+			await page.waitForTimeout(700);
+			await expect(counter).toHaveValue("5", { timeout: 100 });
+		}).toPass();
+		await page.getByTestId("viewer-back").click();
+		await expect
+			.poll(() => firstPosition(page))
+			.toMatchObject({ kind: "pdf", page: 5 });
+		await page.reload();
+		await page
+			.getByTestId("recent")
+			.first()
+			.getByRole("button")
+			.first()
+			.click();
+		await expect(counter).toHaveValue("5", { timeout: 20_000 });
+		const room = await page
+			.getByTestId("pdf-scroll")
+			.evaluate((el) => el.clientWidth);
+		await expect
+			.poll(async () => (await wide.boundingBox())?.width ?? 0)
+			.toBeLessThanOrEqual(room + 1);
+		expect((await wide.boundingBox())?.width).toBeGreaterThan(room * 0.97);
+	});
+
 	test("pages laid sideways turn with a tap on either side", async ({
 		page,
 	}) => {

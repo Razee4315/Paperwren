@@ -1482,6 +1482,14 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Checked in the dev server** (headless Chrome with touch at 320, 375 and 812x375, and as a computer window). The saved copies were read back. Opening a saved copy was checked with a stand-in for the system's save window.
 - **Confirm on:** Windows and a phone: save a signed copy, see it open, go Back, and find it on Home.
 
+## A scan with pages of many sizes opens again fitted (#130)
+
+- **Before:** the page came back, but "Fit width" had been worked out for the first page. A wider page ran off the right side of the screen.
+- **Now:** once the sizes of the pages are known, the kept fit is worked out again for the page the reader is on. A zoom set by hand is left as it was.
+- **Visible change:** yes, for PDFs whose pages differ in width, as phone scans do.
+- **Checked by** a browser test, and on an Android 14 emulator in CI with a made-up scan of 30 pages.
+- **Confirm on:** a phone, with a scan made by a scanner app.
+
 ## Batch 1 · Notes, backups and PDF marks (PW-01 through PW-06)
 
 The [implementation checklist](docs/audit-follow-up.md) maps each finding through PW-87 to its remaining checks.

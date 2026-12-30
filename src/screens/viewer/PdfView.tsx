@@ -1137,12 +1137,15 @@ export default function PdfView({
 							});
 						v.pagesPromise
 							?.then(() => {
-								if (
-									!cancelled &&
-									!touched.signal.aborted &&
-									!v.hasEqualPageSizes
-								)
-									goBack();
+								if (cancelled || touched.signal.aborted || v.hasEqualPageSizes)
+									return;
+								// "Fit width" was worked out for the first page: a wider one
+								// came back running off the screen.
+								if (!numeric) {
+									v.currentPageNumber = Math.min(saved.page, doc.numPages);
+									v.currentScaleValue = saved.scale;
+								}
+								goBack();
 							})
 							.catch(() => {})
 							.finally(stop);
