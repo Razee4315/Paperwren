@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
+import { PageJump } from "./Dialogs";
 import {
 	goToPlace,
 	goToRatio,
@@ -11,6 +14,46 @@ import {
 	reveal,
 	setParts,
 } from "./paged";
+
+vi.mock("@/lib/env", async (original) => ({
+	...(await original<typeof import("@/lib/env")>()),
+	isDesktop: true,
+}));
+
+it("replaces the page number when a digit follows G immediately", () => {
+	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+	vi.useFakeTimers();
+	const host = document.body.appendChild(document.createElement("div"));
+	const root = createRoot(host);
+	try {
+		act(() => {
+			root.render(
+				createElement(PageJump, {
+					page: 1,
+					pages: 3,
+					onGo: vi.fn(),
+					testId: "pdf",
+				}),
+			);
+		});
+		const field = host.querySelector("input");
+		if (!field) throw new Error("Missing page field");
+		expect(field.value).toBe("1");
+		field.setSelectionRange(1, 1);
+		// Shell responds to G by focusing the field. Type at that selection.
+		act(() => field.focus());
+		field.setRangeText("3");
+		expect(field.value).toBe("3");
+		field.setSelectionRange(1, 1);
+		vi.advanceTimersToNextFrame();
+		expect(field.selectionStart).toBe(1);
+	} finally {
+		act(() => root.unmount());
+		host.remove();
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	}
+});
 
 /** A scroller of a given size, with its content's size, at the left of
  * the screen. */

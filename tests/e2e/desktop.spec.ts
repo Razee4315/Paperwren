@@ -254,12 +254,15 @@ test.describe("the desktop layout", () => {
 		await page.keyboard.press("Shift+Space");
 		await expect.poll(() => scrollTop(page, "pdf-scroll")).toBe(0);
 
-		// G: type a page number and press Enter.
+		// Type immediately after G. The first digit replaces the old number.
 		await page.keyboard.press("g");
-		await expect(field).toBeFocused();
 		await page.keyboard.type("3");
+		await expect(field).toBeFocused();
 		await page.keyboard.press("Enter");
 		await expect(field).toHaveValue("3");
+		await expect(
+			page.locator('.page[data-page-number="3"] canvas').first(),
+		).toBeInViewport();
 		await expect(field).not.toBeFocused();
 	});
 
