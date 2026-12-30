@@ -100,6 +100,7 @@ cleanup() {
 	local result=$?
 	trap - EXIT
 	adb shell settings put system font_scale 1.0 || true
+	adb shell rm -f /data/local/tmp/webview-command-line || true
 	adb shell rm -f /sdcard/pw-test-ui.xml /sdcard/Download/pw-test-* || true
 	rm -rf "$TMP"
 	if [ -n "$uid" ]; then
@@ -119,6 +120,10 @@ trap cleanup EXIT
 adb wait-for-device
 adb root >/dev/null
 adb wait-for-device
+echo "Guest EGL: $(adb shell getprop ro.hardware.egl)"
+# Each uiautomator dump is a separate accessibility session. On WebView
+# 91 the page can be visible while only its title has reached that session.
+adb shell "echo '_ --force-renderer-accessibility' > /data/local/tmp/webview-command-line"
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 1
 adb shell svc power stayon true
