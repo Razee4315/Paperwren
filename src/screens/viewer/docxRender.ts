@@ -19,6 +19,8 @@
  * - A file with no page settings (some scripts and web exports write
  *   none) shows as a small box around its text. Word gives it its
  *   default page, and so does this.
+ * - Tabs, sections, headers and what floats land in the wrong place
+ *   (docxLayout.ts, docxTabs.ts).
  */
 import { t } from "@/lib/i18n";
 import { PAGES_TOKEN, PAGE_TOKEN, W, repairXml } from "@/lib/office/docxRepair";
@@ -37,6 +39,14 @@ import { listNumber } from "@/lib/pptx/numbering";
 import { validateZip } from "@/lib/safeZip";
 import { sniffImageType } from "@/lib/sniff";
 import type { Options } from "docx-preview";
+import {
+	type LayoutNode,
+	type StyledDocument,
+	closeUp,
+	markLists,
+	repairLayout,
+	writeTabs,
+} from "./docxLayout";
 
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const ALT_CLASS = "pw-alt-";
@@ -88,6 +98,8 @@ interface Part {
 interface ParsedDocument {
 	documentPart?: Part & { body?: Parsed & { props?: PageProps } };
 	parts?: Part[];
+	stylesPart?: { _xmlDocument?: Document };
+	settingsPart?: { settings?: { autoHyphenation?: boolean } };
 	themePart?: { theme?: { colorScheme?: { colors?: Theme } } };
 	numberingPart?: Part & {
 		domNumberings?: Array<{ id: string; level: number; format?: string }>;
@@ -681,7 +693,8 @@ async function restoreLost(doc: ParsedDocument, paper: boolean) {
 		const pagesKnown = root.localName !== "document" || knowsPages(root);
 		let marked = 0;
 		try {
-			const repaired = repairXml(root);
+			const closed = closeUp(root, doc.stylesPart?._xmlDocument);
+			const repaired = repairXml(root) || closed;
 			marked = markShapes(root, shapes, theme, { paper, pagesKnown });
 			if (!repaired && !marked) continue;
 			part.parseXml(root);
@@ -939,6 +952,11 @@ export async function renderDocx(
 	const doc = (await docx.parseAsync(data, settings)) as ParsedDocument;
 	const charts = await restoreLost(doc, paper);
 	wrapNotes(doc);
+	const tabs = repairLayout(
+		doc as StyledDocument,
+		(doc.parts ?? []).flatMap(rootsOf) as LayoutNode[],
+		paper,
+	);
 	if (paper) {
 		indentTables(doc);
 		fillPage(doc, navigator.language || "en");
@@ -975,11 +993,15 @@ export async function renderDocx(
 				);
 	sanitizeDocx(fragment);
 	applyAlt(fragment, words);
+	writeTabs(fragment, tabs);
+	markLists(fragment, doc as StyledDocument);
 	numberNotes(fragment);
 	numberPages(fragment, pageProps);
 	for (const page of fragment.querySelectorAll<HTMLElement>("section.docx")) {
 		// Where a drawing fixed to the margins is measured from.
 		const { paddingLeft, paddingRight, paddingTop } = page.style;
+		if (doc.settingsPart?.settings?.autoHyphenation)
+			page.style.hyphens = "auto";
 		if (paddingLeft) page.style.setProperty("--pw-left", paddingLeft);
 		if (paddingRight) page.style.setProperty("--pw-right", paddingRight);
 		if (paddingTop) page.style.setProperty("--pw-top", paddingTop);

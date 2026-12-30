@@ -31,7 +31,7 @@ async function render(
 	body: string,
 	parts: Array<[string, string, string, string]> = [],
 	paper = true,
-): Promise<{ root: HTMLElement; charts: number }> {
+): Promise<{ root: HTMLElement; charts: number; css: string }> {
 	const zip = zipSync({
 		"[Content_Types].xml": strToU8(
 			'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
@@ -60,8 +60,12 @@ async function render(
 		paper,
 	);
 	if (paper) await printWordCharts(charts);
-	for (const style of root.querySelectorAll("style")) style.remove();
-	return { root, charts: charts.length };
+	let css = "";
+	for (const style of root.querySelectorAll("style")) {
+		css += style.textContent;
+		style.remove();
+	}
+	return { root, charts: charts.length, css };
 }
 
 const said = (root: HTMLElement) =>
@@ -258,5 +262,94 @@ describe("drawings docx-preview leaves out", () => {
 			],
 		]);
 		expect(said(root)).toBe("Step one");
+	});
+});
+
+describe("lists as Word has them", () => {
+	const numbering = `<w:numbering>${[
+		["1", "\uf0b7", "Symbol", ""],
+		["2", "\uf0a7", "Wingdings", ""],
+		["3", "%1.", "Symbol", ""],
+		["4", "\u2013", "Calibri", '<w:suff w:val="space"/>'],
+	]
+		.map(
+			([id, text, font, more]) =>
+				`<w:abstractNum w:abstractNumId="${id}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${text.includes("%") ? "decimal" : "bullet"}"/>${more}<w:lvlText w:val="${text}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr></w:lvl></w:abstractNum>`,
+		)
+		.join(
+			"",
+		)}${["1", "2", "3", "4"].map((id) => `<w:num w:numId="${id}"><w:abstractNumId w:val="${id}"/></w:num>`).join("")}</w:numbering>`;
+	const styles =
+		'<w:styles><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:contextualSpacing/></w:pPr></w:style></w:styles>';
+	const item = (n: number, text: string, more = "") =>
+		`<w:p><w:pPr><w:pStyle w:val="ListParagraph"/>${more}<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${n}"/></w:numPr></w:pPr>${run(text)}</w:p>`;
+
+	it("draws the bullets of fonts a phone does not have", async () => {
+		const { css, root } = await render(
+			[1, 2, 3, 4].map((n) => item(n, `item ${n}`)).join(""),
+			[
+				["numbering.xml", "rN", "numbering", numbering],
+				["styles.xml", "rS", "styles", styles],
+			],
+		);
+		expect(css).toContain('content: "•\\9"');
+		expect(css).toContain('content: "▪\\9"');
+		expect(css).not.toMatch(/[\uf000-\uf0ff]/);
+		expect(css).not.toMatch(/font-family: (Symbol|Wingdings)/);
+		// A tab after the number: the words line up. A space: they follow it.
+		expect(
+			[...root.querySelectorAll("p")].map((p) => "item" in p.dataset),
+		).toEqual([true, true, true, false]);
+	});
+
+	it("leaves no space between items of one style, and keeps it around them", async () => {
+		const spaced = '<w:spacing w:before="120" w:after="200"/>';
+		const { root } = await render(
+			para(run("before")) +
+				item(1, "one", spaced) +
+				item(1, "two", spaced) +
+				para(run("after")),
+			[
+				["numbering.xml", "rN", "numbering", numbering],
+				["styles.xml", "rS", "styles", styles],
+			],
+		);
+		const [, one, two] = root.querySelectorAll("p");
+		expect([one.style.marginTop, one.style.marginBottom]).toEqual([
+			"6pt",
+			"0pt",
+		]);
+		expect([two.style.marginTop, two.style.marginBottom]).toEqual([
+			"0pt",
+			"10pt",
+		]);
+	});
+
+	it("gives a paragraph with no style the document's usual one", async () => {
+		const { css, root } = await render(para(run("plain")), [
+			[
+				"styles.xml",
+				"rS",
+				"styles",
+				'<w:styles><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="28"/></w:rPr></w:style></w:styles>',
+			],
+		]);
+		expect(root.querySelector("p")?.className).toBe("docx_normal");
+		expect(css).toMatch(/p\.docx_normal span \{[^}]*font-size: 14\.00pt/);
+	});
+
+	it("writes ticks, boxes and signs given in a symbol font", async () => {
+		const sym = (font: string, char: string) =>
+			`<w:r><w:sym w:font="${font}" w:char="${char}"/></w:r>`;
+		const { root } = await render(
+			para(
+				sym("Wingdings", "F0FE"),
+				sym("Wingdings 2", "F050"),
+				sym("Symbol", "F061"),
+				sym("Symbol", "F0B3"),
+				run("\uf0fc", '<w:rFonts w:ascii="Wingdings" w:hAnsi="Wingdings"/>'),
+			),
+		);
+		expect(said(root)).toBe("☑✓α≥✓");
 	});
 });

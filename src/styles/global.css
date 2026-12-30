@@ -783,6 +783,11 @@ html[data-reading-font]
 	:not(pre, pre *, code, kbd, samp, .katex, .katex *) {
 	font-family: var(--reading-face) !important;
 }
+/* A Word line while its tabs are measured (docxTabs.ts), and never
+ * painted so. */
+p[data-one-line] span {
+	white-space: pre !important;
+}
 
 /* ---------- Pages turned sideways (screens/viewer/paged.ts) ----------
  * A flowing document laid out in columns as tall as the screen; a swipe

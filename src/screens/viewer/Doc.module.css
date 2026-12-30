@@ -51,17 +51,26 @@
 	padding: 0 !important;
 	display: flex;
 	flex-direction: column;
-	align-items: center;
+	align-items: flex-start;
 	isolation: isolate;
 	contain: layout style;
 }
+/* Zoomed in past the screen, a page starts at its left edge, though one
+ * turned on its side is wider still: centred on that, it was pushed off. */
+.docx:not(.reading) :global(.docx-wrapper) {
+	width: min(100%, calc(var(--view, 100%) / var(--scale, 1) - 24px));
+}
+.scroller:global(.pw-paged) .docx :global(.docx-wrapper) {
+	width: auto;
+}
+/* A tab is where a line may break, as in Word. */
+.docx :global(.pw-tab)::after {
+	content: "\200b";
+}
 /* Reading view: the text flows to the screen. The page's own margins
  * and width belong to its paper, not to a phone. */
-.reading :global(.docx-wrapper) {
-	align-items: stretch;
-}
 .reading :global(.docx-wrapper > section.docx) {
-	width: auto !important;
+	width: 100% !important;
 	max-width: 760px;
 	min-height: 0 !important;
 	margin-inline: auto !important;
@@ -75,7 +84,28 @@
 	max-width: 100%;
 	height: auto;
 }
-.reading :global(section.docx table) {
+/* A header or footer sits in the paper's margin, which is not here: it
+ * was cut off at the top of the text. */
+.reading :global(section.docx > header),
+.reading :global(section.docx > footer) {
+	min-height: 0 !important;
+	margin-block: 0 !important;
+}
+.reading :global(section.docx > header) {
+	padding-bottom: 12px;
+}
+.reading :global(section.docx > footer) {
+	padding-top: 12px;
+}
+/* One wider than the screen moves sideways under a finger, by itself. */
+.reading :global(section.docx > article > table) {
+	display: block;
+	width: auto !important;
+	max-width: 100%;
+	margin-inline: 0 !important;
+	overflow-x: auto;
+}
+.reading :global(section.docx table table) {
 	max-width: 100%;
 }
 .docx :global(:is(.docx-wrapper, .pw-fit) > section.docx) {
@@ -83,7 +113,7 @@
 	background: #fff;
 	color: #111;
 	box-shadow: var(--shadow-2) !important;
-	margin: 0 0 16px !important;
+	margin: 0 auto 16px !important;
 	/* A long document only lays out and paints the pages near the
 	 * screen; the rest keep their page height (or the height they had
 	 * when last drawn). */
@@ -92,6 +122,20 @@
 	/* What lies behind the text (a DRAFT mark, a side bar) stays in front
 	 * of the page, in print too. */
 	isolation: isolate;
+}
+/* Word breaks no word in two unless the file asks. In Reading view, on a
+ * narrow screen, it helps. */
+.docx:not(.reading) :global(section.docx) {
+	hyphens: manual;
+}
+/* A list's number takes the room its hanging indent leaves it, so the
+ * words after it line up with the lines under them (docxTabs.ts). */
+.docx :global(p[data-item][style*="--pw-hang"])::before {
+	display: inline-block;
+	box-sizing: border-box;
+	min-width: var(--pw-hang);
+	padding-inline-end: 0.25em;
+	text-indent: 0;
 }
 /* Said in place of a drawing that cannot be drawn. */
 .docx :global(.pw-unavailable) {

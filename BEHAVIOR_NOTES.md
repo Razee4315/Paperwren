@@ -1503,6 +1503,25 @@ Measured with one script in the dev server (headless Chrome) before and after, a
 - **Checked by** unit tests, and by browser tests in CI (headless Chromium). It is not confirmed that these are the pictures the report lost: its file was not attached.
 - **Confirm on:** a phone and Windows: a deck made from a template with picture placeholders.
 
+## Word files lined up as Word has them (#157)
+
+- **Tabs, before:** measured on the page as the screen shows it, and written as if it were at full size. On a phone, where a page is drawn at about half, a header's right end, a "Name / Date" line, a contents list or a signature line stopped well short of its place. A hanging indent sent a tab the wrong way at any size. **Now:** each paragraph says how large it is drawn (`src/screens/viewer/docxTabs.ts`). Decimal tabs and leaders work. In Reading view and on narrower paper a right tab ends at the edge of the text.
+- **Right-to-left paragraphs, before:** "left" was the left side. **Now:** it is the side the line starts on, as Word draws it. Arabic, Urdu and Hebrew files change sides.
+- **Sections, before:** one that starts on a new page carried on down the same one, and a page turned on its side was drawn on the page before. One that names no header or footer had none. **Now:** each starts its own page, on its own paper, under the header and footer it carries on (`src/screens/viewer/docxLayout.ts`). A file with sections can have more pages than before, so a place kept in one can open a page or so away from it once.
+- **Floating tables and pictures, before:** every floating table went to the left, and a picture started beside the line it was anchored in. **Now:** a table keeps its side, and a picture starts beside its paragraph's first line.
+- **Bullets, before:** Word's usual ones are given in fonts only Windows has (Symbol, Wingdings), so a phone, a Mac or Linux showed nothing, or an empty box. The same went for ticks, boxes and signs put in from those fonts. **Now:** they are the characters they stand for, where they are known.
+- **Lists, before:** items had the space of full paragraphs between them, though Word's list style asks for none, and the words after a number started short of the lines under them. **Now:** as Word has them.
+- **A paragraph with no style of its own, before:** the font and size of the document's usual style were lost to the file's defaults, so body text and lists could differ. **Now:** both have it.
+- **Reading view, before:** a header was cut off at the top, a footer could be missing, and a wide table lost its last columns. **Now:** both are there, and such a table moves sideways by itself.
+- **Reading view, tabs, before:** a header or a line to sign, set for paper, broke across lines on a phone. **Now:** it is drawn closer together, on one line where its words fit.
+- **Reading view on a computer, before:** the text sat at the window's left edge. **Now:** it is in the middle.
+- **Hyphens, before:** words were broken in two, which Word does only when asked. **Now:** only in Reading view.
+- **A page on its side, on a phone:** it is drawn as wide as the others, not the others smaller.
+- Not done: text frames, and Word's own line and page breaking, which depends on its fonts.
+- **Visible change:** yes.
+- **Checked by** unit tests, and by browser tests in CI (headless Chromium) on files made for it. The report's own file was not attached.
+- **Confirm on:** a phone and Windows: a letter with a header, a form with a signature line, a report with a page on its side, a file in Arabic or Urdu, and the same files printed.
+
 ## Batch 1 · Notes, backups and PDF marks (PW-01 through PW-06)
 
 The [implementation checklist](docs/audit-follow-up.md) maps each finding through PW-87 to its remaining checks.

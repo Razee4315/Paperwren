@@ -84,8 +84,14 @@ const knowsSheet = () =>
  *
  * Each goes in a box the size it is on the sheet, which never breaks,
  * and is drawn smaller in it. `zoom` would lay its text out again, with
- * lines of rounded heights, a little taller than was worked out. */
-export async function fitPages(root: HTMLElement, pages: HTMLElement[]) {
+ * lines of rounded heights, a little taller than was worked out.
+ *
+ * `settle` runs once the pages can be measured, before they are. */
+export async function fitPages(
+	root: HTMLElement,
+	pages: HTMLElement[],
+	settle?: () => void,
+) {
 	// The container is only laid out on paper: laid out here, unseen, for
 	// as long as it takes to measure.
 	root.style.cssText =
@@ -93,6 +99,7 @@ export async function fitPages(root: HTMLElement, pages: HTMLElement[]) {
 	try {
 		for (const page of pages) page.style.contentVisibility = "visible";
 		await imagesReady(root);
+		settle?.();
 		const sizes = pages.map((page) => ({
 			width: page.offsetWidth,
 			height: page.offsetHeight,

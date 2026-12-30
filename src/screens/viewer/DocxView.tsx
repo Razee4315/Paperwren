@@ -22,6 +22,7 @@ import {
 	Search,
 } from "lucide-react";
 import {
+	type CSSProperties,
 	Suspense,
 	lazy,
 	useCallback,
@@ -47,6 +48,7 @@ import {
 } from "./Shell";
 import { seedListCounters } from "./docxLists";
 import { type DocxChart, renderDocx } from "./docxRender";
+import { layTabs } from "./docxTabs";
 import { type Heading, HeadingList, readHeadings } from "./headings";
 import {
 	useOfficeDetails,
@@ -100,6 +102,13 @@ function hasComments(data: ArrayBuffer): boolean {
 		return true;
 	}
 	return false;
+}
+
+/** The width most pages have; of two as common, the narrower. */
+function commonest(widths: number[]): number {
+	const counts = new Map<number, number>();
+	for (const width of widths) counts.set(width, (counts.get(width) ?? 0) + 1);
+	return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 0;
 }
 
 /** Word (.docx) with docx-preview: the document's own page layout,
@@ -183,7 +192,6 @@ export default function DocxView({
 						ignoreWidth: reading,
 						ignoreHeight: reading,
 						ignoreLastRenderedPageBreak: false,
-						experimental: true,
 						useBase64URL: true,
 						renderComments: comments,
 						renderAltChunks: false,
@@ -267,7 +275,31 @@ export default function DocxView({
 		[],
 	);
 
-	// Fit the widest page to the viewport; follow rotation/resizes and hold
+	// Tabs line up by the width of the words, so they are set once those are
+	// on screen, and again when that changes: another font, a tab shown for
+	// the first time, a turned phone or larger text in Reading view.
+	useLayoutEffect(() => {
+		const el = host.current;
+		if (status !== "ready" || !el) return;
+		let laid = 0;
+		const lay = () => {
+			laid = el.offsetWidth;
+			if (laid) layTabs(el);
+		};
+		lay();
+		let live = true;
+		document.fonts?.ready.then(() => live && lay());
+		const ro = new ResizeObserver(() => {
+			if (el.offsetWidth !== laid) lay();
+		});
+		ro.observe(el);
+		return () => {
+			live = false;
+			ro.disconnect();
+		};
+	}, [status]);
+
+	// Fit the pages to the viewport; follow rotation/resizes and hold
 	// the reader's page or scroll ratio across multi-step Android orientation
 	// and inset transitions. In reading view the text takes the width itself.
 	useLayoutEffect(() => {
@@ -315,18 +347,28 @@ export default function DocxView({
 				resizing.current = true;
 			}
 			lastSize.current = { w, h };
+			el.style.setProperty("--view", `${w}px`);
 			if (!reading) {
-				let widest = 0;
-				for (const sec of host.current?.querySelectorAll<HTMLElement>(
-					"section.docx",
-				) ?? []) {
-					widest = Math.max(widest, sec.offsetWidth);
-				}
+				const sheets = [
+					...(host.current?.querySelectorAll<HTMLElement>("section.docx") ??
+						[]),
+				];
+				const widths = sheets.map((sheet) => sheet.offsetWidth);
+				const usual = commonest(widths);
 				// The 12px side padding sits inside the zoomed box and scales too.
-				if (widest > 0)
-					setFit(
-						Math.min(MAX_FIT, Math.floor((w / (widest + 24)) * 1e3) / 1e3),
+				if (usual > 0) {
+					const fit = Math.min(
+						MAX_FIT,
+						Math.floor((w / (usual + 24)) * 1e3) / 1e3,
 					);
+					// One page turned on its side must not make the rest too small to
+					// read: it is drawn smaller itself, where it would not fit.
+					const room = Math.max(usual, w / fit - 24);
+					sheets.forEach((sheet, i) => {
+						sheet.style.zoom = widths[i] > room ? String(room / widths[i]) : "";
+					});
+					setFit(fit);
+				}
 			}
 			if (resizing.current && resizeAnchor.current) {
 				cancelAnimationFrame(raf);
@@ -428,6 +470,12 @@ export default function DocxView({
 	const scale = fit * zoom;
 	// Fitted to the width, a page's usual 11 point text is under 11 px.
 	const small = fit < SMALL_PRINT;
+	// Letters are not quite as wide at each zoom: a line filled to its end
+	// by tabs broke in two at some.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: set again at each zoom
+	useLayoutEffect(() => {
+		if (status === "ready" && host.current?.offsetWidth) layTabs(host.current);
+	}, [scale]);
 	// Restore synchronously right after a resize-driven scale commit so
 	// rotating between portrait and landscape never flashes back to page 1.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: re-runs right after a resize-driven scale commit
@@ -644,7 +692,6 @@ export default function DocxView({
 									ignoreWidth: false,
 									ignoreHeight: false,
 									ignoreLastRenderedPageBreak: false,
-									experimental: true,
 									useBase64URL: true,
 									renderComments: comments,
 									renderAltChunks: false,
@@ -657,6 +704,7 @@ export default function DocxView({
 								Array.from(
 									source.querySelectorAll<HTMLElement>("section.docx"),
 								),
+								() => layTabs(source),
 							);
 						}
 					: undefined
@@ -767,7 +815,7 @@ export default function DocxView({
 					<div
 						ref={pages}
 						className={`${s.pages} ${s.docx} ${reading ? `${s.reading} pw-reading` : ""}`}
-						style={{ zoom: scale }}
+						style={{ zoom: scale, "--scale": scale } as CSSProperties}
 					>
 						<div ref={host} />
 						{charts.map(({ host: box, chart, w, h }, i) =>
