@@ -1,0 +1,111 @@
+name: Italian window review
+on:
+  push:
+    branches: [review/orlando-italian-localization]
+    paths: [.github/workflows/italian-window-review.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: c74e4816acef22aa6a9fae61ad46c773dc054341
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Paperwren-windows-test
+          run-id: 52785184181
+          github-token: ${{ github.token }}
+          path: bundles
+      - name: Unpack the validated MSI on this runner
+        shell: pwsh
+        run: |
+          $msi = @(Get-ChildItem bundles -Recurse -Filter *.msi)
+          if ($msi.Count -ne 1) { throw "Expected one MSI" }
+          $out = Join-Path $env:RUNNER_TEMP 'preview'
+          $extract = Start-Process msiexec.exe -ArgumentList "/a `"$($msi[0].FullName)`" /qn TARGETDIR=`"$out`"" -WindowStyle Hidden -Wait -PassThru
+          if ($extract.ExitCode) { throw "MSI extraction failed" }
+          $app = @(Get-ChildItem -LiteralPath $out -Recurse -Filter paperwren.exe)
+          if ($app.Count -ne 1) { throw "Expected one app" }
+          "REVIEW_EXE=$($app[0].FullName)" | Out-File $env:GITHUB_ENV -Append
+      - name: Select Italian and open the sample PDF in a second launch
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path captures
+          @'
+          const { chromium } = require("playwright");
+          const path = require("node:path");
+          const { spawn } = require("node:child_process");
+          const delay = ms => new Promise(done => setTimeout(done,ms));
+          async function launch(port,files) {
+            const app = spawn(process.env.REVIEW_EXE, files, {env: {...process.env,
+              WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port="+port+" --remote-debugging-address=127.0.0.1"
+            }});
+            let browser, page;
+            try {
+              for (let i=0;i<60&&!page;i++) {
+                await delay(500);
+                if (app.exitCode!==null) throw Error("App exited "+app.exitCode);
+                if (!browser) browser=await chromium.connectOverCDP("http://127.0.0.1:"+port,{timeout:2500}).catch(()=>null);
+                page=browser?.contexts()[0]?.pages().find(p=>p.url().includes("tauri.localhost"));
+              }
+              if(!page) throw Error("No application window");
+              page.setDefaultTimeout(12000);
+              const id = x=>page.getByTestId(x);
+              const snap = async name=>{await delay(600);await page.screenshot({path:"captures/"+name+".png"})};
+              await page.locator("body").waitFor();
+              await delay(1200);
+              if(await id("onboarding-skip").isVisible()) await id("onboarding-skip").click();
+              if(!files.length) {
+                await id("open-settings").waitFor();
+                await delay(3500);
+                if(await id("updates-ask").isVisible()) await page.keyboard.press("Escape");
+                await id("open-settings").click();
+                await id("language-open").click();
+                await id("language-it").click();
+                await page.locator('html[lang="it"][dir="ltr"]').waitFor();
+                await id("settings").getByText("Impostazioni",{exact:true}).first().waitFor();
+                await snap("italiano");
+                await id("settings-back").click();
+                await snap("home");
+              } else {
+                await page.locator('html[lang="it"][dir="ltr"]').waitFor();
+                await id("pdf-scroll").locator("canvas").first().waitFor();
+                await snap("sample");
+                console.log("Reopened in Italian with PDF", await id("pdf-page-field").inputValue());
+                await id("file-more").click();
+                await snap("menu");
+                await page.keyboard.press("Escape");
+              }
+              await id("window-close").click().catch(()=>{});
+              for(let i=0;i<30&&app.exitCode===null;i++) await delay(250);
+              if(app.exitCode!==0) throw Error("Could not close normally");
+            } catch(e) {
+              if(page) await page.screenshot({path:"captures/diagnostic.png"}).catch(()=>{});
+              throw e;
+            } finally {
+              if(app.exitCode===null) app.kill();
+              await browser?.close().catch(()=>{});
+            }
+          }
+          (async()=>{
+            await launch(9345,[]);
+            await launch(9346,[path.resolve("fixtures/sample.pdf")]);
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          '@ | Set-Content review.cjs
+          node review.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: italian-window
+          path: captures/*.png
+          retention-days: 1
+          if-no-files-found: warn
