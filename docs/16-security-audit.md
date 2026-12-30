@@ -7,8 +7,7 @@ tree, and the release pipeline. Every file under `src/` and
 `src-tauri/` was searched for this, and the code at each boundary
 read; the largest viewers and the legacy Office parsers were searched
 rather than read line by line, and an independent review afterwards
-(REVIEW_SECURITY_AUDIT.md on the `review/security-audit-verification`
-branch) found more there — see "Still open" below. The findings are
+([independent verification](16-security-review.md)) found more there — see "Still open" below. The findings are
 what came out, what was done about each, and what was deliberately
 left as it is.
 
