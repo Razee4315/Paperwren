@@ -3623,6 +3623,7 @@ export default function PdfView({
 						/>
 					)}
 					<Scrubber
+						onScrub={() => cancelResize.current()}
 						of={container}
 						label={`${page} / ${pages}`}
 						enabled={status === "ready" && !paged}

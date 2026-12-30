@@ -20,13 +20,19 @@ export function Scrubber({
 	of,
 	label,
 	enabled,
+	onScrub,
 }: {
 	/** The scrolling viewport. */
 	of: RefObject<HTMLElement | null>;
 	/** What the reader is looking at, e.g. "12 / 300". */
 	label: string;
 	enabled: boolean;
+	/** Before each move by the handle: a view that holds its place while
+	 * the screen changes size lets go of it, as for any other scroll. */
+	onScrub?: () => void;
 }) {
+	const moving = useRef(onScrub);
+	moving.current = onScrub;
 	const track = useRef<HTMLDivElement>(null);
 	const knob = useRef<HTMLDivElement>(null);
 
@@ -71,6 +77,7 @@ export function Scrubber({
 			const span = travel();
 			if (span <= 0) return;
 			const y = clientY - rail.getBoundingClientRect().top - grab.offsetY;
+			moving.current?.();
 			el.scrollTop = Math.min(1, Math.max(0, y / span)) * range();
 		};
 		const cancelPending = () => {

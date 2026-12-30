@@ -37,6 +37,18 @@ export async function openFixture(
 	await page.getByTestId("open-file").click();
 }
 
+/** Open a file made by the test, under a name. */
+export async function openBytes(page: Page, bytes: Uint8Array, name: string) {
+	await page.evaluate(
+		({ b64, name }) => {
+			const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+			window.__paperwrenTestFile = new File([bytes], name);
+		},
+		{ b64: Buffer.from(bytes).toString("base64"), name },
+	);
+	await page.getByTestId("open-file").first().click();
+}
+
 /** Open what a PDF's menu keeps under Page view: two pages, crop, side
  * lock, and on a phone the two fits. */
 export async function openPageView(page: Page) {
