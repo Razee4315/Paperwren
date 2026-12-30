@@ -57,7 +57,7 @@ The bytes decide the format, not the file name: content URIs without extensions 
 - **Back after "Open with"** (Android): Back on a file another app opened returns to that app.
 - **Recents** can be sorted by last opened, name or size; removing one, clearing them or turning them off can be undone for a few seconds. A file reopens at the page and zoom it was left at.
 - **Keep the screen on** while a document is open (off by default; no permission needed).
-- **Languages**: English, 中文, हिन्दी, Español, Français, Português (Brasil), Русский, Türkçe, العربية and اردو, following the phone or chosen in Settings. Arabic and Urdu mirror the app; documents keep their own direction. See [Translations](development.md#translations).
+- **Languages**: English, 中文, हिन्दी, Español, Français, Italiano, Português (Brasil), Русский, Türkçe, العربية and اردو, following the phone or chosen in Settings. Arabic and Urdu mirror the app; documents keep their own direction. See [Translations](development.md#translations).
 
 ## Tools
 

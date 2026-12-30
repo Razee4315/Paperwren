@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
 import { boot } from "../e2e/helpers";
 
-const languages = ["en", "zh", "hi", "es", "fr", "pt", "ru", "ar", "ur", "tr"];
+const languages = ["en", "zh", "hi", "es", "fr", "pt", "ru", "ar", "ur", "tr", "it"];
 const themes = ["light", "sepia", "dark", "plain-light", "plain-dark"];
 
 async function pick(page: Page, bytes: Buffer, control: string) {

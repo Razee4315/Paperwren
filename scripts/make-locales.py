@@ -13,10 +13,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "locales"))
 from strings import LANGS as SOURCE_LANGS, ROWS  # noqa: E402
 from turkish import TR  # noqa: E402
+from italian import IT  # noqa: E402
 
 # Turkish was added after the rows were written. A row may carry it as
 # one more column; otherwise it comes from scripts/locales/turkish.py.
-LANGS = SOURCE_LANGS + ["tr"]
+LANGS = SOURCE_LANGS + ["tr", "it"]
 
 OUT = os.path.join(HERE, "..", "src", "lib", "locales")
 PLACEHOLDER = re.compile(r"\{\w+\}")
@@ -40,6 +41,10 @@ def main():
     assert len(keys) == len(set(keys)), [k for k in keys if keys.count(k) > 1]
     stale = sorted(set(TR) - set(keys))
     assert not stale, ("turkish.py has strings no row uses", stale)
+    missing_it = sorted(set(keys) - set(IT))
+    stale_it = sorted(set(IT) - set(keys))
+    assert not missing_it, ("italian.py is missing strings", missing_it)
+    assert not stale_it, ("italian.py has strings no row uses", stale_it)
     os.makedirs(OUT, exist_ok=True)
     for index, lang in enumerate(LANGS, start=1):
         lines = [
@@ -50,8 +55,10 @@ def main():
             "export const %s: Table = {" % lang,
         ]
         for row in ROWS:
-            assert len(row) in (len(SOURCE_LANGS) + 1, len(LANGS) + 1), row[0]
-            if index < len(row):
+            assert len(row) in (len(SOURCE_LANGS) + 1, len(SOURCE_LANGS) + 2), row[0]
+            if lang == "it":
+                value = IT[row[0]]
+            elif index < len(row):
                 value = row[index]
             else:
                 assert row[0] in TR, ("no Turkish for", row[0])

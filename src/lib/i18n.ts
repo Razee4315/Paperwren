@@ -21,7 +21,8 @@ export type Language =
 	| "ru"
 	| "ar"
 	| "ur"
-	| "tr";
+	| "tr"
+	| "it";
 export type LanguageSetting = "system" | Language;
 
 type Category = "zero" | "one" | "two" | "few" | "many" | "other";
@@ -43,6 +44,7 @@ export const LANGUAGES: Array<[Language, string]> = [
 	["ar", "العربية"],
 	["ur", "اردو"],
 	["tr", "Türkçe"],
+	["it", "Italiano"],
 ];
 
 /** Each language's table is its own chunk: a start in English (or in
@@ -57,6 +59,7 @@ const LOADERS: Record<Exclude<Language, "en">, () => Promise<Table>> = {
 	ar: () => import("./locales/ar").then((m) => m.ar),
 	ur: () => import("./locales/ur").then((m) => m.ur),
 	tr: () => import("./locales/tr").then((m) => m.tr),
+	it: () => import("./locales/it").then((m) => m.it),
 };
 const TABLES: Partial<Record<Language, Table>> = {};
 

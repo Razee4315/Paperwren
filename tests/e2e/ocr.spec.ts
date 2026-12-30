@@ -124,6 +124,18 @@ test.describe("read text", () => {
 		}
 	});
 
+	test("the Italian interface offers only bundled OCR languages", async ({
+		page,
+	}) => {
+		await boot(page, { settings_v2: { language: "it" } });
+		await expect(page.getByTestId("open-file")).toContainText("Apri file");
+		await openTool(page, await scan(page));
+		const language = page.getByTestId("read-language");
+		await expect(language).toHaveValue("en");
+		await expect(language.locator("option")).toHaveCount(10);
+		await expect(language.locator('option[value="it"]')).toHaveCount(0);
+	});
+
 	test("a scan is read on the screen, offline", async ({ page }) => {
 		const asked: string[] = [];
 		page.on("request", (r) => asked.push(r.url()));

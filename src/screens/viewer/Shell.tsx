@@ -1411,6 +1411,7 @@ export function ZoomControl({
 }) {
 	const [open, setOpen] = useState(false);
 	const menu = isDesktop && !!presets?.length;
+	const action = menu ? t("Zoom") : resetLabel;
 	// The two longest labels: letters are not all as wide, so the longer
 	// of two is very nearly always the widest.
 	const sizes = [
@@ -1432,8 +1433,8 @@ export function ZoomControl({
 				type="button"
 				className={s.zoomValue}
 				onClick={menu ? () => setOpen(true) : onReset}
-				aria-label={`${label}. ${menu ? t("Zoom") : resetLabel}`}
-				title={menu ? t("Zoom") : resetLabel}
+				aria-label={label === action ? label : `${label}. ${action}`}
+				title={action}
 				aria-haspopup={menu ? "menu" : undefined}
 				data-testid={`${testId}-scale`}
 				// As wide as the longest things it can say (drawn unseen by the

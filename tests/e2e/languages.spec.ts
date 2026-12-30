@@ -89,3 +89,52 @@ test.describe("on a French phone", () => {
 		);
 	});
 });
+
+test.describe("on an Italian phone", () => {
+	test.use({ locale: "it-IT" });
+
+	test("page and zoom controls use Italian without repeating the action", async ({
+		page,
+	}) => {
+		await boot(page);
+		await expect(page.getByTestId("open-file")).toContainText("Apri file");
+		await openFixture(page, "sample.pdf");
+		const pages = page
+			.getByTestId("pdf-scroll")
+			.locator('.page[role="region"]');
+		await expect(pages.first()).toHaveAccessibleName("Pagina 1", {
+			timeout: 20_000,
+		});
+		await expect(pages.nth(2)).toHaveAccessibleName("Pagina 3");
+		await page.getByTestId("viewer-back").click();
+		await openFixture(page, "sample.docx");
+		await expect(page.getByTestId("doc-scale")).toHaveAccessibleName(
+			"Adatta alla larghezza",
+			{ timeout: 20_000 },
+		);
+	});
+
+	test("page actions describe moving and removing the selection", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openFixture(page, "sample.pdf");
+		await expect(page.getByTestId("pdf-page")).toHaveText("1 / 3", {
+			timeout: 20_000,
+		});
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("pdf-tools").click();
+		await page.getByTestId("tool-organize").click();
+		const pages = page.getByTestId("tool-page");
+		await pages.nth(1).click();
+		await page.getByTitle("Sposta prima", { exact: true }).click();
+		await expect(pages).toHaveText(["2", "1", "3"]);
+		await page.getByTitle("Sposta dopo", { exact: true }).click();
+		await expect(pages).toHaveText(["1", "2", "3"]);
+		await expect(page.getByTestId("tool-delete")).toHaveAccessibleName(
+			"Rimuovi",
+		);
+		await page.getByTestId("tool-delete").click();
+		await expect(pages).toHaveText(["1", "3"]);
+	});
+});

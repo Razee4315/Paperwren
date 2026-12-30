@@ -1636,3 +1636,9 @@ The [checklist](docs/audit-follow-up.md) covers all 87 findings. These checks ta
 - **EPUB on desktop** — Open the same book in two panes and follow a distant footnote in the right pane. Its text should be visible after the chapter loads. The left pane should stay in place.
 - **Android emulator CI** — API 30 should explain the unsupported WebView and collect only the app's logs even when the image lacks a user ID filter. API 31 and 34 must leave onboarding, show the exact text sent on each launch and return to the caller on Back. Start the warm case in a fresh process and check that it survives Back. On timeout, capture the app's screen only when the focused window and activity agree. A missing log or app crash still fails the job.
 - **Android 12 emulator** — Keep one UI Automator session across app launches. Check that a missing screen or an unacknowledged request cannot reuse the previous screen. On Android 14, confirm the emulator uses ANGLE and cold Back leaves no crash report.
+
+## Italian interface
+
+- **Desktop and Android** — Start with Italian as the device language. Choose Italiano in Settings and reopen the app. Confirm that a new scan defaults to English and offers only the ten bundled OCR languages.
+- **Desktop and Android** — In Organizza le pagine, move a page with Sposta prima and Sposta dopo. Rimuovi should leave that page out of the copy. Check that Digita opens the signature name field and that clearing recent history leaves the files in place.
+- **Screen readers** — Check that PDF page names follow the interface language and keep custom page numbers. On a phone, the Word zoom button should announce Adatta alla larghezza once at the default scale.

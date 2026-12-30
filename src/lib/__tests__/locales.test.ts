@@ -17,13 +17,25 @@ import { ar } from "../locales/ar";
 import { es } from "../locales/es";
 import { fr } from "../locales/fr";
 import { hi } from "../locales/hi";
+import { it as italian } from "../locales/it";
 import { pt } from "../locales/pt";
 import { ru } from "../locales/ru";
 import { tr } from "../locales/tr";
 import { ur } from "../locales/ur";
 import { zh } from "../locales/zh";
 
-const TABLES: Record<string, Table> = { ar, es, fr, hi, pt, ru, tr, ur, zh };
+const TABLES: Record<string, Table> = {
+	ar,
+	es,
+	fr,
+	hi,
+	it: italian,
+	pt,
+	ru,
+	tr,
+	ur,
+	zh,
+};
 const STRING = String.raw`"((?:[^"\\]|\\.)*)"`;
 
 /** Every interface string in the source: what `t`, `tn` and `msg`
@@ -119,6 +131,11 @@ describe("t and tn", () => {
 		expect(t("Open file")).toBe("Open file");
 		setLanguage("es");
 		expect(t("Open file")).toBe("Abrir archivo");
+		setLanguage("it");
+		expect(t("Open file")).toBe("Apri file");
+		expect(t("Find in document")).toBe("Cerca nel documento");
+		expect(tn(1, "{n} page", "{n} pages")).toBe("1 pagina");
+		expect(tn(3, "{n} page", "{n} pages")).toBe("3 pagine");
 		expect(t("A string nobody translated")).toBe("A string nobody translated");
 	});
 
@@ -182,6 +199,7 @@ describe("t and tn", () => {
 		expect(resolveLanguage("system", ["pt-BR"])).toBe("pt");
 		expect(resolveLanguage("system", ["ru-RU"])).toBe("ru");
 		expect(resolveLanguage("system", ["tr-TR"])).toBe("tr");
+		expect(resolveLanguage("system", ["it-IT"])).toBe("it");
 		expect(resolveLanguage("system", ["arn-CL", "trv-TW", "ES_mx"])).toBe("es");
 		expect(resolveLanguage("system", ["arn-CL"])).toBe("en");
 		expect(resolveLanguage("ur", ["en-US"])).toBe("ur");
