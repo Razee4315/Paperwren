@@ -94,16 +94,11 @@ describe("Back and keyboard ownership", () => {
 	it("keeps the refusing dialog active until the close is accepted", () => {
 		let busy = true;
 		const requested = vi.fn();
-		const restored = vi.fn();
 		function Busy() {
 			const [open, setOpen] = useState(false);
 			return (
 				<>
-					<button
-						type="button"
-						onClick={() => setOpen(true)}
-						onFocus={restored}
-					>
+					<button type="button" onClick={() => setOpen(true)}>
 						Open
 					</button>
 					<Dialog
@@ -125,7 +120,10 @@ describe("Back and keyboard ownership", () => {
 		const button = host.querySelector("button");
 		if (!button) throw new Error("Missing opener");
 		button.focus();
-		restored.mockClear();
+		// The dialog restores focus during layout cleanup, while React
+		// pauses synthetic events. Count native focus changes on the opener.
+		const restored = vi.fn();
+		button.addEventListener("focus", restored);
 		act(() => button.click());
 		const field = document.querySelector("input");
 		expect(field).toBeInstanceOf(HTMLInputElement);

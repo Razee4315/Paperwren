@@ -6,7 +6,7 @@ const source = (path: string) => readFileSync(new URL(`../src/${path}`, import.m
 
 test('the site has source consumers for its font dependencies and local SVG copies', () => {
  const root = new URL('../src/', import.meta.url);
- const text = readdirSync(root, { recursive: true })
+ const text = readdirSync(root, { recursive: true, encoding: 'utf8' })
   .filter(path => /\.(astro|ts|css)$/.test(path))
   .map(source)
   .join('\n');
