@@ -614,11 +614,16 @@ class Pkg {
 		);
 	}
 
-	/** One after the other, so a deck of scans does not hold them all
-	 * drawn at once. One that cannot be read is left out. */
-	async drawTiffs() {
+	dispose() {
+		for (const url of this.media.values()) URL.revokeObjectURL(url);
+		this.media.clear();
+	}
+
+	/** Convert one scan at a time so a deck need not hold all the decoded pages. */
+	async drawTiffs(signal?: AbortSignal) {
 		const { readPictures } = await import("../pictures");
 		for (const [name, data] of this.tiffs) {
+			if (signal?.aborted) break;
 			try {
 				const pictures = await readPictures(
 					data.slice().buffer as ArrayBuffer,
@@ -1747,7 +1752,17 @@ export async function parsePptxAsync(
 	for (;;) {
 		const step = steps.next();
 		if (step.done) return step.value;
-		if (step.value) await step.value;
+		if (step.value) {
+			const pkg = step.value;
+			try {
+				await pkg.drawTiffs(signal);
+				if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+			} catch (error) {
+				pkg.dispose();
+				throw error;
+			}
+			continue;
+		}
 		if (performance.now() - since < 12) continue;
 		await pause();
 		if (signal?.aborted) throw new DOMException("aborted", "AbortError");
@@ -1756,10 +1771,10 @@ export async function parsePptxAsync(
 }
 
 /** Reads the deck, yielding after the archive is open and after each
- * slide. A promise it yields is work to wait for. */
+ * slide. Only the async reader converts TIFFs before resolving URLs. */
 function* readDeck(
 	bytes: Uint8Array,
-): Generator<Promise<void> | undefined, Presentation> {
+): Generator<Pkg | undefined, Presentation> {
 	yield;
 	const files = guardedUnzip(bytes, {
 		filter: (f) => f.name.endsWith(".xml") || f.name.endsWith(".rels"),
@@ -1947,7 +1962,7 @@ function* readDeck(
 	}
 
 	pkg.loadMedia();
-	if (pkg.tiffs.length) yield pkg.drawTiffs();
+	if (pkg.tiffs.length) yield pkg;
 	const resolveSrc = (src: string | null) =>
 		src ? (pkg.media.get(src) ?? null) : null;
 	for (const slide of slides) {
@@ -1981,8 +1996,7 @@ function* readDeck(
 		height,
 		slides,
 		dispose() {
-			for (const url of pkg.media.values()) URL.revokeObjectURL(url);
-			pkg.media.clear();
+			pkg.dispose();
 		},
 	};
 }

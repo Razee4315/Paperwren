@@ -136,14 +136,14 @@ export function wmfPicture(wmf: Uint8Array): EmfPicture | null {
 		at += size;
 	}
 	if (!found) return null;
+	const dib = found.at + (WMF_BITMAPS.get(found.type) ?? 0);
+	if (dib + 40 > found.end) return null;
 	const usage = WMF_USAGE.get(found.type);
 	if (
 		usage !== undefined &&
 		view.getUint16(found.at + usage, true) === DIB_PAL_COLORS
 	)
 		return null;
-	const dib = found.at + (WMF_BITMAPS.get(found.type) ?? 0);
-	if (dib + 40 > found.end) return null;
 	const header = view.getUint32(dib, true);
 	const depth = view.getUint16(dib + 14, true);
 	if (header < 40 || ![1, 4, 8, 16, 24, 32].includes(depth)) return null;

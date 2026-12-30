@@ -1693,6 +1693,11 @@ The [checklist](docs/audit-follow-up.md) covers all 87 findings. These checks ta
 - **Desktop and Android** — In Organizza le pagine, move a page with Sposta prima and Sposta dopo. Rimuovi should leave that page out of the copy. Check that Digita opens the signature name field and that clearing recent history leaves the files in place.
 - **Screen readers** — Check that PDF page names follow the interface language and keep custom page numbers. On a phone, the Word zoom button should announce Adatta alla larghezza once at the default scale.
 
+## Review checks for #157 and #166
+
+- On desktop, duplicate text and press Escape. Click elsewhere on the page. The copy should stay where it is. On a phone, select another mark and tap the page. Check that the copy stays put.
+- On desktop and Android, open a slide deck with a truncated WMF. The other slides should still open. Close a deck while its TIFFs load and check that the viewer releases its image URLs.
+
 ## Tools and reading controls
 
 - On a phone and desktop, scroll down the tools list. Open Add a password and check the file picker is visible. Back should restore the list position.

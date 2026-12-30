@@ -129,6 +129,17 @@ test("a copied text is a mark of its own, in the saved file too", async ({
 	expect(saved.text).toContain("Second name");
 });
 
+test("Escape cancels placement of a duplicate", async ({ page }) => {
+	await editor(page, DESK);
+	await typeLine(page, "Keep this here");
+	await page.getByTestId("fill-duplicate").click();
+	await expect(page.getByTestId("fill-item")).toHaveCount(2);
+	await page.keyboard.press("Escape");
+	const before = await spots(page);
+	await tapPage(page, 0.6, 0.5);
+	expect(await spots(page)).toEqual(before);
+});
+
 test("Undo and Redo step through what was put on", async ({ page }) => {
 	const fill = await editor(page);
 	const undo = page.getByTestId("fill-undo");
@@ -349,7 +360,7 @@ test("a PDF its author locked against changes offers no copies", async ({
 		await expect(page.getByTestId(id)).toHaveCount(0);
 });
 
-for (const language of ["en", "ru", "ar"])
+for (const language of ["en", "ru", "ar", "it"])
 	test(`the buttons for a mark fit a small phone in ${language}`, async ({
 		page,
 	}) => {

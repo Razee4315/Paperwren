@@ -940,6 +940,7 @@ export function FillSign({
 			);
 			setSelected(null);
 			setEditing(null);
+			setFloating(null);
 			keepKeys();
 		},
 		[holdDigital, setItems, settleItems, keepKeys],
@@ -948,7 +949,13 @@ export function FillSign({
 	 * Never a digital signature: a picture of one would vouch for nothing. */
 	const duplicate = (id: string) => {
 		const from = itemsNow.current.find((item) => item.id === id);
-		if (!from || from.kind === "digital" || onlyDigital || savingRef.current)
+		if (
+			!canMark ||
+			!from ||
+			from.kind === "digital" ||
+			onlyDigital ||
+			savingRef.current
+		)
 			return;
 		if (from.kind === "text" && !from.text?.trim()) return;
 		const copy: Item = {
@@ -973,7 +980,7 @@ export function FillSign({
 		});
 	};
 	const stepTo = (go: () => void) => {
-		if (savingRef.current || onlyDigital) return;
+		if (!canMark || savingRef.current || onlyDigital) return;
 		go();
 		setSelected(null);
 		setEditing(null);
@@ -1025,6 +1032,7 @@ export function FillSign({
 			} else if (e.key === "Escape") {
 				e.stopPropagation();
 				setSelected(null);
+				setFloating(null);
 			}
 		};
 		window.addEventListener("keydown", onKey, true);
@@ -1591,7 +1599,11 @@ export function FillSign({
 	/** A mark goes where the page was tapped, as large as it is:
 	 * onto the line to sign there, if there is one, or centred on the tap. */
 	const moveTo = async (item: Item, page: number, u: number, v: number) => {
-		if (item.kind === "sign") await readSignLines(page);
+		if (item.kind === "sign") {
+			await readSignLines(page);
+			// An Undo, edit or save can overtake the line lookup.
+			if (!itemsNow.current.includes(item) || savingRef.current) return;
+		}
 		if (!alive.current) return;
 		const [pw, ph] = sizes[page] ?? [600, 800];
 		const [ow, oh] = sizes[item.page] ?? [pw, ph];
@@ -1623,7 +1635,10 @@ export function FillSign({
 	/** A tap on the page with no tool in hand: the mark waiting for its
 	 * place goes there; otherwise what is picked is let go of. */
 	const tapped = (page: number, u: number, v: number) => {
-		const item = items.find((other) => other.id === floating);
+		const item =
+			floating === selected
+				? items.find((other) => other.id === floating)
+				: undefined;
 		setFloating(null);
 		if (item) {
 			void moveTo(item, page, u, v);
@@ -2086,6 +2101,7 @@ export function FillSign({
 			picked.kind === "initials" ||
 			picked.kind === "stamp");
 	const copyable =
+		canMark &&
 		!!picked &&
 		picked.kind !== "digital" &&
 		// (Words not typed yet are not in the saved copy either.)
@@ -2684,6 +2700,7 @@ export function FillSign({
 											// this mark's now, not the tool's.
 											setTool(null);
 											setSelected(item.id);
+											if (floating !== item.id) setFloating(null);
 											if (editing !== item.id) setEditing(null);
 										}}
 										onEdit={() => {

@@ -158,6 +158,9 @@ describe("the picture inside a WMF", () => {
 		expect(wmfPicture(wmf([one, one]))).toBeNull();
 		expect(wmfPicture(wmf([]))).toBeNull();
 		expect(wmfPicture(wmf([[0x0f43, packed(22, 24, { at: 4 })]]))).toBeNull();
+		// The record can end before even the colour usage field.
+		const short = wmf([[0x0f43, new Uint8Array()]]);
+		expect(wmfPicture(short.subarray(0, short.length - 6))).toBeNull();
 		const whole = wmf([one]);
 		for (let n = 0; n < whole.length - 6; n += 3)
 			expect(wmfPicture(whole.subarray(0, n))).toBeNull();
