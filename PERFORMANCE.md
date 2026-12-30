@@ -364,6 +364,15 @@ Short form is in `AGENTS.md`. The reasons:
 
 ## 6. Optimisation log
 
+**Italian, PDF marks and document layout (#130, #157, #158, #166).**
+The [baseline build](https://github.com/Razee4315/Paperwren/actions/runs/52657955277/job/162958985294)
+loaded 357,424 bytes of JavaScript and 64,685 bytes of CSS at startup.
+The [combined build](https://github.com/Razee4315/Paperwren/actions/runs/52839907569/job/163570637049)
+loaded 357,549 bytes of JavaScript (+125) and 64,789 bytes of CSS (+104).
+Both builds exceed the 300 KB script budget. The Italian table loads
+separately when selected (98.65 kB, 31.94 kB gzipped). These CI figures
+measure asset sizes. Phone startup time and memory still need checking.
+
 **PW-78 and PW-85, measurements pending.** The browser suite went from 45
 fixed waits at the start of this pass to 26 in source. Some waits exercise
 elapsed time itself. The four shards are unchanged. Compare the slowest
