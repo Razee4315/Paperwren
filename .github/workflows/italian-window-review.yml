@@ -36,6 +36,20 @@ jobs:
           $app = @(Get-ChildItem -LiteralPath $out -Recurse -Filter paperwren.exe)
           if ($app.Count -ne 1) { throw "Expected one app" }
           "REVIEW_EXE=$($app[0].FullName)" | Out-File $env:GITHUB_ENV -Append
+      - name: Check the Windows WebView2 runtime
+        shell: pwsh
+        run: |
+          $runtime = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"
+          if (!(Test-Path $runtime)) {
+            Write-Host "Installing the Microsoft WebView2 runtime on this ephemeral runner"
+            $installer = Join-Path $env:RUNNER_TEMP 'WebView2Setup.exe'
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $sig = Get-AuthenticodeSignature -LiteralPath $installer
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike 'CN=Microsoft Corporation,*') { throw "Unexpected WebView2 installer" }
+            $process = Start-Process -FilePath $installer -ArgumentList '/silent /install' -WindowStyle Hidden -Wait -PassThru
+            Write-Host "WebView setup exit" $process.ExitCode
+          }
+          Get-ChildItem $runtime -ErrorAction SilentlyContinue | Select-Object Name,Version
       - name: Select Italian and open the sample PDF in a second launch
         shell: pwsh
         run: |
@@ -54,8 +68,9 @@ jobs:
               for (let i=0;i<60&&!page;i++) {
                 await delay(500);
                 if (app.exitCode!==null) throw Error("App exited "+app.exitCode);
-                if (!browser) browser=await chromium.connectOverCDP("http://127.0.0.1:"+port,{timeout:2500}).catch(()=>null);
-                page=browser?.contexts()[0]?.pages().find(p=>p.url().includes("tauri.localhost"));
+                if (!browser) browser=await chromium.connectOverCDP("http://127.0.0.1:"+port,{timeout:2500,noDefaults:true}).catch(e=>{if(i===12) console.log(e.message.slice(0,180));return null});
+                page=browser?.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes("tauri.localhost"));
+                if(i===12) console.log("Connected",!!browser,"windows",browser?.contexts().flatMap(c=>c.pages()).map(p=>p.url().split("?")[0]));
               }
               if(!page) throw Error("No application window");
               page.setDefaultTimeout(12000);
@@ -67,7 +82,7 @@ jobs:
               if(!files.length) {
                 await id("open-settings").waitFor();
                 await delay(3500);
-                if(await id("updates-ask").isVisible()) await page.keyboard.press("Escape");
+                if(await id("updates-ask").isVisible()) await page.getByText("No thanks",{exact:true}).click();
                 await id("open-settings").click();
                 await id("language-open").click();
                 await id("language-it").click();
@@ -80,12 +95,12 @@ jobs:
                 await page.locator('html[lang="it"][dir="ltr"]').waitFor();
                 await id("pdf-scroll").locator("canvas").first().waitFor();
                 await snap("sample");
-                console.log("Reopened in Italian with PDF", await id("pdf-page-field").inputValue());
+                console.log("Reopened in Italian with PDF",await page.locator("html").getAttribute("lang"),await id("pdf-scroll").locator("canvas").count());
                 await id("file-more").click();
                 await snap("menu");
                 await page.keyboard.press("Escape");
               }
-              await id("window-close").click().catch(()=>{});
+              await id("window-close").click({timeout:3000}).catch(()=>{});
               for(let i=0;i<30&&app.exitCode===null;i++) await delay(250);
               if(app.exitCode!==0) throw Error("Could not close normally");
             } catch(e) {
