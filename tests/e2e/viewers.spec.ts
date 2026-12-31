@@ -438,6 +438,7 @@ test("the screen is kept on only while a document is open, and only if asked", a
 	await page.getByTestId("viewer-back").click();
 	// Turn it on in Settings.
 	await page.getByTestId("open-settings").click();
+	await page.getByTestId("section-reading").click();
 	await page.getByTestId("keep-awake").click();
 	expect((await wake()).asked).toBe(0);
 	await page.getByTestId("settings-back").click();
@@ -450,6 +451,7 @@ test("the screen is kept on only while a document is open, and only if asked", a
 	// The choice survives a restart.
 	await page.reload();
 	await page.getByTestId("open-settings").click();
+	await page.getByTestId("section-reading").click();
 	await expect(page.getByTestId("keep-awake")).toHaveAttribute(
 		"aria-checked",
 		"true",

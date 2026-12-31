@@ -364,6 +364,12 @@ Short form is in `AGENTS.md`. The reasons:
 
 ## 6. Optimisation log
 
+**Settings tabs in 1.15.0.** In the Chrome dev preview, opening Settings
+mounted one panel. With desktop update controls enabled at 1152 × 720,
+the number of elements inside Settings fell from 378 to 169. At 390 × 844
+in the touch layout it fell from 339 to 152. The Files panel reads storage
+counts only when selected. These are DOM counts, not launch timings.
+
 **Italian, PDF marks and document layout (#130, #157, #158, #166).**
 The [baseline build](https://github.com/Razee4315/Paperwren/actions/runs/52657955277/job/162958985294)
 loaded 357,424 bytes of JavaScript and 64,685 bytes of CSS at startup.

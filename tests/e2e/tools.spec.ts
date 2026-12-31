@@ -2881,6 +2881,7 @@ test("kept signatures can be forgotten in Settings", async ({ page }) => {
 		],
 	});
 	await page.getByTestId("open-settings").click();
+	await page.getByTestId("section-files").click();
 	const forget = page.getByTestId("clear-signatures");
 	await expect(forget).toContainText("1 signature or initials");
 	await forget.click();

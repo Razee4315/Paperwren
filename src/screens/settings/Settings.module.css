@@ -37,117 +37,133 @@
 	transform: translateZ(0);
 	contain: layout style paint;
 }
-.column {
-	max-width: 640px;
-	margin: 0 auto;
-	padding: 4px calc(16px + var(--safe-right)) calc(40px + var(--safe-bottom))
-		calc(16px + var(--safe-left));
-}
-/* The sections: a row of chips that stays above the page while it
- * scrolls; on a wide window, a list beside it. */
-.sections {
-	position: sticky;
-	top: 0;
-	z-index: 2;
-	display: flex;
-	gap: 6px;
-	overflow-x: auto;
-	padding: 4px calc(16px + var(--safe-right)) 10px calc(16px + var(--safe-left));
-	background: var(--bg);
+/* The tabs stay above the scrolling panel, including on a short screen. */
+.navigation {
+	flex: none;
 	border-bottom: 1px solid var(--line);
-	scrollbar-width: none;
 }
-.sections::-webkit-scrollbar {
-	display: none;
+.sections,
+.column {
+	max-width: 888px;
+	margin-inline: auto;
+	padding-left: calc(16px + var(--safe-left));
+	padding-right: calc(16px + var(--safe-right));
+}
+.column {
+	padding-top: 18px;
+	padding-bottom: calc(40px + var(--safe-bottom));
+}
+.sections {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 4px;
 }
 .sectionLink {
-	flex: none;
+	position: relative;
 	display: inline-flex;
+	flex: 1 0 auto;
 	align-items: center;
+	justify-content: center;
 	gap: 6px;
-	min-height: 32px;
-	padding: 0 12px;
-	border-radius: 999px;
-	border: 1px solid var(--line-control);
-	background: var(--surface);
+	min-height: 46px;
+	padding: 0 10px;
 	color: var(--text-2);
-	font-size: 13px;
+	font-size: 14px;
 	font-weight: 650;
-	white-space: nowrap;
-	transition: background-color var(--t-fast) var(--ease), color var(--t-fast)
+	border-radius: var(--r-s) var(--r-s) 0 0;
+	transition: color var(--t-fast) var(--ease), background-color var(--t-fast)
 		var(--ease);
 }
 .sectionLink svg {
-	flex-shrink: 0;
+	flex: none;
 }
-/* On a phone a chip takes a 44px tap, though it looks 32px tall. The
- * row has 6px above and 10px below, inside its own scroll box, so the
- * extra is not clipped. */
-@media (max-width: 899px) {
-	:global(html:not(.desktop)) .sections {
-		padding-top: 6px;
-	}
-	:global(html:not(.desktop)) .sectionLink {
-		position: relative;
-	}
-	:global(html:not(.desktop)) .sectionLink::before {
-		content: "";
-		position: absolute;
-		inset: -7px 0; /* from inside the 1px border */
-	}
+.sectionLink:focus-visible {
+	outline-offset: -3px;
 }
 @media (hover: hover) {
 	.sectionLink:hover {
+		background: var(--surface-2);
 		color: var(--text);
 	}
 }
-.sectionLink[aria-current="true"] {
-	border-color: transparent;
-	background: var(--accent-soft);
+.sectionLink[aria-selected="true"] {
 	color: var(--accent);
 }
-/* A heading the chips jumped to clears the row of chips. */
-.group[data-section] {
-	scroll-margin-top: 60px;
+.sectionLink[aria-selected="true"]::after {
+	content: "";
+	position: absolute;
+	inset-inline: 6px;
+	bottom: 0;
+	height: 3px;
+	background: currentColor;
+	border-radius: 3px 3px 0 0;
 }
-@media (min-width: 900px) {
-	.layout {
-		display: grid;
-		grid-template-columns: 196px minmax(0, 640px);
-		justify-content: center;
-		gap: 24px;
-		padding: 0 24px;
-	}
+:global(html.desktop) .sectionLink {
+	min-height: 42px;
+	padding: 0 8px;
+}
+/* Leave room for translations which run longer than the controls. */
+@media (min-width: 860px) {
 	.sections {
-		flex-direction: column;
-		align-self: start;
-		gap: 2px;
-		overflow: visible;
-		padding: 22px 0 24px;
-		background: none;
-		border: 0;
+		width: max-content;
+		min-width: min(888px, 100%);
+		max-width: 100%;
+	}
+}
+@media (max-width: 859px) {
+	.sections {
+		padding-bottom: 6px;
 	}
 	.sectionLink {
-		height: 36px;
-		padding: 0 10px;
-		border: 0;
-		border-radius: var(--r-s);
-		background: none;
-		font-size: 14px;
+		flex-basis: 30%;
+		min-width: min-content;
+		padding: 4px 2px;
+		border-radius: var(--r-m);
 	}
-	@media (hover: hover) {
-		.sectionLink:hover {
-			background: var(--surface-2);
-		}
+	:global(html.desktop) .sectionLink {
+		flex-basis: 22%;
+		padding: 4px;
+	}
+	.sectionLink[aria-selected="true"] {
+		background: var(--accent-soft);
+		box-shadow: inset 0 0 0 1px var(--accent);
+	}
+	.sectionLink[aria-selected="true"]::after {
+		display: none;
+	}
+}
+@media (max-width: 600px) {
+	.sections {
+		gap: 2px;
 	}
 	.column {
-		width: 100%;
-		margin: 0;
-		padding-left: 0;
-		padding-right: 0;
+		padding-top: 14px;
 	}
-	.group[data-section] {
-		scroll-margin-top: 8px;
+	.sectionLink {
+		font-size: 13px;
+		min-height: 44px;
+	}
+}
+@media (max-width: 375px) {
+	.sectionLink {
+		flex-direction: column;
+		gap: 2px;
+		font-size: 12px;
+	}
+}
+/* Keep room for the controls in landscape and at high zoom. */
+@media (max-height: 440px) {
+	.sections {
+		flex-wrap: nowrap;
+		justify-content: flex-start;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+	}
+	.sections .sectionLink,
+	:global(html.desktop) .sections .sectionLink {
+		flex-basis: auto;
+		padding-inline: 10px;
 	}
 }
 .group {
@@ -177,6 +193,9 @@
 	border-radius: var(--r-l);
 	overflow: hidden;
 }
+.card + .card {
+	margin-top: 12px;
+}
 .card > * + * {
 	border-top: 1px solid var(--line);
 }
@@ -195,41 +214,52 @@
 	color: var(--text-3);
 }
 
-/* A short list of choices, one per row (the languages). */
+/* The system choice and all eleven languages fit in even rows. */
 .choices {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 6px;
+}
+@media (min-width: 600px) {
+	.choices {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+@media (min-width: 780px) {
+	.choices {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
 }
 .choice {
 	display: flex;
+	overflow-wrap: anywhere;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
 	min-height: 44px;
-	padding: 0 14px;
-	border-radius: 12px;
+	padding: 6px 12px;
+	border: 1px solid var(--line-control);
+	border-radius: var(--r-m);
 	background: var(--surface-2);
 	font-weight: 650;
 	color: var(--text-2);
 	text-align: start;
 }
 .choice[aria-checked="true"] {
+	border-color: var(--accent);
 	background: var(--accent-soft);
 	color: var(--accent);
 }
 
-.choices[hidden] {
-	display: none;
+.choice svg {
+	flex: none;
 }
-.field > .choice {
-	width: 100%;
-	border: 1px solid var(--line-control);
+@media (hover: hover) {
+	.choice:hover {
+		border-color: var(--accent);
+		color: var(--accent);
+	}
 }
-.field > .choice + .choices {
-	margin-top: 6px;
-}
-
 /* Segmented control. The choices share a row, equally wide, while every
  * word fits; one that would be cut (large system text, a long language)
  * takes the next row instead. */
@@ -264,6 +294,7 @@
 	box-shadow: 0 0 0 1px var(--line-control);
 }
 
+.identity,
 .action {
 	display: flex;
 	align-items: center;
@@ -288,6 +319,7 @@
 }
 .actionText {
 	flex: 1;
+	overflow-wrap: anywhere;
 }
 .hint {
 	display: block;
@@ -488,7 +520,7 @@
 }
 :global(html.desktop) .choice {
 	min-height: 34px;
-	padding: 0 12px;
+	padding: 6px 12px;
 	border-radius: var(--r-m);
 	font-size: 13.5px;
 }
@@ -501,6 +533,7 @@
 	font-size: 13px;
 	border-radius: var(--r-s);
 }
+:global(html.desktop) .identity,
 :global(html.desktop) .action {
 	min-height: 46px;
 	padding: 8px 14px;
@@ -513,6 +546,8 @@
 }
 
 @media (forced-colors: active) {
+	.sectionLink[aria-selected="true"],
+	.choice[aria-checked="true"],
 	.segment[aria-checked="true"] {
 		forced-color-adjust: none;
 		background: Highlight;

@@ -296,6 +296,7 @@ test("browsing a folder stores nothing and repeated opens keep one recent copy",
 	);
 	await page.getByTestId("viewer-back").click();
 	await page.getByTestId("open-settings").click();
+	await page.getByTestId("section-files").click();
 	const clear = page.getByRole("button", { name: /Delete stored copies/ });
 	await expect(clear).toBeEnabled();
 	await clear.click();

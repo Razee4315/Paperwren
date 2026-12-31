@@ -1703,3 +1703,10 @@ The [checklist](docs/audit-follow-up.md) covers all 87 findings. These checks ta
 - On a phone and desktop, scroll down the tools list. Open Add a password and check the file picker is visible. Back should restore the list position.
 - On a phone, resize a PDF or Word view and drag the page handle immediately. The new page should stay in view. Check the gap above the Word notice and that long names keep their extension together.
 - In Arabic and Urdu, check that contact numbers align with their labels, Find is in the top bar, and the copy button is centered. Check that image dimensions show width first and long Latin file names keep their beginning in menus.
+
+## Settings tabs
+
+- On desktop and Android, open Settings. Only Appearance should load. Choose Reading, scroll down, then switch to Files. The new panel should start at the top. Confirm that file counts are read only when Files opens.
+- Change the theme and language. Switch tabs and reopen Settings. Both choices should persist. Check that the selected tab stays visible in Arabic, on narrow screens and after rotation.
+- On desktop, use the arrow keys, Home and End on the tabs. Open Keyboard shortcuts. Escape should close the sheet first, then Settings. On Android, Back should return to the previous screen in one step.
+- In Files, turn off recent files, switch tabs and use Undo. Return to Files and check that the switch and the list have been restored.

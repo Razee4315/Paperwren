@@ -77,6 +77,7 @@ test.describe("page colour", () => {
 		);
 		await page.getByTestId("viewer-back").click();
 		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-reading").click();
 		await expect(page.getByTestId("page-color-theme")).toHaveAttribute(
 			"aria-checked",
 			"true",
@@ -1464,6 +1465,7 @@ test.describe("reading on a phone", () => {
 		// "Hide the bars while reading" was on: that is hiding on scroll.
 		await boot(page, { settings_v2: { autoHideBars: true } });
 		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-reading").click();
 		const choice = (v: string) => page.getByTestId(`reading-bars-${v}`);
 		await expect(choice("scroll")).toHaveAttribute("aria-checked", "true");
 		await expect(choice("always")).toHaveAttribute("aria-checked", "false");
@@ -2743,6 +2745,7 @@ test.describe("reading font", () => {
 		await page.getByTestId("viewer-back").click();
 
 		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-reading").click();
 		await page.getByTestId("reading-font-serif").click();
 		await page.getByTestId("settings-back").click();
 		await openFixture(page, "features/notes.md");

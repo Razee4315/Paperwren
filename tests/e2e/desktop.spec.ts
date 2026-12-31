@@ -536,6 +536,7 @@ test.describe("the desktop layout", () => {
 	}) => {
 		await boot(page, {}, DESKTOP);
 		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-keyboard").click();
 		await page.getByTestId("shortcuts-open").click();
 		await page.getByTestId("shortcut-close-change").click();
 		await page.keyboard.press("Control+o");
@@ -558,6 +559,7 @@ test.describe("the desktop layout", () => {
 	}) => {
 		await boot(page, {}, DESKTOP);
 		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-keyboard").click();
 		await page.getByTestId("shortcuts-open").click();
 		const next = page.getByTestId("shortcut-nextPage");
 		await expect(next).toContainText("→");
@@ -611,6 +613,7 @@ test.describe("the desktop layout", () => {
 		// Reset all: the arrow again.
 		await page.keyboard.press("Control+w");
 		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-keyboard").click();
 		await page.getByTestId("shortcuts-open").click();
 		await page.getByTestId("shortcuts-reset-all").click();
 		await expect(next).toContainText("→");
@@ -620,6 +623,7 @@ test.describe("the desktop layout", () => {
 	test("Esc belongs to the sheet until it unmounts", async ({ page }) => {
 		await boot(page, {}, DESKTOP);
 		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-keyboard").click();
 		await page.getByTestId("shortcuts-open").click();
 		await expect(page.getByTestId("shortcuts-sheet")).toBeVisible();
 		// Neither synchronous event may reach the Settings screen below.
@@ -647,11 +651,13 @@ test.describe("the desktop layout", () => {
 		await page.getByTestId("open-settings").click();
 		// What's new and the keyboard shortcuts open as sheets with a handle
 		// to pull them down; their Close button must still be a button.
+		await page.getByTestId("section-about").click();
 		await page.getByTestId("whats-new-open").click();
 		const news = page.getByTestId("whats-new");
 		await expect(news).toBeVisible();
 		await news.getByRole("button", { name: "Close", exact: true }).click();
 		await expect(news).toHaveCount(0);
+		await page.getByTestId("section-keyboard").click();
 		await page.getByTestId("shortcuts-open").click();
 		const list = page.getByTestId("shortcuts-sheet");
 		await list.getByRole("button", { name: "Close", exact: true }).click();
@@ -664,12 +670,14 @@ test.describe("the desktop layout", () => {
 	}) => {
 		await boot(page, {}, DESKTOP);
 		await page.getByTestId("open-settings").click();
-		// The sections are listed beside it, and go where they say.
-		await page.getByTestId("section-about").click();
-		await expect(page.getByTestId("section-about")).toHaveAttribute(
-			"aria-current",
-			"true",
-		);
+		// Only the active panel is mounted. The tab strip stays above it.
+		const tab = page.getByTestId("section-appearance");
+		await tab.focus();
+		await page.keyboard.press("End");
+		await expect(page.getByTestId("whats-new-open")).toBeVisible();
+		await expect(page.getByTestId("shortcuts-open")).toHaveCount(0);
+		await page.getByTestId("section-keyboard").click();
+		await expect(page.getByTestId("whats-new-open")).toHaveCount(0);
 		await page.getByTestId("shortcuts-open").click();
 		const keys = page.getByTestId("shortcuts");
 		await expect(keys).toContainText("Ctrl+O");
@@ -849,6 +857,7 @@ test.describe("the desktop layout on a Mac", () => {
 	test("the keys are the Mac's", async ({ page }) => {
 		await boot(page, {}, MAC);
 		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-keyboard").click();
 		await page.getByTestId("shortcuts-open").click();
 		const keys = page.getByTestId("shortcuts");
 		await expect(keys).toContainText("⌘O");
@@ -1538,6 +1547,7 @@ test.describe("more than one window (#109)", () => {
 		await expect.poll(() => asked(page)).toEqual([[], []]);
 		// The key is listed with the others.
 		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-keyboard").click();
 		await page.getByTestId("shortcuts-open").click();
 		const keys = page.getByTestId("shortcuts");
 		await expect(keys).toContainText("New window");

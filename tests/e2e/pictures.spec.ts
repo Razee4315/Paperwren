@@ -423,6 +423,7 @@ test.describe("stamps", () => {
 			],
 		});
 		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-files").click();
 		const forget = page.getByTestId("clear-stamps");
 		await expect(forget).toBeEnabled();
 		await forget.click();

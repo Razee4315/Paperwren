@@ -119,6 +119,7 @@ test("reopening requires history even if the previous preference is on", async (
 }) => {
 	await boot(page, { settings_v2: { keepRecents: false, reopenLast: true } });
 	await page.getByTestId("open-settings").click();
+	await page.getByTestId("section-reading").click();
 	const reopen = page.getByTestId("reopen-last");
 	await expect(reopen).toBeDisabled();
 	await expect(reopen).toHaveAttribute("aria-checked", "false");
@@ -270,27 +271,32 @@ test("closing find gives the focus back to the Find button", async ({
 });
 
 for (const language of ["en", "ar"]) {
-	test(`a section chip scrolls Settings on a phone (${language})`, async ({
+	test(`Settings shows only the selected section on a phone (${language})`, async ({
 		page,
 	}) => {
-		// Narrow enough that the chips scroll sideways in their row.
 		await page.setViewportSize({ width: 390, height: 844 });
 		await boot(page, language === "en" ? {} : { settings_v2: { language } });
 		await page.getByTestId("open-settings").click();
 		await expect(page.getByTestId("settings")).toBeVisible();
-		const row = page.getByTestId("settings").locator("nav");
-		expect(
-			await row.evaluate((el) => el.scrollWidth > el.clientWidth),
-		).toBeTruthy();
-		for (const id of ["about", "files", "appearance"]) {
-			const chip = page.getByTestId(`section-${id}`);
-			await chip.click();
-			await expect(chip).toHaveAttribute("aria-current", "true");
-			// The section comes into view; centring the chip in its row must
-			// not stop that scroll.
-			await expect(page.locator(`#settings-${id}`)).toBeInViewport();
-			await expect(chip).toBeInViewport({ ratio: 1 });
+		const settings = page.getByTestId("settings");
+		const tabs = settings.getByRole("tab");
+		await expect(tabs).toHaveCount(6);
+		for (const tab of await tabs.all()) await expect(tab).toBeInViewport();
+		await expect(settings.getByTestId("theme-system")).toBeVisible();
+		await expect(settings.getByTestId("clear-recents")).toHaveCount(0);
+		for (const [id, control] of [
+			["about", "whats-new-open"],
+			["files", "clear-recents"],
+			["appearance", "theme-system"],
+		]) {
+			const tab = page.getByTestId(`section-${id}`);
+			await tab.click();
+			await expect(tab).toHaveAttribute("aria-selected", "true");
+			await expect(settings.getByRole("tabpanel")).toHaveCount(1);
+			await expect(settings.getByTestId(control)).toBeVisible();
 		}
+		await expect(settings.getByTestId("whats-new-open")).toHaveCount(0);
+		await expect(settings.getByTestId("clear-recents")).toHaveCount(0);
 	});
 }
 
@@ -972,6 +978,7 @@ test.describe("where the reader stopped (#139)", () => {
 
 		// It goes with the recent files, though none is listed.
 		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-files").click();
 		await page.getByTestId("clear-recents").click();
 		await expect.poll(() => kept(page)).toBe("{}");
 	});
