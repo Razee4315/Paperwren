@@ -375,6 +375,17 @@ class Android(unittest.TestCase):
         with self.assertRaises(ValueError):
             android.signer([expected], "")
 
+    def test_apk_signer_labels(self):
+        expected = "aa" * 32
+        old = f"Signer #1 certificate SHA-256 digest: {expected}"
+        current = f"V2 Signer: certificate SHA-256 digest: {expected}"
+        for info in (old, current):
+            android.check_apk_signer(info, expected)
+        for info in ("", current + "\n" + old, current.replace("V2", "Unknown"),
+                     current.replace(expected, "bb" * 32), "certificate SHA-256 digest: " + expected):
+            with self.assertRaises(ValueError):
+                android.check_apk_signer(info, expected)
+
     def test_missing_tools_block_signoff(self):
         with tempfile.TemporaryDirectory() as home:
             Path(home, "build-tools").mkdir()

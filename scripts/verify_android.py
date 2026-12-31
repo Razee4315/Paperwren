@@ -26,6 +26,19 @@ def signer(found, expected):
         raise ValueError("Wrong Android signing certificate")
 
 
+def check_apk_signer(info, expected):
+    # Build Tools 37 labels the signer by scheme. Older tools number it.
+    found = []
+    for line in info.splitlines():
+        if "certificate SHA-256 digest:" not in line:
+            continue
+        match = re.fullmatch(r"(?:Signer #\d+|V2 Signer:) certificate SHA-256 digest: (\S+)", line)
+        if not match:
+            raise ValueError("Unrecognized Android signer")
+        found.append(match[1])
+    signer(found, expected)
+
+
 def sdk_tool(home, name):
     tools = Path(home, "build-tools")
     versions = [p for p in tools.iterdir() if re.fullmatch(r"\d+\.\d+\.\d+", p.name)]
@@ -95,7 +108,7 @@ def verify(aab, universal, arm64):
     home = os.environ["ANDROID_HOME"]
     for apk in (universal, arm64):
         info = output(sdk_tool(home, "apksigner"), "verify", "--print-certs", apk)
-        signer(re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\S+)", info, re.M), expected)
+        check_apk_signer(info, expected)
         output(sdk_tool(home, "zipalign"), "-c", "-P", "16", "4", apk)
         check_apk(output(sdk_tool(home, "aapt2"), "dump", "badging", apk), version)
 
