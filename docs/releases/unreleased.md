@@ -7,7 +7,8 @@ checklist open until the remaining checks and publication are complete.
 
 ### Italian and reading controls
 
-- **Italian.** Choose Italiano in Settings or let Paperwren follow your device language. Thanks to Orlando Giammarino for the translation. Read text still offers the ten bundled OCR languages and defaults to English when the interface is Italian.
+- **Italian.** Choose Italiano in Settings or let Paperwren follow your device language. Thanks to Orlando Giammarino ([@Furasco](https://github.com/Furasco)) for the translation. Read text still offers the ten bundled OCR languages and defaults to English when the interface is Italian.
+- **Settings** opens on Appearance. Use the tabs at the top to load one section at a time. Select Language to see every option in one place.
 - **Screen readers.** PDF page names follow the interface language and keep the document's own page labels. The Word zoom button announces Fit width only once.
 - **Tools and navigation.** A tool opens at the top. Back returns to where you left the list. Dragging the page handle just after a resize keeps the new page in PDF and Word files.
 - **Names and contacts.** Narrow screens keep file extensions together. Find is now in the top bar for contacts. In Arabic and Urdu, contact details line up under their labels, image dimensions show width first and long file names keep their beginning.

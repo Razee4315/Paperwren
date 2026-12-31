@@ -157,9 +157,11 @@ npm run dev
 
 That gives you a web preview at http://localhost:1420. Tests, architecture, translations and releases are all in the [development guide](docs/development.md). Translation fixes are welcome.
 
-Thanks to Orlando Giammarino for the Italian translation.
-
 <br clear="right" />
+
+## Contributors
+
+Thanks to Orlando Giammarino ([@Furasco](https://github.com/Furasco)) for translating Paperwren into Italian.
 
 ## License
 

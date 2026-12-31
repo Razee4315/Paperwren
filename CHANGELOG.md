@@ -2,7 +2,8 @@
 
 ## 1.15.0
 
-- Paperwren now speaks Italian. Thanks to Orlando Giammarino for the translation.
+- Paperwren now speaks Italian. Thanks to Orlando Giammarino (@Furasco) for the translation.
+- Settings has tabs at the top. Only the section you choose loads. Select Language to see all the choices at once.
 - In Fill & sign, choose Duplicate to reuse a mark on any page. Edit the copy separately, or use Undo and Redo to step through changes. Digital signatures cannot be copied (#166).
 - Scans with different page sizes reopen with Fit width set for the page you were reading (#130).
 - Word keeps tabs, lists, headers and landscape sections closer to their original layout. More pictures appear in Word, PowerPoint and LibreOffice files (#157).
