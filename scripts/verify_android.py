@@ -52,7 +52,9 @@ def sdk_tool(home, name):
 
 def validate(package, code, name, target, permissions, version):
     major, minor, patch = map(int, version.split("."))
-    if (package, name, int(code)) != (PACKAGE, version, major * 1000000 + minor * 1000 + patch):
+    # A version rebuilt for Play has a higher code (release.yml, play_rebuild).
+    wanted = major * 1000000 + minor * 1000 + patch + int(os.environ.get("PLAY_REBUILD") or 0)
+    if (package, name, int(code)) != (PACKAGE, version, wanted):
         raise ValueError("Wrong Android package or version")
     if int(target) < 36:
         raise ValueError("Target SDK below 36")

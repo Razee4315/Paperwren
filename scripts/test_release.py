@@ -313,6 +313,17 @@ class Android(unittest.TestCase):
             with self.assertRaises(ValueError):
                 android.check_apk(value, "1.2.3")
 
+    def test_rebuilt_for_play_has_the_next_code_and_no_other(self):
+        rebuilt = self.badging.replace("1002003", "1002004")
+        with patch.dict(os.environ, {"PLAY_REBUILD": "1"}):
+            android.check_apk(rebuilt, "1.2.3")
+            with self.assertRaises(ValueError):
+                android.check_apk(self.badging, "1.2.3")
+        with patch.dict(os.environ, {"PLAY_REBUILD": "0"}):
+            android.check_apk(self.badging, "1.2.3")
+            with self.assertRaises(ValueError):
+                android.check_apk(rebuilt, "1.2.3")
+
     def test_bundle_manifest_too(self):
         android.check_aab(self.xml, "1.2.3")
         permission = '<uses-permission android:name="android.permission.CAMERA"/>'

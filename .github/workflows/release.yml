@@ -14,6 +14,11 @@ on:
         description: "Rebuild the version already released, without publishing (docs/development.md)"
         default: false
         type: boolean
+      play_rebuild:
+        description: "With replace: added to the Android version code, which Play never takes twice"
+        default: "0"
+        type: choice
+        options: ["0", "1", "2", "3"]
 
 permissions:
   contents: read
@@ -210,6 +215,7 @@ jobs:
       SOURCE_SHA: ${{ needs.version.outputs.commit }}
       VERSION: ${{ needs.version.outputs.version }}
       BUNDLETOOL: ${{ github.workspace }}/bundletool.jar
+      PLAY_REBUILD: ${{ inputs.replace && inputs.play_rebuild || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -264,10 +270,13 @@ jobs:
           unset ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
           out=src-tauri/gen/android/app/build/outputs
           mkdir artifacts
-          npx tauri android build --aab --apk --target aarch64 --target armv7 --target x86_64
+          IFS=. read -r major minor patch <<<"$VERSION"
+          code=$((major * 1000000 + minor * 1000 + patch + PLAY_REBUILD))
+          jq -n --argjson code "$code" '{bundle:{android:{versionCode:$code}}}' > "$RUNNER_TEMP/code.json"
+          npx tauri android build --config "$RUNNER_TEMP/code.json" --aab --apk --target aarch64 --target armv7 --target x86_64
           cp "$out"/bundle/*/*release*.aab "artifacts/Paperwren-v$VERSION-play.aab"
           cp "$out"/apk/*/*/app-universal-release.apk "artifacts/Paperwren-v$VERSION-android.apk"
-          npx tauri android build --apk --target aarch64
+          npx tauri android build --config "$RUNNER_TEMP/code.json" --apk --target aarch64
           cp "$out"/apk/*/*/app-universal-release.apk "artifacts/Paperwren-v$VERSION-android-arm64.apk"
       - name: Check Android handoff and all three signed packages
         env:
