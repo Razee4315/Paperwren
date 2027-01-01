@@ -719,6 +719,25 @@ test.describe("the desktop layout", () => {
 	});
 });
 
+test.describe("a first start with a document", () => {
+	test.use({ viewport: { width: 1280, height: 800 } });
+
+	test("the document takes the place of the welcome", async ({ page }) => {
+		await page.goto(`/${DESKTOP}`);
+		await expect(page.getByTestId("onboarding")).toBeVisible();
+		await page.evaluate(() => {
+			const dataTransfer = new DataTransfer();
+			dataTransfer.items.add(new File(["Opened first"], "first.txt"));
+			for (const type of ["dragenter", "dragover", "drop"])
+				window.dispatchEvent(
+					new DragEvent(type, { dataTransfer, cancelable: true }),
+				);
+		});
+		await expect(page.getByText("Opened first")).toBeVisible();
+		await expect(page.getByTestId("onboarding")).toHaveCount(0);
+	});
+});
+
 test.describe("two documents side by side", () => {
 	test.use({ viewport: { width: 1280, height: 800 } });
 

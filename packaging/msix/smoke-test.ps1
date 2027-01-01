@@ -35,6 +35,9 @@ if (-not $family) { throw "the package is not installed" }
 $app = "$family!Paperwren"
 Write-Host "Installed $family"
 
+# A new Windows 11 account asks its privacy questions over everything else.
+Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker -ErrorAction SilentlyContinue | Stop-Process -Force
+
 # Lets drive.mjs look inside the app's webview.
 $policy = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
 New-Item -Path $policy -Force | Out-Null
