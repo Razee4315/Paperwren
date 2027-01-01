@@ -1,7 +1,21 @@
 import { t } from "@/lib/i18n";
+import { PAGE_CANVAS } from "@/lib/pageCanvas";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useRef } from "react";
 import s from "./PdfView.module.css";
+
+/** The pages the viewer itself has drawn or is drawing. */
+export interface DrawnPages {
+	/** The page's finished picture, if it has one. */
+	canvas(page: number): HTMLCanvasElement | null;
+	/** A page is being drawn: thumbnails wait, so it has the computer. */
+	busy(): boolean;
+	/** Calls back each time a page is done. Returns the way to stop. */
+	onDrawn(fn: () => void): () => void;
+}
+
+/** The longest thumbnails wait for the page being read. */
+const WAIT = 3000;
 
 /** Width a thumbnail is drawn at, in CSS pixels. */
 const WIDTH = 132;
@@ -17,6 +31,7 @@ export function PdfThumbs({
 	rotation,
 	onPick,
 	follow = false,
+	drawn,
 }: {
 	doc: PDFDocumentProxy;
 	current: number;
@@ -25,6 +40,8 @@ export function PdfThumbs({
 	/** Keep the page being read in view (the list stays open beside
 	 * the document). */
 	follow?: boolean;
+	/** Where a page already drawn is copied from, not drawn again. */
+	drawn?: DrawnPages;
 }) {
 	const grid = useRef<HTMLDivElement>(null);
 	const start = useRef(current);
@@ -57,6 +74,8 @@ export function PdfThumbs({
 		let drawing: HTMLElement | null = null;
 		let activeRender: { cell: HTMLElement; cancel: () => void } | null = null;
 		const density = Math.min(2, window.devicePixelRatio || 1);
+		let waiting = 0;
+		let waitUntil = Date.now() + WAIT;
 
 		const releaseCanvas = (canvas: HTMLCanvasElement | null) => {
 			if (!canvas) return;
@@ -79,9 +98,21 @@ export function PdfThumbs({
 			canvas.width = Math.ceil(viewport.width);
 			canvas.height = Math.ceil(viewport.height);
 			cell.style.setProperty("--ratio", String(base.width / base.height));
-			const context = canvas.getContext("2d");
+			const context = canvas.getContext("2d", PAGE_CANVAS);
 			if (!context) {
 				releaseCanvas(canvas);
+				return;
+			}
+			const done = drawn?.canvas(Number(cell.dataset.page));
+			// (A page half turned or cropped has another shape.)
+			if (
+				done &&
+				Math.abs(done.width / done.height / (base.width / base.height) - 1) <
+					0.02
+			) {
+				context.imageSmoothingQuality = "high";
+				context.drawImage(done, 0, 0, canvas.width, canvas.height);
+				canvas.dataset.drawn = "1";
 				return;
 			}
 			const task = page.render({ canvasContext: context, viewport });
@@ -96,6 +127,11 @@ export function PdfThumbs({
 		};
 		const pump = async () => {
 			if (busy) return;
+			if (drawn?.busy() && Date.now() < waitUntil) {
+				window.clearTimeout(waiting);
+				waiting = window.setTimeout(pump, waitUntil - Date.now());
+				return;
+			}
 			busy = true;
 			while (alive && !document.hidden && wanted.size) {
 				let next: [HTMLElement, { tried: boolean }] | undefined;
@@ -129,6 +165,10 @@ export function PdfThumbs({
 			activeRender?.cancel();
 		};
 		document.addEventListener("visibilitychange", visibility);
+		const stopWatching = drawn?.onDrawn(() => {
+			waitUntil = Date.now() + WAIT;
+			void pump();
+		});
 		const seen = new IntersectionObserver(
 			(entries) => {
 				for (const entry of entries) {
@@ -164,6 +204,8 @@ export function PdfThumbs({
 		return () => {
 			alive = false;
 			document.removeEventListener("visibilitychange", visibility);
+			stopWatching?.();
+			window.clearTimeout(waiting);
 			if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
 			activeRender?.cancel();
 			activeRender = null;
@@ -173,7 +215,7 @@ export function PdfThumbs({
 				releaseCanvas(canvas);
 			}
 		};
-	}, [doc, rotation]);
+	}, [doc, rotation, drawn]);
 
 	return (
 		<div ref={grid} className={s.thumbs} data-testid="pdf-thumbs">

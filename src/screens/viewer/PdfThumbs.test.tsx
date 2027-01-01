@@ -75,3 +75,75 @@ it("attempts each visible page once and retries failed pages on re-entry", async
 	expect(disconnect).toHaveBeenCalledOnce();
 	for (const canvas of canvases) expect(canvas.width).toBe(0);
 });
+
+it("waits for the page being read and copies it", async () => {
+	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+	let entries!: (
+		updates: { target: Element; isIntersecting: boolean }[],
+	) => void;
+	vi.stubGlobal(
+		"IntersectionObserver",
+		class {
+			constructor(callback: typeof entries) {
+				entries = callback;
+			}
+			observe() {}
+			disconnect() {}
+		},
+	);
+	const render = vi.fn(() => ({ promise: Promise.resolve(), cancel() {} }));
+	const getPage = vi.fn(async () => ({
+		rotate: 0,
+		getViewport: () => ({ width: 100, height: 100 }),
+		render,
+	}));
+	const page = { width: 800, height: 800 } as HTMLCanvasElement;
+	let busy = true;
+	let tell = () => {};
+	const stop = vi.fn();
+	const drawn = {
+		canvas: (n: number) => (n === 1 ? page : null),
+		busy: () => busy,
+		onDrawn: (fn: () => void) => {
+			tell = fn;
+			return stop;
+		},
+	};
+	const host = document.createElement("div");
+	const root = createRoot(host);
+	await act(async () => {
+		root.render(
+			<PdfThumbs
+				doc={{ getPage, numPages: 2 } as unknown as PDFDocumentProxy}
+				current={1}
+				rotation={0}
+				onPick={() => {}}
+				drawn={drawn}
+			/>,
+		);
+	});
+	const drawImage = vi.fn();
+	const canvases = host.querySelectorAll("canvas");
+	for (const canvas of canvases)
+		Object.defineProperty(canvas, "getContext", {
+			value: () => ({ drawImage }),
+		});
+	await act(async () =>
+		entries(
+			[...host.querySelectorAll("button")].map((target) => ({
+				target,
+				isIntersecting: true,
+			})),
+		),
+	);
+	expect(getPage).not.toHaveBeenCalled();
+	busy = false;
+	tell();
+	await vi.waitFor(() => expect(canvases[1].dataset.drawn).toBe("1"));
+	// The page on show is copied; the one not drawn yet is drawn.
+	expect(drawImage).toHaveBeenCalledOnce();
+	expect(drawImage.mock.calls[0][0]).toBe(page);
+	expect(render).toHaveBeenCalledOnce();
+	await act(async () => root.unmount());
+	expect(stop).toHaveBeenCalledOnce();
+});

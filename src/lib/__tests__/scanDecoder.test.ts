@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	DESKTOP_MAX_PIXELS,
 	MAX_PIXELS,
 	installScanDecoder,
+	isSmooth,
 	plainJpeg,
 	readSize,
 } from "../scanDecoder";
@@ -133,6 +135,62 @@ describe("large JPEG pictures of a scan (#130, #131)", () => {
 			});
 		});
 
+		it("reads several at once on a computer, and only shadows small", async () => {
+			let open = 0;
+			let most = 0;
+			const asked: { desiredWidth: number }[] = [];
+			class Native {
+				static isTypeSupported = async () => true;
+				private size: { desiredWidth: number; desiredHeight: number };
+				constructor(init: { desiredWidth: number; desiredHeight: number }) {
+					this.size = init;
+					asked.push(init);
+				}
+				async decode() {
+					most = Math.max(most, ++open);
+					await new Promise((done) => setTimeout(done, 5));
+					open--;
+					return {
+						image: {
+							displayWidth: this.size.desiredWidth,
+							displayHeight: this.size.desiredHeight,
+							close() {},
+						},
+					};
+				}
+				close() {}
+			}
+			vi.stubGlobal(
+				"OffscreenCanvas",
+				class {
+					getContext = () => ({ drawImage() {} });
+					transferToImageBitmap = () => ({});
+				},
+			);
+			const scope: { ImageDecoder?: unknown } = { ImageDecoder: Native };
+			installScanDecoder(scope, DESKTOP_MAX_PIXELS, 4);
+			const Ours = scope.ImageDecoder as {
+				new (init: object): { decode(): Promise<unknown> };
+			};
+			const empty = jpeg(frame(4972, 2616));
+			const detailed = new Uint8Array(4972 * 2616 * 0.1);
+			detailed.set(empty);
+			await Promise.all([
+				new Ours({ data: empty, onlyMask: true }).decode(),
+				new Ours({ data: empty }).decode(),
+				new Ours({ data: detailed, onlyMask: true }).decode(),
+			]);
+			expect(most).toBe(3);
+			expect(asked.map((x) => x.desiredWidth)).toEqual([1865, 4972, 4972]);
+		});
+
+		it("tells a shadow from a picture by how little is in it", () => {
+			// The shadow of a web page's picture, and a screenshot of one.
+			expect(isSmooth(90_531, 4972, 2616)).toBe(true);
+			expect(isSmooth(36_109, 1327, 2630)).toBe(true);
+			expect(isSmooth(392_220, 3200, 2000)).toBe(false);
+		});
+
 		it("does nothing where the browser has none", () => {
 			const scope = {};
 			installScanDecoder(scope);
@@ -149,6 +207,9 @@ describe("large JPEG pictures of a scan (#130, #131)", () => {
 		for (const text of [
 			"!this.needsDecode) {\n        let imageLength = originalHeight * rowBytes;",
 			"const bitmap = await this.image.getTransferableImage();",
+			"operatorList.addOp(OPS.paintFormXObjectBegin, args);\n    await this.getOperatorList({",
+			"args, optionalContent, hasMask);\n    if (cacheGlobally) {",
+			'type: "image/jpeg",\n        preferAnimation: false\n      });',
 		])
 			expect(worker.split(text)).toHaveLength(2);
 	});

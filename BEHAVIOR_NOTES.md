@@ -1724,3 +1724,12 @@ The [checklist](docs/audit-follow-up.md) covers all 87 findings. These checks ta
 - Change the theme and language. Switch tabs and reopen Settings. Both choices should persist. Check that the selected tab stays visible in Arabic, on narrow screens and after rotation.
 - On desktop, use the arrow keys, Home and End on the tabs. Open Keyboard shortcuts. Escape should close the sheet first, then Settings. On Android, Back should return to the previous screen in one step.
 - In Files, turn off recent files, switch tabs and use Undo. Return to Files and check that the switch and the list have been restored.
+
+## PDFs with large pictures on a computer
+
+- Before: each picture pdf.js decoded was kept on the graphics card, and thumbnails were drawn there too. A seven-page PDF printed from a web page, with shadows stored as 13 MP masks, ended WebView2's graphics process twice while it was scrolled. The window flashed and the pages already drawn stayed blank.
+- Now pages, thumbnails, prints and decoded pictures stay in ordinary memory. JPEG pictures are read by the browser's decoder on a computer too, four at a time. A mask that holds only blur is read at 2 MP.
+- A thumbnail waits up to 3 seconds for the page being read, then copies it. Pages not drawn yet are drawn as before.
+- On Windows, open a PDF with large pictures and the Pages panel open. Scroll to the end and back. No page or thumbnail should turn blank. Zoom to 400% and check that pictures are sharp.
+- On macOS and Linux, check that JPEG pictures show in PDFs. Linux has no built-in decoder, so pdf.js reads them as before.
+- On a phone, check that the pages panel still fills in.

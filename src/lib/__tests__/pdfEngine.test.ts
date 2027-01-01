@@ -31,12 +31,16 @@ describe("pdfEngine document options", () => {
 		expect(toolOpts.isImageDecoderSupported).toBe(false);
 	});
 
-	it("keeps desktop image sizing unbounded", async () => {
+	it("reads pictures on a computer as large as a page is drawn", async () => {
 		const { documentOptions } = await loadAt(false);
 		const viewOpts = documentOptions(true);
 		expect(viewOpts.maxImageSize).toBe(-1);
-		expect(viewOpts.canvasMaxAreaInBytes).toBe(-1);
-		expect(viewOpts.isImageDecoderSupported).toBe(false);
+		expect(viewOpts.canvasMaxAreaInBytes).toBe(2 ** 25 * 4);
+		expect(viewOpts.isImageDecoderSupported).toBe(true);
+
+		const toolOpts = documentOptions(false);
+		expect(toolOpts.canvasMaxAreaInBytes).toBe(-1);
+		expect(toolOpts.isImageDecoderSupported).toBe(false);
 	});
 
 	it("does not spawn a spare background worker on phones (#106)", async () => {
