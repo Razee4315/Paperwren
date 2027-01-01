@@ -35,33 +35,16 @@ const until = async (what, check) => {
 	throw new Error(`waited too long: ${what}`);
 };
 
-/** Names the file in the Windows save window and saves. Through UI
- * Automation: it reaches the window whatever else has the focus. */
+/** Names the file in the Windows save window and saves. */
 function acceptSaveWindow(file) {
-	const script = `
-		Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-		$A = [System.Windows.Automation.AutomationElement]; $T = [System.Windows.Automation.TreeScope]
-		function By($property, $value) { New-Object System.Windows.Automation.PropertyCondition $property, $value }
-		$owner = (Get-Process paperwren | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1)
-		foreach ($i in 1..60) {
-			$app = $A::FromHandle($owner.MainWindowHandle)
-			$dialog = $app.FindFirst($T::Children, (By $A::ClassNameProperty '#32770'))
-			if (-not $dialog) { $dialog = $A::RootElement.FindFirst($T::Children, (By $A::ClassNameProperty '#32770')) }
-			if ($dialog) { $name = $dialog.FindFirst($T::Descendants, (By $A::AutomationIdProperty '1001')) }
-			if ($name) { break }
-			Start-Sleep -Milliseconds 500
-		}
-		if (-not $name) { Write-Host 'no save window'; exit 1 }
-		$name.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('${file}')
-		Start-Sleep -Milliseconds 300
-		$save = $dialog.FindFirst($T::Children, (By $A::AutomationIdProperty '1'))
-		$save.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()`;
 	const run = spawnSync(
-		"powershell",
-		["-NoProfile", "-STA", "-Command", script],
-		{
-			stdio: "inherit",
-		},
+		"pwsh",
+		[
+			"-NoProfile",
+			"-Command",
+			`& '${path.join(import.meta.dirname, "answer-save.ps1")}' -ProcessId (Get-Process paperwren | Select-Object -First 1).Id -File '${file}'; exit $LASTEXITCODE`,
+		],
+		{ stdio: "inherit" },
 	);
 	assert.equal(run.status, 0, "the save window was not answered");
 }
