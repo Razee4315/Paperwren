@@ -100,6 +100,24 @@ describe("removing recent files", () => {
 		expect(release).not.toHaveBeenCalled();
 	});
 
+	it("keeps pinned files when the list is cleared, unless all must go", async () => {
+		const file = { kind: "path", path: "/pinned.pdf" } as const;
+		const pinned = {
+			...previous,
+			reopen: file,
+			id: idForReopen(file),
+			pinned: true,
+		};
+		await backend.storeSet(STORAGE_KEYS.recents, [pinned, previous]);
+		const cleared = await changeHistory(null, true);
+		expect(cleared.removed).toEqual([previous]);
+		expect(await backend.storeGet(STORAGE_KEYS.recents)).toEqual([pinned]);
+		// With nothing but pinned files left there is nothing to clear.
+		expect((await changeHistory(null, true)).removed).toEqual([]);
+		await changeHistory(cleared.removed);
+		expect((await changeHistory(null)).next).toEqual([]);
+	});
+
 	it("holds grants for Undo and respects a restored row on restart", async () => {
 		const release = vi.spyOn(backend, "releaseDocument");
 		const { removed } = await changeHistory(previous.id);

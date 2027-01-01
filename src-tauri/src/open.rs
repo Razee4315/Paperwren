@@ -9,26 +9,34 @@
 //! compromised page cannot use them to launch arbitrary programs. The
 //! type is checked on the path as given and again once links are
 //! resolved: a link named `doc.pdf` that leads to a program, or to a
-//! file of no document type, is refused. On Windows only a path on a
-//! drive letter is taken: a `\\server\share` path would make the system
-//! connect to that server, and sign in to it, before any check could
-//! look at the file. A mapped network drive (`Z:\`) is a drive letter the
+//! file of no document type, is refused. A file of a type Paperwren does
+//! not know is taken only where the person chose that very file
+//! (chosen.rs): its content then says what it is. A program never is.
+//!
+//! On Windows a path on a drive letter is taken. A `\\server\share` path
+//! makes the system connect to that server, and sign in to it, before any
+//! check could look at the file, so it is taken only on a share the
+//! person chose something on themselves (chosen.rs), never on the page's
+//! word alone. A mapped network drive (`Z:\`) is a drive letter the
 //! reader connected already, so it is taken, though Windows names the
-//! resolved file `\\?\UNC\server\share\...` (`resolved_on_this_computer`).
+//! resolved file `\\?\UNC\server\share\...` (`may_read`).
 
 use std::path::{Path, PathBuf};
 
+use crate::chosen;
 use crate::error::{AppError, AppResult, ErrorKind};
 
 /// Extensions of the documents Paperwren opens (lowercase).
 pub const DOCUMENT_EXTENSIONS: &[&str] = &[
-    "pdf", "docx", "docm", "dotx", "doc", "odt", "rtf", "epub", "xlsx", "xlsm", "xlsb", "xltx",
-    "xls", "ods", "csv", "tsv", "pptx", "pptm", "ppsx", "ppt", "pps", "odp", "md", "markdown",
-    "txt", "text", "log", "json", "xml", "yml", "yaml", "ini", "png", "jpg", "jpeg", "gif", "webp",
+    "pdf", "docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "ott", "rtf", "epub", "xlsx",
+    "xlsm", "xlsb", "xltx", "xltm", "xls", "xlt", "ods", "ots", "csv", "tsv", "pptx", "pptm",
+    "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot", "odp", "otp", "md", "markdown", "txt",
+    "text", "log", "json", "xml", "yml", "yaml", "ini", "png", "jpg", "jpeg", "jfif", "gif", "webp",
     "bmp", "svg", "avif", "heic", "heif", "tif", "tiff", "cbz", "jsx", "ts", "tsx", "go", "rs",
     "java", "kt", "swift", "c", "h", "cpp", "cc", "hpp", "cs", "sql", "css", "scss", "less", "html",
     "htm", "vue", "toml", "gradle", "dart", "diff", "patch", "properties", "conf", "cfg", "env",
     "csproj", "plist", "vcf", "glb",
+    "eml", "msg", "ics", "zip", "pages", "numbers", "key", "xhtml", "mht", "mhtml",
 ];
 
 /// Source code a system may run when it is opened with its default app
@@ -45,7 +53,16 @@ pub const SCRIPT_EXTENSIONS: &[&str] = &[
 /// Office documents can run macros, and build files (`csproj`, `gradle`)
 /// can run tasks in an IDE or build tool.
 const NOT_HANDED_OFF: &[&str] = &[
-    "html", "htm", "svg", "docm", "xlsm", "xlsb", "pptm", "csproj", "gradle",
+    "html", "htm", "svg", "docm", "dotm", "xlsm", "xlsb", "xltm", "pptm", "ppsm", "potm", "csproj",
+    "gradle",
+    "xhtml", "mht", "mhtml",
+];
+
+/// Programs and installers. Never read, even where the person chose one
+/// under "All files": there is nothing in them to show.
+const PROGRAM_EXTENSIONS: &[&str] = &[
+    "exe", "com", "scr", "msi", "dll", "sys", "jar", "app", "dmg", "pkg", "deb", "rpm", "appimage",
+    "apk",
 ];
 
 /// The path's extension, lowercase.
@@ -86,13 +103,49 @@ pub fn is_document(path: &Path) -> bool {
         .is_some_and(is_allowed_extension)
 }
 
+/// Files Paperwren can't show, but may hand to the app made for them
+/// when the person asks, as a double-click would: film, sound, pictures
+/// of other kinds, drawings, books, packed archives. No program, and
+/// nothing that holds or starts one (a disk image, a document with
+/// macros). The page has the same list (src/lib/fileKinds.ts).
+pub const HANDED_ON_ONLY: &[&str] = &[
+    "mp4", "m4v", "mov", "avi", "mkv", "webm", "wmv", "flv", "3gp", "3g2", "mpg", "mpeg", "ogv",
+    "mts", "m2ts", "vob", "mp3", "m4a", "m4b", "aac", "wav", "ogg", "oga", "opus", "flac", "wma",
+    "amr", "aif", "aiff", "mid", "midi", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz",
+    "txz", "zst", "cab", "arj", "lzh", "cbr", "cb7", "ttf", "otf", "ttc", "woff", "woff2", "eot",
+    "dwg", "dxf", "dwf", "dgn", "stp", "step", "igs", "iges", "sldprt", "sldasm", "rvt", "rfa",
+    "skp", "3dm", "stl", "obj", "fbx", "3mf", "blend", "psd", "psb", "ai", "eps", "indd", "idml",
+    "cdr", "xd", "sketch", "fig", "afdesign", "afphoto", "afpub", "xcf", "kra", "mobi", "azw",
+    "azw3", "azw4", "kfx", "prc", "lit", "djvu", "djv", "cr2", "cr3", "nef", "arw", "dng", "raf",
+    "orf", "rw2", "pef", "srw", "jxl", "jp2", "j2k", "jpx",
+];
+
 /// True when the system's default app may be asked to open the path:
 /// a document, never a script it might run, nor a page or picture that
 /// runs script in a browser.
 pub fn may_hand_off(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| in_list(e, DOCUMENT_EXTENSIONS) && !in_list(e, NOT_HANDED_OFF))
+        .is_some_and(|e| {
+            (in_list(e, DOCUMENT_EXTENSIONS) && !in_list(e, NOT_HANDED_OFF))
+                || in_list(e, HANDED_ON_ONLY)
+        })
+}
+
+/// Whether `path` may be shown as a document when the page asks for
+/// `given` (the same path, or one that leads to it): a type Paperwren
+/// opens, or the very file the person chose, whose content then decides.
+fn right_kind(given: &Path, path: &Path) -> AppResult<()> {
+    if is_document(path) {
+        return Ok(());
+    }
+    if extension(path).is_some_and(|ext| in_list(&ext, PROGRAM_EXTENSIONS)) {
+        return Err(AppError::new(ErrorKind::Unsupported, "a program"));
+    }
+    if chosen::file(given) {
+        return Ok(());
+    }
+    Err(AppError::new(ErrorKind::Path, "not a document type"))
 }
 
 /// True when `path` is on a drive of this computer: on Windows, a drive
@@ -119,16 +172,50 @@ pub fn on_this_computer(path: &Path) -> bool {
     }
 }
 
+/// The share `path` is on, as `\\server\share` in lower case; None for a
+/// drive letter, a device (`\\.\UNC\` too), and anywhere but on Windows.
+/// Read from the path's text alone.
+pub fn share_of(path: &Path) -> Option<String> {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        let Some(Component::Prefix(prefix)) = path.components().next() else {
+            return None;
+        };
+        let (Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share)) = prefix.kind()
+        else {
+            return None;
+        };
+        let (server, share) = (server.to_str()?, share.to_str()?);
+        // `//?/UNC/server/share` reads as a server named "?": taken at its
+        // word, one choice there would cover every server.
+        if share.is_empty() || matches!(server, "" | "?" | ".") {
+            return None;
+        }
+        Some(format!(r"\\{server}\{share}").to_lowercase())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        None
+    }
+}
+
+/// Whether `path` may be touched at all: it is on this computer, or on a
+/// share the person chose something on themselves (chosen.rs).
+pub fn may_reach(path: &Path) -> bool {
+    on_this_computer(path) || chosen::share(path)
+}
+
 /// Whether `real`, where `given` leads once links are resolved, may be
-/// read. `given` must be on this computer (`on_this_computer`). On
+/// read. `given` must be one that may be reached (`may_reach`). On
 /// Windows `real` may then be on a drive letter, or a resolved
 /// `\\?\UNC\server\share` path: that is how Windows names a file on a
-/// mapped network drive (`Z:\report.pdf`). The reader connected that
-/// drive, so resolving it signs in to nothing new. A path given as
-/// `\\server\share` is still refused before it is reached. Read from
-/// the paths' text alone.
-pub fn resolved_on_this_computer(given: &Path, real: &Path) -> bool {
-    if !on_this_computer(given) {
+/// mapped network drive (`Z:\report.pdf`) or on a share. The reader
+/// connected that drive, or chose that share, so resolving it signs in to
+/// nothing new. Read from the paths' text alone.
+pub fn may_read(given: &Path, real: &Path) -> bool {
+    if !may_reach(given) {
         return false;
     }
     #[cfg(windows)]
@@ -163,17 +250,15 @@ pub fn checked(path: &str) -> AppResult<Checked> {
     if !candidate.is_absolute() {
         return Err(AppError::new(ErrorKind::Path, "path is not absolute"));
     }
-    if !on_this_computer(&candidate) {
+    if !may_reach(&candidate) {
         return Err(AppError::new(
             ErrorKind::Path,
             "not a path on this computer",
         ));
     }
-    if !is_document(&candidate) {
-        return Err(AppError::new(ErrorKind::Path, "not a document type"));
-    }
+    right_kind(&candidate, &candidate)?;
     let real = std::fs::canonicalize(&candidate)?;
-    if !resolved_on_this_computer(&candidate, &real) {
+    if !may_read(&candidate, &real) {
         return Err(AppError::new(
             ErrorKind::Path,
             "not a path on this computer",
@@ -182,9 +267,7 @@ pub fn checked(path: &str) -> AppResult<Checked> {
     if !real.is_file() {
         return Err(AppError::new(ErrorKind::NotFound, "no such file"));
     }
-    if !is_document(&real) {
-        return Err(AppError::new(ErrorKind::Path, "not a document type"));
-    }
+    right_kind(&candidate, &real)?;
     Ok(Checked {
         path: candidate,
         real,
@@ -217,14 +300,42 @@ where
     launch_files_in(args, &cwd)
 }
 
+/// A file a start named that cannot be opened, and why, so the page says
+/// what is true of it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Refused {
+    pub path: String,
+    pub kind: ErrorKind,
+}
+
 /// The arguments of a start, sorted: the documents to open, and the
-/// files that were named but cannot be (gone, of a type the app does
-/// not open, or on Windows a `\\server\share` path), so the page can
-/// say so instead of showing nothing. Flags (`-x`, `--x`) are neither.
+/// files that were named but cannot be (gone, or a program), so the page
+/// can say so instead of showing nothing. Flags (`-x`, `--x`) are neither.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Launch {
     pub files: Vec<String>,
-    pub refused: Vec<String>,
+    pub refused: Vec<Refused>,
+}
+
+/// A file the person started Paperwren with, by its whole path. That is a
+/// choice of theirs (chosen.rs), so it may be on a share, or have any
+/// ending.
+///
+/// One on a share is not looked at here. At the first start this runs
+/// before there is a window, and a server that does not answer would hold
+/// it back for as long as Windows waits. The page reads the file next and
+/// says what is wrong with it, if anything is.
+fn launched(full: &Path) -> AppResult<String> {
+    let text = full
+        .to_str()
+        .ok_or_else(|| AppError::new(ErrorKind::Path, "path is not text"))?;
+    chosen::note(full);
+    if share_of(full).is_some() {
+        right_kind(full, full)?;
+    } else {
+        validated(text)?;
+    }
+    Ok(text.to_owned())
 }
 
 /// What `args` name, a name without a folder read from `cwd` (where the
@@ -239,7 +350,10 @@ where
         let arg = arg.as_ref();
         let Some(text) = arg.to_str() else {
             // Not text: the page could not name it either.
-            launch.refused.push(arg.to_string_lossy().into_owned());
+            launch.refused.push(Refused {
+                path: arg.to_string_lossy().into_owned(),
+                kind: ErrorKind::Path,
+            });
             continue;
         };
         if text.is_empty() || text.starts_with('-') {
@@ -251,27 +365,28 @@ where
         } else {
             cwd.join(path)
         };
-        match full.to_str() {
-            Some(full) if validated(full).is_ok() => launch.files.push(full.to_owned()),
-            _ => launch.refused.push(text.to_owned()),
+        match launched(&full) {
+            Ok(file) => launch.files.push(file),
+            Err(err) => launch.refused.push(Refused {
+                path: text.to_owned(),
+                kind: err.kind,
+            }),
         }
     }
     launch
 }
 
-/// The documents among the URLs macOS asked the app to open. Finder
-/// does not put a double-clicked file on the command line: it sends
-/// the app an open event, at launch and while it is running.
+/// The files among the URLs macOS asked the app to open, sorted as a
+/// start's arguments are. Finder does not put a double-clicked file on
+/// the command line: it sends the app an open event, at launch and while
+/// it is running.
 #[cfg(target_os = "macos")]
-pub fn opened_files(urls: &[tauri::Url]) -> Vec<String> {
-    urls.iter()
+pub fn opened_files(urls: &[tauri::Url]) -> Launch {
+    let paths = urls
+        .iter()
         .filter(|url| url.scheme() == "file")
-        .filter_map(|url| url.to_file_path().ok())
-        .filter_map(|path| {
-            let text = path.to_str()?.to_owned();
-            validated(&text).ok().map(|_| text)
-        })
-        .collect()
+        .filter_map(|url| url.to_file_path().ok());
+    launch_files_in(paths, Path::new(""))
 }
 
 /// Strip Windows's `\\?\` verbatim prefix so `explorer.exe` and shell
@@ -339,6 +454,38 @@ pub fn open_with_default(path: &Path) -> std::io::Result<()> {
     {
         reap(Command::new("xdg-open").arg(path).spawn()?);
     }
+    Ok(())
+}
+
+/// The Windows page where a person chooses which app opens what. Windows
+/// 11 goes straight to Paperwren's own list when it is given the name the
+/// installer registered (windows/installer.nsh for one person, program-wide
+/// in windows/file-types.wxs); Windows 10 shows the whole page. The Store
+/// registers its edition itself, under no such name.
+#[cfg(any(windows, test))]
+fn default_apps_page(for_everyone: bool, store: bool) -> &'static str {
+    match (store, for_everyone) {
+        (true, _) => "ms-settings:defaultapps",
+        (false, false) => "ms-settings:defaultapps?registeredAppUser=Paperwren",
+        (false, true) => "ms-settings:defaultapps?registeredAppMachine=Paperwren",
+    }
+}
+
+/// Open that page. Nothing the web layer says goes into the command.
+#[cfg(windows)]
+pub fn open_default_apps() -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    // The .msi installs for everyone, under Program Files; the setup .exe
+    // for one person, in their own folder.
+    let for_everyone = std::env::current_exe()
+        .ok()
+        .zip(std::env::var_os("ProgramFiles"))
+        .is_some_and(|(exe, programs)| exe.starts_with(programs));
+    let page = default_apps_page(for_everyone, cfg!(feature = "store"));
+    // explorer needs quotes around an address with a "?" in it.
+    std::process::Command::new("explorer")
+        .raw_arg(format!("\"{page}\""))
+        .spawn()?;
     Ok(())
 }
 
@@ -412,9 +559,13 @@ mod tests {
             "page.HTM",
             "logo.svg",
             "report.docm",
+            "letter.dotm",
             "sheet.XLSM",
+            "budget.xltm",
             "book.xlsb",
             "deck.pptm",
+            "show.ppsm",
+            "theme.potm",
             "app.csproj",
             "build.gradle",
         ] {
@@ -426,6 +577,15 @@ mod tests {
             );
         }
         assert!(is_active_extension("xhtml"));
+        assert!(is_active_extension("mht"));
+        assert!(!may_hand_off(Path::new("page.mhtml")));
+        for other in ["film.mp4", "song.MP3", "plan.dwg", "papers.rar"] {
+            assert!(!is_document(Path::new(other)), "{other}");
+            assert!(may_hand_off(Path::new(other)), "{other}");
+        }
+        for never in ["setup.exe", "disk.iso", "app.dmg", "notes.one", "run.cmd"] {
+            assert!(!may_hand_off(Path::new(never)), "{never}");
+        }
         assert!(may_hand_off(Path::new("photo.png")));
         assert!(may_hand_off(Path::new("report.docx")));
         assert!(may_hand_off(Path::new("sheet.xlsx")));
@@ -467,19 +627,17 @@ mod tests {
 
     /// A document on a mapped network drive (`Z:\`) resolves to
     /// `\\?\UNC\server\share\...`: it is taken, as it was before c0f469a.
-    /// A path given as a share, or resolving to a device, is not.
+    /// A path given as a share nobody chose, or resolving to a device, is
+    /// not.
     #[cfg(windows)]
     #[test]
     fn a_mapped_network_drive_is_on_this_computer() {
         let mapped = Path::new(r"Z:\Reports\report.pdf");
         let long = Path::new(r"\\?\Z:\Reports\report.pdf");
         let share = Path::new(r"\\?\UNC\server\share\Reports\report.pdf");
-        assert!(resolved_on_this_computer(mapped, share));
-        assert!(resolved_on_this_computer(long, share));
-        assert!(resolved_on_this_computer(
-            mapped,
-            Path::new(r"\\?\C:\Reports\report.pdf")
-        ));
+        assert!(may_read(mapped, share));
+        assert!(may_read(long, share));
+        assert!(may_read(mapped, Path::new(r"\\?\C:\Reports\report.pdf")));
         // Given as a share: refused before anything is reached, whatever
         // it resolved to.
         for given in [
@@ -487,14 +645,11 @@ mod tests {
             r"\\?\UNC\server\share\report.pdf",
             r"\\.\pipe\report.pdf",
         ] {
-            assert!(!resolved_on_this_computer(Path::new(given), share), "{given}");
+            assert!(!may_read(Path::new(given), share), "{given}");
         }
         // A drive letter that leads to a device is not a document.
-        assert!(!resolved_on_this_computer(
-            mapped,
-            Path::new(r"\\.\pipe\report.pdf")
-        ));
-        assert!(!resolved_on_this_computer(
+        assert!(!may_read(mapped, Path::new(r"\\.\pipe\report.pdf")));
+        assert!(!may_read(
             mapped,
             Path::new(r"\\?\GLOBALROOT\Device\report.pdf")
         ));
@@ -503,7 +658,7 @@ mod tests {
     #[cfg(not(windows))]
     #[test]
     fn elsewhere_a_resolved_path_is_on_this_computer() {
-        assert!(resolved_on_this_computer(
+        assert!(may_read(
             Path::new("/mnt/share/report.pdf"),
             Path::new("/mnt/share/report.pdf")
         ));
@@ -531,6 +686,7 @@ mod tests {
             assert!(!on_this_computer(Path::new(remote)), "{remote}");
             let err = validated(remote).unwrap_err();
             assert_eq!(err.kind, ErrorKind::Path, "{remote}");
+            assert!(!may_reach(Path::new(remote)), "{remote}");
         }
         assert!(on_this_computer(Path::new(r"C:\Users\report.pdf")));
         assert!(on_this_computer(Path::new(r"\\?\C:\Users\report.pdf")));
@@ -543,6 +699,106 @@ mod tests {
         let canonical = file.canonicalize().expect("canonical");
         assert!(validated(canonical.to_str().expect("utf-8")).is_ok());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Read from the text alone: none of these servers exists.
+    #[cfg(windows)]
+    #[test]
+    fn a_share_is_known_however_it_is_written() {
+        for same in [
+            r"\\Server\Team\a\report.pdf",
+            r"//server/team/report.pdf",
+            r"\\?\UNC\SERVER\team\report.pdf",
+            r"\\server\team",
+        ] {
+            assert_eq!(
+                share_of(Path::new(same)).as_deref(),
+                Some(r"\\server\team"),
+                "{same}"
+            );
+        }
+        for none in [
+            r"C:\report.pdf",
+            r"\\?\C:\report.pdf",
+            r"\\.\UNC\server\team\report.pdf",
+            r"\\.\pipe\report.pdf",
+            r"//?/UNC/server/team/report.pdf",
+            r"//./UNC/server/team/report.pdf",
+            r"\server\team",
+            "report.pdf",
+        ] {
+            assert_eq!(share_of(Path::new(none)), None, "{none}");
+        }
+    }
+
+    /// A start with a file on a share is the person's own choice: it is
+    /// handed on without asking the server, and that share alone may then
+    /// be reached.
+    #[cfg(windows)]
+    #[test]
+    fn a_start_may_name_a_file_on_a_share() {
+        let report = r"\\paperwren-test-start\team\report.pdf";
+        assert!(!may_reach(Path::new(report)));
+        let launch = launch_files_in(
+            [
+                report,
+                r"\\paperwren-test-start\team\letter",
+                r"\\paperwren-test-start\team\setup.exe",
+            ],
+            Path::new(r"C:\"),
+        );
+        assert_eq!(
+            launch.files,
+            vec![report, r"\\paperwren-test-start\team\letter"]
+        );
+        assert_eq!(launch.refused.len(), 1);
+        assert_eq!(launch.refused[0].kind, ErrorKind::Unsupported);
+        assert!(may_reach(Path::new(report)));
+        assert!(may_read(
+            Path::new(report),
+            Path::new(r"\\?\UNC\paperwren-test-start\team\report.pdf")
+        ));
+        assert!(!may_reach(Path::new(
+            r"\\paperwren-test-start\private\report.pdf"
+        )));
+    }
+
+    #[test]
+    fn a_file_with_a_strange_name_opens_only_when_chosen() {
+        let dir = std::env::temp_dir().join(format!("paperwren-strange-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let text = |name: &str| dir.join(name).to_str().expect("utf-8").to_owned();
+        for name in ["letter.dat", "other.dat", "scan", "setup.exe"] {
+            std::fs::write(dir.join(name), b"hello").expect("write");
+        }
+        // On the page's word alone it is not.
+        assert_eq!(
+            validated(&text("letter.dat")).unwrap_err().kind,
+            ErrorKind::Path
+        );
+        chosen::note(&dir.join("letter.dat"));
+        chosen::note(&dir.join("scan"));
+        assert!(validated(&text("letter.dat")).is_ok());
+        assert!(validated(&text("scan")).is_ok());
+        // Its neighbour was not chosen.
+        assert!(validated(&text("other.dat")).is_err());
+        // Shown, never handed on to be opened by something else.
+        assert!(checked_for_hand_off(&text("letter.dat")).is_err());
+        // A program is refused however it came.
+        chosen::note(&dir.join("setup.exe"));
+        assert_eq!(
+            validated(&text("setup.exe")).unwrap_err().kind,
+            ErrorKind::Unsupported
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_default_apps_page_is_paperwrens_own() {
+        assert!(default_apps_page(false, false).ends_with("registeredAppUser=Paperwren"));
+        assert!(default_apps_page(true, false).ends_with("registeredAppMachine=Paperwren"));
+        // The Store's own registration has another name.
+        assert_eq!(default_apps_page(true, true), "ms-settings:defaultapps");
     }
 
     #[cfg(unix)]
@@ -571,6 +827,9 @@ mod tests {
             validated(&text(&to_secret)).unwrap_err().kind,
             ErrorKind::Path
         );
+        // ...unless the person chose it themselves.
+        chosen::note(&to_secret);
+        assert!(validated(&text(&to_secret)).is_ok());
         // Leads to a script: shown, never handed on.
         assert!(validated(&text(&to_script)).is_ok());
         assert!(checked_for_hand_off(&text(&to_script)).is_err());
@@ -618,15 +877,16 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// A file named at a start that cannot be opened is kept, so the page
-    /// can say so; a flag is not a file.
+    /// A file named at a start that cannot be opened is kept with the
+    /// reason, so the page can say so; a flag is not a file.
     #[test]
     fn a_start_keeps_the_files_it_could_not_open() {
         let dir = std::env::temp_dir().join(format!("paperwren-refused-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         std::fs::write(dir.join("notes.txt"), b"hello").expect("write");
         std::fs::write(dir.join("tool.exe"), b"MZ").expect("write");
-        let full = dir.join("notes.txt").to_str().expect("utf-8").to_owned();
+        std::fs::write(dir.join("letter.dat"), b"hello").expect("write");
+        let full = |name: &str| dir.join(name).to_str().expect("utf-8").to_owned();
         let launch = launch_files_in(
             [
                 "--flag",
@@ -635,17 +895,28 @@ mod tests {
                 "notes.txt",
                 "missing.pdf",
                 "tool.exe",
+                "letter.dat",
             ],
             &dir,
         );
-        assert_eq!(launch.files, vec![full]);
-        assert_eq!(launch.refused, vec!["missing.pdf", "tool.exe"]);
-        #[cfg(windows)]
-        {
-            let share = launch_files_in([r"\\server\share\report.pdf"], &dir);
-            assert!(share.files.is_empty());
-            assert_eq!(share.refused, vec![r"\\server\share\report.pdf"]);
-        }
+        // A strange ending is let in: what is in it decides.
+        assert_eq!(launch.files, vec![full("notes.txt"), full("letter.dat")]);
+        let refused = |path: &str, kind| Refused {
+            path: path.to_owned(),
+            kind,
+        };
+        assert_eq!(
+            launch.refused,
+            vec![
+                refused("missing.pdf", ErrorKind::NotFound),
+                refused("tool.exe", ErrorKind::Unsupported),
+            ]
+        );
+        // As the page reads it (`onOpenFiles` in src/lib/backend.ts).
+        assert_eq!(
+            serde_json::to_value(&launch.refused[1]).expect("json"),
+            serde_json::json!({ "path": "tool.exe", "kind": "unsupported" })
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -660,14 +931,14 @@ mod tests {
         let urls = [
             url(&file),
             url(&dir.join("missing.pdf")),
-            url(&std::env::current_exe().expect("test binary path")),
             tauri::Url::parse("https://example.com/remote.pdf").expect("url"),
         ];
         // The space in the name comes back out of the URL's %20.
-        assert_eq!(
-            opened_files(&urls),
-            vec![file.to_str().expect("utf-8").to_owned()]
-        );
+        let opened = opened_files(&urls);
+        assert_eq!(opened.files, vec![file.to_str().expect("utf-8").to_owned()]);
+        // One that cannot be opened is said, not dropped.
+        assert_eq!(opened.refused.len(), 1);
+        assert_eq!(opened.refused[0].kind, ErrorKind::NotFound);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

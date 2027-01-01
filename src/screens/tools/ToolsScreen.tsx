@@ -1,4 +1,5 @@
 import { type SavedFile, backend, formatBytes } from "@/lib/backend";
+import { pageNumberIn } from "@/lib/digits";
 import { contentKeyAsync, fileSample } from "@/lib/docMarks";
 import { unreadNote } from "@/lib/errors";
 import { copyName, splitName } from "@/lib/fileName";
@@ -17,24 +18,32 @@ import type {
 import { sniffFormat } from "@/lib/sniff";
 import type { OpenRequest } from "@/lib/types";
 import { useHiddenDetails } from "@/screens/files/FileActions";
-import { LeaveScope, askLeave, useLeaveGuard } from "@/state/leave";
-import { useBackClose, useNavActions } from "@/state/navigation";
-import { Button, IconButton, toast } from "@/ui";
+import {
+	LeaveScope,
+	askLeave,
+	screenScope,
+	useLeaveGuard,
+} from "@/state/leave";
+import { useBackClose, useNavActions, useNavScreens } from "@/state/navigation";
+import { Button, Dialog, IconButton, ownsKeys, toast } from "@/ui";
 import {
 	ArrowLeft,
 	ArrowRight,
 	Camera,
 	Check,
 	Images,
+	Redo2,
 	RotateCcw,
 	RotateCw,
 	ShieldCheck,
 	Signature,
 	Sparkles,
 	Trash2,
+	Undo2,
 } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
+	type RefObject,
 	Suspense,
 	lazy,
 	memo,
@@ -59,13 +68,14 @@ import {
 	PageThumb,
 	SavedCard,
 	SignedNote,
+	type ToolFile,
 	usePdf,
 	useRun,
 	useToolFiles,
 } from "./kit";
 import { drawPages, recodePicture } from "./pdfFiles";
 import { type ReadSource, bytesSource, pdfSource } from "./readSource";
-import { useAnnounceSaved, useKeepSaved } from "./saved";
+import { announceSaved, useAnnounceSaved, useKeepSaved } from "./saved";
 import { ALSO, type Findable, TOOLS, type ToolId, findTools } from "./toolList";
 
 const FillSign = lazy(() =>
@@ -185,6 +195,9 @@ const GUIDANCE: Partial<Record<ToolId, string>> = {
 	markup: msg(
 		"Choose a PDF, write on it or highlight its words, then save a copy.",
 	),
+	blackout: msg(
+		"Choose a PDF, drag a box over what to hide, then save a copy.",
+	),
 	compress: msg(
 		"Choose a PDF, then choose a size or keep the original pictures.",
 	),
@@ -192,7 +205,7 @@ const GUIDANCE: Partial<Record<ToolId, string>> = {
 		"Choose a PDF or a picture. You'll watch it being read, and its text will appear on the screen.",
 	),
 	merge: msg(
-		"Add at least two PDFs. Arrange them from top to bottom, then save them as one file.",
+		"Add two or more PDFs or pictures. Arrange them from top to bottom, then save them as one file.",
 	),
 	organize: msg(
 		"Choose a PDF, select the pages you want to change, then save a copy.",
@@ -426,7 +439,13 @@ export function ToolsScreen({
 									<ScanTool file={file} onOpen={onOpen} />
 								</Suspense>
 							)}
-							{tool === "markup" && <MarkUpTool file={file} onOpen={onOpen} />}
+							{(tool === "markup" || tool === "blackout") && (
+								<MarkUpTool
+									file={file}
+									onOpen={onOpen}
+									start={tool === "blackout" ? tool : undefined}
+								/>
+							)}
 							{tool === "compress" && (
 								<CompressTool file={file} onOpen={onOpen} />
 							)}
@@ -513,9 +532,29 @@ function OnePdf({
 /** The copy an editor saved, and the file it was made from. */
 type Saved = { file: SavedFile; size: number; of: number };
 
+/** What a file contains (docMarks), to find what was kept for it: null
+ * for one opened with a password, undefined while it is worked out. */
+function useContentKey(picked: ToolFile | undefined) {
+	const [found, setFound] = useState<{ of: number; key: string | null }>();
+	useEffect(() => {
+		if (!picked) return;
+		let alive = true;
+		const show = (key: string | null) =>
+			alive && setFound({ of: picked.key, key });
+		if (picked.password) show(null);
+		else contentKeyAsync(fileSample(picked.bytes)).then(show, () => show(null));
+		return () => {
+			alive = false;
+		};
+	}, [picked]);
+	return found && found.of === picked?.key ? found.key : undefined;
+}
+
 function SignTool({ file, onOpen }: ToolProps) {
 	const kit = useToolFiles("pdf", file);
 	const doc = usePdf(kit.files[0]);
+	const docKey = useContentKey(kit.files[0]);
+	const announce = useAnnounceSaved(onOpen);
 	const [open, setOpen] = useState(false);
 	const [saved, setSaved] = useState<Saved | null>(null);
 	const keepSaved = useKeepSaved();
@@ -568,16 +607,17 @@ function SignTool({ file, onOpen }: ToolProps) {
 				<Suspense fallback={null}>
 					<FillSign
 						doc={doc}
+						docKey={docKey}
 						fileSize={picked.bytes.length}
 						source={picked.reopen}
 						name={picked.name}
 						password={picked.password}
-						canMark
 						signed={kit.signedNames.length > 0}
 						checkingSignatures={kit.checkingSignatures}
 						protection={picked.protection}
 						onClose={() => setOpen(false)}
-						onSaved={(saved, size) => {
+						onSaved={(saved, size, at) => {
+							if (!at) return announce(saved, size);
 							// Said on the card, which stays: not over it as well.
 							setSaved({ file: saved, size: size ?? 0, of: picked.key });
 							keepSaved(saved, size ?? 0);
@@ -604,7 +644,11 @@ function useOpenOnPick(
 	}, [ready, key, open]);
 }
 
-function MarkUpTool({ file, onOpen }: ToolProps) {
+function MarkUpTool({
+	file,
+	onOpen,
+	start,
+}: ToolProps & { start?: "blackout" }) {
 	const kit = useToolFiles("pdf", file);
 	const doc = usePdf(kit.files[0]);
 	const [open, setOpen] = useState(false);
@@ -640,7 +684,7 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 			)}
 			{picked && (
 				<Go
-					label={doc ? t("Mark up") : t("Opening…")}
+					label={!doc ? t("Opening…") : start ? t("Black out") : t("Mark up")}
 					disabled={!doc}
 					running={false}
 					onClick={() => setOpen(true)}
@@ -654,11 +698,13 @@ function MarkUpTool({ file, onOpen }: ToolProps) {
 						name={picked.name}
 						password={picked.password}
 						store={store}
+						start={start}
 						signed={kit.signedNames.length > 0}
 						checkingSignatures={kit.checkingSignatures}
 						protection={picked.protection}
 						onClose={() => setOpen(false)}
-						onSaved={(saved, size) => {
+						onSaved={(saved, size, leaving) => {
+							if (leaving) announceSaved(saved, onOpen, size);
 							// Said on the card, which stays: not over it as well.
 							setSaved({ file: saved, size: size ?? 0, of: picked.key });
 							keepSaved(saved, size ?? 0);
@@ -1113,7 +1159,7 @@ function ReadTool({ file, onOpen }: ToolProps) {
 
 function MergeTool({ file, onOpen }: ToolProps) {
 	const reviewId = useId();
-	const kit = useToolFiles("pdf", file, {
+	const kit = useToolFiles("pages", file, {
 		several: true,
 		countAttachments: true,
 	});
@@ -1123,10 +1169,15 @@ function MergeTool({ file, onOpen }: ToolProps) {
 	const attachments = kit.files.reduce((n, f) => n + (f.attachments ?? 0), 0);
 	return (
 		<>
-			<FileList kit={kit} several addLabel={t("Add PDFs")} disabled={running} />
+			<FileList
+				kit={kit}
+				several
+				addLabel={t("Add files")}
+				disabled={running}
+			/>
 			{kit.dialog}
 			{kit.files.length < 2 && (
-				<p className={s.hint}>{t("Add at least two PDFs to continue.")}</p>
+				<p className={s.hint}>{t("Add at least two files to continue.")}</p>
 			)}
 			<ExportSummary
 				id={reviewId}
@@ -1146,7 +1197,14 @@ function MergeTool({ file, onOpen }: ToolProps) {
 				running={running}
 				onClick={() =>
 					run(async () => {
-						const { buildPdf } = await import("@/lib/pdfTools");
+						const { buildPdf, imagesToPdf } = await import("@/lib/pdfTools");
+						// A picture is a page as Pictures to PDF makes it: A4, turned
+						// to suit, with a margin.
+						const sources: Array<{ bytes: Uint8Array; password?: string }> = [];
+						for (const f of kit.files)
+							sources.push(
+								f.pictures ? { bytes: await imagesToPdf(f.pictures, "a4") } : f,
+							);
 						const picks: PagePick[] = kit.files.flatMap((f, i) =>
 							Array.from({ length: f.pages ?? 0 }, (_, page) => ({
 								file: i,
@@ -1154,8 +1212,8 @@ function MergeTool({ file, onOpen }: ToolProps) {
 							})),
 						);
 						return {
-							name: copyName(kit.files[0].name, t("merged")),
-							bytes: await buildPdf(kit.files, picks),
+							name: copyName(kit.files[0].name, t("merged"), ".pdf"),
+							bytes: await buildPdf(sources, picks),
 							mime: PDF,
 						};
 					})
@@ -1166,21 +1224,20 @@ function MergeTool({ file, onOpen }: ToolProps) {
 }
 
 /** One page of the grid. Drawn again only when it changes itself: a tap
- * on one page of a long PDF leaves the others alone. */
+ * on one page of a long PDF leaves the others alone, and so does a page
+ * moved in front of them. */
 const PageCell = memo(function PageCell({
 	doc,
 	page,
 	turn,
-	index,
 	picked,
 	onToggle,
 }: {
 	doc: PDFDocumentProxy;
 	page: number;
 	turn: number;
-	index: number;
 	picked: boolean;
-	onToggle: (index: number) => void;
+	onToggle: (page: number) => void;
 }) {
 	return (
 		<button
@@ -1188,7 +1245,7 @@ const PageCell = memo(function PageCell({
 			className={s.cell}
 			aria-pressed={picked}
 			aria-label={t("Page {n}", { n: page + 1 })}
-			onClick={() => onToggle(index)}
+			onClick={() => onToggle(page)}
 			data-testid="tool-page"
 		>
 			<PageThumb doc={doc} page={page} turn={turn} />
@@ -1203,21 +1260,22 @@ function PageGrid({
 	order,
 	selected,
 	onToggle,
+	box,
 }: {
 	doc: PDFDocumentProxy;
 	order: Array<{ page: number; turn: number }>;
 	selected: Set<number>;
-	onToggle: (index: number) => void;
+	onToggle: (page: number) => void;
+	box: RefObject<HTMLDivElement>;
 }) {
 	return (
-		<div className={s.grid} data-testid="tool-pages">
+		<div ref={box} className={s.grid} data-testid="tool-pages">
 			{order.map((p, i) => (
 				<PageCell
 					key={p.page}
 					doc={doc}
 					page={p.page}
 					turn={p.turn}
-					index={i}
 					picked={selected.has(i)}
 					onToggle={onToggle}
 				/>
@@ -1226,28 +1284,114 @@ function PageGrid({
 	);
 }
 
+type PageOrder = Array<{ page: number; turn: number }>;
+
+/** The pages as they are (null: as in the file) and the ones selected. */
+interface PageStep {
+	order: PageOrder | null;
+	selected: Set<number>;
+}
+/** Steps kept to go back through. */
+const STEPS_KEPT = 200;
+
+/** "Move to page": where the selected pages go, by number. */
+function MoveDialog({
+	pages,
+	onMove,
+	onClose,
+}: {
+	pages: number;
+	onMove: (to: number) => void;
+	onClose: () => void;
+}) {
+	const [value, setValue] = useState("");
+	const [invalid, setInvalid] = useState(false);
+	const errorId = useId();
+	const go = () => {
+		const to = pageNumberIn(value, pages);
+		if (to === null) setInvalid(true);
+		else onMove(to);
+	};
+	const field = t("Page number, 1 to {pages}", { pages });
+	return (
+		<Dialog
+			open
+			title={t("Move to page")}
+			onClose={onClose}
+			testId="tool-move"
+			actions={
+				<>
+					<Button variant="ghost" onClick={onClose}>
+						{t("Cancel")}
+					</Button>
+					<Button onClick={go} data-testid="tool-move-go">
+						{t("Move")}
+					</Button>
+				</>
+			}
+		>
+			<form
+				onSubmit={(e) => {
+					e.preventDefault();
+					go();
+				}}
+			>
+				<input
+					className={s.field}
+					// Text, not number: a number field drops digits typed on an
+					// Urdu or Arabic keyboard.
+					type="text"
+					inputMode="numeric"
+					autoComplete="off"
+					spellCheck={false}
+					dir="ltr"
+					value={value}
+					onChange={(e) => {
+						setValue(e.target.value);
+						setInvalid(false);
+					}}
+					placeholder={`1 – ${pages}`}
+					aria-invalid={invalid || undefined}
+					aria-describedby={invalid ? errorId : undefined}
+					aria-label={field}
+					data-testid="tool-move-field"
+				/>
+				{invalid && (
+					<p id={errorId} role="alert" className={s.error}>
+						{t("Use a whole number, 1 or more.")} {field}
+					</p>
+				)}
+			</form>
+		</Dialog>
+	);
+}
+
 function OrganizeTool({ file, onOpen }: ToolProps) {
 	const scope = useContext(LeaveScope);
 	const kit = useToolFiles("pdf", file);
 	const picked = kit.files[0];
 	const doc = usePdf(picked);
-	const [order, setOrder] = useState<Array<{
-		page: number;
-		turn: number;
-	}> | null>(null);
+	const [now, setNow] = useState<PageStep>({
+		order: null,
+		selected: new Set(),
+	});
+	const { order, selected } = now;
+	const [past, setPast] = useState<PageStep[]>([]);
+	const [future, setFuture] = useState<PageStep[]>([]);
+	const [moving, setMoving] = useState(false);
 	const { running, run, feedback } = useRun(
 		onOpen,
 		JSON.stringify([picked?.key, order]),
 		kit.files,
 	);
-	const [selected, setSelected] = useState<Set<number>>(new Set());
 	const fileKey = picked?.key;
 	// A replacement file starts with its own pages, never the old selection.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when the selected file changes
 	useEffect(() => {
-		setOrder(null);
+		setNow({ order: null, selected: new Set() });
+		setPast([]);
+		setFuture([]);
 		setSavedOrder(null);
-		setSelected(new Set());
 	}, [fileKey]);
 	const pages =
 		order ??
@@ -1255,8 +1399,45 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 			page,
 			turn: 0,
 		}));
-	const change = (next: Array<{ page: number; turn: number }>) =>
-		setOrder(next);
+	const select = (next: Set<number>) =>
+		setNow((was) => ({ ...was, selected: next }));
+	/** One change, which Undo takes back with what was selected then. */
+	const change = (next: PageOrder | null, chosen = selected) => {
+		setPast((steps) => [...steps, now].slice(-STEPS_KEPT));
+		setFuture([]);
+		setNow({ order: next, selected: chosen });
+	};
+	/** The page to bring into view once the pages are in their new order. */
+	const showPage = useRef<{ at: number; block: "center" | "nearest" } | null>(
+		null,
+	);
+	const grid = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		const want = showPage.current;
+		if (!want) return;
+		showPage.current = null;
+		// At once: a glide over hundreds of pages would draw them all.
+		grid.current?.children[want.at]?.scrollIntoView({
+			block: want.block,
+			behavior: "instant",
+		});
+	});
+	const step = (
+		from: PageStep[],
+		setFrom: typeof setPast,
+		setTo: typeof setPast,
+	) => {
+		const to = from[from.length - 1];
+		if (!to || running) return;
+		setFrom(from.slice(0, -1));
+		setTo((steps) => [...steps, now]);
+		setNow(to);
+		// What it changed may be far from here.
+		if (to.selected.size)
+			showPage.current = { at: Math.min(...to.selected), block: "nearest" };
+	};
+	const undo = () => step(past, setPast, setFuture);
+	const redo = () => step(future, setFuture, setPast);
 	const sel = [...selected].sort((a, b) => a - b);
 	const turn = (by: number) =>
 		change(
@@ -1272,8 +1453,20 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 			by < 0 ? sel[0] === 0 : sel[sel.length - 1] === pages.length - 1;
 		if (edge) return;
 		for (const i of moving) [next[i], next[i + by]] = [next[i + by], next[i]];
-		change(next);
-		setSelected(new Set(sel.map((i) => i + by)));
+		change(next, new Set(sel.map((i) => i + by)));
+	};
+	/** The pages selected, together and in their order, so that the first of
+	 * them is page `to`; as near the end as they fit. */
+	const moveTo = (to: number) => {
+		setMoving(false);
+		const moved = sel.map((i) => pages[i]);
+		const rest = pages.filter((_, i) => !selected.has(i));
+		const at = Math.min(to - 1, rest.length);
+		const next = [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+		showPage.current = { at, block: "center" };
+		// Where they are already: nothing to take back.
+		if (next.every((p, i) => p === pages[i])) select(new Set(selected));
+		else change(next, new Set(moved.map((_, i) => at + i)));
 	};
 	const changed =
 		!!order &&
@@ -1282,7 +1475,30 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 	// Pages put in a new order and not saved since are asked about before
 	// the tool goes.
 	const [savedOrder, setSavedOrder] = useState<typeof order>(null);
-	useLeaveGuard(changed && order !== savedOrder);
+	const save = async (leaving: boolean) => {
+		const savingOrder = order;
+		const saved = await run(async () => {
+			const { organizePdf } = await import("@/lib/pdfTools");
+			return {
+				name: copyName(picked.name, t("organized")),
+				bytes: await organizePdf(
+					picked,
+					pages.map((p) => ({ page: p.page, turn: p.turn })),
+				),
+				mime: PDF,
+			};
+		}, leaving);
+		if (saved) setSavedOrder(savingOrder);
+		return !!saved;
+	};
+	useLeaveGuard(
+		changed && order !== savedOrder,
+		undefined,
+		undefined,
+		picked && changed && !kit.checkingSignatures && !running
+			? () => save(true)
+			: undefined,
+	);
 	// The page actions show only while pages are selected. When the
 	// button with keyboard focus goes away or turns off, focus moves to
 	// one that stays in the toolbar, never to the page.
@@ -1326,20 +1542,45 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 				: document.scrollingElement;
 		box?.scrollBy({ top: by, behavior: "instant" });
 	});
-	const now = useRef(selected);
-	now.current = selected;
+	const chosen = useRef(selected);
+	chosen.current = selected;
+	const inOrder = useRef(pages);
+	inOrder.current = pages;
 	// The same function every time, so the pages not tapped stay as drawn.
-	const toggle = useCallback((i: number) => {
-		const was = now.current;
+	const toggle = useCallback((page: number) => {
+		const i = inOrder.current.findIndex((p) => p.page === page);
+		if (i < 0) return;
+		const was = chosen.current;
 		if (!was.size || (was.size === 1 && was.has(i)))
 			gridAt.current =
 				bar.current?.nextElementSibling?.getBoundingClientRect().bottom ?? null;
 		const next = new Set(was);
 		if (next.has(i)) next.delete(i);
 		else next.add(i);
-		now.current = next;
-		setSelected(next);
+		chosen.current = next;
+		setNow((step) => ({ ...step, selected: next }));
 	}, []);
+	// Ctrl+Z and Ctrl+Y, while this tool is the screen on show and nothing
+	// is over it.
+	const screens = useNavScreens();
+	const at = screens.length - 1;
+	const onShow = scope === screenScope(screens[at], at);
+	const keys = useRef({ undo, redo });
+	keys.current = { undo, redo };
+	useEffect(() => {
+		if (!onShow) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (!(e.ctrlKey || e.metaKey) || e.altKey || !ownsKeys()) return;
+			if ((e.target as Element | null)?.closest?.("input, textarea")) return;
+			const key = e.key.toLowerCase();
+			if (key === "z" && !e.shiftKey) keys.current.undo();
+			else if (key === "y" || (key === "z" && e.shiftKey)) keys.current.redo();
+			else return;
+			e.preventDefault();
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [onShow]);
 	const any = selected.size > 0;
 	const first = sel[0] === 0;
 	const last = sel[sel.length - 1] === pages.length - 1;
@@ -1362,7 +1603,7 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 						<Button
 							variant="ghost"
 							onClick={() =>
-								setSelected(
+								select(
 									selected.size === pages.length
 										? new Set()
 										: new Set(pages.map((_, i) => i)),
@@ -1433,8 +1674,10 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 									disabled={selected.size === pages.length}
 									onClick={() => {
 										keepFocus("[data-select]");
-										change(pages.filter((_, i) => !selected.has(i)));
-										setSelected(new Set());
+										change(
+											pages.filter((_, i) => !selected.has(i)),
+											new Set(),
+										);
 									}}
 									title={t("Take out")}
 									data-icon=""
@@ -1443,15 +1686,52 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 									<Trash2 size={18} />
 									<span>{t("Take out")}</span>
 								</Button>
+								<Button
+									variant="ghost"
+									disabled={selected.size === pages.length}
+									onClick={() => setMoving(true)}
+									data-move=""
+									data-testid="tool-move-to"
+								>
+									{t("Move to page")}…
+								</Button>
 							</>
 						)}
-						{changed && (
+						{(past.length > 0 || future.length > 0) && (
+							<>
+								<IconButton
+									label={t("Undo")}
+									disabled={!past.length || running}
+									onClick={() => {
+										if (past.length === 1) keepFocus("[data-redo]");
+										undo();
+									}}
+									data-testid="tool-undo"
+									data-undo=""
+								>
+									<Undo2 size={18} className="pw-flip" />
+								</IconButton>
+								<IconButton
+									label={t("Redo")}
+									disabled={!future.length || running}
+									onClick={() => {
+										if (future.length === 1) keepFocus("[data-undo]");
+										redo();
+									}}
+									data-testid="tool-redo"
+									data-redo=""
+								>
+									<Redo2 size={18} className="pw-flip" />
+								</IconButton>
+							</>
+						)}
+						{/* With pages selected the row is theirs. */}
+						{changed && !any && (
 							<Button
 								variant="ghost"
 								onClick={() => {
 									keepFocus("[data-select]");
-									setOrder(null);
-									setSelected(new Set());
+									change(null, new Set());
 								}}
 							>
 								{t("Reset pages")}
@@ -1468,29 +1748,23 @@ function OrganizeTool({ file, onOpen }: ToolProps) {
 						order={pages}
 						selected={selected}
 						onToggle={toggle}
+						box={grid}
 					/>
 				</>
+			)}
+			{moving && any && (
+				<MoveDialog
+					pages={pages.length}
+					onMove={moveTo}
+					onClose={() => setMoving(false)}
+				/>
 			)}
 			{feedback}
 			<Go
 				label={t("Save a copy")}
 				disabled={!changed || kit.checkingSignatures}
 				running={running}
-				onClick={async () => {
-					const savingOrder = order;
-					const done = await run(async () => {
-						const { organizePdf } = await import("@/lib/pdfTools");
-						return {
-							name: copyName(picked.name, t("organized")),
-							bytes: await organizePdf(
-								picked,
-								pages.map((p) => ({ page: p.page, turn: p.turn })),
-							),
-							mime: PDF,
-						};
-					});
-					if (done) setSavedOrder(savingOrder);
-				}}
+				onClick={() => void save(false)}
 			/>
 		</>
 	);
@@ -1658,7 +1932,38 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 	]);
 	const [savedDraft, setSavedDraft] = useState("");
 	const { running, run, feedback } = useRun(onOpen, draft, kit.files);
-	useLeaveGuard(kit.files.length > 0 && draft !== savedDraft);
+	const save = async (leaving: boolean) => {
+		const saved = await run(async () => {
+			const [{ imagesToPdf }, { pagePictures }] = await Promise.all([
+				import("@/lib/pdfTools"),
+				import("./pagePictures"),
+			]);
+			const pictures: Array<{ bytes: Uint8Array; type: "jpg" | "png" }> = [];
+			// Read when each came in; a TIFF gives a page for each of its own.
+			for (const item of kit.files)
+				pictures.push(
+					...(item.pictures ?? (await pagePictures(item.bytes, item.name))),
+				);
+			return {
+				name: copyName(kit.files[0].name, t("pictures"), ".pdf"),
+				bytes: await imagesToPdf(pictures, paper, {
+					turn,
+					margin: Number(margin),
+				}),
+				mime: PDF,
+			};
+		}, leaving);
+		if (saved) setSavedDraft(draft);
+		return !!saved;
+	};
+	useLeaveGuard(
+		kit.files.length > 0 && draft !== savedDraft,
+		undefined,
+		undefined,
+		kit.files.length > 0 && !kit.blocked && !running
+			? () => save(true)
+			: undefined,
+	);
 	return (
 		<>
 			<FileList
@@ -1721,31 +2026,7 @@ function ImagesTool({ file, onOpen }: ToolProps) {
 				label={t("Make a PDF")}
 				disabled={kit.blocked || !kit.files.length}
 				running={running}
-				onClick={async () => {
-					const saved = await run(async () => {
-						const [{ imagesToPdf }, { pagePictures }] = await Promise.all([
-							import("@/lib/pdfTools"),
-							import("./pagePictures"),
-						]);
-						const pictures: Array<{ bytes: Uint8Array; type: "jpg" | "png" }> =
-							[];
-						// Read when each came in; a TIFF gives a page for each of its own.
-						for (const item of kit.files)
-							pictures.push(
-								...(item.pictures ??
-									(await pagePictures(item.bytes, item.name))),
-							);
-						return {
-							name: copyName(kit.files[0].name, t("pictures"), ".pdf"),
-							bytes: await imagesToPdf(pictures, paper, {
-								turn,
-								margin: Number(margin),
-							}),
-							mime: PDF,
-						};
-					});
-					if (saved) setSavedDraft(draft);
-				}}
+				onClick={() => void save(false)}
 			/>
 		</>
 	);
@@ -1894,7 +2175,7 @@ function NumbersTool({ file, onOpen }: ToolProps) {
 				onChange={(next) => setSpot(`${next}-${side}` as NumberSpot)}
 				options={[
 					["top", t("Top")],
-					["bottom", t("Foot")],
+					["bottom", t("Bottom")],
 				]}
 				testId="tool-spot-edge"
 			/>

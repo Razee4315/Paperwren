@@ -9,16 +9,19 @@ import {
 	backupNotes,
 	deleteNote,
 	isEmptyNote,
+	isNewerBackup,
 	loadNote,
 	loadNotes,
 	matchesNote,
 	newNote,
 	noteVersion,
 	prepareNotesBackup,
+	readLongNotes,
 	recoverLocks,
 	restoreNotes,
 	saveNote,
 	summarize,
+	unreadLongNotes,
 	validNote,
 } from "../notes";
 import { type ExpectedValue, StoreChanged } from "../serializedWriter";
@@ -120,6 +123,33 @@ describe("a note", () => {
 		expect(matchesNote(summary, "lecture")).toBe(true);
 		expect(matchesNote(summary, "ribosome")).toBe(false);
 		expect(matchesNote(summary, "  ")).toBe(true);
+	});
+
+	it("is found by words past the part the list holds, read once", async () => {
+		const long = written(`${"start ".repeat(1000)} the hidden wren`);
+		await saveNote(long);
+		await saveNote(written("short"));
+		const list = await loadNotes();
+		const row = list.find((one) => one.id === long.id);
+		if (!row) throw new Error("note missing");
+		expect(matchesNote(row, "hidden wren")).toBe(false);
+		const known = new Map();
+		const wanted = unreadLongNotes(list, known);
+		expect(wanted.map((one) => one.id)).toEqual([long.id]);
+		await readLongNotes(
+			wanted,
+			(id, note) => known.set(id, note),
+			() => true,
+		);
+		expect(matchesNote(row, "Hidden Wren", known.get(row.id)?.words)).toBe(
+			true,
+		);
+		expect(unreadLongNotes(list, known)).toEqual([]);
+		// Changed since: it is read again. Locked: never.
+		expect(unreadLongNotes([{ ...row, updatedAt: 999 }], known)).toHaveLength(
+			1,
+		);
+		expect(unreadLongNotes([{ ...row, locked: true }], new Map())).toEqual([]);
 	});
 
 	it("refuses an id that could not be a store key", () => {
@@ -387,11 +417,12 @@ describe("a backup", () => {
 		}
 		expect(prepared.notes).toBe(0);
 		expect(prepared.documents).toBe(1);
-		const file = JSON.parse(new TextDecoder().decode(prepared.bytes));
+		const bytes = prepared.encode();
+		const file = JSON.parse(new TextDecoder().decode(bytes));
 		expect(file).toMatchObject({ version: 3, notes: [], marks: [annotated] });
 
 		store.clear();
-		expect(await restoreNotes(prepared.bytes.slice().buffer)).toEqual({
+		expect(await restoreNotes(bytes.slice().buffer)).toEqual({
 			added: 0,
 			left: 0,
 			documents: 1,
@@ -510,10 +541,35 @@ describe("a backup", () => {
 
 	it("refuses an unknown or missing backup version", async () => {
 		const note = written("from a future release");
-		expect(await restoreNotes(backup([note], 99))).toBeNull();
+		const newer = backup([note], 99);
+		expect(await restoreNotes(newer)).toBeNull();
 		expect(await restoreNotes(backup([note], null))).toBeNull();
+		// Only the first of them is a backup this app is too old for.
+		expect(isNewerBackup(newer)).toBe(true);
+		expect(isNewerBackup(backup([note], null))).toBe(false);
+		expect(isNewerBackup(new TextEncoder().encode("{").buffer)).toBe(false);
 		expect(await loadNotes()).toEqual([]);
 		expect(await loadNote(note.id)).toBeNull();
+	});
+
+	it("carries what others keep in a version older apps refuse", async () => {
+		const note = written("with bookmarks");
+		await saveNote(note);
+		const prepared = await prepareNotesBackup();
+		const read = (bytes: Uint8Array) =>
+			JSON.parse(new TextDecoder().decode(bytes));
+		// Nothing but notes and marks: any Paperwren since 1.12 can read it.
+		expect(read(prepared.encode()).version).toBe(3);
+		const extras = { bookmarks: [{ id: "a", list: [] }], stamps: [] };
+		const bytes = prepared.encode(extras);
+		expect(read(bytes)).toMatchObject({ version: 4, ...extras });
+		store.clear();
+		expect(await restoreNotes(bytes.slice().buffer)).toEqual({
+			added: 1,
+			left: 0,
+			extras,
+		});
+		expect(await loadNote(note.id)).toEqual(note);
 	});
 
 	it("imports only the newest copy of a repeated note", async () => {

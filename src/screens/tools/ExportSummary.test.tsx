@@ -86,4 +86,18 @@ describe("reviewing PDF copies", () => {
 		expect(host.textContent).toContain("edit these marks");
 		expect(host.textContent).not.toContain("Form flattened");
 	});
+
+	it("says what a black box takes out of a copy, and when it is left out of one", () => {
+		show(<ExportSummary total={2} annotations marks={1} blackedOut />);
+		expect(host.textContent).toContain(
+			"Pages with a black box become pictures.",
+		);
+		// Neither is true of a copy with a black box.
+		expect(host.textContent).not.toContain("Attachments can stay");
+		expect(host.textContent).not.toContain("title and author can stay");
+		show(<ExportSummary total={2} fields="kept" localMarksExcluded="boxes" />);
+		expect(host.textContent).toContain("what is under them can be read");
+		show(<ExportSummary total={2} fields="kept" localMarksExcluded />);
+		expect(host.textContent).not.toContain("black boxes");
+	});
 });

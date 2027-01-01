@@ -502,6 +502,7 @@ it("matches an explicit recursive fixture inventory", async () => {
 		"features/nocopy.pdf": "encrypted",
 		"features/margins.pdf": "accepted",
 		"features/form.pdf": "accepted",
+		"features/questions.pdf": "accepted",
 		"features/extras.pdf": "accepted",
 		"viewer-regressions/wide-fit.pdf": "accepted",
 		"viewer-regressions/photo-page.pdf": "accepted",

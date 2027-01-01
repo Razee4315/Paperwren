@@ -9,7 +9,15 @@
 import { startsRtl } from "@/lib/bidi";
 import type { DocMark } from "@/lib/docMarks";
 import { MARKER_OPACITY, NOTE_SIZE } from "@/lib/pdfMarkup";
-import { LINE_HEIGHT, layoutText, paintText, textFont } from "@/lib/textBox";
+import {
+	LABEL_LIFT,
+	LINE_HEIGHT,
+	labelFont,
+	layoutText,
+	paintLabel,
+	paintText,
+	textFont,
+} from "@/lib/textBox";
 import { curve } from "@/screens/tools/ink";
 import type { PDFPageProxy } from "pdfjs-dist";
 import { whole } from "./pdfCrop";
@@ -142,6 +150,19 @@ function shapes(
 			),
 		];
 	}
+	if (mark.kind === "blackout")
+		return [
+			el("rect", {
+				x: mark.x * pw,
+				y: mark.y * ph,
+				width: mark.w * pw,
+				height: mark.h * ph,
+				fill: "#000",
+				// Seen on a page shown dark, too.
+				stroke: "#808080",
+				"stroke-width": 0.5,
+			}),
+		];
 	if (mark.kind === "text") {
 		const left = mark.x * pw;
 		const width = mark.w * pw;
@@ -183,13 +204,13 @@ function shapes(
 		);
 		const caption = el("text", {
 			x: middle[0],
-			y: middle[1] - 5,
+			y: middle[1] - LABEL_LIFT,
 			"text-anchor": "middle",
 			fill: mark.color,
 			stroke: "#fff",
 			"stroke-width": 3,
 			"paint-order": "stroke",
-			style: `font:600 ${textFont(11)}`,
+			style: `font:${labelFont}`,
 		});
 		caption.textContent = text;
 		return [line, ...dots, caption];
@@ -222,6 +243,12 @@ function shapes(
 	}
 	return list;
 }
+
+/** Black boxes last: over every other mark, whenever it was made. */
+const inLayers = (marks: DocMark[]) => [
+	...marks.filter((mark) => mark.kind !== "blackout"),
+	...marks.filter((mark) => mark.kind === "blackout"),
+];
 
 const UNDER = "pw-marks-under";
 const OVER = "pw-marks-over";
@@ -258,7 +285,7 @@ export function paintMarks(
 	const [over, overGroup] = sheet(OVER, map);
 	let hasUnder = false;
 	let hasOver = false;
-	for (const mark of marks) {
+	for (const mark of inLayers(marks)) {
 		const group = el("g", {});
 		group.setAttribute("data-mark", mark.id);
 		group.append(...shapes(mark, map.pw, map.ph, label));
@@ -359,10 +386,7 @@ export function drawMarks(
 					],
 					[0, 0],
 				);
-				ctx.font = `600 ${textFont(11)}`;
-				ctx.textAlign = "center";
-				ctx.fillStyle = mark.color;
-				ctx.fillText(text, x, y - 5);
+				paintLabel(ctx, text, x, y - LABEL_LIFT, mark.color);
 			}
 		} else if (mark.kind === "note") {
 			const half = NOTE_SIZE / 2;
@@ -374,6 +398,24 @@ export function drawMarks(
 			ctx.fillRect(x - half, y - half, NOTE_SIZE, NOTE_SIZE);
 			ctx.strokeRect(x - half, y - half, NOTE_SIZE, NOTE_SIZE);
 		}
+	}
+	ctx.restore();
+	// Over all the rest, and out to whole pixels: no edge lets a shade of
+	// what is under it through.
+	ctx.save();
+	ctx.fillStyle = "#000";
+	for (const mark of marks) {
+		if (mark.kind !== "blackout") continue;
+		const [ax, ay] = toDrawn(map, mark.x, mark.y);
+		const [bx, by] = toDrawn(map, mark.x + mark.w, mark.y + mark.h);
+		const x = Math.floor(Math.min(ax, bx));
+		const y = Math.floor(Math.min(ay, by));
+		ctx.fillRect(
+			x,
+			y,
+			Math.ceil(Math.max(ax, bx)) - x,
+			Math.ceil(Math.max(ay, by)) - y,
+		);
 	}
 	ctx.restore();
 }

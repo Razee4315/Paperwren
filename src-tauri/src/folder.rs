@@ -11,8 +11,11 @@
 //!
 //! The walk is the one the web layer did: breadth first, hidden entries
 //! skipped, links not followed (no loops), within the limits it is given.
+//! Where a folder holds more than the limits allow, the newest documents
+//! are the ones kept: they are what the page shows first, and what a
+//! person most often looks for.
 
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
 use std::collections::{BinaryHeap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -47,6 +50,10 @@ impl Limits {
     }
 }
 
+/// Entries looked at in one walk, whatever they are. Finding the newest
+/// means looking at every file, and a folder can hold a million.
+const MAX_ENTRIES: usize = 200_000;
+
 /// A document found in the folder.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -64,7 +71,11 @@ pub struct Found {
 #[derive(Debug, Serialize)]
 pub struct Listing {
     pub files: Vec<Found>,
+    /// Something could not be read: a folder, or an entry in one.
     pub partial: bool,
+    /// The walk stopped at a limit (files, folders or depth). Nothing went
+    /// wrong, but there is more in the folder than is listed.
+    pub limited: bool,
 }
 
 fn extension(name: &str) -> Option<String> {
@@ -73,54 +84,64 @@ fn extension(name: &str) -> Option<String> {
     (dot > 0).then(|| name[dot + 1..].to_ascii_lowercase())
 }
 
-struct FileCandidate {
-    name: String,
-    entry: fs::DirEntry,
+/// A document kept so far. The greatest is the first to go when a newer
+/// one comes: the oldest, and of two as old, the one later in the walk.
+struct Kept {
+    /// When it last changed; 0 where the names alone decide (`list`).
+    rank: u64,
+    /// Which folder of the walk it is in.
+    visit: usize,
+    file: Found,
 }
 
-impl PartialEq for FileCandidate {
-    fn eq(&self, other: &Self) -> bool {
-        self.name == other.name
+impl Kept {
+    fn key(&self) -> (Reverse<u64>, usize, &str) {
+        (Reverse(self.rank), self.visit, &self.file.name)
     }
 }
 
-impl Eq for FileCandidate {}
+impl PartialEq for Kept {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
 
-impl PartialOrd for FileCandidate {
+impl Eq for Kept {}
+
+impl PartialOrd for Kept {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
-impl Ord for FileCandidate {
+impl Ord for Kept {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.name.cmp(&other.name)
+        self.key().cmp(&other.key())
     }
 }
 
+/// A folder to go into. With more than there is room for, the ones changed
+/// last stay: a new file changes the folder it is put in.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct DirCandidate {
+    modified: Reverse<u64>,
     name: String,
     path: PathBuf,
 }
 
-impl PartialEq for DirCandidate {
-    fn eq(&self, other: &Self) -> bool {
-        self.name == other.name
-    }
-}
-
-impl Eq for DirCandidate {}
-
-impl PartialOrd for DirCandidate {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for DirCandidate {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.name.cmp(&other.name)
-    }
+/// Size, and when last changed in milliseconds since 1970. Both are a
+/// nicety: 0 for an entry that refuses them, which is still listed.
+fn size_and_date(entry: &fs::DirEntry) -> (u64, u64) {
+    let Ok(meta) = entry.metadata() else {
+        return (0, 0);
+    };
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    (meta.len(), modified)
 }
 
 fn is_private_dir(path: &Path, private_dirs: &[PathBuf]) -> bool {
@@ -133,26 +154,43 @@ fn is_private_dir(path: &Path, private_dirs: &[PathBuf]) -> bool {
     }
 }
 
-/// The documents under `root` whose extension is one of `extensions`
-/// (lowercase, without the dot; a set, so each file costs one lookup).
-/// The chosen folder must be readable; a deeper one that is not is
-/// passed over. Any subdirectory whose canonical path starts with an
-/// entry in `private_dirs` is skipped.
+/// The documents in `root` whose extension is one of `extensions`, as
+/// `scan` finds them, but with the first by name kept where there are more
+/// than `limits` allow: pictures are stepped through by name, and a gap in
+/// the names would skip some.
 pub fn list(
     root: &Path,
     extensions: &HashSet<String>,
     limits: Limits,
     private_dirs: &[PathBuf],
 ) -> AppResult<Vec<Found>> {
-    Ok(scan(root, extensions, limits, private_dirs)?.files)
+    Ok(walk(root, extensions, limits, private_dirs, false)?.files)
 }
 
-/// A partial walk is never evidence that a folder is empty.
+/// The documents under `root` whose extension is one of `extensions`
+/// (lowercase, without the dot; a set, so each file costs one lookup).
+/// The chosen folder must be readable; a deeper one that is not is
+/// passed over, and said (`partial`). Any subdirectory whose canonical
+/// path starts with an entry in `private_dirs` is skipped. Past `limits`
+/// the newest are kept, and that is said too (`limited`).
+///
+/// A walk that is partial or limited is never evidence that a folder is
+/// empty.
 pub fn scan(
     root: &Path,
     extensions: &HashSet<String>,
     limits: Limits,
     private_dirs: &[PathBuf],
+) -> AppResult<Listing> {
+    walk(root, extensions, limits, private_dirs, true)
+}
+
+fn walk(
+    root: &Path,
+    extensions: &HashSet<String>,
+    limits: Limits,
+    private_dirs: &[PathBuf],
+    newest: bool,
 ) -> AppResult<Listing> {
     if !root.is_absolute() {
         return Err(AppError::new(ErrorKind::Path, "path is not absolute"));
@@ -162,43 +200,46 @@ pub fn scan(
         .iter()
         .map(|d| d.canonicalize().unwrap_or_else(|_| d.clone()))
         .collect();
-    let mut found: Vec<Found> = Vec::new();
+    // Never more than the limit, so a folder of any size fits in memory.
+    let mut kept: BinaryHeap<Kept> = BinaryHeap::new();
     let mut queue: VecDeque<(PathBuf, String, usize)> = VecDeque::new();
     queue.push_back((root.to_path_buf(), String::new(), 0));
     let mut visited = 0usize;
-    let mut first = true;
+    let mut seen = 0usize;
     let mut partial = false;
+    let mut limited = false;
 
-    while let Some((dir, label, depth)) = queue.pop_front() {
-        if found.len() >= limits.files || visited >= limits.folders {
-            partial = true;
+    'walk: while let Some((dir, label, depth)) = queue.pop_front() {
+        if visited >= limits.folders {
+            limited = true;
             break;
         }
+        let visit = visited;
         visited += 1;
         let entries = match fs::read_dir(&dir) {
             Ok(entries) => entries,
-            Err(err) if first => return Err(err.into()),
+            Err(err) if visit == 0 => return Err(err.into()),
             Err(_) => {
                 partial = true;
                 continue;
             }
         };
-        first = false;
 
-        let remaining_files = limits.files.saturating_sub(found.len());
         let remaining_folders = if depth < limits.depth {
             limits.folders.saturating_sub(visited + queue.len())
         } else {
             0
         };
-
-        // Keep only the alphabetically smallest entries up to the remaining
-        // budgets, bounding memory on ultra-wide directories while keeping
-        // deterministic ordering.
-        let mut files: BinaryHeap<FileCandidate> = BinaryHeap::new();
+        // No more than the remaining budget, so an ultra-wide directory
+        // stays bounded in memory.
         let mut subdirs: BinaryHeap<DirCandidate> = BinaryHeap::new();
 
         for entry in entries {
+            seen += 1;
+            if seen > MAX_ENTRIES {
+                limited = true;
+                break 'walk;
+            }
             let Ok(entry) = entry else {
                 partial = true;
                 continue;
@@ -216,79 +257,80 @@ pub fn scan(
                 continue;
             };
             if kind.is_dir() {
-                partial |= subdirs.len() >= remaining_folders;
+                limited |= subdirs.len() >= remaining_folders;
                 if remaining_folders == 0 {
                     continue;
                 }
+                let found = DirCandidate {
+                    modified: Reverse(size_and_date(&entry).1),
+                    name,
+                    path: entry.path(),
+                };
                 if subdirs.len() >= remaining_folders
-                    && subdirs.peek().is_some_and(|top| name >= top.name)
+                    && subdirs.peek().is_some_and(|last| found >= *last)
                 {
                     continue;
                 }
-                let path = entry.path();
-                if is_private_dir(&path, &private_dirs) {
+                if is_private_dir(&found.path, &private_dirs) {
                     continue;
                 }
-                subdirs.push(DirCandidate { name, path });
+                subdirs.push(found);
                 if subdirs.len() > remaining_folders {
                     let _ = subdirs.pop();
                 }
             } else if kind.is_file()
-                && remaining_files > 0
                 && extension(&name).is_some_and(|ext| extensions.contains(&ext))
             {
-                partial |= files.len() >= remaining_files;
-                if files.len() >= remaining_files
-                    && files.peek().is_some_and(|top| name >= top.name)
-                {
-                    continue;
+                let dated = newest.then(|| size_and_date(&entry));
+                let rank = dated.map_or(0, |(_, modified)| modified);
+                if kept.len() >= limits.files {
+                    limited = true;
+                    let key = (Reverse(rank), visit, name.as_str());
+                    if !kept.peek().is_some_and(|last| key < last.key()) {
+                        continue;
+                    }
                 }
-                files.push(FileCandidate { name, entry });
-                if files.len() > remaining_files {
-                    let _ = files.pop();
+                let Some(path) = entry.path().to_str().map(str::to_owned) else {
+                    continue;
+                };
+                let (size, modified) = dated.unwrap_or_else(|| size_and_date(&entry));
+                kept.push(Kept {
+                    rank,
+                    visit,
+                    file: Found {
+                        path,
+                        name,
+                        folder: label.clone(),
+                        size,
+                        modified,
+                    },
+                });
+                if kept.len() > limits.files {
+                    let _ = kept.pop();
                 }
             }
         }
 
-        for candidate in files.into_sorted_vec() {
-            let Some(path) = candidate.entry.path().to_str().map(str::to_owned) else {
-                continue;
-            };
-            // Size and date are a nicety: a file that refuses them is
-            // still listed.
-            let meta = candidate.entry.metadata().ok();
-            let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-            let modified = meta
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-            found.push(Found {
-                path,
-                name: candidate.name,
-                folder: label.clone(),
-                size,
-                modified,
-            });
-        }
-
-        if found.len() >= limits.files {
-            partial |= !queue.is_empty() || !subdirs.is_empty();
-            break;
-        }
-
-        for dir_entry in subdirs.into_sorted_vec() {
+        let mut subdirs = subdirs.into_vec();
+        subdirs.sort_by(|a, b| a.name.cmp(&b.name));
+        for found in subdirs {
             let sub = if label.is_empty() {
-                dir_entry.name
+                found.name
             } else {
-                format!("{label}/{}", dir_entry.name)
+                format!("{label}/{}", found.name)
             };
-            queue.push_back((dir_entry.path, sub, depth + 1));
+            queue.push_back((found.path, sub, depth + 1));
         }
     }
+
+    // In the order of the walk, by name in each folder, whichever were
+    // kept: the same folder always gives the same list.
+    let mut kept = kept.into_vec();
+    kept.sort_by(|a, b| (a.visit, &a.file.name).cmp(&(b.visit, &b.file.name)));
     Ok(Listing {
-        files: found,
+        files: kept.into_iter().map(|k| k.file).collect(),
         partial,
+        limited,
     })
 }
 
@@ -296,6 +338,7 @@ pub fn scan(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    use std::time::{Duration, SystemTime};
 
     /// A folder of its own under the system's temporary one.
     fn scratch(name: &str) -> PathBuf {
@@ -309,6 +352,22 @@ mod tests {
     fn touch(path: &Path, bytes: &[u8]) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, bytes).unwrap();
+    }
+
+    /// A document last changed `days` ago.
+    fn aged(path: &Path, days: u64) {
+        touch(path, b"1");
+        let then = SystemTime::now() - Duration::from_secs(days * 24 * 60 * 60);
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+    }
+
+    fn names(files: &[Found]) -> Vec<&str> {
+        files.iter().map(|f| f.name.as_str()).collect()
     }
 
     fn exts() -> HashSet<String> {
@@ -380,16 +439,96 @@ mod tests {
         let root = scratch("partial");
         let shallow = Limits { depth: 0, ..ROOMY };
         let empty = scan(&root, &exts(), shallow, &[]).unwrap();
-        assert!(!empty.partial);
+        assert!(!empty.partial && !empty.limited);
         assert!(empty.files.is_empty());
         touch(&root.join("sub/page.pdf"), b"1");
+        // Stopped by a limit: nothing failed, and it does not say so.
         let cut = scan(&root, &exts(), shallow, &[]).unwrap();
-        assert!(cut.partial);
+        assert!(cut.limited && !cut.partial);
         assert!(cut.files.is_empty());
         let one = Limits { files: 1, ..ROOMY };
-        assert!(!scan(&root, &exts(), one, &[]).unwrap().partial);
+        assert!(!scan(&root, &exts(), one, &[]).unwrap().limited);
         touch(&root.join("sub/second.pdf"), b"2");
-        assert!(scan(&root, &exts(), one, &[]).unwrap().partial);
+        let cut = scan(&root, &exts(), one, &[]).unwrap();
+        assert!(cut.limited && !cut.partial);
+        assert_eq!(cut.files.len(), 1);
+        // As the page reads it (`listDesktopFolder` in src/lib/backend.ts).
+        let sent = serde_json::to_value(&cut).unwrap();
+        assert_eq!(sent["limited"], serde_json::json!(true));
+        assert_eq!(sent["partial"], serde_json::json!(false));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// P33: a cut list lost the newest files when their names came last.
+    #[test]
+    fn a_cut_list_keeps_the_newest_wherever_they_are() {
+        let root = scratch("newest");
+        for (path, days) in [
+            ("a-old.pdf", 900),
+            ("b-old.pdf", 800),
+            ("z-new.pdf", 2),
+            ("one/c-old.pdf", 700),
+            ("one/y-new.pdf", 1),
+            ("one/two/x-new.pdf", 3),
+        ] {
+            aged(&root.join(path), days);
+        }
+        let three = Limits { files: 3, ..ROOMY };
+        let found = scan(&root, &exts(), three, &[]).unwrap();
+        // In the order of the walk, as a list that was not cut is.
+        assert_eq!(
+            names(&found.files),
+            vec!["z-new.pdf", "y-new.pdf", "x-new.pdf"]
+        );
+        assert!(found.limited && !found.partial);
+        let all = scan(&root, &exts(), ROOMY, &[]).unwrap();
+        assert!(!all.limited);
+        assert_eq!(all.files.len(), 6);
+        // The pictures beside one are stepped through by name instead.
+        let beside = list(&root, &exts(), three, &[]).unwrap();
+        assert_eq!(names(&beside), vec!["a-old.pdf", "b-old.pdf", "z-new.pdf"]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn with_too_many_folders_the_ones_changed_last_are_read() {
+        let root = scratch("newest-folders");
+        for (name, days) in [("a", 30), ("b", 1), ("c", 20), ("d", 2)] {
+            touch(&root.join(name).join("doc.pdf"), b"1");
+            let then = SystemTime::now() - Duration::from_secs(days * 24 * 60 * 60);
+            fs::File::open(root.join(name))
+                .unwrap()
+                .set_modified(then)
+                .unwrap();
+        }
+        let tight = Limits {
+            folders: 3,
+            ..ROOMY
+        };
+        let found = scan(&root, &exts(), tight, &[]).unwrap();
+        let folders: Vec<&str> = found.files.iter().map(|f| f.folder.as_str()).collect();
+        assert_eq!(folders, vec!["b", "d"]);
+        assert!(found.limited && !found.partial);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_read_is_said_apart_from_a_limit() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = scratch("locked");
+        touch(&root.join("a.pdf"), b"1");
+        touch(&root.join("locked/b.pdf"), b"1");
+        let locked = root.join("locked");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        // A test run as root can read it all the same.
+        if fs::read_dir(&locked).is_err() {
+            let found = scan(&root, &exts(), ROOMY, &[]).unwrap();
+            assert_eq!(names(&found.files), vec!["a.pdf"]);
+            assert!(found.partial && !found.limited);
+        }
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -427,21 +566,21 @@ mod tests {
     }
 
     #[test]
-    fn bounds_wide_directories_deterministically() {
+    fn bounds_wide_directories() {
         let root = scratch("wide");
         for i in 0..25 {
             touch(&root.join(format!("d{i:02}/doc.pdf")), b"1");
         }
         let tight = Limits {
             files: 100,
-            folders: 4, // root + 3 lexicographically first subdirectories
+            folders: 4, // root + 3 subdirectories
             depth: 4,
         };
-        let found = list(&root, &exts(), tight, &[]).unwrap();
-        let folders: Vec<&str> = found.iter().map(|f| f.folder.as_str()).collect();
-        assert_eq!(folders, vec!["d00", "d01", "d02"]);
+        let found = scan(&root, &exts(), tight, &[]).unwrap();
+        assert_eq!(found.files.len(), 3);
+        assert!(found.limited);
 
-        // Wide directory of files: keeps exact lexicographically first N files.
+        // Files of one age: the first by name, every time.
         let wide_files = scratch("wide-files");
         for i in 0..20 {
             touch(&wide_files.join(format!("f{i:02}.pdf")), b"1");
@@ -452,8 +591,7 @@ mod tests {
             depth: 2,
         };
         let found = list(&wide_files, &exts(), few, &[]).unwrap();
-        let names: Vec<&str> = found.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, vec!["f00.pdf", "f01.pdf", "f02.pdf"]);
+        assert_eq!(names(&found), vec!["f00.pdf", "f01.pdf", "f02.pdf"]);
 
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_dir_all(&wide_files);

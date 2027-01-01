@@ -29,10 +29,13 @@ export const loadPlaces = () => places.load();
 export const placeOf = (key: string): Position | undefined =>
 	places.value.get()[key]?.position;
 
-export function setPlace(key: string, position: Position) {
+/** Whether the reader was told that this file opens only once. */
+export const toldOf = (key: string): boolean => !!places.value.get()[key]?.told;
+
+export function setPlace(key: string, position: Position, told?: true) {
 	const at = Date.now();
 	void places.load();
-	places.edit((all) => putPlace(all, key, position, at));
+	places.edit((all) => putPlace(all, key, position, at, told));
 }
 
 /** Write what waits now: the document is being left. */
@@ -51,6 +54,12 @@ export async function clearPlaces(): Promise<Places> {
 /** Put back places cleared a moment ago. */
 export function restorePlaces(previous: Places) {
 	return places.commit((all) => ({ ...previous, ...all }));
+}
+
+/** Whether any place is kept, once they are read. */
+export async function hasPlaces(): Promise<boolean> {
+	await places.load();
+	return Object.keys(places.value.get()).length > 0;
 }
 
 /** Whether any place is kept. */

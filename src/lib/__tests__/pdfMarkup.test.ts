@@ -7,10 +7,19 @@ import {
 	type PDFNumber,
 	PDFRawStream,
 	PDFString,
+	decodePDFRawStream,
 	degrees,
 } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 import { type Markup, addMarkup, inkPath } from "../pdfMarkup";
+
+/** One white pixel, as a PNG. */
+const PIXEL = Uint8Array.from(
+	atob(
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC",
+	),
+	(char) => char.charCodeAt(0),
+);
 
 async function blank(turn = 0) {
 	const doc = await PDFDocument.create();
@@ -201,6 +210,42 @@ describe("text boxes and measurements", () => {
 		expect(
 			(line.lookup(PDFName.of("Contents")) as PDFHexString).decodeText(),
 		).toBe("5 m");
+	});
+
+	it("draws beside a line what it came to, upright on a turned page", async () => {
+		const [line] = await annots(
+			await addMarkup(await blank(90), {
+				marks: [
+					{
+						kind: "measure",
+						page: 0,
+						points: [
+							[0.25, 0.5],
+							[0.75, 0.5],
+						],
+						color: "#111111",
+					},
+				],
+				labels: ["5 m"],
+				labelPictures: [{ png: PIXEL, width: 40, height: 16, lift: 4 }],
+			}),
+		);
+		// Shown 800 by 600: 40 wide in the middle, its foot 4 over the line.
+		const drawn = line
+			.lookup(PDFName.of("AP"), PDFDict)
+			.lookup(PDFName.of("N")) as PDFRawStream;
+		const text = new TextDecoder("latin1").decode(
+			decodePDFRawStream(drawn).decode(),
+		);
+		expect(text).toContain("0 40 -16 0 296 380 cm\n/Im Do");
+		expect(
+			drawn.dict
+				.lookup(PDFName.of("Resources"), PDFDict)
+				.lookup(PDFName.of("XObject"), PDFDict)
+				.has(PDFName.of("Im")),
+		).toBe(true);
+		const [left] = numbers(line, "Rect");
+		expect(left).toBeLessThanOrEqual(280);
 	});
 
 	it("writes an area as a polygon", async () => {

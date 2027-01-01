@@ -28,6 +28,7 @@ export async function drawPage(
 		quality = 0.9,
 		rotation = page.rotate,
 		viewportOf = (params) => page.getViewport(params),
+		intent = "print",
 		after,
 	}: {
 		dpi: number;
@@ -38,6 +39,9 @@ export async function drawPage(
 		/** How the page's box is measured (the viewer swaps in the whole
 		 * page while its margins are cropped on screen). */
 		viewportOf?: (params: { scale: number; rotation: number }) => PageViewport;
+		/** "display" draws the comments and fields the screen shows, also
+		 * those the file leaves off paper. It waits while the app is hidden. */
+		intent?: "print" | "display";
 		/** Draws over the page before it becomes a picture. */
 		after?: (ctx: CanvasRenderingContext2D, viewport: PageViewport) => void;
 	},
@@ -57,8 +61,7 @@ export async function drawPage(
 	context.fillRect(0, 0, canvas.width, canvas.height);
 	// The "print" intent draws without waiting on animation frames, so a
 	// page is drawn even while the app is off screen.
-	await page.render({ canvasContext: context, viewport, intent: "print" })
-		.promise;
+	await page.render({ canvasContext: context, viewport, intent }).promise;
 	after?.(context, viewport);
 	const blob = await new Promise<Blob | null>((done) =>
 		canvas.toBlob(done, type, type === "image/jpeg" ? quality : undefined),

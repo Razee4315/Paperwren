@@ -3,6 +3,7 @@ import {
 	type Bookmark,
 	type Bookmarks,
 	bookmarkChange,
+	joinBookmarks,
 	migrateBookmarkKeys,
 	normalizeBookmarks,
 	recoverBookmarks,
@@ -20,9 +21,9 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
  * the one store, so there a change is made to the store as it is now
  * (as recents do), not to what this window last read. Changes are
  * written one at a time, so two quick ones never start from the same
- * list.
+ * list. (Backups read and add to it too: state/bookmarkBackup.)
  */
-const book = createStoredValue<Bookmarks>({
+export const book = createStoredValue<Bookmarks>({
 	key: BOOKMARKS_KEY,
 	initial: {},
 	normalize: normalizeBookmarks,
@@ -52,6 +53,14 @@ export function moveBookmarks(from: string, to: string) {
 	if (from === to) return;
 	void book.load();
 	book.edit((all) => moveKeyed(all, from, to));
+}
+
+/** A file was found again, or kept, at another place that may have
+ * bookmarks of its own: the two lists become one. */
+export function mergeBookmarks(from: string, to: string) {
+	if (from === to) return;
+	void book.load();
+	book.edit((all) => joinBookmarks(all, from, to));
 }
 
 /** Forget every bookmark of every file. Returns them, for Undo; rejects

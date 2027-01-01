@@ -69,6 +69,32 @@ describe("leave guards", () => {
 		expect(go).toHaveBeenCalledTimes(1);
 	});
 
+	it("asks Mark up before the reader even if the reader registered last", () => {
+		const reader = vi.fn();
+		const go = vi.fn();
+		let saved!: () => void;
+		cleanups.push(
+			registerLeaveGuard("doc:1", (proceed) => {
+				saved = proceed;
+			}),
+		);
+		const stopReader = registerLeaveGuard(
+			"doc:1",
+			reader,
+			undefined,
+			"document",
+		);
+		cleanups.push(stopReader);
+		askLeave(null, go);
+		expect(reader).not.toHaveBeenCalled();
+		saved();
+		// Saving the marks also clears the reader's unsaved marks.
+		stopReader();
+		vi.runAllTimers();
+		expect(reader).not.toHaveBeenCalled();
+		expect(go).toHaveBeenCalledTimes(1);
+	});
+
 	it("blocks re-entrant askLeave calls while a prompt is active", () => {
 		const proceeds: Array<() => void> = [];
 		const ask = vi.fn((proceed: () => void) => {

@@ -1,12 +1,36 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
 import { boot, longPdf, openFixture } from "./helpers";
 
 test("empty Home explains what the app opens", async ({ page }) => {
 	await boot(page);
-	await expect(page.getByTestId("empty-state")).toContainText(
-		"Open any document",
+	const empty = page.getByTestId("empty-state");
+	await expect(empty).toContainText("Open any document");
+	await expect(empty).toContainText("PDF, Word, Excel, PowerPoint");
+	await expect(empty).toContainText("Your recent files will appear here.");
+});
+
+test("a phone with files keeps one row of tools, Notes among them", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 360, height: 680 });
+	await boot(page);
+	const more = ["home-tool-markup", "home-tool-compress", "home-tool-merge"];
+	for (const id of more) await expect(page.getByTestId(id)).toBeVisible();
+	await openFixture(page, "sample.pdf");
+	await page.getByTestId("viewer-back").click();
+	await expect(page.getByTestId("recent")).toHaveCount(1);
+	for (const id of more) await expect(page.getByTestId(id)).toBeHidden();
+	const tops = await Promise.all(
+		["home-tool-sign", "home-tool-scan", "home-notes"].map(
+			async (id) => (await page.getByTestId(id).boundingBox())?.y,
+		),
 	);
+	expect(new Set(tops).size).toBe(1);
+	// A wide window has room for all six.
+	await page.setViewportSize({ width: 800, height: 1200 });
+	for (const id of more) await expect(page.getByTestId(id)).toBeVisible();
 });
 
 test("a phone's Open file covers nothing on Home", async ({ page }) => {
@@ -96,6 +120,32 @@ test("Home finds a tool by the word a person has for it", async ({ page }) => {
 	);
 });
 
+test("Home finds a file by its words, in any order and without accents", async ({
+	page,
+}) => {
+	await boot(page, {
+		recents_v2: ["Contract_final_2026.pdf", "Résumé.pdf", "readme.txt"].map(
+			(name, i) => ({
+				name,
+				size: 1,
+				reopen: { kind: "browser", key: `k${i}` },
+				openedAt: 9 - i,
+			}),
+		),
+	});
+	const field = page.getByTestId("search-input");
+	const files = page.getByTestId("recent");
+	await expect(files).toHaveCount(3);
+	await field.fill("2026 contract");
+	await expect(files).toHaveCount(1);
+	await expect(files).toContainText("Contract_final_2026.pdf");
+	await field.fill("resume");
+	await expect(files).toHaveCount(1);
+	await expect(files).toContainText("Résumé.pdf");
+	await field.fill("contract 2025");
+	await expect(page.getByTestId("no-match")).toBeVisible();
+});
+
 test("recents survive a reload and reopen", async ({ page }) => {
 	await boot(page);
 	await openFixture(page, "sample.pdf", "2026 tax return.pdf");
@@ -164,6 +214,70 @@ test("the last document is not reopened once after the page died", async ({
 	// Only that once.
 	await page.reload();
 	await expect(page.getByTestId("viewer")).toBeVisible({ timeout: 20_000 });
+});
+
+test("a crash is said in one line, with the details behind a button", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		const asked: string[] = [];
+		const shell = window as unknown as Record<string, unknown>;
+		shell.__asked = asked;
+		const did = (what: string) => () => asked.push(what) > 0;
+		shell.__paperwrenAndroidExtras = {
+			crashReport: () => "Paperwren 1.15.0\n\njava.lang.IllegalStateException",
+			copyCrashReport: did("copy"),
+			shareCrashReport: did("share"),
+		};
+	});
+	const asked = () =>
+		page.evaluate(() => (window as unknown as { __asked: string[] }).__asked);
+	await boot(page);
+	// The shell asks until the page answers true.
+	expect(
+		await page.evaluate(() => window.__paperwrenNativeError?.("closed")),
+	).toBe(true);
+	const toast = page.getByTestId("toast");
+	await expect(toast).toContainText("Paperwren closed unexpectedly");
+	await expect(toast).not.toContainText("IllegalStateException");
+	await toast.getByRole("button", { name: "Show details" }).click();
+	const details = page.getByTestId("crash-details");
+	await expect(details).toContainText("IllegalStateException");
+	// Nothing leaves the phone by itself.
+	expect(await asked()).toEqual([]);
+	await details.getByRole("button", { name: "Copy" }).click();
+	await expect(toast).toContainText("Copied");
+	await details.getByRole("button", { name: "Share" }).click();
+	expect(await asked()).toEqual(["copy", "share"]);
+	await details.getByRole("button", { name: "Close" }).click();
+	await expect(details).toHaveCount(0);
+	await expect(page.getByTestId("home")).toBeVisible();
+});
+
+test("a tool puts the app back in the phone's recent apps, reading does not", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		const shell = window as unknown as Record<string, unknown>;
+		shell.__shown = 0;
+		shell.__paperwrenAndroidExtras = {
+			showInRecents: () => {
+				shell.__shown = (shell.__shown as number) + 1;
+			},
+		};
+	});
+	const shown = () =>
+		page.evaluate(() => (window as unknown as { __shown: number }).__shown);
+	await boot(page);
+	await openFixture(page, "sample.pdf");
+	await expect(page.getByTestId("viewer")).toContainText(
+		"Paperwren test page 1 of 3",
+		{ timeout: 20_000 },
+	);
+	expect(await shown()).toBe(0);
+	await page.getByTestId("viewer-back").click();
+	await page.getByTestId("home-tool-sign").click();
+	await expect.poll(shown).toBe(1);
 });
 
 test("search, filter, pin and remove recents", async ({ page }) => {
@@ -638,7 +752,31 @@ test("the not-found dialog closes with Escape and system Back", async ({
 test("Locate file replaces a missing recent with the chosen file", async ({
 	page,
 }) => {
-	await boot(page, MISSING);
+	const [missing] = MISSING.recents_v2;
+	// What is kept of a file is kept by where it was (lib/recents).
+	const { kind, key } = missing.reopen;
+	const where = JSON.stringify([kind, key]);
+	const id = `r2${createHash("sha256").update(where).digest("hex").slice(0, 40)}`;
+	await boot(page, {
+		recents_v2: [{ ...missing, pinned: true }],
+		bookmarks_v1: {
+			[id]: [
+				{
+					id: "b1",
+					label: "The clause",
+					at: 1,
+					position: {
+						kind: "pdf",
+						page: 2,
+						scale: "auto",
+						top: 700,
+						left: 0,
+						rotation: 0,
+					},
+				},
+			],
+		},
+	});
 	await page.getByTestId("recent").first().getByRole("button").first().click();
 	const dialog = page.getByTestId("open-error");
 	await expect(dialog).toBeVisible();
@@ -658,6 +796,17 @@ test("Locate file replaces a missing recent with the chosen file", async ({
 	await expect(page.getByTestId("recent").first()).not.toContainText(
 		"Not found",
 	);
+	// It is the same entry as before: still pinned, with its bookmark.
+	await expect(page.getByRole("img", { name: "Pinned" })).toHaveCount(1);
+	const now = await page.evaluate(() => ({
+		id: JSON.parse(localStorage.getItem("paperwren.recents_v2") ?? "[]")[0].id,
+		bookmarks: JSON.parse(
+			localStorage.getItem("paperwren.bookmarks_v1") ?? "{}",
+		),
+	}));
+	expect(now.id).not.toBe(id);
+	expect(Object.keys(now.bookmarks)).toEqual([now.id]);
+	expect(now.bookmarks[now.id][0].label).toBe("The clause");
 });
 
 test("recents sort by name, and a removal can be undone", async ({ page }) => {
@@ -673,6 +822,16 @@ test("recents sort by name, and a removal can be undone", async ({ page }) => {
 	await page.getByTestId("sort-name").click();
 	await expect(recents.first()).toContainText("sample.csv");
 	await expect(recents.last()).toContainText("sample.pdf");
+	// The next start keeps the order.
+	await page.reload();
+	await expect(recents.first()).toContainText("sample.csv");
+	await page.getByTestId("sort").click();
+	await expect(page.getByTestId("sort-name")).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await expect(page.getByTestId("sort-name").locator("svg")).toHaveCount(1);
+	await page.keyboard.press("Escape");
 
 	await page
 		.getByRole("button", { name: "More actions for sample.pdf" })
@@ -681,6 +840,68 @@ test("recents sort by name, and a removal can be undone", async ({ page }) => {
 	await expect(recents).toHaveCount(1);
 	await page.getByRole("button", { name: "Undo" }).click();
 	await expect(recents).toHaveCount(2);
+});
+
+test("clearing the list keeps pinned files, and Ctrl+Z takes it back", async ({
+	page,
+}) => {
+	await boot(page, {
+		recents_v2: ["Kept.pdf", "Other.pdf"].map((name, i) => ({
+			name,
+			size: 1,
+			reopen: { kind: "browser", key: `k${i}` },
+			openedAt: 9 - i,
+			pinned: i === 0,
+		})),
+	});
+	const listed = () =>
+		page.evaluate(() =>
+			JSON.parse(localStorage.getItem("paperwren.recents_v2") ?? "[]").map(
+				(e: { name: string }) => e.name,
+			),
+		);
+	await page.getByTestId("open-settings").click();
+	await page.getByTestId("section-files").click();
+	const clear = page.getByTestId("clear-recents");
+	await expect(clear).toContainText("Pinned files stay in the list.");
+	await expect(page.getByTestId("keep-recents")).toContainText(
+		"Turning it off removes pinned files too.",
+	);
+	await clear.click();
+	await expect.poll(listed).toEqual(["Kept.pdf"]);
+	await expect(clear).toBeDisabled();
+	await page.keyboard.press("Control+z");
+	await expect.poll(listed).toEqual(["Kept.pdf", "Other.pdf"]);
+	await expect(page.getByTestId("toast")).toHaveCount(0);
+});
+
+test("a file's bookmarks are deleted only after a question that counts them", async ({
+	page,
+}) => {
+	const at = (page: number) => ({
+		id: `b${page}`,
+		label: `Page ${page}`,
+		at: page,
+		position: { kind: "pdf", page, scale: "auto", top: 0, left: 0 },
+	});
+	await boot(page, {
+		bookmarks_v1: { [`r2${"a".repeat(40)}`]: [at(1), at(2)] },
+	});
+	const kept = () =>
+		page.evaluate(() => localStorage.getItem("paperwren.bookmarks_v1"));
+	await page.getByTestId("open-settings").click();
+	await page.getByTestId("section-files").click();
+	await page.getByTestId("clear-bookmarks").click();
+	const question = page.getByTestId("delete-question");
+	await expect(question).toContainText("Delete 2 bookmarks?");
+	await page.keyboard.press("Escape");
+	await expect(question).toHaveCount(0);
+	expect(await kept()).toContain("Page 2");
+	await page.getByTestId("clear-bookmarks").click();
+	await page.getByTestId("delete-confirm").click();
+	await expect.poll(kept).toBe("{}");
+	await page.keyboard.press("Control+z");
+	await expect.poll(kept).toContain("Page 2");
 });
 
 test.describe("a file another app opened with Paperwren (#83)", () => {
@@ -981,6 +1202,62 @@ test.describe("where the reader stopped (#139)", () => {
 		await page.getByTestId("section-files").click();
 		await page.getByTestId("clear-recents").click();
 		await expect.poll(() => kept(page)).toBe("{}");
+	});
+
+	test("a file lent for one visit says so once, and a copy of it is kept", async ({
+		page,
+	}) => {
+		await boot(page);
+		// As Android's save screen answers: where the copy went.
+		await page.evaluate(() => {
+			window.__paperwrenTestSaved = (name) => {
+				const copies = window.__paperwrenTestCopies ?? {};
+				const uri = `content://docs/document/${encodeURIComponent(name)}`;
+				copies[uri] = copies["content://chat/1"];
+				return { kind: "uri", uri };
+			};
+		});
+		await deliver(page, "content://chat/1", longPdf(40), false);
+		await on(page, 1);
+		const note = page.getByTestId("toast");
+		await goTo(page, 2);
+		await on(page, 2);
+		await page.waitForTimeout(1200);
+		await expect(note).toHaveCount(0);
+		await goTo(page, 9);
+		await expect(note).toContainText("Opened once.");
+		// It is no dialog: Back still leaves, and Home tells the truth.
+		await leave(page);
+		await expect(page.getByTestId("empty-recents")).toContainText(
+			"open a file only once",
+		);
+		await expect(note).toHaveCount(0, { timeout: 15_000 });
+
+		// The same file again: not said twice, and kept from its menu.
+		await deliver(page, "content://chat/1", longPdf(40), false);
+		await on(page, 9);
+		await goTo(page, 20);
+		await on(page, 20);
+		await page.waitForTimeout(1200);
+		await expect(page.getByText("Opened once.")).toHaveCount(0);
+		await page.getByTestId("file-more").click();
+		const saved = page.waitForEvent("download");
+		await page.getByTestId("file-keep").click();
+		await saved;
+		await expect(note).toContainText("Saved as");
+		await page.getByTestId("file-more").click();
+		await expect(page.getByTestId("file-menu")).toBeVisible();
+		await expect(page.getByTestId("file-keep")).toHaveCount(0);
+		await page.keyboard.press("Escape");
+		// Read on: it is the copy's place that moves.
+		await goTo(page, 25);
+		await on(page, 25);
+		await leave(page);
+		const row = page.getByTestId("recent");
+		await expect(row).toHaveCount(1);
+		await expect(row).toContainText("Page 25");
+		await row.getByRole("button").first().click();
+		await on(page, 25);
 	});
 
 	test("a screen that changes size while a file opens does not lose the place", async ({

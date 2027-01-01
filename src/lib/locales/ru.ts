@@ -44,8 +44,6 @@ export const ru: Table = {
 	"Couldn't read the file": "Не удалось прочитать файл",
 	"Empty file": "Пустой файл",
 	"File is damaged": "Файл повреждён",
-	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
-		"Paperwren открывает файлы PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown и текстовые файлы, а также комиксы, изображения и исходный код.",
 	"Can't unlock this file": "Не удаётся разблокировать этот файл",
 	"Couldn't show this file": "Не удалось показать этот файл",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
@@ -98,7 +96,6 @@ export const ru: Table = {
 	"Remove this folder from Paperwren": "Убрать эту папку из Paperwren",
 	"No documents in this folder.": "В этой папке нет документов.",
 	"No files of this type here.": "Здесь нет файлов этого типа.",
-	"Showing the first {n} documents.": "Показаны первые документы: {n}.",
 	"Meet Paperwren": "Знакомьтесь: Paperwren",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, книги EPUB, комиксы, изображения и текст. Даже старые файлы .doc и .ppt.",
@@ -318,8 +315,6 @@ export const ru: Table = {
 	"The start and the end of the document": "Начало и конец документа",
 	"Start a slide show": "Начать показ слайдов",
 	"The previous and the next sheet": "Предыдущий и следующий лист",
-	"To open documents with Paperwren by a double-click, choose it in Windows Settings, under Apps, Default apps.":
-		"Чтобы открывать документы в Paperwren двойным щелчком, выберите его в параметрах Windows: Приложения, Приложения по умолчанию.",
 	"To open documents with Paperwren by a double-click, select one in Finder, choose File, then Get Info, and pick Paperwren under Open with.":
 		"Чтобы открывать документы в Paperwren двойным щелчком, выберите один из них в Finder, затем «Файл», «Свойства» и укажите Paperwren в списке «Открывать в программе».",
 	File: "Файл",
@@ -530,12 +525,9 @@ export const ru: Table = {
 		"Чтобы сохранить копию, нужен пароль от этого PDF",
 	Tick: "Галочка",
 	"Type here": "Введите здесь",
-	"Type into the form's fields": "Вводите текст в поля формы",
 	"Type into the form's fields, or add to the page from the tools":
 		"Вводите текст в поля формы или добавляйте на страницу с помощью инструментов",
 	"Use it": "Использовать",
-	"What you added is lost unless you save a copy.":
-		"Добавленное будет потеряно, если вы не сохраните копию.",
 	"Your initials": "Ваши инициалы",
 	"Your name": "Ваше имя",
 	"Your signature": "Ваша подпись",
@@ -625,8 +617,6 @@ export const ru: Table = {
 	Bookmarks: "Закладки",
 	"Remove bookmark": "Удалить закладку",
 	"Bookmark added": "Закладка добавлена",
-	"No bookmarks yet. Add one from the menu.":
-		"Закладок пока нет. Добавьте её через меню.",
 	"{n}% through": "Пройдено {n}%",
 	"Bookmark this place": "Поставить закладку здесь",
 	"Bookmarks deleted": "Закладки удалены",
@@ -737,8 +727,6 @@ export const ru: Table = {
 	"Add the finishing touches": "Добавьте завершающие штрихи",
 	"Choose your PDF, add your details and signature, then save a copy.":
 		"Выберите PDF, добавьте свои данные и подпись, затем сохраните копию.",
-	"Add at least two PDFs. Arrange them from top to bottom, then save them as one file.":
-		"Добавьте не менее двух PDF. Расположите их сверху вниз, затем сохраните как один файл.",
 	"Choose a PDF, select the pages you want to change, then save a copy.":
 		"Выберите PDF, отметьте страницы, которые хотите изменить, затем сохраните копию.",
 	"Choose a PDF and enter the page numbers you want to keep.":
@@ -757,8 +745,6 @@ export const ru: Table = {
 		"Выберите защищённый PDF и введите его текущий пароль, чтобы сохранить копию без пароля.",
 	"How it works": "Как это работает",
 	"Add text, dates or your signature": "Добавьте текст, даты или подпись",
-	"Add at least two PDFs to continue.":
-		"Добавьте не менее двух PDF, чтобы продолжить.",
 	"Selected files": "Выбранные файлы",
 	"Remove {name}": "Убрать {name}",
 	"Start with your PDF": "Начните со своего PDF",
@@ -976,8 +962,6 @@ export const ru: Table = {
 	"p. {n}": "стр. {n}",
 	"Everything you marked, in one list": "Всё, что вы отметили, в одном списке",
 	"Highlights and notes": "Выделения и заметки",
-	"A new PDF other apps can show them in":
-		"Новый PDF, в котором их смогут показать другие приложения",
 	"Save a copy with my marks": "Сохранить копию с моими пометками",
 	"All results": "Все результаты",
 	Highlights: "Выделения",
@@ -1094,7 +1078,6 @@ export const ru: Table = {
 	Loading: "Загрузка",
 	"Big files take a little longer": "Большие файлы открываются чуть дольше",
 	Top: "Вверху",
-	Foot: "Внизу",
 	Align: "Выравнивание",
 	Left: "Слева",
 	Middle: "По центру",
@@ -1161,7 +1144,6 @@ export const ru: Table = {
 	"Show side by side": "Показать рядом",
 	"Move the tab back or on": "Переместить вкладку назад или вперёд",
 	"Add pictures": "Добавить изображения",
-	"Add PDFs": "Добавить PDF",
 	"Choose pictures": "Выберите изображения",
 	"Choose documents": "Выберите документы",
 	"Adding {n} of {total}…": "Добавляется {n} из {total}…",
@@ -1339,8 +1321,6 @@ export const ru: Table = {
 		"Похоже, «{name}» повреждён или неполон. Попробуйте скачать его снова.",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"Похоже, этот файл повреждён или неполон. Попробуйте скачать его снова.",
-	"No bookmarks yet. Add one from the menu, or with {key}.":
-		"Закладок пока нет. Добавьте её через меню или нажмите {key}.",
 	"Show bars": "Показать панели",
 	"Side panel": "Боковая панель",
 	"Something went wrong": "Что-то пошло не так",
@@ -1699,10 +1679,6 @@ export const ru: Table = {
 		"Выберите вверху, что добавить, затем нажмите на нужное место страницы.",
 	"Choose what to add above, then click the page where it goes.":
 		"Выберите вверху, что добавить, затем щёлкните нужное место страницы.",
-	"Choose a tool, or tap a note to change it.":
-		"Выберите инструмент или нажмите на заметку, чтобы изменить её.",
-	"Choose a tool, or click a note to change it.":
-		"Выберите инструмент или щёлкните заметку, чтобы изменить её.",
 	"One finger draws, two fingers zoom.": "Один палец рисует, два увеличивают.",
 	"Draw on the page with the mouse.": "Рисуйте на странице мышью.",
 	"Colour over anything on the page.": "Закрашивайте что угодно на странице.",
@@ -1747,25 +1723,15 @@ export const ru: Table = {
 		"Ваши изменения по-прежнему здесь. Сохраните копию, чтобы их не потерять, или отмените изменения, чтобы вернуться в «Заметки».",
 	"Your edits are still here. Save a locked copy to keep them, or discard them to return to Notes.":
 		"Ваши изменения по-прежнему здесь. Сохраните защищённую копию, чтобы их не потерять, или отмените изменения, чтобы вернуться в «Заметки».",
-	"Couldn't bring back all notes. Some may already be in Notes.":
-		"Не удалось восстановить все заметки. Возможно, некоторые уже есть в «Заметках».",
 	"Couldn't load your notes": "Не удалось загрузить ваши заметки",
 	"Couldn't load your marks": "Не удалось загрузить ваши пометки",
-	"Back up notes and PDF marks":
-		"Создать резервную копию заметок и пометок в PDF",
-	"Locked notes stay locked. PDF files are left out.":
-		"Заблокированные заметки останутся заблокированными. Сами PDF-файлы в копию не войдут.",
 	"PDFs with marks": "PDF с пометками",
-	"No notes or PDF marks to back up yet.":
-		"Пока нет заметок или пометок в PDF для резервного копирования.",
 	"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.":
 		"Не удалось подготовить резервную копию. Убедитесь, что заметки и пометки в PDF сохранены, и повторите попытку.",
 	"Keep editing or save a copy as a backup file. You can restore it from Notes.":
 		"Продолжайте редактирование или сохраните резервную копию в файл. Её можно восстановить в разделе «Заметки».",
 	"Keep editing or save a locked copy as a backup file. You can restore it with your Notes password.":
 		"Продолжайте редактирование или сохраните защищённую резервную копию в файл. Для восстановления нужен пароль заметок.",
-	"The backup adds notes and PDF marks. Newer changes on this device are kept.":
-		"Заметки и пометки в PDF из копии будут добавлены. Более новые изменения на этом устройстве сохранятся.",
 	"Marks restored for {n} PDFs": {
 		one: "Восстановлены пометки для {n} PDF-файла",
 		few: "Восстановлены пометки для {n} PDF-файлов",
@@ -1897,4 +1863,367 @@ export const ru: Table = {
 	"Other PDF readers may let people edit these marks.":
 		"В других программах для чтения PDF эти пометки можно будет изменить.",
 	Duplicate: "Дублировать",
+	"Add a bookmark here": "Поставить закладку здесь",
+	"Add at least two files to continue.":
+		"Добавьте не менее двух файлов, чтобы продолжить.",
+	"Add files": "Добавить файлы",
+	"Add two or more PDFs or pictures. Arrange them from top to bottom, then save them as one file.":
+		"Добавьте не менее двух файлов PDF или изображений. Расположите их сверху вниз в нужном порядке, затем сохраните как один файл.",
+	Added: "Добавлено",
+	"Also put on {n} other pages": {
+		one: "Добавлено ещё на {n} страницу",
+		few: "Добавлено ещё на {n} страницы",
+		many: "Добавлено ещё на {n} страниц",
+		other: "Добавлено ещё на {n} страницы",
+	},
+	"Anyone who gets the file can use them.":
+		"Ими сможет воспользоваться любой, кто получит файл.",
+	"Back up": "Создать резервную копию",
+	"Backups you made before still ask for the old password.":
+		"Для старых резервных копий нужен прежний пароль.",
+	"Black box": "Чёрный прямоугольник",
+	"Black out": "Закрасить",
+	Bottom: "Внизу",
+	"Bring back": "Восстановить",
+	"Bring them": "Перенести",
+	"Bring your highlights and notes from the previous version?":
+		"Перенести выделения и заметки из предыдущей версии?",
+	"Brought {n} marks": {
+		one: "Перенесена {n} пометка",
+		few: "Перенесено {n} пометки",
+		many: "Перенесено {n} пометок",
+		other: "Перенесено {n} пометки",
+	},
+	"Brought {n} of {total}. The others don't fit this version, and stay with the old one.":
+		"Перенесено {n} из {total}. Остальные пометки не подходят к этой версии и остаются в прежней.",
+	Call: "Позвонить",
+	Cancelled: "Отменено",
+	"Carry on with your scan": "Продолжить сканирование",
+	Cc: "Копия",
+	"Change Notes password": "Изменить пароль заметок",
+	"Choose a PDF, drag a box over what to hide, then save a copy.":
+		"Выберите PDF, обведите рамкой то, что хотите скрыть, затем сохраните копию.",
+	"Click each corner, then choose Finish shape.":
+		"Щёлкните каждый угол, затем выберите «Завершить фигуру».",
+	"Click or drag over a mark to remove it.":
+		"Щёлкните пометку или проведите по ней мышью, чтобы убрать её.",
+	"Close the other Paperwren windows first, then try again.":
+		"Закройте другие окна Paperwren и попробуйте ещё раз.",
+	"Copied. Pages that are scans were left out.":
+		"Скопировано. Отсканированные страницы пропущены.",
+	"Couldn't bring everything back. Some of it may already be here. Trying again adds only what is missing.":
+		"Не удалось восстановить всё. Часть данных уже может быть здесь. При повторной попытке добавится только то, чего не хватает.",
+	"Couldn't change the password. Your locked notes still open with the old one.":
+		"Не удалось изменить пароль. Заблокированные заметки по-прежнему открываются со старым паролем.",
+	"Couldn't delete the locked notes. Please try again.":
+		"Не удалось удалить заблокированные заметки. Попробуйте ещё раз.",
+	"Couldn't make the copy": "Не удалось создать копию",
+	"Couldn't make this picture. Please try again.":
+		"Не удалось создать это изображение. Попробуйте ещё раз.",
+	"Couldn't open it. In Windows Settings, choose Apps, then Default apps.":
+		"Не удалось открыть настройки. В параметрах Windows выберите «Приложения», затем «Приложения по умолчанию».",
+	"Couldn't read pages {pages}": {
+		one: "Не удалось прочитать страницу {pages}",
+		few: "Не удалось прочитать страницы {pages}",
+		many: "Не удалось прочитать страницы {pages}",
+		other: "Не удалось прочитать страницы {pages}",
+	},
+	"Couldn't read your saved signatures. Untick them to back up the rest.":
+		"Не удалось прочитать сохранённые подписи. Снимите флажок рядом с ними, чтобы создать резервную копию остальных данных.",
+	"Dark pages too?": "Сделать страницы тоже тёмными?",
+	"Delete the highlights and notes in {n} documents?": {
+		one: "Удалить выделения и заметки в {n} документе?",
+		few: "Удалить выделения и заметки в {n} документах?",
+		many: "Удалить выделения и заметки в {n} документах?",
+		other: "Удалить выделения и заметки в {n} документах?",
+	},
+	"Delete this locked note?": "Удалить эту заблокированную заметку?",
+	"Delete unfinished forms": "Удалить незавершённые формы",
+	"Delete {n} bookmarks?": {
+		one: "Удалить {n} закладку?",
+		few: "Удалить {n} закладки?",
+		many: "Удалить {n} закладок?",
+		other: "Удалить {n} закладки?",
+	},
+	"Delete {n} locked notes": {
+		one: "Удалить {n} заблокированную заметку",
+		few: "Удалить {n} заблокированные заметки",
+		many: "Удалить {n} заблокированных заметок",
+		other: "Удалить {n} заблокированной заметки",
+	},
+	"Delete {n} signatures and initials?": {
+		one: "Удалить подписи и инициалы (всего {n})?",
+		few: "Удалить подписи и инициалы (всего {n})?",
+		many: "Удалить подписи и инициалы (всего {n})?",
+		other: "Удалить подписи и инициалы (всего {n})?",
+	},
+	"Delete {n} stamps?": {
+		one: "Удалить {n} штамп?",
+		few: "Удалить {n} штампа?",
+		many: "Удалить {n} штампов?",
+		other: "Удалить {n} штампа?",
+	},
+	"Drag a box over what to hide.": "Обведите рамкой то, что хотите скрыть.",
+	"Drag a note, text or black box to move it. Click a note to change it.":
+		"Перетащите заметку, текст или чёрный прямоугольник на нужное место. Щёлкните заметку, чтобы изменить её.",
+	"Drag a note, text or black box to move it. Tap a note to change it.":
+		"Перетащите заметку, текст или чёрный прямоугольник на нужное место. Нажмите на заметку, чтобы изменить её.",
+	"Event without a name": "Событие без названия",
+	"Every page": "На все стр.",
+	"Everything in this backup is already here.":
+		"Всё из этой резервной копии уже есть на устройстве.",
+	"Forgot the password?": "Забыли пароль?",
+	"Forgot your Notes password?": "Забыли пароль заметок?",
+	From: "От кого",
+	"Headers and footers are not shown.": "Колонтитулы не отображаются.",
+	"Headers, footers and text boxes are not shown.":
+		"Колонтитулы и текстовые поля не отображаются.",
+	"Hide changes": "Скрыть исправления",
+	"Hide something for good in a copy":
+		"Навсегда скрыть часть документа в копии",
+	"In the copy you save, the page becomes a picture and what is under the box is gone for good. The file you opened still has it.":
+		"В копии страница станет изображением. Всё под рамкой будет удалено навсегда. В исходном файле всё останется.",
+	"In your time: {when}": "По вашему времени: {when}",
+	"It was last changed {when}. What it says can't be shown without your Notes password. A deleted note can't be brought back.":
+		"Последнее изменение: {when}. Без пароля заметок текст не виден. Удалённую заметку нельзя вернуть.",
+	"Keep this file": "Сохранить этот файл",
+	Larger: "Ещё крупнее",
+	"Locked notes deleted. You can set a new password.":
+		"Заблокированные заметки удалены. Можно задать новый пароль.",
+	"Locked notes stay locked. Your files, the recent and pinned lists and your settings are not in it.":
+		"Заблокированные заметки останутся заблокированными. Ваши файлы, списки недавних и закреплённых файлов и настройки в копию не войдут.",
+	"Look in {name}": "Искать в «{name}»",
+	"Made in Apple's {app} app, which alone can open it. Ask whoever sent it for a PDF.":
+		"Файл создан в приложении {app} от Apple. Только оно может его открыть. Попросите отправителя прислать PDF.",
+	"Made in Apple's {app} app. All its pages are in it as a PDF.":
+		"Файл создан в приложении {app} от Apple. В нём есть PDF со всеми страницами.",
+	"Made in Apple's {app} app. This is only a preview: ask for a PDF to see the whole document.":
+		"Файл создан в приложении {app} от Apple. Это только предпросмотр. Чтобы увидеть весь документ, попросите прислать PDF.",
+	"Makes words and buttons larger, and a document too where it does not fill the width.":
+		"Увеличивает текст и кнопки, а также документ, если он не занимает всю ширину.",
+	"Move it with the arrow keys, or press Enter to change it.":
+		"Перемещайте стрелками или нажмите Enter, чтобы изменить.",
+	"Move to page": "Переместить на страницу",
+	"New password": "Новый пароль",
+	"New versions": "Новые версии",
+	"Newest first": "Сначала новые",
+	"No app on this phone can do that": "На телефоне нет подходящего приложения",
+	"No bookmarks yet": "Закладок пока нет",
+	"No events found": "События не найдены",
+	"No file names and no words from your documents are in here. Nothing is sent unless you share it.":
+		"В отчёте нет имён файлов и текста из ваших документов. Он никуда не отправляется, пока вы сами им не поделитесь.",
+	"No note is locked now, so nothing is lost. Your notes stay.":
+		"Заблокированных заметок нет. Все ваши заметки сохранятся.",
+	"No subject": "Без темы",
+	"Notes password changed": "Пароль заметок изменён",
+	"Only part of your scan could be brought back.":
+		"Удалось восстановить только часть скана.",
+	"Only the last photo could be brought back.":
+		"Удалось восстановить только последнее фото.",
+	"Open PDFs with Paperwren": "Открывать PDF в Paperwren",
+	"Open tabs": "Открытые вкладки",
+	"Open the PDF": "Открыть PDF",
+	"Opened once. Save a copy to find it here again.":
+		"Файл доступен только один раз. Сохраните копию, чтобы снова найти его здесь.",
+	Organiser: "Организатор",
+	"Original file": "Исходный файл",
+	"PDF, Word, Excel, PowerPoint, pictures and more.":
+		"PDF, Word, Excel, PowerPoint, изображения и другие файлы.",
+	"Pages with a black box become pictures. Attached files, and details such as title and author, are left out.":
+		"Страницы с чёрными прямоугольниками станут изображениями. Вложения и такие сведения, как название и автор, в копию не войдут.",
+	"Paperwren closed unexpectedly": "Работа Paperwren неожиданно завершилась",
+	"Paperwren does not go online, so it can't tell you about new versions. If it did not come from an app store, look here now and then:":
+		"Paperwren не выходит в интернет и не может сообщать о новых версиях. Если вы установили приложение не из магазина, время от времени заглядывайте сюда:",
+	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, text, email, web page and ZIP files, and pictures. Ask whoever sent this one for a PDF.":
+		"Paperwren открывает PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, текстовые файлы, письма, веб-страницы, архивы ZIP и изображения. Попросите отправителя прислать PDF.",
+	"Part of this document can't be shown.":
+		"Не удалось показать часть документа.",
+	"Password removed. You can set a new one.":
+		"Пароль удалён. Можно задать новый.",
+	"Pinned files stay in the list.": "Закреплённые файлы останутся в списке.",
+	"Preview of {name}": "Предпросмотр «{name}»",
+	"Put my {n} saved signatures and stamps in it too": {
+		one: "Включить в копию также сохранённые подписи и штампы (всего {n})",
+		few: "Включить в копию также сохранённые подписи и штампы (всего {n})",
+		many: "Включить в копию также сохранённые подписи и штампы (всего {n})",
+		other: "Включить в копию также сохранённые подписи и штампы (всего {n})",
+	},
+	"Put on every page": "Поместить на каждую страницу",
+	"Reading aids": "Для чтения",
+	"Remove the password": "Убрать пароль",
+	Removed: "Удалено",
+	"Reopen closed tab": "Открыть закрытую вкладку",
+	Repeats: "Повторяется",
+	"Rotate and mirror": "Поворот и отражение",
+	"Scan discarded": "Скан удалён",
+	"Search open tabs": "Поиск по открытым вкладкам",
+	"Searching…": "Поиск…",
+	"Show changes": "Показать исправления",
+	"Show details": "Показать подробности",
+	"Showing the newest {n} documents. Choose a smaller folder to see the rest.":
+		"Показаны {n} самых новых документов. Чтобы увидеть остальные, выберите папку поменьше.",
+	"Shows the Windows page where you choose the app that opens your files.":
+		"Открывает страницу параметров Windows, где можно выбрать приложение для открытия файлов.",
+	"Some apps let Paperwren open a file only once. Save a copy to find it here.":
+		"Некоторые приложения разрешают Paperwren открыть файл только один раз. Сохраните копию, чтобы найти его здесь.",
+	"Some pages are scans, so Find can't see their words.":
+		"Часть страниц отсканирована. Поиск не видит текст на них.",
+	"Some pages are scans, so they are not read aloud.":
+		"Отсканированные страницы пропускаются при чтении вслух.",
+	"Some pictures are not shown: they are not in this file, and Paperwren does not go online.":
+		"Некоторые изображения не видны. Их нет в файле, а Paperwren не выходит в интернет.",
+	"Sound, not played here": "Звук здесь не воспроизводится",
+	Speed: "Скорость",
+	"Start over": "Начать заново",
+	"Started over": "Форма сброшена",
+	"Stored only on this device. Turning it off removes pinned files too.":
+		"Список хранится только на этом устройстве. Если его отключить, из списка исчезнут и закреплённые файлы.",
+	"Text boxes are not shown.": "Текстовые поля не отображаются.",
+	"The backup adds what is in it. Newer changes on this device are kept.":
+		"Содержимое резервной копии будет добавлено. Более новые изменения на этом устройстве сохранятся.",
+	"The copy is ready to share": "Копия готова к отправке",
+	"The copy was cut short, so that file is incomplete. Save it again.":
+		"Копия сохранилась не полностью. Сохраните её ещё раз.",
+	"The copy with your marks is saved first, then shared.":
+		"Перед отправкой будет сохранена копия с вашими пометками.",
+	"The original file doesn't have your marks.":
+		"В исходном файле нет ваших пометок.",
+	"The original still shows what is under your black boxes.":
+		"В исходном файле по-прежнему видно всё, что вы закрыли чёрными прямоугольниками.",
+	"The password you have now": "Текущий пароль",
+	"The words of your notes go on a last sheet.":
+		"Текст ваших заметок будет напечатан на отдельном листе в конце.",
+	"There is no other copy. Your files are not touched.":
+		"Другой копии нет. Ваши файлы не затрагиваются.",
+	"There is nothing to back up yet.":
+		"Пока нечего сохранять в резервной копии.",
+	"This PDF is damaged, so it can't be copied as it is.":
+		"Этот PDF повреждён. Скопировать его в таком виде нельзя.",
+	"This ZIP has a password, so Paperwren can't open the files in it. Unpack it with another app first.":
+		"Архив ZIP защищён паролем, поэтому Paperwren не может открыть файлы внутри. Сначала распакуйте архив в другом приложении.",
+	"This ZIP is empty.": "Архив ZIP пуст.",
+	"This backup was made by a newer Paperwren. Update this one, then try again.":
+		"Резервная копия создана в более новой версии Paperwren. Обновите приложение и попробуйте ещё раз.",
+	"This document has tracked changes": "В документе есть исправления",
+	"This document has tracked changes. Its final text is shown.":
+		"В документе есть исправления. Показан итоговый текст.",
+	"This download has not finished. Wait for it to end, or download the file again.":
+		"Скачивание ещё не завершено. Дождитесь его окончания или скачайте файл ещё раз.",
+	"This email has no text.": "В письме нет текста.",
+	"This email is encrypted. Only the app it was sent to can show what it says.":
+		"Письмо зашифровано. Только приложение, в которое оно было отправлено, может показать его содержимое.",
+	"This file holds data for another app, not pages to read.":
+		"В этом файле хранятся данные для другого приложения. В нём нет страниц для чтения.",
+	"This file is a Paperwren backup. Bringing it back adds what is in it. Newer changes on this device are kept.":
+		"Этот файл содержит резервную копию Paperwren. При восстановлении её содержимое будет добавлено. Более новые изменения на этом устройстве сохранятся.",
+	"This file is too large for Paperwren to show.":
+		"Файл слишком большой, чтобы Paperwren мог его показать.",
+	"This folder is too big to show all of it. Choose a smaller folder to see the rest.":
+		"Папка слишком большая, чтобы показать её целиком. Чтобы увидеть остальные файлы, выберите папку поменьше.",
+	"This form adds up some boxes by itself, and Paperwren can't. Check the totals.":
+		"В этой форме значения некоторых полей складываются автоматически. Paperwren не выполняет такие расчёты. Проверьте итоговые суммы.",
+	"This form was made only for Adobe Reader and can't be shown here. Open it in Adobe Reader on a computer, or ask for an ordinary PDF.":
+		"Эта форма создана только для Adobe Reader. Здесь её показать нельзя. Откройте её в Adobe Reader на компьютере или попросите прислать обычный PDF.",
+	"This is a CAD drawing or a 3D model. Ask whoever sent it for a PDF.":
+		"Это чертёж САПР или 3D-модель. Попросите отправителя прислать PDF.",
+	"This is a design file, from Photoshop or an app like it. Ask whoever sent it for a PDF or a picture.":
+		"Это графический проект из Photoshop или похожего приложения. Попросите отправителя прислать PDF или изображение.",
+	"This is a disk image, not a document.": "Это образ диска, а не документ.",
+	"This is a document only the app it was made with can read. Ask whoever sent it for a PDF.":
+		"Этот документ открывается только в приложении, в котором его создали. Попросите отправителя прислать PDF.",
+	"This is a font, not a document.": "Это шрифт, а не документ.",
+	"This is a packed archive of a kind Paperwren can't look into. Unpack it with another app, or ask for a ZIP.":
+		"Paperwren не может показать содержимое архива этого формата. Распакуйте его в другом приложении или попросите прислать ZIP.",
+	"This is a picture of a kind Paperwren can't show. Ask whoever sent it for a JPG.":
+		"Paperwren не может показать изображение этого формата. Попросите отправителя прислать JPG.",
+	"This is a program or an installer, not a document. Paperwren never runs programs. If you did not expect it, delete it.":
+		"Это программа или установщик, а не документ. Paperwren никогда не запускает программы. Если вы не ждали этот файл, удалите его.",
+	"This is a scan, so Find can't see its words.":
+		"Это скан. Поиск не видит текст на нём.",
+	"This is a scan, so there are no words to copy.":
+		"Это скан. В нём нет текста, который можно скопировать.",
+	"This is a scan, so there are no words to read aloud.":
+		"Это скан. В нём нет текста, который можно прочитать вслух.",
+	"This is a sound file. Open it in an app that plays music.":
+		"Это аудиофайл. Откройте его в музыкальном проигрывателе.",
+	"This is a video. Open it in an app that plays videos.":
+		"Это видео. Откройте его в видеопроигрывателе.",
+	"This is a web page, not a PDF. The download probably needed you to sign in.":
+		"Это веб-страница, а не PDF. Вероятно, перед скачиванием нужно было войти в аккаунт.",
+	"This is a web page, not a {type} file. The download probably needed you to sign in.":
+		"Это веб-страница, а не файл {type}. Вероятно, перед скачиванием нужно было войти в аккаунт.",
+	"This is an e-book of a kind Paperwren can't read. Look for it as EPUB or PDF.":
+		"Paperwren не может прочитать электронную книгу этого формата. Поищите её в формате EPUB или PDF.",
+	"This page couldn't be shown": "Не удалось показать эту страницу",
+	"This place is already signed": "Здесь уже есть подпись",
+	"This spreadsheet is locked with a password and can't be opened.":
+		"Эта таблица заблокирована паролем, её нельзя открыть.",
+	"This version is from {date}": "Версия от {date}",
+	To: "Кому",
+	"To open documents with Paperwren by a double-click, right-click one in your file manager, choose Open with, and make Paperwren the default.":
+		"Чтобы открывать документы в Paperwren двойным щелчком, щёлкните документ правой кнопкой мыши в файловом менеджере, выберите «Открыть с помощью» и задайте Paperwren как приложение по умолчанию.",
+	"Turn on": "Включить",
+	"Turned as on screen": "Поворот как на экране",
+	"Unfinished forms deleted": "Незавершённые формы удалены",
+	"Use this look for every page": "Применить этот вид ко всем страницам",
+	"Video, not played here": "Видео здесь не воспроизводится",
+	"What you marked in the previous version isn't in this one.":
+		"В этой версии нет того, что вы отметили в предыдущей.",
+	When: "Когда",
+	"With my marks": "С моими пометками",
+	"Without it nobody can read your {n} locked notes, not even Paperwren. To start again with a new password, those notes are deleted for good. Your other notes stay.":
+		{
+			one: "Без пароля никто, даже Paperwren, не сможет прочитать {n} заблокированную заметку. Чтобы задать новый пароль, придётся навсегда удалить все заблокированные заметки. Остальные заметки сохранятся.",
+			few: "Без пароля никто, даже Paperwren, не сможет прочитать {n} заблокированные заметки. Чтобы задать новый пароль, придётся навсегда удалить все заблокированные заметки. Остальные заметки сохранятся.",
+			many: "Без пароля никто, даже Paperwren, не сможет прочитать {n} заблокированных заметок. Чтобы задать новый пароль, придётся навсегда удалить все заблокированные заметки. Остальные заметки сохранятся.",
+			other:
+				"Без пароля никто, даже Paperwren, не сможет прочитать заблокированные заметки ({n}). Чтобы задать новый пароль, придётся навсегда удалить все заблокированные заметки. Остальные заметки сохранятся.",
+		},
+	"Your black boxes won’t be in this copy either: what is under them can be read.":
+		"Чёрных прямоугольников в этой копии тоже не будет. Текст под ними можно будет прочитать.",
+	"Your folders": "Ваши папки",
+	"Your marks are kept with this PDF on this device. To send them, save a copy.":
+		"Ваши пометки хранятся вместе с этим PDF на этом устройстве. Чтобы отправить их, сохраните копию.",
+	"Your notes about this document are lost unless you save them as a text file.":
+		"Заметки об этом документе пропадут, если не сохранить их в текстовом файле.",
+	"Your notes, PDF marks and bookmarks in one file":
+		"Ваши заметки, пометки в PDF и закладки в одном файле",
+	"Your unsaved work is back, without some pictures. Add those again.":
+		"Несохранённые изменения восстановлены, но некоторых изображений не хватает. Добавьте их снова.",
+	"Your unsaved work is back.": "Несохранённые изменения восстановлены.",
+	"hide redact black out cover censor number private":
+		"скрыть закрыть закрасить зачернить замазать затушевать цензура номер личные данные",
+	"{n} bookmarks brought back, for when you open their files": {
+		one: "Восстановлена {n} закладка. Будет видна при открытии файла",
+		few: "Восстановлено {n} закладки. Они появятся, когда вы откроете соответствующие файлы",
+		many: "Восстановлено {n} закладок. Они появятся, когда вы откроете соответствующие файлы",
+		other:
+			"Восстановлено {n} закладки. Они появятся, когда вы откроете соответствующие файлы",
+	},
+	"{n} events": {
+		one: "{n} событие",
+		few: "{n} события",
+		many: "{n} событий",
+		other: "{n} события",
+	},
+	"{n} required boxes are empty.": {
+		one: "Не заполнено {n} обязательное поле.",
+		few: "Не заполнены {n} обязательных поля.",
+		many: "Не заполнено {n} обязательных полей.",
+		other: "Не заполнено {n} обязательного поля.",
+	},
+	"{n} signatures and stamps brought back": {
+		one: "Восстановлено подписей и штампов: {n}",
+		few: "Восстановлено подписей и штампов: {n}",
+		many: "Восстановлено подписей и штампов: {n}",
+		other: "Восстановлено подписей и штампов: {n}",
+	},
+	"{n} signatures or stamps were left out: {max} of each is the most.": {
+		one: "Пропущено подписей и штампов: {n}. Можно сохранить не более {max} каждого вида.",
+		few: "Пропущено подписей и штампов: {n}. Можно сохранить не более {max} каждого вида.",
+		many: "Пропущено подписей и штампов: {n}. Можно сохранить не более {max} каждого вида.",
+		other:
+			"Пропущено подписей и штампов: {n}. Можно сохранить не более {max} каждого вида.",
+	},
+	"Leave without saving": "Выйти без сохранения",
 };

@@ -1,4 +1,5 @@
 import { backend } from "@/lib/backend";
+import { waitingKey } from "@/lib/bookmarkBackup";
 import type { Bookmark as Mark } from "@/lib/bookmarks";
 import { isDesktop, isMac } from "@/lib/env";
 import type { FindOptions } from "@/lib/find";
@@ -9,12 +10,19 @@ import { FULLSCREEN_KEYS } from "@/lib/keys";
 import type { PrintJob } from "@/lib/print";
 import { idForReopen, legacyIdForReopen } from "@/lib/recents";
 import { screenStop } from "@/lib/screenStep";
-import { MAX_DIM, PAGE_COLORS, resolvePageColor } from "@/lib/settings";
+import {
+	MAX_DIM,
+	PAGE_COLORS,
+	isDarkTheme,
+	resolvePageColor,
+} from "@/lib/settings";
 import { hintFor, matches } from "@/lib/shortcuts";
+import { useSidePanel } from "@/lib/sideRoom";
 import { FIND_EVENT, SELECT_ALL_EVENT } from "@/lib/signals";
 import { canSpeak } from "@/lib/speech";
 import { storeFailed } from "@/lib/storedValue";
 import type { PageColor, Position } from "@/lib/types";
+import { useWaitingBookmarks } from "@/state/bookmarkBackup";
 import { useBookmarks } from "@/state/bookmarks";
 import { useBackClose } from "@/state/navigation";
 import {
@@ -24,6 +32,7 @@ import {
 	useUpdateSetting,
 } from "@/state/settings";
 import {
+	Button,
 	IconButton,
 	Sheet,
 	SheetHeading,
@@ -41,6 +50,8 @@ import {
 	BookmarkPlus,
 	ChevronDown,
 	ChevronUp,
+	Glasses,
+	LineSquiggle,
 	ListChecks,
 	Maximize,
 	Minimize,
@@ -68,6 +79,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import type { HandOff } from "../files/FileActions";
 import { FileMenu, ViewerFileContext } from "./FileMenu";
 import { AutoScroll, DimSheet } from "./ReadingControls";
 import s from "./Shell.module.css";
@@ -165,6 +177,43 @@ export function usePageColor() {
 	return resolvePageColor(useSetting("pageColor"), useTheme());
 }
 
+/** Once the page has been seen, which is when it glares. */
+const OFFER_DARK_AFTER = 1500;
+/** What the page colour is laid on (global.css). Plain text has none: it
+ * is in the app's own colours already. */
+const PAPER = ".pdfViewer, .pw-paper, .docx-wrapper";
+
+/** In a dark theme a document's pages stay white, as on paper, and few
+ * find the page colour in the menu. Offered once, the first time. Leaving
+ * it is an answer too; the menu and Settings keep the choice. */
+function useDarkPagesOffer(
+	main: RefObject<HTMLElement | null>,
+	ready: boolean,
+) {
+	const { pageColor, darkPagesAsked } = useSettingsOf(
+		"pageColor",
+		"darkPagesAsked",
+	);
+	const dark = isDarkTheme(useTheme());
+	const update = useUpdateSetting();
+	const due = ready && dark && pageColor === "original" && !darkPagesAsked;
+	useEffect(() => {
+		if (!due) return;
+		const id = window.setTimeout(() => {
+			if (!main.current?.querySelector(PAPER)) return;
+			toast(t("Dark pages too?"), {
+				label: t("Turn on"),
+				// Asked once only, so it may be missed at first.
+				lasts: 12_000,
+				// Dark with the theme, and white again with a light one.
+				run: () => update("pageColor", "theme"),
+				onExpire: () => update("darkPagesAsked", true),
+			});
+		}, OFFER_DARK_AFTER);
+		return () => window.clearTimeout(id);
+	}, [due, main, update]);
+}
+
 /** The choice of paper, from a viewer's menu. It is the same setting
  * as in Settings: a reader who wants dark pages wants them in every
  * document. */
@@ -215,29 +264,35 @@ export interface BookmarkSource {
 function BookmarkList({
 	list,
 	recover,
+	onAdd,
 	onPick,
 	onRemove,
 	compact = false,
 }: {
 	list: Mark[];
 	recover?: () => void;
+	/** Mark the place on show: an empty list offers it. */
+	onAdd: () => void;
 	onPick: (mark: Mark) => void;
 	onRemove: (mark: Mark) => void;
 	compact?: boolean;
 }) {
-	const bookmarkKey = hintFor("bookmark");
-	if (!list.length && !recover)
-		return (
-			<p className={s.sideEmpty}>
-				{isDesktop && bookmarkKey
-					? t("No bookmarks yet. Add one from the menu, or with {key}.", {
-							key: bookmarkKey,
-						})
-					: t("No bookmarks yet. Add one from the menu.")}
-			</p>
-		);
 	return (
 		<>
+			{!list.length && (
+				<div className={s.noMarks}>
+					<p>{t("No bookmarks yet")}</p>
+					<Button
+						variant="secondary"
+						onClick={onAdd}
+						title={isDesktop ? hintFor("bookmark") : undefined}
+						data-testid="bookmark-here"
+					>
+						<BookmarkPlus size={16} aria-hidden="true" />
+						{t("Add a bookmark here")}
+					</Button>
+				</div>
+			)}
 			{recover && (
 				<button type="button" className={s.listItem} onClick={recover}>
 					{t("Assign unmatched older bookmarks to this file")}
@@ -277,16 +332,26 @@ export interface SideTab {
 	content: ReactNode;
 }
 
-/** The panel beside the document on a desktop. It stays open while
- * reading, and only the tab on show is drawn. */
+/** A list of the side panel, and when it was asked for. */
+type SideFocus = { id: string; at: number };
+
+/** The one asked for last. */
+const latest = (...asked: Array<SideFocus | undefined>) =>
+	asked.reduce((a, b) => ((b?.at ?? 0) > (a?.at ?? 0) ? b : a), undefined);
+
+/** The panel beside the document on a desktop, and on a tablet with the
+ * room. It stays open while reading, and only the tab on show is drawn. */
 function SidePanel({
 	tabs,
 	focus,
+	onPick,
 	onClose,
 }: {
 	tabs: SideTab[];
 	/** A tab asked for: each new `at` brings it forward. */
-	focus?: { id: string; at: number };
+	focus?: SideFocus;
+	/** A tab picked in the panel's own head. */
+	onPick: (id: string) => void;
 	onClose: () => void;
 }) {
 	const panelId = useId();
@@ -294,11 +359,34 @@ function SidePanel({
 	useEffect(() => {
 		if (focus) setId(focus.id);
 	}, [focus]);
+	// The bar over selected words is outside the viewer (Marking.tsx): on a
+	// tablet it stands in the middle of the page, not of the window.
+	const panel = useRef<HTMLElement>(null);
+	useLayoutEffect(() => {
+		const el = panel.current;
+		if (isDesktop || !el) return;
+		const root = document.documentElement;
+		const resize = () =>
+			root.style.setProperty("--side-width", `${el.offsetWidth}px`);
+		resize();
+		// The native inset can change without closing the panel.
+		const observer = new ResizeObserver(resize);
+		observer.observe(el, { box: "border-box" });
+		return () => {
+			observer.disconnect();
+			root.style.removeProperty("--side-width");
+		};
+	}, []);
 	const tab = tabs.find((x) => x.id === id) ?? tabs[0];
 	if (!tab) return null;
 	const icons = tabs.length > 2 && tabs.every((x) => x.icon);
 	return (
-		<aside className={s.side} dir={uiDir()} data-testid="side-panel">
+		<aside
+			ref={panel}
+			className={s.side}
+			dir={uiDir()}
+			data-testid="side-panel"
+		>
 			<div className={s.sideHead}>
 				<div
 					className={s.sideTabs}
@@ -315,7 +403,10 @@ function SidePanel({
 							aria-controls={`${panelId}-panel-${x.id}`}
 							aria-selected={x.id === tab.id}
 							className={`${s.sideTab} ${icons ? s.sideIcon : ""}`}
-							onClick={() => setId(x.id)}
+							onClick={() => {
+								setId(x.id);
+								onPick(x.id);
+							}}
 							title={icons ? x.label : undefined}
 							aria-label={icons ? x.label : undefined}
 							data-testid={`side-tab-${x.id}`}
@@ -424,6 +515,9 @@ export function Shell({
 	lead,
 	menu,
 	view,
+	viewTiles,
+	pen,
+	onHandOff,
 	details,
 	onPrint,
 	hud,
@@ -463,10 +557,18 @@ export function Shell({
 	onFind?: (query?: string) => void;
 	/** Tiles that open the "more" menu, before Print and Share. */
 	lead?: (close: () => void) => ReactNode;
-	/** The viewer's own entries in the "more" menu. */
-	menu?: (close: () => void) => ReactNode;
+	/** The viewer's own entries in the "more" menu. Where the lists of
+	 * the document have a panel beside it, `showSide` opens one there. */
+	menu?: (close: () => void, showSide?: (id: string) => void) => ReactNode;
 	/** Its entries about how the document is shown, under "View". */
 	view?: (close: () => void) => ReactNode;
+	/** Those of them short enough to be tiles, with the Shell's own. */
+	viewTiles?: (close: () => void) => ReactNode;
+	/** The reading pen, where the document can be drawn over. It is listed
+	 * with the other reading aids. */
+	pen?: { on: boolean; toggle: () => void };
+	/** Share and Save a copy ask this first (see FileMenu). */
+	onHandOff?: HandOff;
 	/** What the viewer knows about the document, for Details. */
 	details?: Array<[string, string]> | (() => Array<[string, string]>);
 	/** Lay the document out for paper; enables Print. */
@@ -499,10 +601,11 @@ export function Shell({
 	/** How far through the document the reader is (0 to 1), where the
 	 * scroll does not tell (pages shown one at a time). */
 	progress?: number;
-	/** Lists for the panel beside the document (desktop). */
+	/** Lists for the panel beside the document, where there is room for
+	 * one (lib/sideRoom.ts). */
 	side?: SideTab[];
 	/** Open the panel at one of its lists. */
-	sideFocus?: { id: string; at: number };
+	sideFocus?: SideFocus;
 	/** The document is read on paper whose colour the reader picks. */
 	paper?: boolean;
 	/** Places in the document can be bookmarked and gone back to. */
@@ -525,6 +628,7 @@ export function Shell({
 	const pane = useContext(PaneContext);
 	const narrow = useNarrow();
 	const foot = useFootBar();
+	const beside = useSidePanel();
 	useEffect(() => {
 		if (sideFocus) update("sidePanel", true);
 	}, [sideFocus, update]);
@@ -555,7 +659,19 @@ export function Shell({
 		fileId,
 		fileId && viewing ? legacyIdForReopen(viewing.file.reopen) : undefined,
 	);
+	useWaitingBookmarks(
+		fileId,
+		viewing ? waitingKey(viewing.file.name, viewing.size) : undefined,
+	);
 	const [marksOpen, setMarksOpen] = useState(false);
+	/** A tab of the side panel asked for here, not by the viewer. */
+	const [ownFocus, setOwnFocus] = useState<SideFocus>();
+	const showSide = (id: string) => {
+		setOwnFocus({ id, at: Date.now() });
+		update("sidePanel", true);
+	};
+	// The list is beside the document where there is room for it.
+	const showMarks = () => (beside ? showSide("bookmarks") : setMarksOpen(true));
 	const sourceRef = useRef(bookmarks);
 	sourceRef.current = bookmarks;
 	const savingBookmark = useRef(false);
@@ -572,7 +688,7 @@ export function Shell({
 				if (!undo) {
 					toast(t("This file already has 500 bookmarks"), {
 						label: t("Bookmarks"),
-						run: () => setMarksOpen(true),
+						run: showMarks,
 					});
 					return;
 				}
@@ -641,11 +757,22 @@ export function Shell({
 	// --- reading on a phone: dimmer, scrolling by itself, the volume
 	// keys, the bars out of the way ---
 	const [dimOpen, setDimOpen] = useState(false);
+	const [aidsOpen, setAidsOpen] = useState(false);
 	const [scrolling, setScrolling] = useState(false);
 	const canScroll = !!progressOf && !turnPages;
 	useEffect(() => {
 		if (!active || !canScroll) setScrolling(false);
 	}, [active, canScroll]);
+	// One at a time: reading aloud keeps its own place on the page.
+	useEffect(() => {
+		if (reading) setScrolling(false);
+	}, [reading]);
+	useEffect(() => {
+		if (scrolling) setReading(false);
+	}, [scrolling]);
+	/** One of them is on, with its buttons in the bar (in `slot`). */
+	const running = active && (scrolling || (reading && !!speech));
+	const [slot, setSlot] = useState<HTMLElement | null>(null);
 	const stepRef = useRef(onStep);
 	stepRef.current = onStep;
 	const finding = !!find;
@@ -697,12 +824,20 @@ export function Shell({
 	}, [chromeHidden]);
 	useEffect(() => {
 		const el = progressOf?.current;
-		if (barMode === "always" || immersed || !el || !active) return;
+		// While the document is moved by itself the bars come and go with a
+		// tap alone: its own scrolling would take the buttons away.
+		if (barMode === "always" || immersed || !el || !active || running) return;
 		const comeBack = barMode === "scroll";
 		let last = el.scrollTop;
+		let width = el.clientWidth;
 		const onScroll = () => {
 			const y = el.scrollTop;
-			if (y - last > 24) {
+			// The panel came or went, or the screen was turned: the page moved
+			// to hold its place, not the reader.
+			if (el.clientWidth !== width) {
+				width = el.clientWidth;
+				last = y;
+			} else if (y - last > 24) {
 				setAutoHidden(true);
 				last = y;
 			} else if (last - y > 48) {
@@ -713,7 +848,7 @@ export function Shell({
 		};
 		el.addEventListener("scroll", onScroll, { passive: true });
 		return () => el.removeEventListener("scroll", onScroll);
-	}, [progressOf, barMode, immersed, active]);
+	}, [progressOf, barMode, immersed, active, running]);
 	// In full screen the bars are gone until a tap turns the viewer's
 	// switch over, and back after the next: they show while it reads the
 	// other way from where it was on the way in. On the way out they show.
@@ -753,7 +888,7 @@ export function Shell({
 		!isDesktop && canScroll && (barMode !== "always" || immersed);
 	const topBar = useRef<HTMLElement>(null);
 	const footBar = useRef<HTMLElement>(null);
-	const footed = !!(bottom || (pager && foot));
+	const footed = !!(bottom || ((pager || running) && foot));
 	// biome-ignore lint/correctness/useExhaustiveDependencies: watched again when the bottom bar comes or goes
 	useLayoutEffect(() => {
 		const root = shell.current;
@@ -790,37 +925,59 @@ export function Shell({
 		: canFull
 			? { on: immersed, toggle: togglePhoneFull }
 			: null;
-	const fileMenu = (close: () => void) => (
+	const dimmed =
+		settings.dim > 0
+			? t("{n}% darker", { n: Math.round((settings.dim / MAX_DIM) * 100) })
+			: undefined;
+	/** What few people use, behind one tile so the menu stays short. */
+	const aids = (
 		<>
-			{menu?.(close)}
-			<SheetHeading>{t("View")}</SheetHeading>
-			{view?.(close)}
-			{fileId && (
+			{pen && (
 				<SheetItem
-					icon={<Bookmark size={20} />}
-					hint={marks.list.length ? String(marks.list.length) : undefined}
+					icon={<LineSquiggle size={20} />}
+					hint={t("Ink fades and is never saved")}
+					checked={pen.on}
 					onClick={() => {
-						close();
-						setMarksOpen(true);
+						setAidsOpen(false);
+						pen.toggle();
 					}}
-					testId="bookmarks"
-					extra={
-						<IconButton
-							label={t("Add bookmark")}
-							shortcut={hintFor("bookmark")}
-							onClick={() => {
-								close();
-								addMark();
-							}}
-							data-testid="bookmark-add"
-						>
-							<BookmarkPlus size={18} />
-						</IconButton>
-					}
+					testId="pdf-reading-pen"
 				>
-					{t("Bookmarks")}
+					{t("Reading pen")}
 				</SheetItem>
 			)}
+			{canScroll && (
+				<SheetItem
+					icon={<ScrollText size={20} />}
+					checked={scrolling}
+					onClick={() => {
+						setAidsOpen(false);
+						setScrolling((on) => !on);
+					}}
+					testId="auto-scroll-start"
+				>
+					{t("Scroll by itself")}
+				</SheetItem>
+			)}
+			<SheetItem
+				icon={<SunDim size={20} />}
+				hint={dimmed}
+				checked={settings.dim > 0}
+				onClick={() => {
+					setAidsOpen(false);
+					setDimOpen(true);
+				}}
+				testId="dim"
+			>
+				{t("Dim the screen")}
+			</SheetItem>
+		</>
+	);
+	const fileMenu = (close: () => void) => (
+		<>
+			{menu?.(close, beside && !isDesktop ? showSide : undefined)}
+			<SheetHeading>{t("View")}</SheetHeading>
+			{view?.(close)}
 			{paper && (
 				<SheetItem
 					icon={<SwatchBook size={20} />}
@@ -835,6 +992,34 @@ export function Shell({
 				</SheetItem>
 			)}
 			<SheetTiles>
+				{viewTiles?.(close)}
+				{fileId && (
+					<>
+						<SheetTile
+							icon={<Bookmark size={20} />}
+							onClick={() => {
+								close();
+								showMarks();
+							}}
+							testId="bookmarks"
+						>
+							{marks.list.length
+								? `${t("Bookmarks")} (${marks.list.length})`
+								: t("Bookmarks")}
+						</SheetTile>
+						<SheetTile
+							icon={<BookmarkPlus size={20} />}
+							hint={isDesktop ? hintFor("bookmark") : undefined}
+							onClick={() => {
+								close();
+								addMark();
+							}}
+							testId="bookmark-add"
+						>
+							{t("Add bookmark")}
+						</SheetTile>
+					</>
+				)}
 				{canRead && (
 					<SheetTile
 						icon={<Volume2 size={20} />}
@@ -849,37 +1034,39 @@ export function Shell({
 						{t("Read aloud")}
 					</SheetTile>
 				)}
-				{canScroll && (
+				{pen || canScroll ? (
 					<SheetTile
-						icon={<ScrollText size={20} />}
-						checked={scrolling}
+						icon={<Glasses size={20} />}
+						hint={[
+							pen && t("Reading pen"),
+							canScroll && t("Scroll by itself"),
+							t("Dim the screen"),
+						]
+							.filter(Boolean)
+							.join(" · ")}
+						checked={pen?.on || scrolling || settings.dim > 0 || undefined}
 						onClick={() => {
 							close();
-							setScrolling((on) => !on);
+							setAidsOpen(true);
 						}}
-						testId="auto-scroll-start"
+						testId="reading-aids"
 					>
-						{t("Scroll by itself")}
+						{t("Reading aids")}
+					</SheetTile>
+				) : (
+					<SheetTile
+						icon={<SunDim size={20} />}
+						hint={dimmed}
+						checked={settings.dim > 0}
+						onClick={() => {
+							close();
+							setDimOpen(true);
+						}}
+						testId="dim"
+					>
+						{t("Dim the screen")}
 					</SheetTile>
 				)}
-				<SheetTile
-					icon={<SunDim size={20} />}
-					hint={
-						settings.dim > 0
-							? t("{n}% darker", {
-									n: Math.round((settings.dim / MAX_DIM) * 100),
-								})
-							: undefined
-					}
-					checked={settings.dim > 0}
-					onClick={() => {
-						close();
-						setDimOpen(true);
-					}}
-					testId="dim"
-				>
-					{t("Dim the screen")}
-				</SheetTile>
 				{goFull && (
 					<SheetTile
 						icon={goFull.on ? <Minimize size={20} /> : <Maximize size={20} />}
@@ -909,6 +1096,7 @@ export function Shell({
 	// go of the keyboard, so the keys below reach the document.
 	const shell = useRef<HTMLDivElement>(null);
 	const main = useRef<HTMLDivElement>(null);
+	useDarkPagesOffer(main, paper && active && !!onPrint);
 	useEffect(() => {
 		const held = document.activeElement;
 		if (active && held instanceof HTMLElement && !shell.current?.contains(held))
@@ -1130,6 +1318,11 @@ export function Shell({
 			setTapShows(chromeHiddenRef.current);
 		}
 	}, [immersed]);
+	const showBarsRef = useRef(showBars);
+	showBarsRef.current = showBars;
+	useEffect(() => {
+		if (running) showBarsRef.current();
+	}, [running]);
 	useEffect(() => {
 		if (!active || !barsHidden) return;
 		const onKey = (e: KeyboardEvent) => {
@@ -1140,7 +1333,7 @@ export function Shell({
 		document.addEventListener("keydown", onKey);
 		return () => document.removeEventListener("keydown", onKey);
 	}, [active, barsHidden, showBars]);
-	const tabs = isDesktop
+	const tabs = beside
 		? [
 				...(side ?? []),
 				...(fileId
@@ -1153,6 +1346,7 @@ export function Shell({
 									<BookmarkList
 										list={marks.list}
 										recover={marks.recover}
+										onAdd={addMark}
 										onPick={goMark}
 										onRemove={(mark) => marks.remove(mark.id)}
 										compact
@@ -1174,9 +1368,22 @@ export function Shell({
 			root.style.removeProperty("--toast-bottom");
 		};
 	}, [footed, shown]);
+	/** Where the buttons of Read aloud and Scroll by itself are drawn: the
+	 * reading itself stays put when the bar moves (a window made narrow). */
+	const controls = running && <div ref={setSlot} className={s.controls} />;
 	const sideOpen = settings.sidePanel && tabs.length > 0;
-	// At the start of the bar at the foot when there is one: the panel
-	// goes with the pages, and the top bar keeps room for the name.
+	// The tab picked in the panel's own head. Kept here and not in the
+	// panel: a tablet turned upright has no room for the panel, and turned
+	// back it shows the same list.
+	const [picked, setPicked] = useState<SideFocus>();
+	const sideKept = settings.sidePanel && shown;
+	useEffect(() => {
+		if (!sideKept) setPicked(undefined);
+	}, [sideKept]);
+	// In a narrow window it is at the start of the bar at the foot: the
+	// panel goes with the pages, and the top bar keeps room for the name.
+	// A tablet with room for the panel has room for it at the top.
+	const toggleAtFoot = isDesktop && !!pager && foot;
 	const sideToggle = tabs.length > 0 && (
 		<IconButton
 			label={sideOpen ? t("Hide side panel") : t("Show side panel")}
@@ -1231,13 +1438,17 @@ export function Shell({
 							<ArrowLeft size={isDesktop ? 20 : 22} className="pw-flip" />
 						</IconButton>
 						<Title name={name} format={format} />
-						{pager && !foot && (
-							<div className={s.tools} data-tool={tool ? "" : undefined}>
+						{(pager || running) && !foot && (
+							<div
+								className={s.tools}
+								data-tool={tool || running ? "" : undefined}
+							>
 								{pager}
 								{tool}
+								{controls}
 							</div>
 						)}
-						{!(pager && foot) && sideToggle}
+						{!toggleAtFoot && sideToggle}
 						{actions}
 						{isDesktop && !narrow && (
 							<IconButton
@@ -1255,6 +1466,7 @@ export function Shell({
 							extra={fileMenu}
 							details={details}
 							onPrint={onPrint}
+							onHandOff={onHandOff}
 							active={active}
 						/>
 					</div>
@@ -1265,7 +1477,8 @@ export function Shell({
 					{sideOpen && shown && (
 						<SidePanel
 							tabs={tabs}
-							focus={sideFocus}
+							focus={latest(sideFocus, ownFocus, picked)}
+							onPick={(id) => setPicked({ id, at: Date.now() })}
 							onClose={() => update("sidePanel", false)}
 						/>
 					)}
@@ -1284,24 +1497,23 @@ export function Shell({
 								data-testid="dim-layer"
 							/>
 						)}
-						{active && (scrolling || reading) && (
-							<div className={s.readingControls}>
-								{scrolling && progressOf && (
-									<AutoScroll
-										of={progressOf}
-										onClose={() => setScrolling(false)}
-									/>
-								)}
-								{reading && speech && (
-									<Suspense fallback={null}>
-										<ReadAloud
-											source={speech}
-											active={active}
-											onClose={() => setReading(false)}
-										/>
-									</Suspense>
-								)}
-							</div>
+						{running && scrolling && progressOf && (
+							<AutoScroll
+								of={progressOf}
+								bar={slot}
+								held={finding}
+								onClose={() => setScrolling(false)}
+							/>
+						)}
+						{running && reading && speech && (
+							<Suspense fallback={null}>
+								<ReadAloud
+									source={speech}
+									bar={slot}
+									active={active}
+									onClose={() => setReading(false)}
+								/>
+							</Suspense>
 						)}
 						{hud && (
 							<div
@@ -1328,6 +1540,14 @@ export function Shell({
 				>
 					<Suspense fallback={null}>{keysOpen && <ShortcutList />}</Suspense>
 				</Sheet>
+				<Sheet
+					open={aidsOpen}
+					title={t("Reading aids")}
+					onClose={() => setAidsOpen(false)}
+					testId="reading-aids-menu"
+				>
+					{aidsOpen && aids}
+				</Sheet>
 				<DimSheet open={dimOpen} onClose={() => setDimOpen(false)} />
 				{fileId && (
 					<Sheet
@@ -1341,6 +1561,7 @@ export function Shell({
 							<BookmarkList
 								list={marks.list}
 								recover={marks.recover}
+								onAdd={addMark}
 								onPick={goMark}
 								onRemove={(mark) => marks.remove(mark.id)}
 							/>
@@ -1351,14 +1572,19 @@ export function Shell({
 					<footer
 						ref={footBar}
 						className={`${s.bottom} ${barsHidden ? s.hiddenBottom : ""}`}
+						data-running={running ? "" : undefined}
 						{...inert(barsHidden)}
 					>
 						{bottom}
-						{pager && foot && (
-							<div className={s.pager} data-tool={tool ? "" : undefined}>
-								{sideToggle}
+						{(pager || running) && foot && (
+							<div
+								className={s.pager}
+								data-tool={tool || running ? "" : undefined}
+							>
+								{toggleAtFoot && sideToggle}
 								{pager}
 								{tool}
+								{controls}
 							</div>
 						)}
 					</footer>
@@ -1495,6 +1721,7 @@ export function FindBar({
 	options,
 	onOptions,
 	onList,
+	note,
 	active,
 }: {
 	state: FindState;
@@ -1506,6 +1733,8 @@ export function FindBar({
 	onOptions?: (options: FindOptions) => void;
 	/** Show every result together. */
 	onList?: () => void;
+	/** What the search could not look at, said under the bar. */
+	note?: ReactNode;
 	/** False while this viewer is behind another tab or screen. */
 	active?: boolean;
 }) {
@@ -1598,7 +1827,7 @@ export function FindBar({
 					: t("{n} of {total}", { n: state.current + 1, total: state.total })
 				: t("No results")
 			: "";
-	return (
+	const row = (
 		<div
 			ref={bar}
 			className={s.find}
@@ -1723,5 +1952,16 @@ export function FindBar({
 				<X size={20} />
 			</IconButton>
 		</div>
+	);
+	return (
+		<>
+			{row}
+			{/* There from the start, so its words are read out as they come. */}
+			{note !== undefined && (
+				<output className={s.findNote} data-testid="find-note">
+					{note}
+				</output>
+			)}
+		</>
 	);
 }

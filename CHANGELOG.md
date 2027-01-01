@@ -1,6 +1,7 @@
 # What's new
 
 ## 1.15.0
+<!-- released: 2026-12-31 -->
 
 - PDFs with large pictures or soft shadows no longer flash and lose their pages on a computer, and they open faster.
 - Word, PowerPoint and LibreOffice files with many photos open much faster, and the app stays usable while they do. Pages of a comic book turn without a pause.

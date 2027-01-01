@@ -9,10 +9,11 @@
  *   - list definitions (bullets vs numbers per level),
  *   - table rows, cell widths, merges and shading,
  *   - inline pictures stored as PNG/JPEG/GIF/BMP.
- * Floating pictures are shown inline at their anchor.
- * What is not: page geometry, headers/footers, footnotes, drawn
- * shapes and text boxes, EMF/WMF pictures. The text flows to the
- * screen instead of being paginated.
+ * Floating pictures are shown inline at their anchor; footnotes and
+ * endnotes after the document, numbered as in it.
+ * What is not: page geometry, headers/footers, drawn shapes and text
+ * boxes (`left` says a file has them), EMF/WMF pictures. The text flows
+ * to the screen instead of being paginated.
  *
  * Pure byte reading, no DOM: this runs in the parse worker.
  */
@@ -131,6 +132,7 @@ interface Chp {
 	underline: boolean;
 	hidden: boolean;
 	deleted: boolean;
+	inserted: boolean;
 	caps: boolean;
 	/** Half-points. */
 	hps: number;
@@ -178,6 +180,7 @@ const baseChp = (): Chp => ({
 	underline: false,
 	hidden: false,
 	deleted: false,
+	inserted: false,
 	caps: false,
 	hps: 20,
 	special: false,
@@ -230,6 +233,9 @@ function applyChp(chp: Chp, b: Uint8Array, list: Sprm[], style: Chp) {
 				break;
 			case 0x0800:
 				chp.deleted = v !== 0;
+				break;
+			case 0x0801:
+				chp.inserted = v !== 0;
 				break;
 			case 0x2a3e:
 				chp.underline = v !== 0;
@@ -691,6 +697,40 @@ function readPieces(
 	return pieces;
 }
 
+/** The notes of one kind: where the text calls each, and where in the
+ * file's text each is written. Empty when the two lists do not agree. */
+function readNotes(
+	table: Uint8Array,
+	[fcRef, lcbRef]: [number, number],
+	[fcText, lcbText]: [number, number],
+	start: number,
+	length: number,
+): Array<{ at: number; numbered: boolean; from: number; to: number }> {
+	// (Each call is a place and two bytes; each text a place.)
+	const count = Math.floor((lcbRef - 4) / 6);
+	if (
+		length <= 0 ||
+		count <= 0 ||
+		lcbText < (count + 1) * 4 ||
+		fcRef + lcbRef > table.length ||
+		fcText + lcbText > table.length
+	)
+		return [];
+	const notes = [];
+	for (let i = 0; i < count; i++) {
+		const from = u32(table, fcText + i * 4);
+		const to = u32(table, fcText + (i + 1) * 4);
+		if (to < from || to > length) return [];
+		notes.push({
+			at: u32(table, fcRef + i * 4),
+			numbered: u16(table, fcRef + (count + 1) * 4 + i * 2) !== 0,
+			from: start + from,
+			to: start + to,
+		});
+	}
+	return notes;
+}
+
 interface DocParagraph {
 	runs: RichRun[];
 	pap: Pap;
@@ -838,8 +878,37 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 		// Floating pictures are optional; the text still shows.
 	}
 
+	// Beside the body the file's text holds its notes, its headers and its
+	// text boxes, one after another, each as long as is said here.
+	const [feet, heads, macros, remarks, ends, boxes, headBoxes] = [
+		0x50, 0x54, 0x58, 0x5c, 0x60, 0x64, 0x68,
+	].map((at) => u32(word, at));
+	const headsAt = mainEnd + feet;
+	const endsAt = headsAt + heads + macros + remarks;
+	const notes = [
+		{ from: mainEnd, length: feet, ref: 2, label: String },
+		{ from: endsAt, length: ends, ref: 46, label: roman },
+	].map(({ from, length, ref, label }) => {
+		const list = readNotes(
+			table,
+			optional(ref),
+			optional(ref + 1),
+			from,
+			length,
+		);
+		return { from, length, list, label };
+	});
+	/** The number shown where the text calls a note. */
+	const numbers = new Map<number, string>();
+	for (const { list, label } of notes) {
+		let n = 0;
+		for (const note of list)
+			if (note.numbered) numbers.set(note.at, label(++n));
+	}
+
 	// ---- pass 1: paragraphs with formatted runs ----
-	const paragraphs: DocParagraph[] = [];
+	let changed = false;
+	let paragraphs: DocParagraph[] = [];
 	let runs: RichRun[] = [];
 	// Field state: instruction text is hidden; a HYPERLINK's result links.
 	const fields: Array<{
@@ -866,6 +935,8 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 		run?: Run;
 		href?: string;
 		image?: RichRun["image"];
+		/** A note's number. */
+		note?: boolean;
 	}
 	let spans: Span[] = [];
 	const flushSpans = (markFc: number) => {
@@ -889,6 +960,7 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 				}
 				applyChp(chp, word, list, style);
 			}
+			if (chp.deleted || chp.inserted) changed = true;
 			if (chp.hidden || chp.deleted) continue;
 			const format: Omit<RichRun, "text"> = {
 				bold: chp.bold || undefined,
@@ -899,7 +971,7 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 				color: chp.color,
 				highlight: chp.highlight,
 				font: chp.font !== undefined ? fonts[chp.font] : undefined,
-				script: chp.script,
+				script: span.note ? "super" : chp.script,
 				href: span.href,
 			};
 			if (span.image) {
@@ -916,7 +988,7 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 				continue;
 			}
 			let text = stripAnchors(span.text);
-			if (chp.symbol !== undefined && chp.special)
+			if (chp.symbol !== undefined && chp.special && !span.note)
 				// Symbol fonts live in the private-use block F0xx.
 				text = String.fromCharCode(
 					(chp.symbol & 0xff00) === 0xf000 ? chp.symbol & 0xff : chp.symbol,
@@ -931,14 +1003,38 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 	};
 
 	let totalChars = 0;
-	for (const piece of pieces) {
-		if (piece.cpStart >= mainEnd || totalChars >= MAX_EXTRACTED_CHARS) break;
-		const chars = Math.min(
-			piece.chars,
-			mainEnd - piece.cpStart,
-			MAX_EXTRACTED_CHARS - totalChars,
-		);
-		if (chars <= 0) break;
+	/** The paragraphs of a stretch of the file's text. */
+	const read = (from: number, to: number): DocParagraph[] => {
+		paragraphs = [];
+		fields.length = 0;
+		hiddenFields = 0;
+		let end = 0;
+		for (const { cpStart, chars, fc, wide } of pieces) {
+			if (cpStart >= to || totalChars >= MAX_EXTRACTED_CHARS) break;
+			const skip = Math.max(0, from - cpStart);
+			if (skip >= chars) continue;
+			const size = wide ? 2 : 1;
+			const piece = {
+				cpStart: cpStart + skip,
+				chars: Math.min(
+					chars - skip,
+					to - cpStart - skip,
+					MAX_EXTRACTED_CHARS - totalChars,
+				),
+				fc: fc + skip * size,
+				wide,
+			};
+			readPiece(piece);
+			end = piece.fc + (piece.chars - 1) * size;
+		}
+		if (spans.length || runs.length) {
+			flushSpans(end);
+			endParagraph(end, 0x0d);
+		}
+		return paragraphs;
+	};
+	const readPiece = (piece: Piece) => {
+		const { chars } = piece;
 		totalChars += chars;
 		const step = piece.wide ? 2 : 1;
 		const text = piece.wide
@@ -994,6 +1090,10 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 					emit();
 					const image = floating.get(piece.cpStart + i);
 					if (image) spans.push({ text: "", run, image });
+				} else if (code === 0x02) {
+					emit();
+					const number = numbers.get(piece.cpStart + i);
+					if (number) spans.push({ text: number, run, note: true });
 				} else if (code === 0x0b) buffer += "\n";
 				else if (code === 0x1e) buffer += "-";
 				else if (code === 0x1f) buffer += "";
@@ -1003,13 +1103,8 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 			}
 			emit();
 		}
-	}
-	if (spans.length || runs.length) {
-		const last = pieces[pieces.length - 1];
-		const at = last ? last.fc + (last.chars - 1) * (last.wide ? 2 : 1) : 0;
-		flushSpans(at);
-		endParagraph(at, 0x0d);
-	}
+	};
+	const main = read(0, mainEnd);
 
 	// ---- pass 2: headings, lists and tables ----
 	const blocks: RichBlock[] = [];
@@ -1084,7 +1179,7 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 		open.clear();
 	};
 
-	for (const p of paragraphs) {
+	for (const p of main) {
 		const inTable = p.pap.inTable || p.pap.depth > 0;
 		if (!inTable) {
 			endTable();
@@ -1154,7 +1249,45 @@ export function parseDoc(stream: StreamLookup): RichDoc {
 		if (last.kind === "para" && last.runs.length === 0) blocks.pop();
 		else break;
 	}
-	return { kind: "rich", blocks, media };
+
+	// There are no pages here to put a note at the foot of: they follow the
+	// text, each beside its mark. Where the lists of them do not add up,
+	// their words are still shown.
+	pendingBreak = false;
+	for (const { from, length, list } of notes)
+		for (const note of list.length || !length
+			? list
+			: [{ at: -1, from, to: from + length }]) {
+			const words = read(note.from, note.to).filter((p) => p.runs.length);
+			const marker = numbers.get(note.at);
+			words.map(toBlock).forEach((block, i) => {
+				if (!i && marker) block.list ??= { level: 0, marker };
+				blocks.push(block);
+			});
+		}
+	/** Whether a stretch says anything: a page number does. */
+	const says = (from: number, to: number) =>
+		to > from &&
+		read(from, to).some((p) =>
+			p.runs.some((r) => r.image || r.text.trim() !== ""),
+		);
+	// Headers begin after six lines and remarks that divide the notes.
+	const [fcHeads, lcbHeads] = optional(11);
+	const divided =
+		lcbHeads >= 28 && fcHeads + lcbHeads <= table.length
+			? u32(table, fcHeads + 24)
+			: 0;
+	const boxesAt = endsAt + ends;
+	const tracked = changed;
+	const headers = says(headsAt + divided, headsAt + heads);
+	const boxed = says(boxesAt, boxesAt + boxes + headBoxes);
+	return {
+		kind: "rich",
+		blocks,
+		media,
+		left: headers || boxed ? { headers, boxes: boxed } : undefined,
+		changed: tracked || undefined,
+	};
 }
 
 function sameFormat(a: RichRun, b: Omit<RichRun, "text">): boolean {

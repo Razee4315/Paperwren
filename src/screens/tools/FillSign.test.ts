@@ -70,6 +70,49 @@ describe("form discovery", () => {
 		]);
 	});
 
+	it("tells boxes of one name apart by their own value", async () => {
+		const box = { ...radio, radioButton: false, checkBox: true };
+		const { fields } = await readPageForm(
+			fakeDocument([
+				{ ...box, id: "5R", exportValue: "Yes" },
+				{ ...box, id: "6R", exportValue: "No", fieldValue: "No" },
+				// Never drawn: only its value says what it is when ticked.
+				{ ...box, fieldValue: "On" },
+			]),
+			0,
+			8,
+		);
+		expect(fields.map((f) => [f.kind, f.on, f.initial])).toEqual([
+			["check", "Yes", null],
+			["check", "No", "No"],
+			["check", "On", "On"],
+		]);
+		expect(fields[1].id).toBe("6R");
+	});
+
+	it("calls a field what the form calls it, and sees a total it can't work out", async () => {
+		const box = { ...radio, radioButton: false, checkBox: true };
+		const named = await readPageForm(
+			fakeDocument([
+				{
+					...box,
+					fieldName: "topmostSubform[0].Page1[0].f1_01[0]",
+					alternativeText: "Full legal name",
+				},
+			]),
+			0,
+			8,
+		);
+		expect(named.fields[0].label).toBe("Full legal name");
+		expect(named.sums).toBe(false);
+		const total = { ...box, readOnly: true, actions: { Calculate: ["x"] } };
+		const sum = async (w: object) =>
+			(await readPageForm(fakeDocument([w]), 0, 8)).sums;
+		expect(await sum(total)).toBe(true);
+		expect(await sum({ ...total, hidden: true })).toBe(false);
+		expect(await sum({ ...total, actions: { Format: ["x"] } })).toBe(false);
+	});
+
 	it("keeps multi-select appearances instead of silently editing only the first choice", async () => {
 		const page = await readPageForm(
 			fakeDocument([

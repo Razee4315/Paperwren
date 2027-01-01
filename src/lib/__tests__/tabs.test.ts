@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropIndex } from "../../screens/TabStrip";
+import { dropIndex, edgeScroll } from "../../screens/TabStrip";
 import { moveTab, tabStep } from "../tabOrder";
 
 const row = (...keys: number[]) => keys.map((key) => ({ key }));
@@ -36,6 +36,16 @@ describe("tabs put in another order", () => {
 		expect(dropIndex(mids, 2, 50, false)).toBe(0);
 		expect(dropIndex(mids, 2, 120, false)).toBe(1);
 		expect(dropIndex(mids, 2, 10, false)).toBe(0);
+	});
+
+	it("a tab held at an end of the row scrolls it, faster the nearer", () => {
+		expect(edgeScroll(500, 0, 1000)).toBe(0);
+		expect(edgeScroll(41, 0, 1000)).toBe(0);
+		expect(edgeScroll(30, 0, 1000)).toBeLessThan(0);
+		expect(edgeScroll(5, 0, 1000)).toBeLessThan(edgeScroll(30, 0, 1000));
+		// Past the end it goes no faster than at it.
+		expect(edgeScroll(1300, 0, 1000)).toBe(edgeScroll(1000, 0, 1000));
+		expect(edgeScroll(990, 0, 1000)).toBeGreaterThan(0);
 	});
 
 	it("right to left, the row runs the other way", () => {

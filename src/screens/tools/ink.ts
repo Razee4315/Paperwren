@@ -88,7 +88,7 @@ export function markHit(
 	}
 	if (mark.kind === "note")
 		return Math.hypot((u - mark.x) * pw, (v - mark.y) * ph) <= 12 + reach;
-	if (mark.kind === "text") {
+	if (mark.kind === "text" || mark.kind === "blackout") {
 		const [x, y] = [reach / pw, reach / ph];
 		return (
 			u >= mark.x - x &&

@@ -10,6 +10,7 @@ import { idForReopen } from "@/lib/recents";
 import { hintFor } from "@/lib/shortcuts";
 import { picturesAround, watchPictures } from "@/lib/siblings";
 import type { OpenRequest } from "@/lib/types";
+import { useDelayed } from "@/lib/useDelayed";
 import { type ReadSource, pictureSource } from "@/screens/tools/readSource";
 import { useAnnounceSaved } from "@/screens/tools/saved";
 import { useSettingsOf } from "@/state/settings";
@@ -17,7 +18,10 @@ import {
 	Button,
 	ErrorArt,
 	IconButton,
+	SheetHeading,
 	SheetItem,
+	SheetTile,
+	SheetTiles,
 	Spinner,
 	StateView,
 	toast,
@@ -260,9 +264,16 @@ export default function ImageView({
 		);
 	}, [several, shown, settings.rememberPosition, capture]);
 
+	// A large scan takes a few seconds to draw.
+	const waiting = useDelayed((decoding || !natural) && !failed);
+
 	// The picture as it stands on screen: a quarter turn swaps its sides.
 	const size =
 		natural && turn % 180 !== 0 ? { w: natural.h, h: natural.w } : natural;
+
+	// A large scan may be drawn smaller than it is: what is said of it is
+	// its own size.
+	const own = pictures?.full?.(shown) ?? natural;
 
 	// t("Fit") shows the whole picture, never enlarged past its own pixels.
 	const wide = size?.w ?? 0;
@@ -435,10 +446,7 @@ export default function ImageView({
 	} | null>(null);
 	const details = useCallback((): Array<[string, string]> => {
 		const rows: Array<[string, string | undefined]> = [
-			[
-				t("Size in pixels"),
-				natural ? isolate(`${natural.w} × ${natural.h}`) : undefined,
-			],
+			[t("Size in pixels"), own ? isolate(`${own.w} × ${own.h}`) : undefined],
 			[t("Pages"), several ? String(count) : undefined],
 		];
 		let facts: ReturnType<typeof readExif>;
@@ -465,7 +473,7 @@ export default function ImageView({
 			[t("Place"), facts.place ? place(facts.place) : undefined],
 		);
 		return rows.filter((row): row is [string, string] => !!row[1]);
-	}, [data, natural, several, count]);
+	}, [data, own, several, count]);
 
 	const marks = useMemo<BookmarkSource | undefined>(
 		() =>
@@ -502,48 +510,6 @@ export default function ImageView({
 				size
 					? (close) => (
 							<>
-								<SheetItem
-									icon={<RotateCw size={20} />}
-									onClick={() => {
-										close();
-										rotate(90);
-									}}
-									testId="image-rotate"
-								>
-									{t("Rotate")}
-								</SheetItem>
-								<SheetItem
-									icon={<RotateCcw size={20} />}
-									onClick={() => {
-										close();
-										rotate(-90);
-									}}
-									testId="image-rotate-left"
-								>
-									{t("Rotate left")}
-								</SheetItem>
-								<SheetItem
-									icon={<FlipHorizontal2 size={20} />}
-									checked={flipX}
-									onClick={() => {
-										close();
-										flip("flipX");
-									}}
-									testId="image-flip-x"
-								>
-									{t("Mirror left to right")}
-								</SheetItem>
-								<SheetItem
-									icon={<FlipVertical2 size={20} />}
-									checked={flipY}
-									onClick={() => {
-										close();
-										flip("flipY");
-									}}
-									testId="image-flip-y"
-								>
-									{t("Mirror top to bottom")}
-								</SheetItem>
 								{several && pictures && (
 									<SheetItem
 										icon={<ImageDown size={20} />}
@@ -619,6 +585,51 @@ export default function ImageView({
 										{t("Scan this photo")}
 									</SheetItem>
 								)}
+								<SheetHeading>{t("Rotate and mirror")}</SheetHeading>
+								<SheetTiles>
+									<SheetTile
+										icon={<RotateCw size={20} />}
+										onClick={() => {
+											close();
+											rotate(90);
+										}}
+										testId="image-rotate"
+									>
+										{t("Rotate")}
+									</SheetTile>
+									<SheetTile
+										icon={<RotateCcw size={20} />}
+										onClick={() => {
+											close();
+											rotate(-90);
+										}}
+										testId="image-rotate-left"
+									>
+										{t("Rotate left")}
+									</SheetTile>
+									<SheetTile
+										icon={<FlipHorizontal2 size={20} />}
+										checked={flipX}
+										onClick={() => {
+											close();
+											flip("flipX");
+										}}
+										testId="image-flip-x"
+									>
+										{t("Mirror left to right")}
+									</SheetTile>
+									<SheetTile
+										icon={<FlipVertical2 size={20} />}
+										checked={flipY}
+										onClick={() => {
+											close();
+											flip("flipY");
+										}}
+										testId="image-flip-y"
+									>
+										{t("Mirror top to bottom")}
+									</SheetTile>
+								</SheetTiles>
 							</>
 						)
 					: undefined
@@ -702,7 +713,12 @@ export default function ImageView({
 							/>
 						) : (
 							<span className={shellStyles.meta} data-testid="image-size">
-								{isolate(`${formatNumber(size.w)} × ${formatNumber(size.h)}`)}
+								{own &&
+									isolate(
+										(turn % 180 ? [own.h, own.w] : [own.w, own.h])
+											.map((n) => formatNumber(n))
+											.join(" × "),
+									)}
 							</span>
 						)}
 						<ZoomControl
@@ -782,7 +798,7 @@ export default function ImageView({
 					</div>
 				</div>
 			</div>
-			{decoding && !failed && (
+			{waiting && (
 				<StateView>
 					<Spinner label={t("Opening")} />
 				</StateView>
@@ -806,7 +822,7 @@ export default function ImageView({
 							)}
 				</StateView>
 			)}
-			{several && !size && !failed && (
+			{several && !size && !failed && !waiting && (
 				<span className={s.counting}>
 					{tn(count, "{n} picture", "{n} pictures")}
 				</span>

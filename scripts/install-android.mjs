@@ -5,8 +5,9 @@
  *    activity. The file is maintained as real Kotlin source instead of
  *    being string-patched into the template.
  * 2. Hardens AndroidManifest.xml: no permissions at all (the Tauri
- *    template adds INTERNET), backup disabled, and "Open with" /
- *    "Share" intent filters for every supported document type.
+ *    template adds INTERNET), backup disabled, "Open with" / "Share"
+ *    intent filters for every supported document type, and an activity
+ *    that is kept when the phone's settings change under it.
  * 3. Declares the FileProvider that lets "Share" and "Open in another
  *    app" hand one imported copy to another app (no permission needed),
  *    and writes its path list (res/xml/paperwren_files.xml).
@@ -48,6 +49,7 @@ const PROVIDER = `
 
 export const MIME_TYPES = [
 	"application/pdf",
+	"application/x-pdf",
 	"application/msword",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 	"application/vnd.ms-word.document.macroEnabled.12",
@@ -91,11 +93,30 @@ export const MIME_TYPES = [
 	"application/json",
 	"application/xml",
 	"text/xml",
+	"text/html",
+	"text/calendar",
+	"message/rfc822",
+	"application/vnd.ms-outlook",
+	"application/vnd.apple.pages",
+	"application/vnd.apple.numbers",
+	"application/vnd.apple.keynote",
+	"application/zip",
+	"application/x-zip-compressed",
 ];
 
-const data = MIME_TYPES.map(
-	(m) => `                <data android:mimeType="${m}" />`,
-).join("\n");
+/** What mail and chat apps send a file as when they do not know what it
+ * is. Taken in Share, which the reader picks for one file. Not in "Open
+ * with": Paperwren would be offered for every unknown file on the phone. */
+const UNKNOWN_TYPE = "application/octet-stream";
+
+/** Many apps share by email by asking for whoever takes this type, and
+ * Paperwren sends no mail: a saved message is opened, never shared in. */
+const OPEN_ONLY = ["message/rfc822"];
+
+const dataOf = (types) =>
+	types
+		.map((m) => `                <data android:mimeType="${m}" />`)
+		.join("\n");
 
 const FILTERS = `
             <!-- paperwren:open-with -->
@@ -104,18 +125,46 @@ const FILTERS = `
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
-${data}
+${dataOf(MIME_TYPES)}
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
-${data}
+${dataOf([...MIME_TYPES.filter((m) => !OPEN_ONLY.includes(m)), UNKNOWN_TYPE])}
             </intent-filter>`;
 
+/**
+ * What the phone may change while the app runs. For a change that is not
+ * named here Android ends the activity and makes it anew: the page starts
+ * again at Home, and the open document and anything not saved are gone.
+ * A new text size did that to a form half filled in. MainActivity's
+ * onConfigurationChanged hands on what the WebView does not follow by
+ * itself. layoutDirection belongs to locale: a new language changes both.
+ */
+const CONFIG_CHANGES = [
+	"orientation",
+	"screenSize",
+	"smallestScreenSize",
+	"screenLayout",
+	"density",
+	"fontScale",
+	"fontWeightAdjustment",
+	"uiMode",
+	"locale",
+	"layoutDirection",
+	"grammaticalGender",
+	"colorMode",
+	"keyboard",
+	"keyboardHidden",
+	"navigation",
+	"touchscreen",
+];
+
 /** Android 11 and later only let an app see the apps and services it
- * names: the system's text-to-speech, for read aloud, and the camera
- * app the scanner hands "Take a photo" to. This is not a permission. */
+ * names: the system's text-to-speech, for read aloud, the camera app the
+ * scanner hands "Take a photo" to, and the dialler and mail app a contact
+ * card hands a number or an address to. This is not a permission. */
 const QUERIES = `
     <!-- paperwren:queries -->
     <queries>
@@ -124,6 +173,14 @@ const QUERIES = `
         </intent>
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
         </intent>
     </queries>
 `;
@@ -219,6 +276,11 @@ const BRIDGE_METHODS = [
 	"readRange(target: String, offset: Long, length: Int): String?",
 	"closeRange()",
 	"closeRange(target: String)",
+	"crashReport(): String?",
+	"shareCrashReport(): Boolean",
+	"copyCrashReport(): Boolean",
+	"showInRecents()",
+	"reach(kind: String, to: String): Boolean",
 ];
 
 function missingBridge(src) {
@@ -270,6 +332,10 @@ function validateActivity(src) {
 		"__paperwrenDecoded",
 		"__paperwrenSpoken",
 		"__paperwrenVolumeKey",
+		// The activity is kept for these (CONFIG_CHANGES): the page's text
+		// follows the phone's only because this hands the new size on.
+		"override fun onConfigurationChanged(newConfig: Configuration)",
+		"webView.settings.textZoom = zoom",
 		"class PaperwrenFiles : FileProvider()",
 		'"$packageName.files"',
 	];
@@ -345,7 +411,19 @@ export function hardenManifest(original) {
 			'$1\n            android:launchMode="singleTask"',
 		);
 	}
-	return src;
+	// Everything the template names is kept, in case it knows of more.
+	const activity = src.match(
+		/<activity\b[^>]*android:name="\.MainActivity"[^>]*>/,
+	)?.[0];
+	if (!activity) fail("No MainActivity in manifest.", src);
+	const named = activity.match(/android:configChanges="([^"]+)"/);
+	const changes = `android:configChanges="${[
+		...new Set([...(named?.[1].split("|") ?? []), ...CONFIG_CHANGES]),
+	].join("|")}"`;
+	const kept = named
+		? activity.replace(named[0], changes)
+		: activity.replace("<activity", `<activity\n            ${changes}`);
+	return src.replace(activity, () => kept);
 }
 
 /**
@@ -402,6 +480,27 @@ if (mode === "check") {
 		fail("Manifest hardening is not idempotent.", once);
 	if (!once.includes('android:launchMode="singleTask"'))
 		fail("launchMode missing.", once);
+	// With the template's own list, and with none.
+	for (const source of [
+		sample,
+		sample.replace(
+			"<activity ",
+			'<activity android:configChanges="orientation|uiMode|mcc" ',
+		),
+	]) {
+		const out = hardenManifest(source);
+		const lists = [...out.matchAll(/android:configChanges="([^"]*)"/g)];
+		const handled = lists[0]?.[1].split("|") ?? [];
+		const missing = CONFIG_CHANGES.find((c) => !handled.includes(c));
+		if (
+			lists.length !== 1 ||
+			missing ||
+			new Set(handled).size !== handled.length ||
+			(source !== sample && !handled.includes("mcc")) ||
+			hardenManifest(out) !== out
+		)
+			fail(`Android would rebuild the activity (${missing}).`, out);
+	}
 	if (!once.includes('android:name=".PaperwrenFiles"'))
 		fail("FileProvider missing.", once);
 	if (!once.includes("android.intent.action.TTS_SERVICE"))
@@ -438,8 +537,16 @@ if (mode === "check") {
 	// Each type appears once per filter (open-with, share), exactly.
 	for (const type of MIME_TYPES) {
 		const found = once.split(`android:mimeType="${type}"`).length - 1;
-		if (found !== 2) fail(`Intent filters list ${type} ${found} times.`, once);
+		if (found !== (OPEN_ONLY.includes(type) ? 1 : 2))
+			fail(`Intent filters list ${type} ${found} times.`, once);
 	}
+	// A file of unknown type is taken in Share alone.
+	const unknown = once.split(`android:mimeType="${UNKNOWN_TYPE}"`);
+	if (
+		unknown.length !== 2 ||
+		!unknown[0].includes("android.intent.action.SEND")
+	)
+		fail(`${UNKNOWN_TYPE} belongs in the share filter only.`, once);
 	if (new Set(MIME_TYPES).size !== MIME_TYPES.length)
 		fail("MIME_TYPES repeats a type.");
 	console.log(

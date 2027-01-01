@@ -165,9 +165,12 @@ export function useFileChanged(
 
 /** Says the file changed on disk, and offers to read it again. */
 export function FileChangedBar({
+	busy,
 	onReload,
 	onDismiss,
 }: {
+	/** It is about to be read again. */
+	busy?: boolean;
 	onReload: () => void;
 	onDismiss: () => void;
 }) {
@@ -178,7 +181,12 @@ export function FileChangedBar({
 			<span className={s.text}>
 				{t("This file was changed by another app")}
 			</span>
-			<Button onClick={onReload} data-testid="file-changed-reload">
+			<Button
+				onClick={onReload}
+				disabled={busy}
+				aria-busy={busy || undefined}
+				data-testid="file-changed-reload"
+			>
 				{t("Reload")}
 			</Button>
 			<IconButton

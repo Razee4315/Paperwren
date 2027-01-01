@@ -210,9 +210,74 @@ function repairMath(root: Element) {
 			if (!kid(el, `${name}Pr`)) el.prepend(make(`${name}Pr`));
 }
 
+/** Words or rows put in, taken out or moved while changes were tracked.
+ * (A change of looks alone is not one of them: there is nothing to show.) */
+export const isTracked = (root: Element) =>
+	["ins", "del", "moveFrom", "moveTo"].some(
+		(name) => root.getElementsByTagNameNS(W, name).length > 0,
+	);
+
+const CHANGE = /^(ins|del)$/;
+/** What may stand in a paragraph as its content. */
+const CONTENT =
+	/^(r|hyperlink|smartTag|sdt|ins|del|oMath|oMathPara|customXml)$/;
+
+/** Changes the reader has no place for, put where it has one: inside a
+ * link, and the end of a paragraph itself (two joined, one split). */
+function placeChanges(root: Element) {
+	for (const link of [
+		...all(root, W, "hyperlink"),
+		...all(root, W, "smartTag"),
+	]) {
+		const kids = Array.from(link.children);
+		if (!kids.some((c) => CHANGE.test(c.localName))) continue;
+		// One link for each stretch, inside its change.
+		const around = (inside: Element[]) => {
+			const own = link.cloneNode(false) as Element;
+			own.append(...inside);
+			return own;
+		};
+		const out: Element[] = [];
+		let same: Element[] = [];
+		for (const kid of kids) {
+			if (!CHANGE.test(kid.localName)) {
+				same.push(kid);
+				continue;
+			}
+			if (same.length) out.push(around(same));
+			same = [];
+			const change = kid.cloneNode(false) as Element;
+			change.append(around(Array.from(kid.children)));
+			out.push(change);
+		}
+		if (same.length) out.push(around(same));
+		link.replaceWith(...out);
+	}
+	for (const look of all(root, W, "rPr")) {
+		const props = look.parentElement;
+		if (props?.localName !== "pPr") continue;
+		const mark = Array.from(look.children).find((c) =>
+			CHANGE.test(c.localName),
+		);
+		const paragraph = props.parentElement;
+		if (!mark || paragraph?.localName !== "p") continue;
+		const content = Array.from(paragraph.children).filter((c) =>
+			CONTENT.test(c.localName),
+		);
+		// A paragraph put in or taken out whole says so by its words.
+		if (content.length && content.every((c) => c.localName === mark.localName))
+			continue;
+		const change = mark.cloneNode(false) as Element;
+		change.append(textRun(look, "\u00b6"));
+		paragraph.append(change);
+	}
+}
+
 /** Rewrites one part of a document (its body, a header, its notes) in
- * place. Returns whether there was anything to rewrite. */
-export function repairXml(root: Element): boolean {
+ * place, as it reads once every tracked change is accepted; or with the
+ * `changes` left in, to be drawn. Returns whether there was anything to
+ * rewrite. */
+export function repairXml(root: Element, changes = false): boolean {
 	const doc = root.ownerDocument;
 	let changed = false;
 	const each = (name: string, act: (el: Element) => void) => {
@@ -239,6 +304,10 @@ export function repairXml(root: Element): boolean {
 	});
 	// Text moved to here is in the document, like text inserted here.
 	each("moveTo", (el) => rename(el, W, "w:ins"));
+	if (changes) {
+		each("moveFrom", (el) => rename(el, W, "w:del"));
+		placeChanges(root);
+	}
 	for (const el of all(root, W, "sdt"))
 		if (
 			/^(tbl|tr|hyperlink|smartTag)$/.test(el.parentElement?.localName ?? "")
@@ -253,7 +322,7 @@ export function repairXml(root: Element): boolean {
 		}
 	// A row deleted while changes were tracked is shown as Word shows the
 	// finished text: not at all.
-	for (const el of all(root, W, "trPr"))
+	for (const el of changes ? [] : all(root, W, "trPr"))
 		if (kid(el, "del")) {
 			el.parentElement?.remove();
 			changed = true;

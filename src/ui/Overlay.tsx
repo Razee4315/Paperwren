@@ -1,6 +1,9 @@
 import { isDesktop } from "@/lib/env";
 import { t } from "@/lib/i18n";
+import { insetAt } from "@/lib/insets";
 import { keys } from "@/lib/keys";
+import { comboOf } from "@/lib/shortcuts";
+import { hasSideRoom } from "@/lib/sideRoom";
 import { usePendingTasks } from "@/lib/taskFeedback";
 import { useDelayed } from "@/lib/useDelayed";
 import { useExitPresence } from "@/lib/useExitPresence";
@@ -59,11 +62,21 @@ export const ownsKeys = (depth = 0) => modals === depth;
  * click: on a desktop a menu opens there, not at the foot of the
  * window. */
 let pointer: { x: number; y: number; context: boolean } | null = null;
+/** The reader's last move was a key, not a pointer. */
+let byKeys = false;
 if (typeof window !== "undefined") {
 	window.addEventListener(
 		"pointerdown",
 		(e) => {
+			byKeys = false;
 			pointer = { x: e.clientX, y: e.clientY, context: e.button === 2 };
+		},
+		true,
+	);
+	window.addEventListener(
+		"keydown",
+		() => {
+			byKeys = true;
 		},
 		true,
 	);
@@ -83,6 +96,9 @@ interface Box {
 	bottom: number;
 }
 
+/** The last menu opened, and what it hangs from. */
+let hung: { menu: HTMLElement; from: Box | null } | null = null;
+
 /** What a menu opening now hangs from: the point of a right click,
  * else the button that has just been pressed. */
 function anchorBox(): Box | null {
@@ -94,6 +110,9 @@ function anchorBox(): Box | null {
 	};
 	if (pointer?.context) return point;
 	const opener = document.activeElement;
+	// On a tablet a menu that opens another one gives it its place, at the
+	// side: hung from the tile tapped, it would lie over the page.
+	if (!isDesktop && hung?.menu.contains(opener)) return hung.from;
 	if (opener instanceof HTMLElement && opener !== document.body) {
 		const r = opener.getBoundingClientRect();
 		if (r.width || r.height) return r;
@@ -114,7 +133,8 @@ export function placeMenu(
 	/** The highest it may start. */
 	least = EDGE,
 ): { left: number; top: number } {
-	if (!anchor) return { left: (vw - w) / 2, top: Math.max(EDGE, (vh - h) / 3) };
+	if (!anchor)
+		return { left: (vw - w) / 2, top: Math.max(least, (vh - h) / 3) };
 	// Hang towards the middle of the window: a button at the right edge
 	// opens its menu leftwards.
 	const leftwards = (anchor.left + anchor.right) / 2 > vw / 2;
@@ -286,9 +306,10 @@ interface PanelProps {
 }
 
 /** Bottom sheet. Dismiss: scrim tap, Escape, system Back, or a
- * downward drag on the handle area. On a desktop a sheet of actions is
- * a menu beside the button that opened it; `wide` keeps the sheet, for
- * content that needs the room (a grid of pages). */
+ * downward drag on the handle area. On a desktop, and on a tablet held
+ * sideways, a sheet of actions is a menu beside the button that opened
+ * it; `wide` keeps the sheet, for content that needs the room (a grid
+ * of pages). */
 export function Sheet({
 	open,
 	title,
@@ -300,13 +321,20 @@ export function Sheet({
 	const id = useId();
 	const close = useBackClose(`sheet${id}`, open, onClose, true);
 	if (!open) return null;
-	const Panel = isDesktop && !wide ? MenuPanel : SheetPanel;
 	return createPortal(
-		<Panel title={title} onClose={close} testId={testId}>
+		<OpenSheet title={title} onClose={close} testId={testId} wide={wide}>
 			{children}
-		</Panel>,
+		</OpenSheet>,
 		document.body,
 	);
+}
+
+/** A menu or a sheet, as there is room when it opens. It stays what it
+ * is until it closes: a tablet turned meanwhile loses nothing in it. */
+function OpenSheet({ wide, ...panel }: PanelProps & { wide: boolean }) {
+	const [asMenu] = useState(() => !wide && (isDesktop || hasSideRoom()));
+	const Panel = asMenu ? MenuPanel : SheetPanel;
+	return <Panel {...panel} />;
 }
 
 function SheetPanel({ title, onClose, children, testId }: PanelProps) {
@@ -396,7 +424,8 @@ function markMore(el: HTMLElement) {
 	else delete el.dataset.more;
 }
 
-/** The desktop form of a sheet of actions: a menu at the pointer. */
+/** The form of a sheet of actions on a desktop and a wide tablet: a
+ * menu at the pointer, or at the button that was tapped. */
 function MenuPanel({ title, onClose, children, testId }: PanelProps) {
 	const ref = useRef<HTMLDivElement>(null);
 	const body = useRef<HTMLDivElement>(null);
@@ -407,23 +436,52 @@ function MenuPanel({ title, onClose, children, testId }: PanelProps) {
 	useLayoutEffect(() => {
 		const el = ref.current;
 		if (!el) return;
+		hung = { menu: el, from: anchor };
+		const root = document.documentElement.style;
+		const clearSpace = () => {
+			root.removeProperty("--menu-left");
+			root.removeProperty("--menu-right");
+		};
 		const place = () => {
+			const width = el.offsetWidth;
 			const pos = placeMenu(
 				anchor,
-				el.offsetWidth,
+				width,
 				el.offsetHeight,
-				window.innerWidth,
-				window.innerHeight,
-				// Below the window's own buttons, which are over everything.
-				document.querySelector("[data-testid=window-controls]")?.clientHeight,
+				window.innerWidth - insetAt("right"),
+				window.innerHeight - insetAt("bottom"),
+				// Below the window's own buttons, which are over everything, and
+				// a tablet's status bar.
+				document.querySelector("[data-testid=window-controls]")?.clientHeight ??
+					EDGE + insetAt("top"),
 			);
-			el.style.left = `${pos.left}px`;
+			const left = Math.max(pos.left, EDGE + insetAt("left"));
+			el.style.left = `${left}px`;
 			el.style.top = `${pos.top}px`;
+			// A long menu can reach the top of a tablet. Put the message
+			// beside it so its action cannot cover a menu item.
+			if (!isDesktop && hung?.menu === el) {
+				clearSpace();
+				const right = window.innerWidth - left - width;
+				// A menu can stay open as the window is made narrower.
+				// Leave at least a phone's width for the message and its button.
+				if (Math.max(left, right) >= 280) {
+					const side = left > right ? "--menu-right" : "--menu-left";
+					const space = width + Math.min(left, right) + EDGE;
+					root.setProperty(side, `${space}px`);
+				}
+			}
 			if (body.current) markMore(body.current);
 		};
 		place();
 		window.addEventListener("resize", place);
-		return () => window.removeEventListener("resize", place);
+		return () => {
+			window.removeEventListener("resize", place);
+			if (hung?.menu === el) {
+				hung = null;
+				if (!isDesktop) clearSpace();
+			}
+		};
 	}, [anchor]);
 
 	useModalFocus(ref, onClose);
@@ -802,6 +860,8 @@ interface ToastAction {
 	 * times out or a newer message of the same words takes its place;
 	 * never while it is on screen. */
 	onExpire?: () => void;
+	/** How long it stays, in ms, when it may be missed at first. */
+	lasts?: number;
 }
 
 interface ToastState {
@@ -828,6 +888,9 @@ export function toast(message: string, action?: ToastAction) {
 const WAITING = 2;
 /** A message coming back stays at least this long. */
 const BACK_FOR = 2500;
+/** And one with an action this long when the reader is at the keyboard:
+ * getting to its button takes more than a click. */
+const KEYS_FOR = 12_000;
 
 /**
  * The messages at the foot of the screen ("Bookmark added", Undo).
@@ -842,6 +905,8 @@ const BACK_FOR = 2500;
  * lost to the next: it steps aside for it and comes back with the time
  * it had left. Only a newer message of the same words ends it, as a
  * second "Removed from recents" does the first.
+ *
+ * Ctrl+Z takes the Undo on show, where nothing else has that key.
  */
 export function ToastHost() {
 	const pending = usePendingTasks();
@@ -887,8 +952,9 @@ export function ToastHost() {
 		const next = {
 			...t,
 			key: ++keys.current,
-			left: t.action ? 6000 : 3000,
+			left: t.action ? (t.action.lasts ?? 6000) : 3000,
 		};
+		if (t.action && byKeys) next.left = Math.max(next.left, KEYS_FOR);
 		currentRef.current = next;
 		setCurrent(next);
 	}, []);
@@ -910,6 +976,33 @@ export function ToastHost() {
 			current.left -= Date.now() - started;
 		};
 	}, [current, held, end]);
+	const act = useCallback(
+		(taken: ToastState) => {
+			end(taken, true);
+			taken.action?.run();
+		},
+		[end],
+	);
+	const undo = current?.action?.label === t("Undo") ? current : null;
+	useEffect(() => {
+		if (!undo) return;
+		// At the window, after everything under it has heard the key: a field,
+		// a tool and the marks on a page each undo their own.
+		const onKey = (e: KeyboardEvent) => {
+			if (e.defaultPrevented || e.repeat || !ownsKeys()) return;
+			if (comboOf(e) !== "Ctrl+Z") return;
+			if (
+				(e.target as Element | null)?.closest?.(
+					"input, textarea, select, [contenteditable]:not([contenteditable='false'])",
+				)
+			)
+				return;
+			e.preventDefault();
+			act(undo);
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [undo, act]);
 	// A message gone from under the pointer no longer holds the next one.
 	useEffect(() => {
 		if (!current) setHeld(false);
@@ -939,11 +1032,7 @@ export function ToastHost() {
 						<button
 							type="button"
 							className={s.toastAction}
-							onClick={() => {
-								const action = current.action;
-								end(current, true);
-								action?.run();
-							}}
+							onClick={() => act(current)}
 						>
 							{current.action.label}
 						</button>

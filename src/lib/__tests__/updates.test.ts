@@ -5,6 +5,7 @@ import {
 	dismissUpdate,
 	getUpdateState,
 	installUpdate,
+	putOffUpdate,
 } from "../updates";
 
 type Progress = Parameters<Update["download"]>[0];
@@ -39,6 +40,29 @@ describe("updates", () => {
 			version: "1.5.0",
 			notes: "Faster PDFs.\nFixed the bars.",
 		});
+	});
+
+	it("offers a version once the reader said Not now only when asked", async () => {
+		const at = (version: string) => async () =>
+			({ ...fakeUpdate(), version }) as Update;
+		await checkForUpdate(true, at("1.5.0"));
+		expect(getUpdateState()).not.toHaveProperty("later");
+		putOffUpdate();
+		// Settings still says there is one.
+		expect(getUpdateState()).toMatchObject({
+			phase: "available",
+			version: "1.5.0",
+			later: true,
+		});
+		await checkForUpdate(true, at("1.5.0"));
+		expect(getUpdateState()).toMatchObject({ later: true });
+		// Asked for, it is answered where the reader is.
+		await checkForUpdate(false, at("1.5.0"));
+		expect(getUpdateState()).toMatchObject({ asked: true });
+		expect(getUpdateState()).not.toHaveProperty("later");
+		// The next version is news again.
+		await checkForUpdate(true, at("1.6.0"));
+		expect(getUpdateState()).not.toHaveProperty("later");
 	});
 
 	it("says nothing at start when there is nothing new, or no network", async () => {

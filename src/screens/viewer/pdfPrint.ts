@@ -1,9 +1,11 @@
 import type { DocMark } from "@/lib/docMarks";
+import { isDesktop } from "@/lib/env";
 import { PAGE_CANVAS } from "@/lib/pageCanvas";
 import { PrintCancelled } from "@/lib/print";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { whole } from "./pdfCrop";
 import { type MarkLabel, drawMarks, pageMap } from "./pdfMarks";
+import { drawNoteNumbers, notesSheet, notesToPrint } from "./printNotes";
 
 export type PrintMode = "original" | "rotated" | "marked";
 export interface PrintRange {
@@ -19,6 +21,43 @@ export function pdfPrintMode(
 	if (visible && marks) return "marked";
 	return rotation ? "rotated" : "original";
 }
+
+/** The sheet a page is drawn for, in points: as wide as Letter and as
+ * tall as A4, whichever of them is in the printer. */
+const SHEET = { short: 612, long: 842 };
+/** What a printer needs for thin lines and small print to come out sharp,
+ * and the least a long document is drawn at. */
+const BEST_DPI = 300;
+const LEAST_DPI = 150;
+/** This many pages are drawn at their best. All the drawn pages are held
+ * until the printer has them (about 1 MB each at 300 dpi), so those of a
+ * longer document share the same room. */
+const BEST_PAGES = isDesktop ? 40 : 20;
+
+/** How much a page of this size (in points) is enlarged to be drawn, for
+ * a job of `pages`. It is drawn for the sheet it is put on, not for its
+ * own size: a plan is shrunk to it, and a receipt fills it. */
+export function printScale(
+	width: number,
+	height: number,
+	pages: number,
+	best = BEST_PAGES,
+): number {
+	const dpi = Math.min(
+		BEST_DPI,
+		Math.max(LEAST_DPI, BEST_DPI * Math.sqrt(best / pages)),
+	);
+	const fit = Math.min(
+		SHEET.long / Math.max(width, height),
+		SHEET.short / Math.min(width, height),
+	);
+	return (fit * dpi) / 72;
+}
+
+/** Wider than tall by more than this, a page gains by being turned. */
+const WIDE = 1.1;
+const isWide = (page: { width: number; height: number }) =>
+	page.width > page.height * WIDE;
 
 // pdf.js page lookup and the browser's encoder have no cancel method.
 // Release the print dialog immediately even if either one is still busy.
@@ -71,11 +110,37 @@ export async function renderPrintPages(
 	marks: DocMark[],
 	label: MarkLabel,
 	signal: AbortSignal,
+	/** A page, from 0, as the document numbers it. */
+	pageName: (index: number) => string = (index) => String(index + 1),
 ) {
-	const short = range.to - range.from + 1 <= 20;
+	const count = range.to - range.from + 1;
 	const check = () => {
 		if (signal.aborted) throw new PrintCancelled();
 	};
+	/** A page of the job, and how it is turned. */
+	const load = async (n: number) => {
+		const page = await waitForPrint(signal, doc.getPage(n));
+		check();
+		const turn = (page.rotate + (mode === "original" ? 0 : rotation)) % 360;
+		const viewportAt = (scale: number, more = 0) =>
+			whole(page, () =>
+				page.getViewport({ scale, rotation: (turn + more) % 360 }),
+			);
+		return { page, viewportAt };
+	};
+	// A wide page among upright ones would take half a sheet: its left edge
+	// goes to the foot instead, as a wide table is set in a book. Where the
+	// wide pages are most of them, the sheet itself is turned to suit, in
+	// the system's print dialog. Only asked once there is a wide page.
+	let upright: Promise<boolean> | undefined;
+	const mostlyUpright = async () => {
+		let wide = 0;
+		for (let n = range.from; n <= range.to; n++)
+			if (isWide((await load(n)).viewportAt(1))) wide++;
+		return wide <= count / 2;
+	};
+	const notes =
+		mode === "marked" ? notesToPrint(marks, range.from - 1, range.to - 1) : [];
 	const byPage = new Map<number, DocMark[]>();
 	if (mode === "marked") {
 		for (const mark of marks) {
@@ -86,17 +151,14 @@ export async function renderPrintPages(
 	}
 	for (let n = range.from; n <= range.to; n++) {
 		check();
-		const page = await waitForPrint(signal, doc.getPage(n));
-		check();
-		const turn = (page.rotate + (mode === "original" ? 0 : rotation)) % 360;
-		const viewportAt = (scale: number) =>
-			whole(page, () => page.getViewport({ scale, rotation: turn }));
+		const { page, viewportAt } = await load(n);
 		const base = viewportAt(1);
+		const wide = isWide(base);
+		if (wide) upright ??= mostlyUpright();
+		const turned = wide && (await upright);
 		const viewport = viewportAt(
-			Math.min(
-				short ? 3.3 : 2.2,
-				(short ? 2480 : 1650) / Math.max(base.width, base.height),
-			),
+			printScale(base.width, base.height, count),
+			turned ? 270 : 0,
 		);
 		const canvas = document.createElement("canvas");
 		let blob: Blob | null;
@@ -123,7 +185,11 @@ export async function renderPrintPages(
 			}
 			check();
 			const local = byPage.get(n - 1);
-			if (local) drawMarks(context, local, pageMap(page, viewport), label);
+			if (local) {
+				const map = pageMap(page, viewport);
+				drawMarks(context, local, map, label);
+				drawNoteNumbers(context, notes, n - 1, map);
+			}
 			blob = await waitForPrint(
 				signal,
 				new Promise<Blob | null>((resolve) =>
@@ -137,4 +203,5 @@ export async function renderPrintPages(
 		if (!blob?.size) throw new Error("Cannot encode print page");
 		await attachImage(root, blob, signal);
 	}
+	if (notes.length) root.appendChild(notesSheet(notes, pageName));
 }

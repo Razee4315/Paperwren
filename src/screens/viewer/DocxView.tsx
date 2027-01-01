@@ -1,7 +1,7 @@
 import { isDesktop } from "@/lib/env";
 import { explainFailure } from "@/lib/errors";
 import { fitWhenSettled } from "@/lib/fullscreen";
-import { formatNumber, t } from "@/lib/i18n";
+import { formatNumber, t, uiDir } from "@/lib/i18n";
 import { fitPages } from "@/lib/print";
 import { hintFor } from "@/lib/shortcuts";
 import { useSetting, useUpdateSetting } from "@/state/settings";
@@ -17,6 +17,7 @@ import {
 } from "@/ui";
 import {
 	BookOpenText,
+	FilePenLine,
 	ListTree,
 	MessageSquareText,
 	Search,
@@ -111,6 +112,14 @@ function commonest(widths: number[]): number {
 	return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 0;
 }
 
+/** The document's paragraphs, less those only there while comments or
+ * tracked changes are on show: the same words have the same place in the
+ * list either way. */
+const paragraphs = (host: HTMLElement) =>
+	[...host.querySelectorAll<HTMLElement>("p")].filter(
+		(p) => !p.closest("tr.pw-row-del, [class*='comment']"),
+	);
+
 /** Word (.docx) with docx-preview: the document's own page layout,
  * fitted to the screen width, pinch-zoomable. "Reading view" lets the
  * text flow to the width of the screen instead, for a phone. */
@@ -168,6 +177,10 @@ export default function DocxView({
 	const [headings, setHeadings] = useState<Heading[]>([]);
 	const [outlineOpen, setOutlineOpen] = useState(false);
 	const [comments, setComments] = useState(false);
+	// Tracked changes: off, the page reads as it does once all of them are
+	// accepted, which is what Word prints. That it has some is always said.
+	const [tracked, setTracked] = useState(false);
+	const [changes, setChanges] = useState(false);
 	const [charts, setCharts] = useState<DocxChart[]>([]);
 	const commented = useMemo(() => hasComments(data), [data]);
 	const find = useDomFind(host, scroller);
@@ -182,6 +195,10 @@ export default function DocxView({
 		[],
 	);
 
+	// Comments or changes turned on or off draw the document anew: the
+	// paragraph the reader was at, and how far it was down the screen.
+	const drawn = useRef<{ data: ArrayBuffer; reading: boolean } | null>(null);
+	const line = useRef<{ index: number; down: number } | null>(null);
 	useEffect(() => {
 		let cancelled = false;
 		const urls: string[] = [];
@@ -208,6 +225,7 @@ export default function DocxView({
 						ignoreLastRenderedPageBreak: false,
 						useBase64URL: true,
 						renderComments: comments,
+						renderChanges: changes,
 						renderAltChunks: false,
 					},
 					!reading,
@@ -216,6 +234,31 @@ export default function DocxView({
 				if (cancelled || !host.current) return release(urls);
 				const count = staging.querySelectorAll("section.docx").length;
 				if (!count) throw new Error("empty");
+				const el = scroller.current;
+				line.current = null;
+				if (
+					el &&
+					el.scrollTop > 1 &&
+					!isPaged(el) &&
+					drawn.current?.data === data &&
+					drawn.current.reading === reading
+				) {
+					const top = shownBand(el).top;
+					const list = paragraphs(host.current);
+					let lo = 0;
+					let hi = list.length - 1;
+					while (lo < hi) {
+						const mid = (lo + hi) >> 1;
+						if (list[mid].getBoundingClientRect().bottom <= top) lo = mid + 1;
+						else hi = mid;
+					}
+					if (list[lo])
+						line.current = {
+							index: lo,
+							down: list[lo].getBoundingClientRect().top - top,
+						};
+				}
+				drawn.current = { data, reading };
 				host.current.replaceChildren(...staging.childNodes);
 				release(pictures.current);
 				pictures.current = urls;
@@ -224,7 +267,8 @@ export default function DocxView({
 					...host.current.querySelectorAll<HTMLElement>("section.docx"),
 				];
 				setHeadings(readHeadings(host.current));
-				setCharts(found);
+				setCharts(found.charts);
+				setTracked(found.tracked);
 				setPageCount(count);
 				setStatus("ready");
 			} catch (err) {
@@ -238,7 +282,7 @@ export default function DocxView({
 		return () => {
 			cancelled = true;
 		};
-	}, [data, reading, comments]);
+	}, [data, reading, comments, changes]);
 
 	const captureDocSpot = useCallback(
 		(el: HTMLElement, readingMode: boolean) => {
@@ -282,7 +326,11 @@ export default function DocxView({
 				const idx = Math.max(0, Math.min(spot.index, list.length - 1));
 				const box = list[idx].getBoundingClientRect();
 				const top = shownBand(el).top;
-				const target = el.scrollTop + box.top - top + spot.frac * box.height;
+				// At the start of the document its notice shows, over page one.
+				const target =
+					idx || spot.frac
+						? el.scrollTop + box.top - top + spot.frac * box.height
+						: 0;
 				const max = Math.max(0, el.scrollHeight - el.clientHeight);
 				el.scrollTop = Math.max(0, Math.min(target, max));
 				if (idx + 1 !== pageRef.current) setPage(idx + 1);
@@ -467,6 +515,24 @@ export default function DocxView({
 		};
 	}, [status, reading, captureDocSpot, restoreDocSpot]);
 	useLayoutEffect(() => {
+		const el = scroller.current;
+		const was = line.current;
+		if (status !== "ready" || !el || !host.current || !was) return;
+		line.current = null;
+		const list = paragraphs(host.current);
+		const to = list[Math.min(was.index, list.length - 1)];
+		const sheet = to?.closest<HTMLElement>("section.docx");
+		if (!sheet) return;
+		// (A page off the screen has only a guess for a height.)
+		sheet.style.contentVisibility = "visible";
+		el.scrollTop +=
+			to.getBoundingClientRect().top - shownBand(el).top - was.down;
+		const raf = requestAnimationFrame(() => {
+			sheet.style.contentVisibility = "";
+		});
+		return () => cancelAnimationFrame(raf);
+	}, [status]);
+	useLayoutEffect(() => {
 		if (!shown || !awayResized.current) return;
 		awayResized.current = false;
 		remeasure.current();
@@ -480,8 +546,22 @@ export default function DocxView({
 			host.current?.querySelector<HTMLElement>(".docx-wrapper") ?? null,
 		on: sideways && reading && status === "ready",
 		zoom,
-		relayout: `${status}|${comments}`,
+		relayout: `${status}|${comments}|${changes}`,
 	});
+
+	// Turned sideways the text has no room for the notice above it: it is
+	// said once, as a message.
+	const told = useRef<ArrayBuffer | null>(null);
+	useEffect(() => {
+		if (status !== "ready" || !tracked || !sideways || !reading || !shown)
+			return;
+		if (told.current === data) return;
+		told.current = data;
+		toast(t("This document has tracked changes"), {
+			label: t("Show changes"),
+			run: () => setChanges(true),
+		});
+	}, [status, tracked, sideways, reading, shown, data]);
 
 	const formatPercent = (ratio: number) =>
 		formatNumber(Math.round(ratio * 100) / 100, { style: "percent" });
@@ -514,7 +594,15 @@ export default function DocxView({
 		min: MIN_ZOOM,
 		max: MAX_ZOOM,
 		active,
-		onTap: (_target, x) => tapTurn(x) || setChromeHidden((h) => !h),
+		onTap: (target, x) => {
+			// Who made a change, and when: a mouse rests on it to see.
+			const said =
+				changes &&
+				!isDesktop &&
+				target.closest<HTMLElement>("ins[title], del[title], tr[title]");
+			if (said) toast(said.title);
+			else if (!tapTurn(x)) setChromeHidden((h) => !h);
+		},
 	});
 	useScrollMemory(
 		scroller,
@@ -636,7 +724,7 @@ export default function DocxView({
 			onFind={status === "ready" ? find.start : undefined}
 			menu={
 				status === "ready"
-					? (close) => (
+					? (close, showSide) => (
 							<>
 								<SheetItem
 									icon={<BookOpenText size={20} />}
@@ -666,7 +754,8 @@ export default function DocxView({
 										}
 										onClick={() => {
 											close();
-											setOutlineOpen(true);
+											if (showSide) showSide("contents");
+											else setOutlineOpen(true);
 										}}
 										testId="doc-contents"
 									>
@@ -686,6 +775,19 @@ export default function DocxView({
 										{t("Show comments")}
 									</SheetItem>
 								)}
+								{tracked && (
+									<SheetItem
+										icon={<FilePenLine size={20} />}
+										checked={changes}
+										onClick={() => {
+											close();
+											setChanges((v) => !v);
+										}}
+										testId="doc-changes"
+									>
+										{t("Show changes")}
+									</SheetItem>
+								)}
 							</>
 						)
 					: undefined
@@ -701,7 +803,7 @@ export default function DocxView({
 							const source = document.createElement("div");
 							source.className = s.docx;
 							root.appendChild(source);
-							const figures = await renderDocx(
+							const { charts: figures } = await renderDocx(
 								data,
 								source,
 								{
@@ -712,6 +814,7 @@ export default function DocxView({
 									ignoreLastRenderedPageBreak: false,
 									useBase64URL: true,
 									renderComments: comments,
+									renderChanges: changes,
 									renderAltChunks: false,
 								},
 								true,
@@ -812,11 +915,15 @@ export default function DocxView({
 				{status === "ready" && !reading && (
 					<div
 						className={`${s.banner} ${small ? s.bannerOffer : ""}`}
+						dir={uiDir()}
 						data-testid="doc-layout-notice"
 					>
 						<p>
-							{small && <strong>{t("Too small to read?")}</strong>}
-							{t("Page breaks may differ from Word.")}
+							{small ? (
+								<strong>{t("Too small to read?")}</strong>
+							) : (
+								t("Page breaks may differ from Word.")
+							)}
 						</p>
 						{small && (
 							<Button
@@ -827,6 +934,29 @@ export default function DocxView({
 								{t("Reading view")}
 							</Button>
 						)}
+					</div>
+				)}
+				{status === "ready" && tracked && (
+					<div
+						className={`${s.banner} ${s.bannerOffer}`}
+						dir={uiDir()}
+						data-testid="doc-changes-notice"
+					>
+						<div>
+							<p>{t("This document has tracked changes")}</p>
+							{changes && (
+								<p className={s.changeKey}>
+									<ins>{t("Added")}</ins> <del>{t("Removed")}</del>
+								</p>
+							)}
+						</div>
+						<Button
+							variant="secondary"
+							onClick={() => setChanges((v) => !v)}
+							data-testid="doc-changes-toggle"
+						>
+							{changes ? t("Hide changes") : t("Show changes")}
+						</Button>
 					</div>
 				)}
 				<div ref={stage} className={`${s.stage} ${reading ? s.reflow : ""}`}>

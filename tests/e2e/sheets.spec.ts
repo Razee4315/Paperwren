@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
-import { boot, openFixture } from "./helpers";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { boot, openBytes, openFixture } from "./helpers";
 
 test.use({ viewport: { width: 900, height: 700 }, hasTouch: true });
 
@@ -269,4 +271,85 @@ test("a sheet the file hides has no tab and is not searched", async ({
 	await page.getByTestId("find-input").fill("second sheet");
 	await expect(page.getByTestId("find-count")).toHaveText("1 of 1");
 	await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+});
+
+const text = (words: string) => new TextEncoder().encode(words);
+
+test("a European CSV adds up by its own decimal mark", async ({ page }) => {
+	await boot(page);
+	await openBytes(
+		page,
+		text(
+			"Datum;Betrag\n05.03.2026;12,50\n06.03.2026;1.234,50\n07.03.2026;7,50\n",
+		),
+		"bank.csv",
+	);
+	await expect(cell(page, 1, 1)).toHaveText("12,50", { timeout: 20_000 });
+	await cell(page, 1, 1).click();
+	await cell(page, 3, 1).click({ modifiers: ["Shift"] });
+	await expect(page.getByTestId("range-stats")).toHaveText(
+		"Sum 1,254.5 · Average 418.1667 · Count 3",
+	);
+});
+
+test("no total is shown for numbers that can be read two ways", async ({
+	page,
+}) => {
+	await boot(page);
+	await openBytes(
+		page,
+		text("Item\tAmount\nRent\t1,234\nFood\t999\n"),
+		"a.xls",
+	);
+	await expect(cell(page, 1, 1)).toHaveText("1,234", { timeout: 20_000 });
+	await cell(page, 1, 1).click();
+	await cell(page, 2, 1).click({ modifiers: ["Shift"] });
+	await expect(page.getByTestId("range-stats")).toHaveText("Total unavailable");
+});
+
+test("a bank's web page named .xls opens as a sheet", async ({ page }) => {
+	await boot(page);
+	await openBytes(
+		page,
+		text(
+			"<html><body><table><tr><td>Date</td><td>Amount</td></tr><tr><td>05/03/2026</td><td>1234.50</td></tr></table></body></html>",
+		),
+		"statement.xls",
+	);
+	await expect(cell(page, 1, 0)).toHaveText("05/03/2026", { timeout: 20_000 });
+	await expect(cell(page, 1, 1)).toHaveText("1234.50");
+});
+
+test("a formula without a saved result says so in its cell", async ({
+	page,
+}) => {
+	await boot(page);
+	// As a program writes one: the formula, and nothing it came to.
+	const files = unzipSync(new Uint8Array(readFileSync("fixtures/sample.xlsx")));
+	const sheet = "xl/worksheets/sheet1.xml";
+	files[sheet] = strToU8(
+		strFromU8(files[sheet]).replace(
+			'<c r="D2"><v>10</v></c>',
+			'<c r="D2"><f>B2*C2</f></c>',
+		),
+	);
+	await openBytes(page, zipSync(files), "totals.xlsx");
+	await expect(cell(page, 1, 0)).toBeVisible({ timeout: 20_000 });
+	await expect(
+		cell(page, 1, 3).getByRole("img", { name: "No saved result" }),
+	).toBeVisible();
+});
+
+test.describe("on a British system", () => {
+	test.use({ locale: "en-GB" });
+
+	test("Excel's short date is written the British way", async ({ page }) => {
+		await boot(page);
+		const xml =
+			'<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="d"><NumberFormat ss:Format="Short Date"/></Style></Styles><Worksheet ss:Name="One"><Table><Row><Cell ss:StyleID="d"><Data ss:Type="DateTime">2026-03-05T00:00:00.000</Data></Cell></Row></Table></Worksheet></Workbook>';
+		await openBytes(page, text(xml), "due.xls");
+		await expect(cell(page, 0, 0)).toHaveText("05/03/2026", {
+			timeout: 20_000,
+		});
+	});
 });

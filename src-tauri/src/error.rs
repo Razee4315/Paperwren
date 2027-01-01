@@ -17,6 +17,8 @@ pub enum ErrorKind {
     Exists,
     /// A copy would go over a file the reader has open.
     IsOpen,
+    /// A kind of file Paperwren does not open (a program).
+    Unsupported,
 }
 
 #[derive(Debug, Serialize)]
@@ -42,9 +44,29 @@ impl fmt::Display for AppError {
 
 impl std::error::Error for AppError {}
 
+/// Windows' codes for a server, a share or a drive that does not answer.
+/// Some of them count as "not found" in Rust, and a file on a server that
+/// is switched off has not been moved or deleted. The same list is in
+/// `classifyError` (src/lib/errors.ts).
+#[cfg(windows)]
+const OUT_OF_REACH: &[i32] = &[15, 21, 51, 53, 55, 59, 64, 67, 121, 1231, 1232];
+
+fn out_of_reach(err: &std::io::Error) -> bool {
+    #[cfg(windows)]
+    {
+        err.raw_os_error()
+            .is_some_and(|code| OUT_OF_REACH.contains(&code))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = err;
+        false
+    }
+}
+
 impl From<std::io::Error> for AppError {
     fn from(err: std::io::Error) -> Self {
-        let kind = if err.kind() == std::io::ErrorKind::NotFound {
+        let kind = if err.kind() == std::io::ErrorKind::NotFound && !out_of_reach(&err) {
             ErrorKind::NotFound
         } else {
             ErrorKind::Io
@@ -66,3 +88,27 @@ impl From<tauri::Error> for AppError {
 }
 
 pub type AppResult<T> = Result<T, AppError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_file_is_told_from_a_server_that_does_not_answer() {
+        let gone = AppError::from(std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert_eq!(gone.kind, ErrorKind::NotFound);
+        #[cfg(windows)]
+        {
+            for code in [2, 3] {
+                let err = AppError::from(std::io::Error::from_raw_os_error(code));
+                assert_eq!(err.kind, ErrorKind::NotFound, "{code}");
+            }
+            for code in OUT_OF_REACH {
+                let err = AppError::from(std::io::Error::from_raw_os_error(*code));
+                assert_eq!(err.kind, ErrorKind::Io, "{code}");
+                // The page tells them by the code, in any language.
+                assert!(err.message.contains(&format!("(os error {code})")));
+            }
+        }
+    }
+}

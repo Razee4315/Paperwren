@@ -1,6 +1,8 @@
-import { t } from "@/lib/i18n";
+import { isDesktop } from "@/lib/env";
+import { formatDate, t } from "@/lib/i18n";
+import { releaseDate } from "@/lib/releaseDate";
 import { ChevronDown, ChevronUp, Copy } from "lucide-react";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import s from "./Settings.module.css";
 import { copy } from "./copy";
 
@@ -10,6 +12,22 @@ const WhatsNew = lazy(() =>
 
 const VERSION = import.meta.env.VITE_APP_VERSION ?? "dev";
 const CONTACT = "saqlainrazee@gmail.com";
+/** Every download, a store's page among them once there is one. */
+const DOWNLOADS = "razee4315.github.io/Paperwren/";
+
+/** The day this version came out, as the reader writes a day, or "" for
+ * one that has not yet. The list of changes ships with the app anyway. */
+async function released() {
+	const { default: changelog } = await import("../../../CHANGELOG.md?raw");
+	const date = releaseDate(changelog, VERSION);
+	if (!date) return "";
+	const [year, month, day] = date.split("-").map(Number);
+	return formatDate(new Date(year, month - 1, day), {
+		year: "numeric",
+		month: "short",
+		day: "numeric",
+	});
+}
 
 const LICENSES: Array<[string, string]> = [
 	["pdf.js", "Apache-2.0"],
@@ -61,13 +79,54 @@ const LICENSES: Array<[string, string]> = [
 export default function About() {
 	const [newsOpen, setNewsOpen] = useState(false);
 	const [showLicenses, setShowLicenses] = useState(false);
+	const [date, setDate] = useState("");
+	useEffect(() => {
+		let live = true;
+		released().then(
+			(day) => live && setDate(day),
+			() => {},
+		);
+		return () => {
+			live = false;
+		};
+	}, []);
 	return (
 		<>
 			<div className={s.card}>
 				<div className={s.identity}>
-					<span className={s.actionText}>Paperwren</span>
+					<span className={s.actionText}>
+						Paperwren
+						{date && (
+							<span className={s.hint} data-testid="release-date">
+								{t("This version is from {date}", { date })}
+							</span>
+						)}
+					</span>
 					<span className={s.version}>v{VERSION}</span>
 				</div>
+				{/* A phone has no check for updates of its own: the app has no
+				    internet access there. A store says when there is one. */}
+				{!isDesktop && (
+					<button
+						type="button"
+						className={s.action}
+						onClick={() => copy(`https://${DOWNLOADS}`, t("Link copied"))}
+						data-testid="new-versions"
+					>
+						<span className={s.actionText}>
+							{t("New versions")}
+							<span className={s.hint}>
+								{t(
+									"Paperwren does not go online, so it can't tell you about new versions. If it did not come from an app store, look here now and then:",
+								)}
+							</span>
+							<span className={s.hint} dir="ltr">
+								{DOWNLOADS}
+							</span>
+						</span>
+						<Copy size={18} role="img" aria-label={t("Copy link")} />
+					</button>
+				)}
 				<button
 					type="button"
 					className={s.action}

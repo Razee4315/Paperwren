@@ -364,6 +364,23 @@ Short form is in `AGENTS.md`. The reasons:
 
 ## 6. Optimisation log
 
+**January 2027, large workbooks.** Headless Edge with the Vite dev server,
+desktop layout at 1220 by 780. A generated XLSX file had 25,001 rows,
+eight columns and 200,008 cells. Timed from Open to two animation frames
+after the grid appeared. After one warm-up, the three times were 4,010,
+4,941 and 4,463 ms before and 2,411, 3,890 and 3,168 ms after. The median
+fell from 4,463 to 3,168 ms (29%). SheetJS now keeps numeric row and
+column positions for Excel files. Packing skips sorting cells already in
+order. Seven smaller files produced the same grid data with both readers.
+These are dev timings on one PC. Repeat on an Android device and a release
+build before drawing conclusions about the shipping app.
+
+**Tried and dropped, picture-heavy PDFs.** Waiting for the first page
+before reading the outline and attachments did not help. On a five-page
+3.1 MB file with lossless scans, the median time to visible ink after
+one warm-up and five opens rose from 1,110 to 1,247 ms in the same dev
+preview. Worker start times varied. The original order stays.
+
 **Settings tabs in 1.15.0.** In the Chrome dev preview, opening Settings
 mounted one panel. With desktop update controls enabled at 1152 × 720,
 the number of elements inside Settings fell from 378 to 169. At 390 × 844

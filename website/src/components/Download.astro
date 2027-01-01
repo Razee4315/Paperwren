@@ -33,6 +33,8 @@ const ways: Array<{ id: Platform; name: string; needs: string; file: string; mor
 				<summary>The first time you open it</summary>
 				<p><strong>Android</strong> asks once whether your browser may install apps. Paperwren itself asks for no permission at all.</p>
 				<p><strong>Mac</strong>: Apple has not notarised it. Go to System Settings, Privacy &amp; Security, and press Open Anyway.</p>
+				<p><strong>Windows</strong> may say it protected your PC, because the installer is not signed yet. Check that it came from this page or GitHub, press More info, then Run anyway.</p>
+				<p><strong>Linux</strong>: allow the AppImage to run as a program in its file properties, or use the .deb or .rpm.</p>
 			</details>
 			<p class="fine" data-perch="text">{SITE.date ? `Version ${SITE.version}.` : `Source version ${SITE.version}. Choose your download on the release page.`} Every file comes from <a class="link" href={SITE.releases} rel="noopener">GitHub Releases</a>, built in the open from the <a class="link" href={SITE.repo} rel="noopener">public source</a>. <a class="link" href={url("/whats-new/")}>What's new</a></p>
 		</div>

@@ -102,6 +102,12 @@ export const OPEN_FILE_NOTE = msg(
 	"That's the file you have open. Choose another name.",
 );
 
+/** Android stopped writing halfway and could not take the file back: one
+ * the reader chose to replace, or one its folder would not delete. */
+export const INCOMPLETE_COPY_NOTE = msg(
+	"The copy was cut short, so that file is incomplete. Save it again.",
+);
+
 function isOpenRefusal(err: unknown): boolean {
 	return (err as { kind?: unknown } | null)?.kind === OPEN_FILE;
 }

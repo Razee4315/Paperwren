@@ -26,6 +26,14 @@ export type FileFormat =
 	| "image"
 	| "cbz"
 	| "glb"
+	| "html"
+	| "eml"
+	| "msg"
+	| "ics"
+	| "zip"
+	| "pages"
+	| "numbers"
+	| "key"
 	| "unknown";
 
 /** The family drives colour, icon, and filter chips. */
@@ -58,6 +66,14 @@ export const ALL_FORMATS: FileFormat[] = [
 	"image",
 	"cbz",
 	"glb",
+	"html",
+	"eml",
+	"msg",
+	"ics",
+	"zip",
+	"pages",
+	"numbers",
+	"key",
 	"unknown",
 ];
 
@@ -94,8 +110,6 @@ export const CODE_EXTENSIONS = [
 	"css",
 	"scss",
 	"less",
-	"html",
-	"htm",
 	"vue",
 	"toml",
 	"gradle",
@@ -134,29 +148,62 @@ export const SCRIPT_EXTENSIONS = [
 	"r",
 ];
 
+/** Other files that can run something where they are opened (a page in a
+ * browser, a macro, a build): shown here, never handed on by a computer.
+ * Matches NOT_HANDED_OFF in src-tauri/src/open.rs. */
+export const KEPT_EXTENSIONS = [
+	"html",
+	"htm",
+	"xhtml",
+	"mht",
+	"mhtml",
+	"svg",
+	"docm",
+	"dotm",
+	"xlsm",
+	"xlsb",
+	"xltm",
+	"pptm",
+	"ppsm",
+	"potm",
+	"csproj",
+	"gradle",
+];
+
 const EXTENSIONS: Record<string, FileFormat> = {
 	pdf: "pdf",
 	docx: "docx",
 	docm: "docx",
 	dotx: "docx",
+	dotm: "docx",
 	doc: "doc",
+	dot: "doc",
 	odt: "odt",
+	ott: "odt",
 	rtf: "rtf",
 	epub: "epub",
 	xlsx: "xlsx",
 	xlsm: "xlsx",
 	xlsb: "xlsx",
 	xltx: "xlsx",
+	xltm: "xlsx",
 	xls: "xls",
+	xlt: "xls",
 	ods: "ods",
+	ots: "ods",
 	csv: "csv",
 	tsv: "csv",
 	pptx: "pptx",
 	pptm: "pptx",
 	ppsx: "pptx",
+	ppsm: "pptx",
+	potx: "pptx",
+	potm: "pptx",
 	ppt: "ppt",
 	pps: "ppt",
+	pot: "ppt",
 	odp: "odp",
+	otp: "odp",
 	md: "md",
 	markdown: "md",
 	vcf: "vcf",
@@ -171,6 +218,8 @@ const EXTENSIONS: Record<string, FileFormat> = {
 	png: "image",
 	jpg: "image",
 	jpeg: "image",
+	// What Windows often calls a photo saved from a web page.
+	jfif: "image",
 	gif: "image",
 	webp: "image",
 	bmp: "image",
@@ -182,6 +231,18 @@ const EXTENSIONS: Record<string, FileFormat> = {
 	tiff: "image",
 	cbz: "cbz",
 	glb: "glb",
+	html: "html",
+	htm: "html",
+	xhtml: "html",
+	mht: "html",
+	mhtml: "html",
+	eml: "eml",
+	msg: "msg",
+	ics: "ics",
+	zip: "zip",
+	pages: "pages",
+	numbers: "numbers",
+	key: "key",
 	...Object.fromEntries(CODE_EXTENSIONS.map((ext) => [ext, "txt" as const])),
 };
 
@@ -206,18 +267,25 @@ export function kindOf(format: FileFormat): FormatKind {
 		case "odt":
 		case "rtf":
 		case "epub":
+		case "pages":
 			return "doc";
 		case "xlsx":
 		case "xls":
 		case "ods":
 		case "csv":
+		case "numbers":
 			return "sheet";
 		case "pptx":
 		case "ppt":
 		case "odp":
+		case "key":
 			return "slides";
 		case "md":
 		case "vcf":
+		case "ics":
+		case "html":
+		case "eml":
+		case "msg":
 		case "txt":
 			return "text";
 		case "image":
@@ -287,7 +355,12 @@ export function formatLabel(format: FileFormat): string {
 			: format.toUpperCase();
 }
 
-const FRIENDLY: Record<FormatKind, string> = {
+const FRIENDLY: Record<string, string> = {
+	html: "Web page",
+	eml: "Email",
+	msg: "Email",
+	ics: "Calendar",
+	zip: "ZIP",
 	pdf: "PDF document",
 	doc: "Document",
 	sheet: "Spreadsheet",
@@ -317,7 +390,8 @@ export function isOpaqueName(name: string): boolean {
 export function friendlyName(raw: string, format: FileFormat): string {
 	// A picture's real type is in its bytes, not in "image".
 	const ext = format === "unknown" || format === "image" ? "" : `.${format}`;
-	if (isOpaqueName(raw)) return `${FRIENDLY[kindOf(format)]}${ext}`;
+	if (isOpaqueName(raw))
+		return `${FRIENDLY[format] ?? FRIENDLY[kindOf(format)]}${ext}`;
 	return extensionOf(raw) ? raw : `${raw}${ext}`;
 }
 
@@ -341,6 +415,14 @@ const MIME: Record<FileFormat, string> = {
 	image: "image/*",
 	cbz: "application/vnd.comicbook+zip",
 	glb: "model/gltf-binary",
+	html: "text/html",
+	eml: "message/rfc822",
+	msg: "application/vnd.ms-outlook",
+	ics: "text/calendar",
+	zip: "application/zip",
+	pages: "application/vnd.apple.pages",
+	numbers: "application/vnd.apple.numbers",
+	key: "application/vnd.apple.keynote",
 	unknown: "application/octet-stream",
 };
 
@@ -348,6 +430,7 @@ const IMAGE_MIME: Record<string, string> = {
 	png: "image/png",
 	jpg: "image/jpeg",
 	jpeg: "image/jpeg",
+	jfif: "image/jpeg",
 	gif: "image/gif",
 	webp: "image/webp",
 	bmp: "image/bmp",
@@ -360,8 +443,11 @@ const IMAGE_MIME: Record<string, string> = {
 };
 
 /** The media type other apps expect for a file of this format. A
- * picture's exact type comes from its name. */
+ * picture's exact type comes from its name, and so does a web page saved
+ * with its pictures in one file. */
 export function mimeOf(format: FileFormat, name = ""): string {
-	if (format === "image") return IMAGE_MIME[extensionOf(name)] ?? MIME.image;
+	const ext = extensionOf(name);
+	if (format === "image") return IMAGE_MIME[ext] ?? MIME.image;
+	if (ext === "mht" || ext === "mhtml") return "multipart/related";
 	return MIME[format];
 }

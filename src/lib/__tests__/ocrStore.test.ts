@@ -189,6 +189,13 @@ describe("saved scan text", () => {
 		}
 	});
 
+	it("remembers which pages have no words", async () => {
+		await saveRead(FIRST, { ...scan("front"), blank: [1, 3] });
+		expect((await loadRead(FIRST))?.blank).toEqual([1, 3]);
+		data.set(BODY, { ...scan("front"), blank: [1, -2, 0.5, "4", null] });
+		expect((await loadRead(FIRST))?.blank).toEqual([1]);
+	});
+
 	it("rolls back a scan if saving its index fails", async () => {
 		await saveRead(FIRST, scan("keep"));
 		failWrite = (key) => key === LIST;

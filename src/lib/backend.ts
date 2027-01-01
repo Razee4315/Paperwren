@@ -11,8 +11,8 @@ import {
 	androidToken,
 	cancelAndroidCall,
 } from "./androidRequests";
-import { isDesktop, isTauri } from "./env";
-import { OpenError, classifyError } from "./errors";
+import { isDesktop, isMac, isTauri } from "./env";
+import { OpenError, type RefusedFile, classifyError } from "./errors";
 import {
 	storedFileClear,
 	storedFileGet,
@@ -21,6 +21,7 @@ import {
 } from "./fileStore";
 import {
 	type FileFormat,
+	KEPT_EXTENSIONS,
 	MAX_WHOLE_READ_BYTES,
 	PICKER_EXTENSIONS,
 	SCRIPT_EXTENSIONS,
@@ -30,6 +31,7 @@ import {
 } from "./formats";
 import { compareNames, formatNumber, msg, t } from "./i18n";
 import {
+	INCOMPLETE_COPY_NOTE,
 	OPEN_FILE,
 	holdSources,
 	openDocuments,
@@ -53,7 +55,7 @@ import {
 	createCheckedWriter,
 	sameStoredValue,
 } from "./serializedWriter";
-import { type DocumentInfo, asBytes, shellFirst } from "./shellFiles";
+import { type DocumentInfo, asBytes } from "./shellFiles";
 import type { OpenRequest, Reopen } from "./types";
 
 export interface ImportsStats {
@@ -66,6 +68,9 @@ export interface FileRef {
 	name: string;
 	format: FileFormat;
 	reopen: Reopen;
+	/** A file Paperwren does not open (lib/fileKinds.ts): the type other
+	 * apps know it by, and whether it may be given to one. */
+	other?: { mime: string; handOn: boolean };
 }
 
 /** What this platform can do with a given file. */
@@ -113,12 +118,37 @@ export interface FolderFile {
 }
 
 export interface FolderListing {
+	/** "partial": something in the folder could not be read. */
 	status: "ready" | "empty" | "revoked" | "unavailable" | "partial";
 	files: FolderFile[];
+	/** The folder holds more than FOLDER_LIMITS, and `files` are the
+	 * newest. Nothing went wrong, so this is no reason to try again. Ask it
+	 * before `status`: a limit reached before any document was found comes
+	 * as "partial", never as "empty". */
+	limited?: true;
+}
+
+/** What a scan found. A scan that stopped early says nothing of the rest,
+ * so it never calls a folder empty. */
+function listed(
+	files: FolderFile[],
+	partial: boolean,
+	limited: boolean,
+): FolderListing {
+	const found = files.length ? "ready" : limited ? "partial" : "empty";
+	return {
+		status: partial ? "partial" : found,
+		files,
+		...(limited ? { limited: true as const } : {}),
+	};
 }
 
 type TreeFile = Omit<FolderFile, "request"> & { uri: string };
-type TreeReply = { status: FolderListing["status"]; files: TreeFile[] };
+type TreeReply = {
+	status: FolderListing["status"];
+	files: TreeFile[];
+	limited?: boolean;
+};
 
 export function treeListing(
 	reply: TreeReply | TreeFile[] | null,
@@ -156,14 +186,12 @@ export function treeListing(
 			request: request(file.name, true, file.size, { kind: "uri", uri }),
 		});
 	}
+	const limited = !Array.isArray(reply) && reply.limited === true;
 	const partial =
 		status === "partial" ||
 		rows.length !== files.length ||
-		(status === "empty") !== (files.length === 0);
-	return {
-		status: partial ? "partial" : status,
-		files,
-	};
+		(!limited && (status === "empty") !== (files.length === 0));
+	return listed(files, partial, limited);
 }
 
 /** A file the reader saved: its name, and where to open it again
@@ -188,7 +216,7 @@ export interface DropHandlers {
 }
 
 /** What a signature or a stamp can be picked from. */
-const PICTURE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
+const PICTURE_EXTENSIONS = ["png", "jpg", "jpeg", "jfif", "webp", "gif", "bmp"];
 
 /** One of several picked files, made ready when called. */
 export type PickedFile = () => Promise<OpenRequest>;
@@ -228,11 +256,11 @@ interface Backend {
 	/** Files the system asks the app to open (desktop: a double-clicked
 	 * document, "Open with Paperwren"): the ones it was started with,
 	 * and on a Mac the ones that come while it runs. `refused` is told
-	 * the names of files it was asked to open but cannot. Returns an
+	 * which files it was asked to open but cannot, and why. Returns an
 	 * unsubscribe. */
 	onOpenFiles(
 		open: (requests: OpenRequest[]) => void,
-		refused?: (names: string[]) => void,
+		refused?: (files: RefusedFile[]) => void,
 		launch?: (idle: boolean) => void,
 	): () => void;
 	/** The pictures in the folder a picture was opened from, itself
@@ -245,6 +273,9 @@ interface Backend {
 	share(file: FileRef): Promise<void>;
 	openWith(file: FileRef): Promise<void>;
 	reveal(file: FileRef): Promise<void>;
+	/** Open the Windows page where the person chooses which app opens which
+	 * files. Rejects where there is none: on Windows only. */
+	openDefaultApps(): Promise<void>;
 	/** Save bytes the app made (a filled-in form, pages put together)
 	 * as a new file, where the reader says. Null when they cancel. Never
 	 * over a file that is open: the reader is told and asked again. */
@@ -326,6 +357,9 @@ declare global {
 		__paperwrenAndroidExtras?: {
 			shareFile(target: string, name: string, mime: string): boolean;
 			openFile(target: string, name: string, mime: string): boolean;
+			/** Show a number in the dialler, or a new mail to an address in
+			 * the mail app (lib/reach.ts). False where there is none. */
+			reach?(kind: string, to: string): boolean;
 			printPage(jobName: string): boolean;
 			printFile(target: string, jobName: string): boolean;
 			keepAwake(on: boolean): void;
@@ -368,7 +402,8 @@ declare global {
 			releaseFolder(treeUri: string): boolean;
 			/** Saving a copy: begin, the bytes in base64 pieces, then the
 			 * system's save screen; the answer comes back through
-			 * window.__paperwrenSaved(token, {name, uri, persisted} | "cancel" | "is_open" | null). */
+			 * window.__paperwrenSaved(token, {name, uri, persisted} | "cancel" |
+			 * "is_open" | "incomplete" | null). */
 			saveBegin?(token: string): boolean;
 			saveChunk?(token: string, base64: string): boolean;
 			saveAbort?(token: string): void;
@@ -421,6 +456,15 @@ declare global {
 			 * it again, or closed after a second time). True once, then
 			 * false. Added after 1.11.0. */
 			restartedAfterCrash?(): boolean;
+			/** What ended the last run (the app, the phone, the kind of
+			 * failure), or null. Said by the shell's "closed"; shared or
+			 * copied only when the reader asks. Added after 1.15.0. */
+			crashReport?(): string | null;
+			shareCrashReport?(): boolean;
+			copyCrashReport?(): boolean;
+			/** Opened from another app, Paperwren stays out of the phone's
+			 * recent apps. Show it there from now on. Added after 1.15.0. */
+			showInRecents?(): void;
 		};
 		/** MainActivity's answers to pickFolder / listFolder. */
 		__paperwrenSaved?: (token: string, result: unknown) => void;
@@ -456,6 +500,9 @@ declare global {
 		__paperwrenTestDigitalId?: File;
 		/** Test hook: when the open file was last changed. */
 		__paperwrenTestStamp?: number;
+		/** Test hook: where a copy went that the app can open again, as
+		 * Android's save screen answers. */
+		__paperwrenTestSaved?: (name: string) => Reopen;
 		/** Test hook: the bytes of copies Android "delivered" (by path),
 		 * for the browser, which has no such store. */
 		__paperwrenTestCopies?: Record<string, Blob>;
@@ -573,6 +620,13 @@ function canWebShare(): boolean {
 	}
 	return webShareSupported;
 }
+
+/** Whether something the app made can go to the share sheet as it is. An
+ * Android shell shares only what has been saved. */
+export const canShareBytes = canWebShare;
+
+export const shareBytes = (name: string, bytes: Uint8Array, mime: string) =>
+	webShare(new File([bytes as BlobPart], name, { type: mime }));
 
 /** Bytes per piece handed to the Android bridge when saving. */
 const SAVE_PIECE = 384 * 1024;
@@ -721,25 +775,17 @@ const browserBackend: RawBackend = {
 				? browserFolders.get(folder.source.key)
 				: undefined;
 		if (!files) throw new OpenError("not_found");
-		const recognized = files.filter(
-			(f) => formatFromName(f.name) !== "unknown",
-		);
-		const listed = recognized.slice(0, FOLDER_LIMITS.files).map((f) => ({
+		const recognized = files
+			.filter((f) => formatFromName(f.name) !== "unknown")
+			.sort((a, b) => b.lastModified - a.lastModified);
+		const kept = recognized.slice(0, FOLDER_LIMITS.files).map((f) => ({
 			name: f.name,
 			size: f.size,
 			modified: f.lastModified,
 			folder: f.webkitRelativePath.split("/").slice(1, -1).join("/"),
 			request: adoptBrowserFile(f),
 		}));
-		return {
-			files: listed,
-			status:
-				recognized.length > listed.length
-					? "partial"
-					: listed.length
-						? "ready"
-						: "empty",
-		};
+		return listed(kept, false, recognized.length > kept.length);
 	},
 	forgetFolder(folder) {
 		if (folder.source.kind === "browser")
@@ -778,9 +824,12 @@ const browserBackend: RawBackend = {
 	async reveal() {
 		throw new OpenError("unsupported");
 	},
+	async openDefaultApps() {
+		throw new OpenError("unsupported");
+	},
 	async saveFile(name, bytes, mime) {
 		saveCopy(new File([bytes as BlobPart], name, { type: mime }));
-		return { name };
+		return { name, reopen: window.__paperwrenTestSaved?.(name) };
 	},
 	async rename(file, name) {
 		window.__paperwrenTestRenames?.push({ reopen: file.reopen, name });
@@ -1128,6 +1177,7 @@ async function listDesktopFolder(root: string): Promise<FolderListing> {
 	let found: {
 		files: Array<Omit<TreeFile, "uri"> & { path: string }>;
 		partial: boolean;
+		limited: boolean;
 	};
 	try {
 		found = await invoke("list_folder", {
@@ -1151,10 +1201,7 @@ async function listDesktopFolder(root: string): Promise<FolderListing> {
 			path: file.path,
 		}),
 	}));
-	return {
-		files,
-		status: found.partial ? "partial" : files.length ? "ready" : "empty",
-	};
+	return listed(files, found.partial, found.limited);
 }
 
 /** The shell's word that files are waiting to be opened (lib.rs). */
@@ -1209,32 +1256,56 @@ async function requestForPicked(
 	return requestForPath(picked);
 }
 
-/** A file's size and date by its path. On a computer the app's own
- * command answers (shellFiles.ts: the fs plugin refused any path through
- * a dot folder on Linux and macOS, #107), off the main thread, for a
- * file of any type; on a phone, the fs plugin. Only where the command
- * refuses the path (on Windows one given as `\\server\share`) is the fs
- * plugin's `stat` asked, and only when `fallback` allows: that command
- * runs on the main thread, and a share can take seconds to answer. */
-async function pathInfo(path: string, fallback = true): Promise<DocumentInfo> {
-	const plugin = async (): Promise<DocumentInfo> => {
-		const { stat } = await loadFs();
-		const found = await stat(path);
-		return { size: found.size, modified: found.mtime?.getTime() ?? null };
-	};
-	if (window.__paperwrenAndroid) return plugin();
-	const shell = () => invoke<DocumentInfo>("document_info", { path });
-	return fallback ? shellFirst(shell, plugin) : shell();
+/** A file's size and date by its path, on a computer: the app's own
+ * command answers (shellFiles.ts), off the main thread, for a file of any
+ * type. */
+function pathInfo(path: string): Promise<DocumentInfo> {
+	return invoke<DocumentInfo>("document_info", { path });
 }
 
-/** A file whole by its path, on a computer: through the app's own
- * command, as `pathInfo`. */
-function readPath(path: string): Promise<Uint8Array> {
-	return shellFirst(
-		async () =>
-			asBytes(await invoke<ArrayBuffer | number[]>("read_document", { path })),
-		async () => (await loadFs()).readFile(path),
+/** A file whole by its path, on a computer. */
+async function readPath(path: string): Promise<Uint8Array> {
+	return asBytes(
+		await invoke<ArrayBuffer | number[]>("read_document", { path }),
 	);
+}
+
+type PickFilter = { name: string; extensions: string[] };
+
+/** The system's picker: the paths picked, none when the reader cancels.
+ * On a computer the app's own command shows it, so the shell knows they
+ * are the person's choice and may be read (src-tauri/src/chosen.rs). A
+ * phone without its own picker has the dialog plugin. */
+async function pickPaths({
+	title,
+	filters,
+	multiple = false,
+	folder = false,
+}: {
+	title: string;
+	filters?: PickFilter[];
+	multiple?: boolean;
+	folder?: boolean;
+}): Promise<string[]> {
+	if (!window.__paperwrenAndroid)
+		return invoke<string[]>("pick_files", {
+			pick: { title, filters: filters ?? [], multiple, folder },
+		});
+	const { open } = await loadDialog();
+	const picked = await open({ title, filters, multiple, directory: folder });
+	return Array.isArray(picked) ? picked : picked ? [picked] : [];
+}
+
+/** What "Open file" offers: the types Paperwren knows, and on a computer
+ * every file, since its content decides and not its name. A Mac's picker
+ * has no list to choose from: it greys out whatever no filter names, so
+ * there it is given none. */
+function documentFilters(): PickFilter[] | undefined {
+	const known = { name: t("Documents"), extensions: PICKER_EXTENSIONS };
+	if (window.__paperwrenAndroid) return [known];
+	return isMac
+		? undefined
+		: [known, { name: t("All files"), extensions: ["*"] }];
 }
 
 /** The picture types, for asking the shell for the pictures beside one. */
@@ -1248,14 +1319,12 @@ const imageExtensions = () => {
 
 /** A desktop file as an open request. Its size is asked for so a very
  * large file can be warned about before it is read; a refused ask
- * leaves it unknown. Asked of the app's command only, never of the fs
- * plugin's main-thread `stat`: a drop of many files asks for each at
- * once, and the window froze while a slow drive answered. */
+ * leaves it unknown. */
 async function requestForPath(path: string): Promise<OpenRequest> {
 	const name = path.split(/[\\/]/).pop() || path;
 	let size = 0;
 	try {
-		size = (await pathInfo(path, false)).size;
+		size = (await pathInfo(path)).size;
 	} catch {
 		// Unknown size: the read reports the real length.
 	}
@@ -1334,37 +1403,30 @@ const tauriBackend: RawBackend = {
 		const chosen = await androidPick(!!options?.pictures, false);
 		if (chosen)
 			return chosen[0] ? requestForPicked(chosen[0], true, true) : null;
-		const { open } = await loadDialog();
-		const picked = await open({
-			multiple: false,
+		const [picked] = await pickPaths({
 			title: options?.pictures ? t("Pick a picture") : t("Open a document"),
 			filters: options?.pictures
 				? [{ name: t("Pictures"), extensions: PICTURE_EXTENSIONS }]
-				: [{ name: t("Documents"), extensions: PICKER_EXTENSIONS }],
+				: documentFilters(),
 		});
-		if (!picked || typeof picked !== "string") return null;
-		return requestForPicked(picked, false, true);
+		return picked ? requestForPicked(picked, false, true) : null;
 	},
 	async pickFiles(options) {
 		const chosen = await androidPick(!!options?.pictures, true);
 		if (chosen)
 			return chosen.map((uri) => () => requestForPicked(uri, true, true));
-		const { open } = await loadDialog();
-		const picked = await open({
+		const picked = await pickPaths({
 			multiple: true,
 			title: options?.pictures ? t("Choose pictures") : t("Choose documents"),
 			filters: options?.pictures
 				? [{ name: t("Pictures"), extensions: PICTURE_EXTENSIONS }]
-				: [{ name: t("Documents"), extensions: PICKER_EXTENSIONS }],
+				: documentFilters(),
 		});
-		const list = Array.isArray(picked) ? picked : picked ? [picked] : [];
-		return list.map((path) => () => requestForPicked(path, false, true));
+		return picked.map((path) => () => requestForPicked(path, false, true));
 	},
 	async pickDigitalId() {
-		const { open } = await import("@tauri-apps/plugin-dialog");
 		const phone = !!window.__paperwrenAndroid;
-		const picked = await open({
-			multiple: false,
+		const [picked] = await pickPaths({
 			title: t("Choose your digital ID (.pfx or .p12)"),
 			// A phone's file managers often call a .pfx "application/
 			// octet-stream", and a filter would grey it out: any file can be
@@ -1376,7 +1438,7 @@ const tauriBackend: RawBackend = {
 						{ name: t("All files"), extensions: ["*"] },
 					],
 		});
-		if (!picked || typeof picked !== "string") return null;
+		if (!picked) return null;
 		// Read straight into memory, a phone's content:// URI too: never
 		// through importPicked, which keeps a copy for the recent files.
 		let bytes: Uint8Array;
@@ -1384,10 +1446,9 @@ const tauriBackend: RawBackend = {
 			if (picked.startsWith("content://")) {
 				bytes = new Uint8Array(await readUriBounded(picked, true));
 			} else {
-				const { stat, readFile } = await loadFs();
-				const { size } = await stat(picked);
-				if (size < 0 || size > ID_MAX_BYTES) throw new OpenError("unreadable");
-				bytes = await readFile(picked);
+				const { size } = await pathInfo(picked);
+				if (size > ID_MAX_BYTES) throw new OpenError("unreadable");
+				bytes = await readPath(picked);
 				if (bytes.length > ID_MAX_BYTES) throw new OpenError("unreadable");
 			}
 		} catch (err) {
@@ -1399,8 +1460,9 @@ const tauriBackend: RawBackend = {
 		return { name, bytes };
 	},
 	onFileDrop({ hover, drop }) {
-		// The webview reports drags natively (with real paths), which the
-		// desktop read scope already covers. Nothing to hear on mobile.
+		// The webview reports drags natively (with real paths), and the shell
+		// notes them as the person's own choice (windows.rs). Nothing to hear
+		// on mobile.
 		let stop = () => {};
 		let cancelled = false;
 		import("@tauri-apps/api/webview")
@@ -1447,13 +1509,11 @@ const tauriBackend: RawBackend = {
 					}
 				: null;
 		}
-		const { open } = await loadDialog();
-		const picked = await open({
-			directory: true,
-			multiple: false,
+		const [picked] = await pickPaths({
+			folder: true,
 			title: t("Choose a folder to browse"),
 		});
-		if (!picked || typeof picked !== "string") return null;
+		if (!picked) return null;
 		return {
 			id: picked,
 			name: picked.split(/[\\/]/).filter(Boolean).pop() || picked,
@@ -1485,14 +1545,21 @@ const tauriBackend: RawBackend = {
 		if (window.__paperwrenAndroid) return () => {};
 		// The shell hands each waiting file over once, so a file is never
 		// opened twice however often it is asked. Files it was asked to
-		// open but cannot (gone, a type the app does not open, on Windows a
-		// \\server\share path) are named, so the reader is told.
+		// open but cannot (gone, a program) are named, so the reader is told.
 		const take = () => {
-			invoke<{ files: string[]; refused: string[] }>("launch_files")
-				.then(({ files, refused: names }) => {
-					launch?.(!files.length && !names.length);
-					if (names.length)
-						refused?.(names.map((path) => path.split(/[\\/]/).pop() || path));
+			invoke<{
+				files: string[];
+				refused: Array<{ path: string; kind: string }>;
+			}>("launch_files")
+				.then(({ files, refused: cannot }) => {
+					launch?.(!files.length && !cannot.length);
+					if (cannot.length)
+						refused?.(
+							cannot.map(({ path, kind }) => ({
+								name: path.split(/[\\/]/).pop() || path,
+								failure: classifyError({ kind }),
+							})),
+						);
 					return Promise.all(files.map(requestForPath));
 				})
 				.then((requests) => {
@@ -1539,19 +1606,10 @@ const tauriBackend: RawBackend = {
 		const folder = path.slice(0, cut + 1);
 		try {
 			// The shell lists the folder of a document it may read, even a
-			// dot folder (#107); the fs plugin where it refuses the path.
-			const found = await shellFirst(
-				() =>
-					invoke<Array<{ name: string; size: number }>>("files_beside", {
-						path,
-						extensions: imageExtensions(),
-					}),
-				async () => {
-					const { readDir } = await loadFs();
-					return (await readDir(folder))
-						.filter((e) => e.isFile)
-						.map((e) => ({ name: e.name, size: 0 }));
-				},
+			// dot folder (#107).
+			const found = await invoke<Array<{ name: string; size: number }>>(
+				"files_beside",
+				{ path, extensions: imageExtensions() },
 			);
 			return found
 				.filter((e) => formatFromName(e.name) === "image")
@@ -1574,7 +1632,7 @@ const tauriBackend: RawBackend = {
 				share: extras,
 				shareIsDownload: false,
 				saveCopy: !!window.__paperwrenAndroidExtras?.saveBegin,
-				openWith: extras,
+				openWith: extras && file.other?.handOn !== false,
 				reveal: false,
 				rename: true,
 				renameOriginal: androidRenamesOriginal(file.reopen),
@@ -1584,11 +1642,14 @@ const tauriBackend: RawBackend = {
 			share: canWebShare(),
 			shareIsDownload: false,
 			saveCopy: true,
-			// Desktop: the OS opens it with whatever app owns the type; a
-			// script is not handed on, as that app might run it.
+			// Desktop: the OS opens it with whatever app owns the type; what
+			// that app might run is not handed on (open.rs refuses it too).
 			openWith:
 				file.reopen.kind === "path" &&
-				!SCRIPT_EXTENSIONS.includes(extensionOf(file.name)),
+				(file.other?.handOn ??
+					![...SCRIPT_EXTENSIONS, ...KEPT_EXTENSIONS].includes(
+						extensionOf(file.name),
+					)),
 			reveal: file.reopen.kind === "path",
 			rename: true,
 			renameOriginal: renameWay(file.reopen, false) === "file",
@@ -1616,7 +1677,7 @@ const tauriBackend: RawBackend = {
 				!bridge.openFile(
 					nativeTarget(file),
 					file.name,
-					mimeOf(file.format, file.name),
+					file.other?.mime ?? mimeOf(file.format, file.name),
 				)
 			)
 				throw new OpenError("unsupported");
@@ -1626,6 +1687,9 @@ const tauriBackend: RawBackend = {
 	},
 	async reveal(file) {
 		await invoke("reveal_in_folder", { path: nativeTarget(file) });
+	},
+	async openDefaultApps() {
+		await invoke("open_default_apps");
 	},
 	async saveFile(name, bytes, mime, open, newFile) {
 		const bridge = window.__paperwrenAndroidExtras;
@@ -1676,6 +1740,13 @@ const tauriBackend: RawBackend = {
 			if (answer === "cancel") return null;
 			if (answer === "is_open")
 				throw Object.assign(new Error(OPEN_FILE), { kind: OPEN_FILE });
+			// Said here, once for every tool: the folder advice each gives for
+			// a failed save would leave out that a file is now broken. Nothing
+			// was saved, so the work stays open, as after a cancel.
+			if (answer === "incomplete") {
+				saveRefused(INCOMPLETE_COPY_NOTE);
+				return null;
+			}
 			if (answer === null) {
 				try {
 					saveAbort?.call(bridge, token);

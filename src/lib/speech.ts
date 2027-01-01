@@ -237,21 +237,46 @@ export function pieces(text: string, max = PIECE): Array<[number, number]> {
 	return out;
 }
 
+/** A stretch of running text that is one line of the page: it starts
+ * `from` letters into line `line`. */
+export interface RunningLine {
+	at: number;
+	length: number;
+	line: number;
+	from: number;
+}
+
 /** A PDF page's lines as running text: a word broken across a line
- * end ("exam-" / "ple") is joined again, other line ends are spaces. */
-export function runningText(lines: string[]): string {
+ * end ("exam-" / "ple") is joined again, other line ends are spaces.
+ * With where each stretch of it comes from. */
+export function runningLines(lines: string[]): {
+	text: string;
+	from: RunningLine[];
+} {
 	let out = "";
-	for (const raw of lines) {
+	const from: RunningLine[] = [];
+	lines.forEach((raw, n) => {
 		const line = raw.trim();
 		if (!line) {
-			out += "\n\n";
-			continue;
+			if (out) out += "\n\n";
+			return;
 		}
-		if (/\p{L}-$/u.test(out)) out = out.slice(0, -1) + line;
-		else out += (out && !out.endsWith("\n") ? " " : "") + line;
-	}
-	return out.trim();
+		if (/\p{L}-$/u.test(out)) {
+			out = out.slice(0, -1);
+			from[from.length - 1].length--;
+		} else if (out && !out.endsWith("\n")) out += " ";
+		from.push({
+			at: out.length,
+			length: line.length,
+			line: n,
+			from: raw.indexOf(line),
+		});
+		out += line;
+	});
+	return { text: out.trimEnd(), from };
 }
+
+export const runningText = (lines: string[]) => runningLines(lines).text;
 
 /** The language a text is written in, from its script, for a document
  * that does not say: an Urdu text is not read by an English voice.

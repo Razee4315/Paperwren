@@ -119,6 +119,8 @@ export const FIXED = {
 		keys: ["Ctrl+Shift+PageUp", "Ctrl+Shift+PageDown"],
 		what: msg("Move the tab back or on"),
 	},
+	openTabs: { keys: ["Ctrl+Shift+A"], what: msg("Open tabs") },
+	reopenTab: { keys: ["Ctrl+Shift+T"], what: msg("Reopen closed tab") },
 	sheets: {
 		keys: ["Ctrl+PageUp", "Ctrl+PageDown"],
 		what: msg("The previous and the next sheet"),
@@ -194,9 +196,20 @@ const RESERVED = new Set([
 
 /** Opens another window, on a computer (App, lib/windows). */
 export const NEW_WINDOW_KEYS = "Ctrl+Shift+N";
-// Kept for it where there are windows to open; a reader who gave these
-// keys to another shortcut before keeps them (App asks whoHas first).
-if (isDesktop) RESERVED.add(NEW_WINDOW_KEYS);
+/** The list of open tabs (TabStrip), and the tab closed last (App). */
+export const OPEN_TABS_KEYS = "Ctrl+Shift+A";
+export const REOPEN_TAB_KEYS = "Ctrl+Shift+T";
+/** Fixed keys that came after readers could choose their own: one who
+ * gave them to another shortcut before keeps them there, so whoever
+ * answers to these asks whoHas first. */
+export const LATER_KEYS: Partial<Record<FixedId, string>> = {
+	newWindow: NEW_WINDOW_KEYS,
+	openTabs: OPEN_TABS_KEYS,
+	reopenTab: REOPEN_TAB_KEYS,
+};
+const later = Object.values(LATER_KEYS);
+// Kept for them where there are windows and tabs.
+if (isDesktop) for (const combo of later) RESERVED.add(combo);
 
 /** Pressing these alone is not a shortcut yet. */
 const MODIFIERS = new Set([
@@ -393,7 +406,7 @@ export function normalizeShortcuts(value: unknown): Custom {
 					k.length > 0 &&
 					k.length < 40 &&
 					!/(?:^|\+)(?:Unidentified|Dead|Process)$/.test(k) &&
-					(!isReserved(k) || k === NEW_WINDOW_KEYS),
+					(!isReserved(k) || later.includes(k)),
 			)
 			.slice(0, 4);
 		// Only an explicitly empty list means the reader disabled the action.

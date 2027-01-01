@@ -9,17 +9,11 @@ import { formatNumber, locale, msg, t } from "@/lib/i18n";
 import { Button, Spinner } from "@/ui";
 import { Eye, EyeOff, File as FileIcon } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { useEffect, useState } from "react";
 import s from "./PdfView.module.css";
 import { shellStyles } from "./Shell";
+import { type Attachment, type Comment, attachmentOf } from "./pdfNotes";
 
 // ---------- attachments ----------
-
-export interface Attachment {
-	name: string;
-	bytes: Uint8Array;
-	description?: string;
-}
 
 /** The files attached to the document as a whole. */
 export async function readAttachments(
@@ -29,14 +23,9 @@ export async function readAttachments(
 		string,
 		{ filename?: string; content?: Uint8Array; description?: string }
 	> | null;
-	if (!found) return [];
-	return Object.entries(found)
-		.filter(([, file]) => file?.content?.byteLength)
-		.map(([key, file]) => ({
-			name: (file.filename || key).split(/[\\/]/).pop() || key,
-			bytes: file.content as Uint8Array,
-			description: file.description || undefined,
-		}));
+	return Object.entries(found ?? {}).flatMap(
+		([key, file]) => attachmentOf(file, key) ?? [],
+	);
 }
 
 export function AttachmentList({
@@ -50,10 +39,10 @@ export function AttachmentList({
 }) {
 	return (
 		<>
-			{items.map((item) => (
+			{items.map((item, i) => (
 				<button
 					type="button"
-					key={item.name}
+					key={`${i} ${item.name}`}
 					className={`${compact ? shellStyles.sideItem : s.outline} ${s.extra}`}
 					title={item.description ?? item.name}
 					onClick={() => onOpen(item)}
@@ -62,7 +51,14 @@ export function AttachmentList({
 					<FileIcon size={16} aria-hidden="true" />
 					<span className={s.extraText}>
 						<span dir="auto">{item.name}</span>
-						<small>{formatBytes(item.bytes.byteLength)}</small>
+						<small>
+							{[
+								item.page && t("Page {n}", { n: item.page }),
+								formatBytes(item.bytes.byteLength),
+							]
+								.filter(Boolean)
+								.join(" · ")}
+						</small>
 					</span>
 				</button>
 			))}
@@ -71,15 +67,6 @@ export function AttachmentList({
 }
 
 // ---------- comments ----------
-
-export interface Comment {
-	page: number;
-	kind: string;
-	text: string;
-	author?: string;
-	/** Where it sits on its page, in the page's own space. */
-	rect: number[];
-}
 
 const KINDS: Record<string, string> = {
 	Text: msg("Note"),
@@ -97,62 +84,6 @@ const KINDS: Record<string, string> = {
 	Stamp: msg("Stamp"),
 	Caret: msg("Insertion"),
 };
-/** Marks that say something without words: listed even when empty. */
-const MARKS = new Set(["Highlight", "Underline", "Squiggly", "StrikeOut"]);
-
-/** How many pages are read for comments before the list is shown. */
-const BATCH = 20;
-
-/**
- * The comments of a document, read page by page while `on`; the list
- * grows as they are found. `done` once every page was read.
- */
-export function useComments(doc: PDFDocumentProxy | null, on: boolean) {
-	const [state, setState] = useState<{ items: Comment[]; done: boolean }>({
-		items: [],
-		done: false,
-	});
-	const [started, setStarted] = useState(false);
-	if (on && !started) setStarted(true);
-	useEffect(() => {
-		if (!doc || !started) return;
-		let alive = true;
-		(async () => {
-			let found: Comment[] = [];
-			for (let n = 1; n <= doc.numPages && alive; n++) {
-				const page = await doc.getPage(n);
-				const notes = (await page.getAnnotations()) as Array<{
-					subtype?: string;
-					contentsObj?: { str?: string };
-					titleObj?: { str?: string };
-					rect?: number[];
-				}>;
-				for (const note of notes) {
-					const kind = note.subtype ?? "";
-					const text = note.contentsObj?.str?.trim() ?? "";
-					if (!(kind in KINDS) || (!text && !MARKS.has(kind))) continue;
-					found.push({
-						page: n,
-						kind,
-						text,
-						author: note.titleObj?.str?.trim() || undefined,
-						rect: note.rect ?? [],
-					});
-				}
-				if (n % BATCH === 0 && alive) {
-					setState({ items: found, done: false });
-					found = [...found];
-				}
-			}
-			if (alive) setState({ items: found, done: true });
-		})().catch(() => alive && setState((s) => ({ ...s, done: true })));
-		return () => {
-			alive = false;
-		};
-	}, [doc, started]);
-	return state;
-}
-
 export function CommentList({
 	items,
 	done,

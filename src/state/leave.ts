@@ -12,9 +12,19 @@ import { createContext, useContext, useEffect, useRef } from "react";
  * the leaving goes on only once every one has been answered Discard.
  */
 
+/** Saves the work; true once it is kept, false when the reader put the
+ * saving off or it failed (which has been said). */
+export type SaveFirst = () => Promise<boolean>;
+
 /** A guard's question: show it, and call `go` on Discard. Keep editing
- * just closes the question (or calls `cancel`), and nothing leaves. */
-export type Ask = (go: () => void, cancel?: () => void) => void;
+ * just closes the question (or calls `cancel`), and nothing leaves.
+ * `save`, where saving is one clear action: offered too, and `go` is
+ * called once it is kept, before the question closes. */
+export type Ask = (
+	go: () => void,
+	cancel?: () => void,
+	save?: SaveFirst,
+) => void;
 
 /** Where a guard is: one screen of the stack, or one desktop tab. */
 export const LeaveScope = createContext("app");
@@ -34,8 +44,8 @@ interface Guard {
 	ask: Ask;
 	release?: () => () => void;
 }
-/** In the order they were taken: the last is the innermost (a tool
- * over the document it was opened from). */
+type Layer = "document" | "tool";
+/** The last is the innermost, a tool over its document. */
 const guards: Guard[] = [];
 const listeners = new Set<() => void>();
 let scopes = "";
@@ -56,6 +66,9 @@ interface ActivePrompt {
 	depthBefore: number;
 	sawModal: boolean;
 	proceeded: boolean;
+	/** Its work is being saved first: the guard can let go before the
+	 * answer is in, and the question still stands. */
+	saving?: boolean;
 }
 /** Prompt currently awaiting an answer: blocks re-entrant askLeave calls so
  * a second trigger cannot overwrite `asking` or orphan the first continuation. */
@@ -97,6 +110,7 @@ export function registerLeaveGuard(
 	scope: string,
 	ask?: Ask,
 	release?: () => () => void,
+	layer: Layer = "tool",
 ): () => void {
 	const guard: Guard = {
 		scope,
@@ -108,28 +122,50 @@ export function registerLeaveGuard(
 			else go();
 		},
 	};
-	guards.push(guard);
+	// The first pen stroke can make both the reader and Mark up dirty
+	// in one render. React runs the child effect first. Ask the tool
+	// first either way, so its save can clear the reader's question.
+	const at =
+		layer === "document" ? guards.findIndex((g) => g.scope === scope) : -1;
+	if (at < 0) guards.push(guard);
+	else guards.splice(at, 0, guard);
 	emit();
 	return () => {
 		const at = guards.indexOf(guard);
 		if (at >= 0) guards.splice(at, 1);
-		if (active && active.guard === guard && !active.proceeded) clearPrompt();
+		if (active && active.guard === guard && !active.proceeded && !active.saving)
+			clearPrompt();
 		emit();
 	};
 }
 
+async function savingFirst(save: SaveFirst): Promise<boolean> {
+	const step = active;
+	if (step) step.saving = true;
+	try {
+		return await save();
+	} finally {
+		if (step) step.saving = false;
+	}
+}
+
 /** While `dirty`, leaving this screen asks first: `ask` shows the
- * question, or the app's own "Leave without saving?" when left out.
+ * question, or the app's own "Leave without saving?" when left out
+ * (with Save a copy in it, given `save`).
  * A store can temporarily release its discarded draft for the duration
  * of this exit. Return a cleanup so a failed exit leaves it intact. */
 export function useLeaveGuard(
 	dirty: boolean,
 	ask?: Ask,
 	release?: () => () => void,
+	save?: SaveFirst,
+	layer: Layer = "tool",
 ) {
 	const scope = useContext(LeaveScope);
 	const askRef = useRef(ask);
 	askRef.current = ask;
+	const saveRef = useRef(save);
+	saveRef.current = save;
 	useEffect(() => {
 		if (!dirty) return;
 		let prompted = false;
@@ -138,12 +174,14 @@ export function useLeaveGuard(
 			(go, cancel) => {
 				const own = askRef.current ?? defaultAsk;
 				prompted = !!own;
-				if (own) own(go, cancel);
+				const first = saveRef.current;
+				if (own) own(go, cancel, first && (() => savingFirst(first)));
 				else go();
 			},
 			release ? () => (prompted ? release() : () => {}) : undefined,
+			layer,
 		);
-	}, [dirty, scope, release]);
+	}, [dirty, scope, release, layer]);
 }
 
 /** Guards answered Discard, while the leaving they allowed runs: a

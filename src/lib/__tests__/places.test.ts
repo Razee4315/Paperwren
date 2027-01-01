@@ -57,6 +57,18 @@ describe("places in files opened for one visit", () => {
 		expect(all).not.toHaveProperty(keyOf(1));
 	});
 
+	it("remembers that the reader was told, while they read on", () => {
+		let all = putPlace({}, keyOf(1), on(4), 5, true);
+		all = putPlace(all, keyOf(1), on(6), 6);
+		all = putPlace(all, keyOf(2), on(1), 7);
+		expect(all[keyOf(1)]).toEqual({ position: on(6), at: 6, told: true });
+		expect(all[keyOf(2)]).toEqual({ position: on(1), at: 7 });
+		expect(normalizePlaces(all)).toEqual(all);
+		expect(
+			normalizePlaces({ [keyOf(1)]: { position: on(4), at: 5, told: "yes" } }),
+		).toEqual({ [keyOf(1)]: { position: on(4), at: 5 } });
+	});
+
 	it("drops what is not sound in the store", () => {
 		expect(normalizePlaces(null)).toEqual({});
 		expect(normalizePlaces([1])).toEqual({});

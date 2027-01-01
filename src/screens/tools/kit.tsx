@@ -4,10 +4,16 @@ import {
 	backend,
 	requestForSaved,
 } from "@/lib/backend";
-import { unreadNote } from "@/lib/errors";
+import { copyFailure } from "@/lib/copyFailure";
+import {
+	type OpenFailure,
+	classifyError,
+	failureCopy,
+	unreadNote,
+} from "@/lib/errors";
 import { byName } from "@/lib/fileName";
 import { formatFromName } from "@/lib/formats";
-import { t, tn } from "@/lib/i18n";
+import { isolate, t, tn } from "@/lib/i18n";
 import { scrollBehavior } from "@/lib/motion";
 import { holdOpen, holdSources } from "@/lib/openFiles";
 import { PAGE_CANVAS } from "@/lib/pageCanvas";
@@ -15,8 +21,10 @@ import { openPdf } from "@/lib/pdfEngine";
 import type { Protection } from "@/lib/pdfTools";
 import { copyNote } from "@/lib/protection";
 import { sniffFormat } from "@/lib/sniff";
-import type { OpenRequest, Reopen } from "@/lib/types";
+import type { OpenRequest, RecentEntry, Reopen } from "@/lib/types";
 import { PasswordDialog } from "@/screens/viewer/Dialogs";
+import { adobeFormMessage, madeForAdobe } from "@/screens/viewer/xfa";
+import { useRecentsActions } from "@/state/recents";
 import { Button, IconButton, toast } from "@/ui";
 import {
 	ArrowDown,
@@ -42,8 +50,9 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { RecentPicks } from "./RecentPicks";
 import s from "./Tools.module.css";
-import { useKeepSaved } from "./saved";
+import { announceSaved, useKeepSaved } from "./saved";
 
 /** A file a tool works on, read into memory. */
 export interface ToolFile {
@@ -62,13 +71,33 @@ export interface ToolFile {
 	pictures?: Array<{ bytes: Uint8Array; type: "jpg" | "png" }>;
 	/** Where it was read from, so a copy is never saved over it. */
 	reopen?: Reopen;
+	/** What it is among the recent files. */
+	from?: string;
 }
 
 let keys = 0;
 let lists = 0;
 
-/** What the tools take in. */
-export type Takes = "pdf" | "image" | "any";
+/** What the tools take in: with "pages", PDFs and pictures too, each
+ * picture as a page. */
+export type Takes = "pdf" | "image" | "any" | "pages";
+
+/** Why a file did not come in. Nothing to say when the reader knows. */
+interface NotIn {
+	note?: string;
+	/** Trying the same file again could help: not one of a kind the tool
+	 * cannot take, nor a damaged one. */
+	again: boolean;
+	/** It cannot be read where it was: a recent file is marked so. */
+	lost?: OpenFailure;
+}
+
+const wrongKind = (takes: Takes, name: string) =>
+	takes === "pdf"
+		? t("{name} isn't a PDF", { name })
+		: takes === "image"
+			? t("{name} isn't a picture", { name })
+			: t("{name} isn't a PDF or a picture", { name });
 
 /** The most files one pick adds: a few hundred pictures is a book. */
 export const MOST_AT_ONCE = 200;
@@ -130,11 +159,16 @@ export function useToolFiles(
 	const [selecting, setSelecting] = useState(false);
 	const signatures = useSignedNames(
 		files,
-		takes === "pdf" && rewrites && (!several || !selecting),
+		(takes === "pdf" || takes === "pages") &&
+			rewrites &&
+			(!several || !selecting),
 	);
 	type Missing = { ready: PickedFile; index: number; name?: string };
 	const [missing, setMissing] = useState<Missing[]>([]);
 	const [excess, setExcess] = useState(0);
+	/** What of the last pick this tool cannot take, as said. Nothing waits
+	 * for them. */
+	const [refused, setRefused] = useState("");
 	/** Files of one pick coming in, one after another. */
 	const [adding, setAdding] = useState<{ done: number; total: number } | null>(
 		null,
@@ -173,7 +207,7 @@ export function useToolFiles(
 	}, [owner]);
 
 	const adopt = useCallback(
-		async (request: OpenRequest, index?: number) => {
+		async (request: OpenRequest, index?: number): Promise<NotIn | null> => {
 			setBusy(true);
 			// Keep a managed original safe during decoding and password
 			// prompts, until the file list takes over or this read fails.
@@ -183,51 +217,63 @@ export function useToolFiles(
 			let accepted = false;
 			try {
 				const bytes = new Uint8Array(await backend.read(request.reopen));
-				if (!alive.current) return;
+				if (!alive.current) return { again: true };
 				const format = sniffFormat(bytes.buffer as ArrayBuffer, request.name);
-				if (takes === "pdf" && format !== "pdf") {
-					toast(t("{name} isn't a PDF", { name: request.name }));
-					return;
-				}
-				if (takes === "image" && format !== "image") {
-					toast(t("{name} isn't a picture", { name: request.name }));
-					return;
-				}
-				if (takes === "any" && format !== "pdf" && format !== "image") {
-					toast(t("{name} isn't a PDF or a picture", { name: request.name }));
-					return;
-				}
+				const wrong = {
+					note: wrongKind(takes, request.name),
+					again: false,
+				};
+				if (format !== "pdf" && format !== "image") return wrong;
+				if (takes === "pdf" && format !== "pdf") return wrong;
+				if (takes === "image" && format !== "image") return wrong;
 				const file: ToolFile = {
 					key,
 					name: request.name,
 					bytes,
 					reopen: request.reopen,
+					from: request.id,
 				};
-				if (takes === "image") {
+				if (takes !== "any" && format === "image") {
 					// Read now: a HEIC, TIFF or SVG this device cannot draw is
 					// refused here, not after "Make a PDF".
 					const { pagePictures } = await import("./pagePictures");
 					const pictures = await pagePictures(bytes, request.name).catch(
 						() => null,
 					);
-					if (!alive.current) return;
-					if (!pictures) {
-						toast(t("{name} isn't a picture", { name: request.name }));
-						return;
-					}
+					if (!alive.current) return { again: true };
+					if (!pictures)
+						return {
+							note:
+								takes === "image"
+									? wrong.note
+									: t("{name} couldn't be read", { name: request.name }),
+							again: false,
+						};
 					file.pictures = pictures;
+					if (takes === "pages") file.pages = pictures.length;
 				}
 				if (format === "pdf" && takes !== "image") {
 					let tried: string | undefined;
 					const { ToolError, pdfInfo, pdfProtection } = await import(
 						"@/lib/pdfTools"
 					);
-					if (!alive.current) return;
-					let wrong = false;
+					if (!alive.current) return { again: true };
+					let mistyped = false;
 					for (;;) {
 						try {
 							const info = await pdfInfo(bytes, tried, countAttachments);
-							if (!alive.current) return;
+							if (!alive.current) return { again: true };
+							if (info.hasXfa && info.pages === 1) {
+								const pdf = await openPdf(bytes, tried);
+								try {
+									const { info: meta } = await pdf.getMetadata();
+									if (await madeForAdobe(pdf, meta as Record<string, unknown>))
+										return { note: adobeFormMessage(), again: false };
+								} finally {
+									await pdf.destroy();
+								}
+								if (!alive.current) return { again: true };
+							}
 							file.pages = info.pages;
 							file.attachments = info.attachments;
 							file.hasForm = info.hasForm;
@@ -238,29 +284,37 @@ export function useToolFiles(
 							});
 							break;
 						} catch (err) {
-							if (!alive.current) return;
-							if (!(err instanceof ToolError) || err.reason !== "password") {
-								toast(unreadNote(err, request.name));
-								return;
-							}
-							const answer = await password.ask(request.name, wrong);
-							if (!alive.current || answer === null) return;
+							if (!alive.current) return { again: true };
+							if (!(err instanceof ToolError) || err.reason !== "password")
+								return {
+									note: unreadNote(err, request.name),
+									again: !(err instanceof ToolError),
+								};
+							const answer = await password.ask(request.name, mistyped);
+							if (!alive.current || answer === null) return { again: true };
 							tried = answer;
-							wrong = true;
+							mistyped = true;
 						}
 					}
 				}
-				if (alive.current) {
-					accepted = true;
-					setFiles((list) => {
-						const next = [...list];
-						next.splice(index ?? list.length, 0, file);
-						return next;
-					});
-					return true;
-				}
+				if (!alive.current) return { again: true };
+				accepted = true;
+				setFiles((list) => {
+					const next = [...list];
+					next.splice(index ?? list.length, 0, file);
+					return next;
+				});
+				return null;
 			} catch (err) {
-				if (alive.current) toast(unreadNote(err, request.name));
+				const why = classifyError(err);
+				return {
+					note: unreadNote(err, request.name),
+					again: true,
+					lost:
+						why === "not_found" || why === "permission" || why === "unreadable"
+							? why
+							: undefined,
+				};
 			} finally {
 				if (!accepted) {
 					opening.current.delete(key);
@@ -272,23 +326,61 @@ export function useToolFiles(
 		[takes, password.ask, countAttachments],
 	);
 
+	/** One file on its own: what went wrong is a message. */
+	const takeOne = useCallback(
+		async (request: OpenRequest) => {
+			const not = await adopt(request);
+			if (not?.note && alive.current) toast(not.note);
+		},
+		[adopt],
+	);
+
 	const given = useRef(false);
 	useEffect(() => {
 		if (initial && !given.current) {
 			given.current = true;
-			adopt(initial);
+			void takeOne(initial);
 		}
-	}, [initial, adopt]);
+	}, [initial, takeOne]);
+
+	const { markUnavailable } = useRecentsActions();
+	/** Goes up when a recent file turned out not to be there. */
+	const [tries, setTries] = useState(0);
+	/** A recent file, read again the way Home opens it. */
+	const addRecent = async (entry: RecentEntry) => {
+		if (picking.current || busy || missing.length || excess) return;
+		picking.current = true;
+		setRefused("");
+		try {
+			const not = await adopt({
+				id: entry.id,
+				name: entry.name,
+				nameVerified: entry.nameVerified !== false,
+				size: entry.size,
+				reopen: entry.reopen,
+			});
+			if (!not || !alive.current) return;
+			if (not.lost) {
+				markUnavailable(entry.id);
+				setTries((n) => n + 1);
+			}
+			if (not.note)
+				toast(not.lost ? failureCopy(not.lost, entry.name).message : not.note);
+		} finally {
+			picking.current = false;
+		}
+	};
 
 	const add = async (retry = false) => {
 		if (picking.current || busy || (!retry && (missing.length || excess)))
 			return;
 		picking.current = true;
 		setSelecting(true);
+		setRefused("");
 		try {
 			if (!several) {
 				const picked = await backend.pickFile();
-				if (picked && alive.current) await adopt(picked);
+				if (picked && alive.current) await takeOne(picked);
 				return;
 			}
 			let taken = missing;
@@ -306,20 +398,38 @@ export function useToolFiles(
 			// Remember original slots until the reader explicitly skips missing
 			// inputs. Retrying never appends a recovered first file at the end.
 			const failed: Missing[] = [];
+			const turnedAway: Array<{ name: string; note?: string }> = [];
 			for (const [i, entry] of taken.entries()) {
 				if (!alive.current) return;
 				setAdding({ done: i + 1, total: taken.length });
 				let request: OpenRequest | undefined;
+				const index = entry.index - turnedAway.length;
 				try {
 					request = await entry.ready();
 					if (!alive.current) return;
-					if (await adopt(request, entry.index - failed.length)) continue;
+					const not = await adopt(request, index - failed.length);
+					if (!alive.current) return;
+					if (!not) continue;
+					// Of a kind no second try can change: said, and its place
+					// is closed up.
+					if (!not.again) {
+						turnedAway.push({ name: request.name, note: not.note });
+						continue;
+					}
+					if (not.note) toast(not.note);
 				} catch {
 					// A lazy platform read failed before it supplied a name.
 				}
-				failed.push({ ...entry, name: request?.name ?? entry.name });
+				failed.push({ ...entry, index, name: request?.name ?? entry.name });
 			}
-			if (alive.current) setMissing(failed);
+			if (!alive.current) return;
+			setMissing(failed);
+			if (turnedAway.length)
+				setRefused(
+					turnedAway.length === 1
+						? (turnedAway[0].note ?? "")
+						: `${t("Files not added · {n}", { n: turnedAway.length })}: ${turnedAway.map(({ name }) => isolate(name)).join(", ")}`,
+				);
 		} catch {
 			if (alive.current)
 				toast(t("Couldn't show your files. Please try again."));
@@ -341,10 +451,15 @@ export function useToolFiles(
 			[next[at], next[to]] = [next[to], next[at]];
 			return next;
 		});
-	const remove = (key: number) =>
+	const remove = (key: number) => {
+		setRefused("");
 		setFiles((list) => list.filter((f) => f.key !== key));
+	};
 	return {
 		files,
+		refused,
+		addRecent,
+		tries,
 		...signatures,
 		busy: busy || selecting || adding !== null,
 		blocked:
@@ -394,6 +509,11 @@ export function FileList({
 	const handleRemove = onRemove ?? remove;
 	const locked = kit.blocked || disabled;
 	const onPicked = useContext(FilePicked);
+	// Recent files to pick from take the place of the words about picking.
+	const [recents, setRecents] = useState(false);
+	const picks = (
+		<RecentPicks kit={kit} disabled={locked} onShown={setRecents} />
+	);
 	const any = files.length > 0 || busy;
 	useEffect(() => {
 		onPicked(any);
@@ -421,6 +541,11 @@ export function FileList({
 						{t("Skip")}
 					</Button>
 				</div>
+			)}
+			{!busy && kit.refused && (
+				<p role="alert" className={s.error} data-testid="tool-refused">
+					{kit.refused}
+				</p>
 			)}
 			{several && files.length > 0 && (
 				<div className={s.fileHeading}>
@@ -489,9 +614,13 @@ export function FileList({
 					</IconButton>
 				</div>
 			))}
+			{!files.length && picks}
 			{(several || !files.length) && (
-				<div className={!files.length ? s.pickZone : s.addMore}>
-					{!files.length && (
+				<div
+					className={files.length || recents ? s.addMore : s.pickZone}
+					data-first={(!files.length && recents) || undefined}
+				>
+					{!files.length && !recents && (
 						<>
 							<span className={s.pickIcon}>
 								{kit.takes === "image" ? (
@@ -503,9 +632,9 @@ export function FileList({
 							<h3>
 								{kit.takes === "pdf"
 									? t("Start with your PDF")
-									: kit.takes === "any"
-										? t("Start with a PDF or a picture")
-										: t("Start with your pictures")}
+									: kit.takes === "image"
+										? t("Start with your pictures")
+										: t("Start with a PDF or a picture")}
 							</h3>
 							<p>{t("Choose a file from your device to get started.")}</p>
 						</>
@@ -528,6 +657,7 @@ export function FileList({
 					</Button>
 				</div>
 			)}
+			{files.length > 0 && picks}
 		</div>
 	);
 }
@@ -565,16 +695,19 @@ export function useRun(
 			bytes: Uint8Array;
 			mime: string;
 		} | null>,
+		leaving = false,
 	): Promise<SavedFile | null> => {
 		if (inFlight.current || current.current !== snapshot) return null;
 		inFlight.current = true;
 		setRunning(true);
 		setResult(null);
 		setError("");
+		let writing = false;
 		try {
 			const made = await make();
 			// The tool found nothing to save, and says so itself.
 			if (!made || !alive.current || current.current !== snapshot) return null;
+			writing = true;
 			const saved = await backend.saveFile(
 				made.name,
 				made.bytes,
@@ -585,22 +718,13 @@ export function useRun(
 			if (!alive.current || current.current !== snapshot) return null;
 			completed.current = snapshot;
 			setResult(saved ? { ...saved, size: made.bytes.length } : null);
+			// The result card goes away with the tool.
+			if (leaving && saved) announceSaved(saved, onOpen, made.bytes.length);
 			return saved;
 		} catch (err) {
 			if (!alive.current || current.current !== snapshot) return null;
 			completed.current = snapshot;
-			const said = err as { reason?: unknown; file?: unknown } | null;
-			const message =
-				err instanceof Error && said?.reason === "password"
-					? t("This PDF's password is needed to save a copy")
-					: err instanceof Error &&
-							said?.reason === "unread" &&
-							typeof said.file === "string"
-						? t("{name} couldn't be read", { name: said.file })
-						: t(
-								"Couldn't save a copy. Try another folder, or free some space.",
-							);
-			setError(message);
+			setError(copyFailure(err, writing));
 			return null;
 		} finally {
 			inFlight.current = false;
@@ -909,9 +1033,11 @@ export function useSignedNames(files: ToolFile[], enabled: boolean) {
 			const next = new Map<number, boolean>();
 			for (const file of files) {
 				name = file.name;
+				// A picture put in as a page has no signature to lose.
 				const signed =
-					checked.get(file.key) ??
-					(await digitallySignedSliced(file.bytes, () => !live));
+					!file.pictures &&
+					(checked.get(file.key) ??
+						(await digitallySignedSliced(file.bytes, () => !live)));
 				if (!live) return;
 				next.set(file.key, signed);
 			}

@@ -15,7 +15,8 @@ type Change<T> = (list: T[]) => T[];
  * arrows. `settle` changes the list in every step at once, for what is not
  * the reader's doing (text measured again in another face). Items that
  * `fixed` picks out are left as they are by Undo and Redo: a digital
- * signature comes and goes with the ID it signs with.
+ * signature comes and goes with the ID it signs with. `reset` is a list with
+ * nothing to step back to.
  */
 export function useItemSteps<T>(fixed: (item: T) => boolean) {
 	const [items, setItems] = useState<T[]>([]);
@@ -59,6 +60,15 @@ export function useItemSteps<T>(fixed: (item: T) => boolean) {
 		},
 		[show],
 	);
+	const reset = useCallback(
+		(list: T[]) => {
+			past.current = [];
+			future.current = [];
+			last.current = null;
+			show(list);
+		},
+		[show],
+	);
 	const step = useCallback(
 		(from: { current: T[][] }, to: { current: T[][] }) => {
 			const list = from.current[from.current.length - 1];
@@ -80,12 +90,13 @@ export function useItemSteps<T>(fixed: (item: T) => boolean) {
 			items,
 			edit,
 			settle,
+			reset,
 			undo,
 			redo,
 			canUndo: past.current.length > 0,
 			canRedo: future.current.length > 0,
 		}),
-		[items, edit, settle, undo, redo],
+		[items, edit, settle, reset, undo, redo],
 	);
 }
 
@@ -96,6 +107,42 @@ interface Placed {
 	y: number;
 	w: number;
 	h: number;
+}
+
+/** Where the same mark goes on another page: as large, and as far from the
+ * nearest edges, as on its own. Pages come in other sizes, and turned:
+ * `from` and `to` are as they are shown, in points. */
+export function samePlace(
+	item: Omit<Placed, "id" | "page">,
+	[fromW, fromH]: [number, number],
+	[toW, toH]: [number, number],
+): { x: number; y: number; w: number; h: number } {
+	const wide = item.w * fromW;
+	const tall = item.h * fromH;
+	// Larger than the page it goes to, it is made to fit.
+	const fit = Math.min(1, toW / wide, toH / tall);
+	const w = Math.min(1, (wide * fit) / toW);
+	const h = Math.min(1, (tall * fit) / toH);
+	const along = (
+		start: number,
+		size: number,
+		from: number,
+		to: number,
+		share: number,
+	) => {
+		const before = start * from;
+		const after = from - before - size;
+		// In the middle stays in the middle.
+		if (Math.abs(before - after) < from * 0.02) return (1 - share) / 2;
+		const at = before < after ? before / to : 1 - share - after / to;
+		return Math.min(1 - share, Math.max(0, at));
+	};
+	return {
+		x: along(item.x, wide, fromW, toW, w),
+		y: along(item.y, tall, fromH, toH, h),
+		w,
+		h,
+	};
 }
 
 /** How far a copy lies from what it was made from, in points. */

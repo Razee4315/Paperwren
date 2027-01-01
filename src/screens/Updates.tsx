@@ -2,8 +2,8 @@ import { t } from "@/lib/i18n";
 import {
 	canUpdate,
 	checkForUpdate,
-	dismissUpdate,
 	installUpdate,
+	putOffUpdate,
 	useUpdateState,
 } from "@/lib/updates";
 import { isFirstWindow, windowCount } from "@/lib/windows";
@@ -23,12 +23,20 @@ const CHECK_AFTER_MS = 4000;
 
 /** A computer's updates: asks once whether to check for them, checks
  * at start when allowed, and offers a version it found. `paused` while
- * the welcome is on screen. `show` brings the document a leave question
- * is about into view, as for closing the window. */
+ * the welcome is on screen. A question nobody asked for waits until Home
+ * is on show (`over`), and no offer is put over a document. `show` brings
+ * the document a leave question is about into view, as for closing the
+ * window. */
 export function UpdateHost({
 	paused,
+	over,
 	show,
-}: { paused: boolean; show?: (scope: string) => void }) {
+}: {
+	paused: boolean;
+	over: "home" | "document" | "screen";
+	show?: (scope: string) => void;
+}) {
+	const home = over === "home";
 	// Read narrow: this sits under every screen, and a change to any
 	// other setting must not draw it again.
 	const updates = useSetting("updates");
@@ -47,7 +55,7 @@ export function UpdateHost({
 			status.phase !== "idle"
 		)
 			return;
-		if (updates !== "ask" && updates !== "auto") return;
+		if (updates !== "auto" && !(updates === "ask" && home)) return;
 		let timer = 0;
 		let generation = 0;
 		const schedule = () => {
@@ -75,7 +83,7 @@ export function UpdateHost({
 			document.removeEventListener("visibilitychange", schedule);
 			window.clearTimeout(timer);
 		};
-	}, [ready, paused, updates, status.phase]);
+	}, [ready, paused, home, updates, status.phase]);
 
 	// Restarting would close the other windows without asking what their
 	// documents would lose, so the update waits until this is the one.
@@ -106,9 +114,11 @@ export function UpdateHost({
 		}
 	};
 
-	const askOpen = asking && updates === "ask";
+	const askOpen = asking && updates === "ask" && home;
 	const offered =
-		status.phase === "available" ||
+		(status.phase === "available" &&
+			!status.later &&
+			(home || (status.asked && over !== "document"))) ||
 		status.phase === "installing" ||
 		status.phase === "restart-failed" ||
 		status.phase === "install-failed"
@@ -116,7 +126,7 @@ export function UpdateHost({
 			: null;
 	const installing = preparing || status.phase === "installing";
 	const dismiss = () => {
-		if (!starting.current && !installing) dismissUpdate();
+		if (!starting.current && !installing) putOffUpdate();
 	};
 
 	return (

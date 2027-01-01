@@ -1,5 +1,6 @@
 import { type SavedFile, backend } from "@/lib/backend";
 import { startsRtl } from "@/lib/bidi";
+import { copyFailure } from "@/lib/copyFailure";
 import {
 	type DocMark,
 	MARKER_COLORS,
@@ -17,19 +18,22 @@ import {
 	textBetween,
 	textLines,
 } from "@/lib/pageText";
-import { NOTE_SIZE, type TextPicture, addMarkup } from "@/lib/pdfMarkup";
-import { type Protection, ToolError } from "@/lib/pdfTools";
+import { NOTE_SIZE, type TextBox } from "@/lib/pdfMarkup";
+import type { Protection } from "@/lib/pdfTools";
+import { flushMarksForBackup } from "@/lib/storedValue";
 import {
+	LABEL_LIFT,
 	LINE_HEIGHT,
 	TextOverflow,
 	fitsText,
+	labelFont,
 	layoutText,
 	textFont,
 	textHeight,
-	textPicture,
 } from "@/lib/textBox";
 import type { Reopen } from "@/lib/types";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { markedCopy } from "@/screens/viewer/markedCopy";
 import { whole } from "@/screens/viewer/pdfCrop";
 import type { MarkStore } from "@/screens/viewer/useDocMarks";
 import { useLeaveGuard } from "@/state/leave";
@@ -38,6 +42,7 @@ import {
 	Button,
 	Dialog,
 	IconButton,
+	LeaveDialog,
 	NoteField,
 	Sheet,
 	SheetDivider,
@@ -56,6 +61,7 @@ import {
 	Minus,
 	PenLine,
 	Plus,
+	RectangleHorizontal,
 	Redo2,
 	Ruler,
 	StickyNote,
@@ -67,6 +73,8 @@ import {
 } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
+	Fragment,
+	type KeyboardEvent as ReactKeyboardEvent,
 	type PointerEvent as ReactPointerEvent,
 	memo,
 	useCallback,
@@ -77,7 +85,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { CopyWarnings } from "./CopyWarnings";
 import { ExportSummary } from "./ExportSummary";
 import { FillPage, type Press, isTap } from "./PdfPageCanvas";
@@ -98,8 +106,12 @@ export type MarkTool =
 	| "note"
 	| "text"
 	| "measure"
-	| "erase";
+	| "erase"
+	| "blackout";
 type Item = DocMark;
+/** What is put down whole, and can be moved. */
+type Placed = Extract<Item, { kind: "note" | "text" | "blackout" }>;
+type BlackBox = Extract<Item, { kind: "blackout" }>;
 
 /** A mark in a few of its own words. */
 function quoteOf(mark: Item): string {
@@ -111,11 +123,22 @@ function quoteOf(mark: Item): string {
 type Live =
 	| { kind: "ink"; page: number; points: Array<[number, number]> }
 	| {
-			kind: "text" | "line";
+			kind: "text" | "line" | "box";
 			page: number;
 			from: [number, number];
 			to: [number, number];
 	  };
+/** A mark being moved, or a box being resized, by the pointer on it. */
+interface Drag {
+	id: number;
+	grip: string | undefined;
+	x: number;
+	y: number;
+	page: DOMRect;
+	from: Placed;
+	/** Where it is now; null until it has moved. */
+	to: Placed | null;
+}
 /** A note or a text box being written: a new one has no id yet. */
 type Writing = {
 	id?: string;
@@ -129,21 +152,112 @@ type Writing = {
 /** Room for every tool with its name in one row. With less, the ones few
  * people use wait in More. */
 const ALL_TOOLS = "(min-width: 1200px) and (min-height: 501px)";
-const RARE: MarkTool[] = ["move", "marker", "underline", "strike", "measure"];
+const RARE: MarkTool[] = [
+	"blackout",
+	"move",
+	"marker",
+	"underline",
+	"strike",
+	"measure",
+];
 /** Shorter than this on screen, a measuring line is a slip. */
 const MIN_LINE = 8;
 /** A new text box: how wide as a share of its page, and how large. */
 const TEXT_WIDTH = 0.4;
 const TEXT_SIZES = [10, 14, 20, 28];
 const EMPTY_ITEMS: Item[] = [];
+/** Flatter than this on screen, a black box was drawn as a line along the
+ * words: it takes their whole height. */
+const FLAT = 10;
+/** The least a black box covers, in points, and its first size from the
+ * keyboard, as a share of the page's width. */
+const BOX_HEIGHT = 12;
+const BOX_WIDTH = 0.3;
+
+const within = (value: number, most: number, least = 0) =>
+	Math.max(least, Math.min(value, most));
+
+/** A mark moved by a share of its page, and kept on it. */
+function shifted(
+	item: Placed,
+	du: number,
+	dv: number,
+	[pw, ph]: [number, number],
+): Placed {
+	if (item.kind === "note") {
+		const [u, v] = [NOTE_SIZE / 2 / pw, NOTE_SIZE / 2 / ph];
+		return {
+			...item,
+			x: within(item.x + du, 1 - u, u),
+			y: within(item.y + dv, 1 - v, v),
+		};
+	}
+	return {
+		...item,
+		x: within(item.x + du, 1 - item.w),
+		y: within(item.y + dv, 1 - item.h),
+	};
+}
+
+/** A black box pulled by its corner. */
+const pulled = (
+	box: BlackBox,
+	du: number,
+	dv: number,
+	[pw, ph]: [number, number],
+): BlackBox => ({
+	...box,
+	w: within(box.w + du, 1 - box.x, 4 / pw),
+	h: within(box.h + dv, 1 - box.y, 4 / ph),
+});
+
+/** The box a drag makes. Drawn as a line along some words, it covers
+ * them: a finger is thicker than small print, and a strip through the
+ * middle of a number hides nothing. */
+function boxBetween(
+	from: [number, number],
+	to: [number, number],
+	lines: TextLine[],
+	[pw, ph]: [number, number],
+	scale: number,
+): TextBox {
+	const x = Math.min(from[0], to[0]);
+	const y = Math.min(from[1], to[1]);
+	const w = Math.abs(to[0] - from[0]);
+	const h = Math.abs(to[1] - from[1]);
+	if (h * ph * scale >= FLAT) return { x, y, w, h };
+	const middle = y + h / 2;
+	// Along one height: a swipe a little aslant is not on two lines.
+	const along = textBetween(lines, [x, middle], [x + w, middle]);
+	const words = (along?.boxes ?? []).filter(
+		(b) => middle > b.y - b.h / 2 && middle < b.y + b.h * 1.5,
+	);
+	if (!words.length) {
+		const tall = Math.max(h, BOX_HEIGHT / ph);
+		return { x, y: within(middle - tall / 2, 1 - tall), w, h: tall };
+	}
+	const left = Math.min(x, ...words.map((b) => b.x - 1 / pw));
+	const right = Math.max(x + w, ...words.map((b) => b.x + b.w + 1 / pw));
+	const top = Math.min(y, ...words.map((b) => b.y - 1 / ph));
+	const foot = Math.max(y + h, ...words.map((b) => b.y + b.h + 1 / ph));
+	return {
+		x: Math.max(0, left),
+		y: Math.max(0, top),
+		w: Math.min(1, right) - Math.max(0, left),
+		h: Math.min(1, foot) - Math.max(0, top),
+	};
+}
+
+/** Documents whose reader was told, on leaving, that the marks stay. */
+const told = new WeakSet<PDFDocumentProxy>();
 
 /**
  * Write on a PDF: a pen and a felt marker that go anywhere, highlight,
- * underline and strike-out that follow the words, notes and text
- * boxes. What is made here is the same set of marks the reader shows
- * and keeps: there is nothing to save to go on reading. A saved copy has
- * them as the PDF's own annotations, for other apps; the file that was
- * opened stays as it was.
+ * underline and strike-out that follow the words, notes, text boxes, and
+ * black boxes over what a saved copy must not have. What is made here is
+ * the same set of marks the reader shows and keeps: there is nothing to
+ * save to go on reading. A saved copy has them as the PDF's own
+ * annotations, for other apps; the file that was opened stays as it was.
  */
 export function MarkUp({
 	doc,
@@ -179,7 +293,7 @@ export function MarkUp({
 	/** What a copy will not keep of the file's password or limits. */
 	protection?: Protection | null;
 	onClose: () => void;
-	onSaved?: (saved: SavedFile, size?: number) => void;
+	onSaved?: (saved: SavedFile, size: number, leaving: boolean) => void;
 }) {
 	// As Fill & sign on a phone or a narrow window: the way out, Undo,
 	// Redo and Save on top, the tools at the foot.
@@ -205,6 +319,16 @@ export function MarkUp({
 	/** A mark tapped with a tool that marks words: its colour is offered. */
 	const [chosen, setChosen] = useState<string | null>(null);
 	const cameDown = useRef<[number, number]>([0, 0]);
+	/** A note, text or black box where it is being moved to. */
+	const [moved, setMoved] = useState<Placed | null>(null);
+	const dragging = useRef<Drag | null>(null);
+	const nudged = useRef<Placed | null>(null);
+	// A drag that ends on a mark is not a tap on it.
+	const dragged = useRef(false);
+	/** A black box made from the keyboard, which is to have it next. */
+	const focusNext = useRef<string | null>(null);
+	/** Something was changed while this was open. */
+	const changed = useRef(false);
 	const [writing, setWriting] = useState<Writing | null>(null);
 	const [sizes, setSizes] = useState<Array<[number, number]>>([]);
 	const [width, setWidth] = useState(0);
@@ -347,36 +471,66 @@ export function MarkUp({
 		return found;
 	};
 
-	// Only a file with a password loses what is not saved as a copy;
-	// an unfinished area polygon is also lost on close.
+	// Only a file with a password loses what is not saved as a copy: what
+	// was changed here, not what was there when this opened. An unfinished
+	// area polygon is also lost on close.
 	const atRisk =
 		(!store.persist &&
-			(items.length > 0 ||
-				store.note.trim().length > 0 ||
-				Object.keys(store.scales).length > 0)) ||
+			(items !== initial.current.list ||
+				store.note !== initial.current.note ||
+				store.scales !== initial.current.scales)) ||
 		corners !== null ||
 		!!writing?.text.trim() ||
 		!!askScale ||
 		pendingSelections > 0;
-	/** Where Discard goes: this editor's own close, or a close of the
-	 * whole document asked about here (state/leave). */
-	const leaveTo = useRef(onClose);
+	/** Only a request to leave the whole document has a continuation.
+	 * The editor's own close callback can change while a dialog is up. */
+	const leaveTo = useRef<(() => void) | null>(null);
+	const onward = useRef<(() => void) | null>(null);
+	const stay = () => {
+		leaveTo.current = null;
+		onward.current = null;
+		setLeaving(false);
+		setSaving(null);
+	};
+	const stays = store.persist && items.length > 0;
 	const close = useCallback(() => {
 		if (savingRef.current) return;
-		leaveTo.current = onClose;
-		if (atRisk) setLeaving(true);
-		else onClose();
-	}, [atRisk, onClose]);
+		leaveTo.current = null;
+		if (atRisk) return setLeaving(true);
+		onClose();
+		// Said once for a document, and only when it is so.
+		if (!stays || !changed.current || told.has(doc)) return;
+		void flushMarksForBackup().then((kept) => {
+			if (!kept) return;
+			told.add(doc);
+			toast(
+				t(
+					"Your marks are kept with this PDF on this device. To send them, save a copy.",
+				),
+			);
+		});
+	}, [atRisk, onClose, stays, doc]);
 	useLeaveGuard(atRisk || saving === "busy", (go, cancel) => {
 		if (savingRef.current) return cancel?.();
 		leaveTo.current = go;
 		setLeaving(true);
 	});
 	useBackClose("mark-up", true, close);
-	const ownsKeys = useModalFocus(editor, close);
+	/** The black box picked, to move, resize or remove it. */
+	const boxInHand =
+		tool === "move" || tool === "blackout"
+			? items.find((item) => item.id === chosen && item.kind === "blackout")
+			: undefined;
+	const ownsKeys = useModalFocus(editor, () =>
+		boxInHand ? setChosen(null) : close(),
+	);
 
 	/** Change what is on the pages, as one step of undo. */
-	const change = store.set;
+	const change = (next: Item[]) => {
+		changed.current = true;
+		store.set(next);
+	};
 	const stepKeys = useRef(store);
 	stepKeys.current = store;
 	useEffect(() => {
@@ -438,6 +592,7 @@ export function MarkUp({
 			frame.current = 0;
 			const now = stroke.current;
 			setLive(now && { ...now });
+			setMoved(dragging.current?.to ?? nudged.current);
 		});
 	};
 	useEffect(() => () => cancelAnimationFrame(frame.current), []);
@@ -462,29 +617,99 @@ export function MarkUp({
 		];
 	};
 
-	const markUnder = (page: number, u: number, v: number) => {
+	const markUnder = (page: number, u: number, v: number, kind?: string) => {
 		const [pw, ph] = sizes[page] ?? [600, 800];
 		// A finger's width, whatever the zoom.
 		const reach = (10 * pw) / pageWidth;
 		return [...items]
 			.reverse()
-			.find((item) => item.page === page && markHit(item, u, v, pw, ph, reach));
+			.find(
+				(item) =>
+					item.page === page &&
+					(!kind || item.kind === kind) &&
+					markHit(item, u, v, pw, ph, reach),
+			);
 	};
 	const eraseAt = (page: number, u: number, v: number) => {
 		const hit = markUnder(page, u, v);
 		if (hit) change(items.filter((item) => item.id !== hit.id));
 	};
 
+	const sizeOf = (page: number): [number, number] => sizes[page] ?? [600, 800];
+	/** A moved mark becomes one step of undo. */
+	const keepMoved = (to: Placed) =>
+		change(marks.current.map((item) => (item.id === to.id ? to : item)));
+	/** Two fingers are for the page: what one had begun goes back. */
+	const letGo = () => {
+		stroke.current = null;
+		press.current = null;
+		activeRect.current = null;
+		dragging.current = null;
+		setLive(null);
+		setMoved(null);
+	};
+	/** Take hold of a mark that can be moved. */
+	const grab = (e: ReactPointerEvent<HTMLDivElement>): boolean => {
+		const grip = (e.target as Element).closest<SVGElement>("[data-grip]");
+		const sheet = grip?.closest("[data-page]");
+		const item = items.find((mark) => mark.id === grip?.dataset.mark);
+		if (!grip || !sheet || !item) return false;
+		if (item.kind === "blackout" && item.id !== chosen) {
+			// A finger on it may be scrolling the page, and with its tool in
+			// hand a box may begin on another. A tap picks it first.
+			if (tool === "blackout" || e.pointerType === "touch") return false;
+			setChosen(item.id);
+		}
+		dragging.current = {
+			id: e.pointerId,
+			grip: grip.dataset.grip,
+			x: e.clientX,
+			y: e.clientY,
+			page: sheet.getBoundingClientRect(),
+			from: item as Placed,
+			to: null,
+		};
+		return true;
+	};
+	const drag = (e: ReactPointerEvent<HTMLDivElement>, now: Drag) => {
+		// Let go of outside the pages, before the drag had begun.
+		if (!e.buttons) return letGo();
+		const [x, y] = [e.clientX - now.x, e.clientY - now.y];
+		if (!now.to) {
+			if (Math.hypot(x, y) < 4) return;
+			try {
+				e.currentTarget.setPointerCapture(e.pointerId);
+			} catch {
+				letGo();
+				return;
+			}
+		}
+		const by = [x / now.page.width, y / now.page.height] as const;
+		const size = sizeOf(now.from.page);
+		now.to =
+			now.grip === "size" && now.from.kind === "blackout"
+				? pulled(now.from, ...by, size)
+				: shifted(now.from, ...by, size);
+		showLive();
+	};
+
 	const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-		if (!draws || (e.pointerType === "mouse" && e.button !== 0)) return;
+		if (e.pointerType === "mouse" && e.button !== 0) return;
+		// A second finger while one holds a mark. Nothing else changes yet:
+		// what it came down on has to be there for the pinch to begin.
+		if (dragging.current) {
+			const second = dragging.current.id !== e.pointerId;
+			letGo();
+			if (second) return;
+		}
+		dragged.current = false;
+		if ((tool === "move" || tool === "blackout") && grab(e)) return;
+		if (!draws) return;
 		if (e.pointerType === "touch" && stylus) return;
 		const action = pointer.begin(e.pointerId, e.pointerType);
 		if (action === "ignore") return;
 		if (action === "pinch") {
-			stroke.current = null;
-			press.current = null;
-			activeRect.current = null;
-			setLive(null);
+			letGo();
 			return;
 		}
 		if (e.pointerType === "pen") setStylus(true);
@@ -538,7 +763,8 @@ export function MarkUp({
 		} else if (tool === "measure") {
 			stroke.current = { kind: "line", page, from: at, to: at };
 		} else {
-			stroke.current = { kind: "text", page, from: at, to: at };
+			const kind = tool === "blackout" ? "box" : "text";
+			stroke.current = { kind, page, from: at, to: at };
 			readLines(page)
 				.then((found) => {
 					if (alive.current && stroke.current?.page === page) {
@@ -553,6 +779,7 @@ export function MarkUp({
 	};
 
 	const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+		if (dragging.current?.id === e.pointerId) return drag(e, dragging.current);
 		if (!pointer.owns(e.pointerId)) return;
 		const now = stroke.current;
 		if (!now) return;
@@ -564,10 +791,10 @@ export function MarkUp({
 			if (spot) eraseAt(now.page, spot[0], spot[1]);
 			return;
 		}
-		if (now.kind === "text" || now.kind === "line") {
+		if (now.kind !== "ink") {
 			const at = place(e.nativeEvent, now.page);
 			if (at) now.to = at;
-		} else if (now.kind === "ink") {
+		} else {
 			// A stylus reports far more points than the screen shows.
 			const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
 			for (const event of events.length ? events : [e.nativeEvent]) {
@@ -580,6 +807,14 @@ export function MarkUp({
 	};
 
 	const onUp = async (e: ReactPointerEvent<HTMLDivElement>) => {
+		const held = dragging.current;
+		if (held?.id === e.pointerId) {
+			dragging.current = null;
+			dragged.current = !!held.to;
+			if (held.to) keepMoved(held.to);
+			setMoved(null);
+			return;
+		}
 		if (!pointer.end(e.pointerId)) return;
 		const now = stroke.current;
 		const pressed = press.current;
@@ -649,13 +884,14 @@ export function MarkUp({
 			learn(tool);
 			return;
 		}
-		if (tool !== "highlight" && tool !== "underline" && tool !== "strike")
-			return;
+		const black = tool === "blackout";
+		if (!black && !alongWords) return;
 		// A tap marks nothing, or one letter would be. On a mark, it picks it.
 		const [x, y] = cameDown.current;
 		if (Math.hypot(e.clientX - x, e.clientY - y) < 8) {
-			const hit = markUnder(now.page, now.from[0], now.from[1]);
-			if (hit && "color" in hit) setChosen(hit.id);
+			const [u, v] = now.from;
+			const hit = markUnder(now.page, u, v, black ? "blackout" : undefined);
+			if (hit && (black || "color" in hit)) setChosen(hit.id);
 			return;
 		}
 		// A quick first drag can end before the page's text has been read.
@@ -669,6 +905,19 @@ export function MarkUp({
 			if (alive.current) setPendingSelections((count) => count - 1);
 		}
 		if (!alive.current) return;
+		if (black) {
+			addBox(
+				now.page,
+				boxBetween(
+					now.from,
+					now.to,
+					pageLines,
+					sizeOf(now.page),
+					pageWidth / sizeOf(now.page)[0],
+				),
+			);
+			return;
+		}
 		const picked = textBetween(pageLines, now.from, now.to);
 		if (!picked) {
 			toast(t("There's no text to mark here. Use the pen or marker instead."));
@@ -688,7 +937,20 @@ export function MarkUp({
 		learn(tool);
 	};
 
+	/** A new black box, picked at once to be moved or resized. */
+	const addBox = (page: number, box: TextBox) => {
+		const id = newMarkId();
+		change([
+			...marks.current,
+			{ id, createdAt: Date.now(), kind: "blackout", page, ...box },
+		]);
+		setChosen(id);
+		learn("blackout");
+		return id;
+	};
+
 	const onCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
+		if (dragging.current?.id === e.pointerId) return letGo();
 		if (!pointer.end(e.pointerId)) return;
 		stroke.current = null;
 		press.current = null;
@@ -794,20 +1056,87 @@ export function MarkUp({
 		},
 		[sizes, store.scales],
 	);
-	const openNote = useCallback((note: NoteItem) => {
-		setWriting({
-			id: note.id,
-			kind: note.kind,
-			page: note.page,
-			x: note.x,
-			y: note.y,
-			text: note.text,
-		});
-	}, []);
 
+	// --- the marks that can be picked ---
+	const open = (item: Placed) => {
+		if (dragged.current) return;
+		if (item.kind === "blackout") return setChosen(item.id);
+		const { id, kind, page, x, y, text } = item;
+		setWriting({ id, kind, page, x, y, text });
+	};
+	/** The keys of a mark, as in Fill & sign: the arrows move it (Shift:
+	 * further), + and - resize a box, Delete removes it. Held down, they
+	 * are one step of undo. */
+	const onMarkKey = (e: ReactKeyboardEvent, item: Placed) => {
+		const now = nudged.current?.id === item.id ? nudged.current : item;
+		const size = sizeOf(item.page);
+		const step = e.shiftKey ? 0.05 : 0.005;
+		const down = step * (size[0] / size[1]);
+		const by: Record<string, [number, number]> = {
+			ArrowLeft: [-step, 0],
+			ArrowRight: [step, 0],
+			ArrowUp: [0, -down],
+			ArrowDown: [0, down],
+		};
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		if (by[e.key]) nudged.current = shifted(now, ...by[e.key], size);
+		else if (now.kind === "blackout" && ["+", "=", "-", "_"].includes(e.key)) {
+			const grow = e.key === "+" || e.key === "=" ? 0.1 : -0.1;
+			nudged.current = pulled(now, now.w * grow, now.h * grow, size);
+		} else if (e.key === "Delete" || e.key === "Backspace") {
+			nudged.current = null;
+			change(items.filter((mark) => mark.id !== item.id));
+			editor.current?.focus();
+		} else if (e.key === "Enter" || e.key === " ") {
+			dragged.current = false;
+			open(item);
+		} else return;
+		e.preventDefault();
+		showLive();
+	};
+	const settle = () => {
+		const to = nudged.current;
+		nudged.current = null;
+		if (to) keepMoved(to);
+		if (!dragging.current) setMoved(null);
+	};
+	const hands = useRef({ open, key: onMarkKey, settle });
+	hands.current = { open, key: onMarkKey, settle };
+	const [on] = useState<Hands>(() => ({
+		open: (item) => hands.current.open(item),
+		key: (e, item) => hands.current.key(e, item),
+		settle: () => hands.current.settle(),
+	}));
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once the new box is on its page
+	useEffect(() => {
+		if (!focusNext.current) return;
+		editor.current
+			?.querySelector<SVGElement>(`g[data-mark="${focusNext.current}"]`)
+			?.focus();
+		focusNext.current = null;
+	}, [items]);
+
+	// What is attached to the file could say what a box hides, so a copy
+	// with one leaves it out.
+	const hides = useMemo(
+		() => items.some((item) => item.kind === "blackout"),
+		[items],
+	);
+	const [attached, setAttached] = useState(false);
+	useEffect(() => {
+		if (!hides) return;
+		let live = true;
+		doc
+			.getAttachments()
+			.then((found) => live && setAttached(Object.keys(found ?? {}).length > 0))
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [doc, hides]);
 	/** Something to say before the copy is made. Otherwise Save saves, as
 	 * in Fill & sign. */
-	const asks = signed || !!protection;
+	const asks = signed || !!protection || (hides && attached);
 	const reviewId = useId();
 	const revision = useMemo(
 		() => ({
@@ -818,47 +1147,49 @@ export function MarkUp({
 			writing,
 			askScale,
 			pendingSelections,
+			moved,
 		}),
-		[items, store.scales, corners, live, writing, askScale, pendingSelections],
+		[
+			items,
+			store.scales,
+			corners,
+			live,
+			writing,
+			askScale,
+			pendingSelections,
+			moved,
+		],
 	);
 	const latest = useRef(revision);
 	latest.current = revision;
 	const unfinished =
 		checkingSignatures ||
-		!!(corners || writing || live || askScale || pendingSelections);
+		!!(corners || writing || live || askScale || pendingSelections || moved);
 	// The live preview waits for an animation frame. Check the active
 	// pointer as well when saving or returning from the file picker.
-	const drawing = () => !!(stroke.current || press.current || tapped.current);
+	const drawing = () =>
+		!!(
+			stroke.current ||
+			press.current ||
+			tapped.current ||
+			dragging.current ||
+			nudged.current
+		);
 	const save = async () => {
 		if (savingRef.current || unfinished || drawing()) return;
 		savingRef.current = true;
 		setSaving("busy");
+		let writing = false;
 		try {
-			const pictures: Array<TextPicture | undefined> = [];
-			const labels: Array<string | undefined> = [];
-			for (const item of items) {
-				if (item.kind !== "text" && item.kind !== "measure") continue;
-				// The editor starts with placeholder sizes on pages it has
-				// not visited. Export must always use the actual rotated box.
-				const page = await doc.getPage(item.page + 1);
-				const { width, height } = whole(page, () =>
-					page.getViewport({ scale: 1 }),
-				);
-				if (item.kind === "text")
-					pictures.push(await textPicture(item, width, height));
-				else
-					labels.push(
-						measureLabel(item, width, height, store.scales[item.page]),
-					);
-			}
-			// pdf.js holds the file's bytes (the ones read were handed to it).
-			const bytes = await addMarkup(await doc.getData(), {
+			const bytes = await markedCopy(doc, items, {
 				password,
-				marks: items,
-				pictures,
-				labels,
+				label: (item, pw, ph) =>
+					item.kind === "measure"
+						? measureLabel(item, pw, ph, store.scales[item.page])
+						: undefined,
 			});
 			if (!alive.current) return;
+			writing = true;
 			const saved = await backend.saveFile(
 				copyName(name, t("marked up")),
 				bytes,
@@ -867,28 +1198,35 @@ export function MarkUp({
 			);
 			if (!alive.current) return;
 			if (!saved) {
-				setSaving(asks ? "ask" : null);
+				if (asks) setSaving("ask");
+				else stay();
 				return;
 			}
-			setSaving(null);
 			if (revision !== latest.current || drawing()) {
+				stay();
 				toast(t("Copy saved. Your latest changes still need saving."));
 				return;
 			}
-			onSaved?.({ ...saved, ofOriginal: true }, bytes.byteLength);
-			onClose();
+			const go = onward.current;
+			const finish = () => {
+				go?.();
+				stay();
+				onSaved?.({ ...saved, ofOriginal: true }, bytes.byteLength, !!go);
+				onClose();
+			};
+			// A window close asks the reader next. Publish the saved copy
+			// before that question, even when the picker resolved in a later task.
+			if (go) flushSync(finish);
+			else finish();
 		} catch (err) {
 			if (!alive.current) return;
-			setSaving(asks ? "ask" : null);
+			if (asks) setSaving("ask");
+			else stay();
 			if (err instanceof TextOverflow) {
 				toast(t("Text won’t fit on this page. Shorten it before saving."));
 				return;
 			}
-			toast(
-				err instanceof ToolError && err.reason === "password"
-					? t("This PDF's password is needed to save a copy")
-					: t("Couldn't save a copy. Try another folder, or free some space."),
-			);
+			toast(copyFailure(err, writing));
 		} finally {
 			savingRef.current = false;
 		}
@@ -901,6 +1239,11 @@ export function MarkUp({
 		["note", t("Note"), <StickyNote key="n" size={20} />],
 		["text", t("Text"), <Type key="t" size={20} />],
 		["erase", t("Eraser"), <Eraser key="e" size={20} />],
+		[
+			"blackout",
+			t("Black out"),
+			<RectangleHorizontal key="b" size={20} fill="currentColor" />,
+		],
 		["move", t("Move"), <Hand key="m" size={20} />],
 		["marker", t("Marker"), <Brush key="k" size={20} />],
 		["underline", t("Underline"), <Underline key="u" size={20} />],
@@ -956,8 +1299,10 @@ export function MarkUp({
 	}, [items]);
 	const hint = {
 		move: isTouch
-			? t("Choose a tool, or tap a note to change it.")
-			: t("Choose a tool, or click a note to change it."),
+			? t("Drag a note, text or black box to move it. Tap a note to change it.")
+			: t(
+					"Drag a note, text or black box to move it. Click a note to change it.",
+				),
 		pen: isTouch
 			? t("One finger draws, two fingers zoom.")
 			: t("Draw on the page with the mouse."),
@@ -976,9 +1321,18 @@ export function MarkUp({
 		measure: settingScale
 			? t("Drag along something whose real length you know.")
 			: measuring === "area"
-				? t("Tap each corner, then choose Finish shape.")
+				? isTouch
+					? t("Tap each corner, then choose Finish shape.")
+					: t("Click each corner, then choose Finish shape.")
 				: t("Drag from one end to the other to measure it."),
-		erase: t("Tap or drag over a mark to remove it."),
+		erase: isTouch
+			? t("Tap or drag over a mark to remove it.")
+			: t("Click or drag over a mark to remove it."),
+		blackout: `${
+			learnt.has("blackout") ? "" : `${t("Drag a box over what to hide.")} `
+		}${t(
+			"In the copy you save, the page becomes a picture and what is under the box is gone for good. The file you opened still has it.",
+		)}`,
 	}[tool];
 
 	const previewBoxes =
@@ -1030,10 +1384,18 @@ export function MarkUp({
 			onClick={() => (asks ? setSaving("ask") : void save())}
 			disabled={!items.length || unfinished || saving === "busy"}
 			aria-busy={saving === "busy" || checkingSignatures || undefined}
-			title={checkingSignatures ? t("Checking signatures") : undefined}
+			title={
+				checkingSignatures
+					? t("Checking signatures")
+					: t("A new PDF is made; the file you opened stays as it was.")
+			}
 			data-testid="mark-save"
 		>
-			{saving === "busy" && !asks ? t("Saving…") : t("Save a copy")}
+			{saving === "busy" && !asks
+				? t("Saving…")
+				: every
+					? t("Save a copy with my marks")
+					: t("Save a copy")}
 		</Button>
 	);
 
@@ -1124,11 +1486,32 @@ export function MarkUp({
 				</div>
 			)}
 
-			<div className={s.markOptions} data-testid="mark-options">
+			<div
+				className={s.markOptions}
+				data-beside={boxInHand || tool === "blackout" ? "" : undefined}
+				data-testid="mark-options"
+			>
 				{(inHand || !(compact && colors && learnt.has(tool))) && (
 					<p aria-live="polite" data-testid="mark-hint">
-						{inHand ? quoteOf(inHand) : hint}
+						{inHand
+							? quoteOf(inHand)
+							: boxInHand && tool === "move"
+								? t("Drag to move, pull the corner to resize.")
+								: hint}
 					</p>
+				)}
+				{/* There before a box is picked, so the words stay as they are. */}
+				{(boxInHand || tool === "blackout") && (
+					<IconButton
+						label={t("Remove")}
+						disabled={!boxInHand}
+						onClick={() =>
+							change(items.filter((item) => item.id !== boxInHand?.id))
+						}
+						data-testid="mark-box-remove"
+					>
+						<Trash2 size={18} />
+					</IconButton>
 				)}
 				{colors && (
 					<div
@@ -1272,11 +1655,27 @@ export function MarkUp({
 				onLostPointerCapture={(e) => {
 					if (e.currentTarget === e.target) onCancel(e);
 				}}
-				onClick={() => {
+				onTouchStart={(e) => {
+					if (e.touches.length > 1 && dragging.current) letGo();
+				}}
+				onClick={(e) => {
 					if (tapped.current) setWriting(tapped.current);
 					tapped.current = null;
+					// Beside the box picked: it is put down. The end of a drag is
+					// not beside it.
+					const on = (e.target as Element).closest("[data-grip]");
+					if (!draws && !on && !dragged.current) setChosen(null);
 				}}
 			>
+				{/* Said of each mark as it takes the keyboard. */}
+				<span id={`${reviewId}-note`} hidden>
+					{t("Move it with the arrow keys, or press Enter to change it.")}
+				</span>
+				<span id={`${reviewId}-box`} hidden>
+					{t(
+						"Move it with the arrow keys, change its size with + and −, or remove it with Delete.",
+					)}
+				</span>
 				<div ref={stage} className={s.pageStage}>
 					{!sizes.length && <Spinner label={t("Opening")} />}
 					{sizes.map(([pw, ph], page) => (
@@ -1286,12 +1685,21 @@ export function MarkUp({
 							page={page}
 							width={pageWidth}
 							height={(pageWidth * ph) / pw}
-							placing={tool === "note" || tool === "text"}
+							placing={
+								tool === "note" || tool === "text" || tool === "blackout"
+							}
 							label={t("Page {n}: place it here", { n: page + 1 })}
 							onTap={() => {}}
 							onKeyPlace={(u, v) => {
 								if (tool === "note" || tool === "text")
 									setWriting({ kind: tool, page, x: u, y: v, text: "" });
+								else if (tool === "blackout")
+									focusNext.current = addBox(page, {
+										x: u - BOX_WIDTH / 2,
+										y: within(v, 1 - BOX_HEIGHT / ph),
+										w: BOX_WIDTH,
+										h: BOX_HEIGHT / ph,
+									});
 							}}
 						>
 							<Marks
@@ -1299,9 +1707,14 @@ export function MarkUp({
 								pw={pw}
 								ph={ph}
 								items={byPage.get(page) ?? EMPTY_ITEMS}
-								canOpen={tool === "move"}
+								moved={moved?.page === page ? moved : null}
+								canMove={tool === "move"}
+								canBlack={tool === "move" || tool === "blackout"}
+								picked={boxInHand?.page === page ? boxInHand.id : null}
+								unit={pw / pageWidth}
 								labelOf={labelFor}
-								onOpen={openNote}
+								on={on}
+								keysId={reviewId}
 							/>
 							{corners?.page === page && (
 								<svg
@@ -1338,6 +1751,17 @@ export function MarkUp({
 									marker={tool === "marker"}
 									boxes={previewBoxes}
 									boxColor={tool === "highlight" ? markerColor : penColor}
+									black={
+										live.kind === "box"
+											? boxBetween(
+													live.from,
+													live.to,
+													lines.current,
+													[pw, ph],
+													pageWidth / pw,
+												)
+											: undefined
+									}
 								/>
 							)}
 						</FillPage>
@@ -1362,7 +1786,9 @@ export function MarkUp({
 									hint={
 										kind === "marker"
 											? t("Colour over anything on the page.")
-											: undefined
+											: kind === "blackout"
+												? t("Hide something for good in a copy")
+												: undefined
 									}
 									checked={tool === kind}
 									onClick={() => {
@@ -1502,14 +1928,14 @@ export function MarkUp({
 				<Dialog
 					open
 					title={t("Save a copy")}
-					onClose={() => saving !== "busy" && setSaving(null)}
+					onClose={() => saving !== "busy" && stay()}
 					testId="mark-save-ask"
 					actions={
 						<>
 							<Button
 								variant="ghost"
 								disabled={saving === "busy"}
-								onClick={() => setSaving(null)}
+								onClick={stay}
 							>
 								{t("Cancel")}
 							</Button>
@@ -1533,79 +1959,114 @@ export function MarkUp({
 						total={doc.numPages}
 						marks={items.length}
 						annotations
+						blackedOut={hides}
 					>
 						<CopyWarnings signed={signed} protection={protection} />
 					</ExportSummary>
 				</Dialog>
 			)}
-			{leaving && (
-				<Dialog
-					open
-					title={t("Leave without saving?")}
-					onClose={() => setLeaving(false)}
-					alert
-					testId="mark-leave"
-					actions={
-						<>
-							<Button variant="ghost" onClick={() => setLeaving(false)}>
-								{t("Keep editing")}
-							</Button>
-							<Button
-								variant="danger"
-								onClick={() => {
-									setLeaving(false);
-									setCorners(null);
-									if (!store.persist) {
-										if (store.list !== initial.current.list)
-											store.set(initial.current.list);
-										if (store.note !== initial.current.note)
-											store.setNote(initial.current.note);
-										if (store.scales !== initial.current.scales)
-											store.setScales(initial.current.scales);
-									}
-									leaveTo.current();
-								}}
-								data-testid="mark-discard"
-							>
-								{t("Discard")}
-							</Button>
-						</>
+			<LeaveDialog
+				open={leaving && !(saving && asks)}
+				testId="mark-leave"
+				discardTestId="mark-discard"
+				saveTestId="mark-leave-save"
+				onKeep={stay}
+				onDiscard={() => {
+					(leaveTo.current ?? onClose)();
+					setCorners(null);
+					if (!store.persist) {
+						if (store.list !== initial.current.list)
+							store.set(initial.current.list);
+						if (store.note !== initial.current.note)
+							store.setNote(initial.current.note);
+						if (store.scales !== initial.current.scales)
+							store.setScales(initial.current.scales);
 					}
-				>
-					{t("What you added is lost unless you save a copy.")}
-				</Dialog>
-			)}
+					stay();
+				}}
+				saving={saving === "busy"}
+				onSave={
+					!store.persist && items.length > 0 && !unfinished
+						? () => {
+								if (savingRef.current || drawing()) return;
+								onward.current = leaveTo.current;
+								if (asks) setSaving("ask");
+								else void save();
+							}
+						: undefined
+				}
+			/>
 		</div>,
 		document.body,
 	);
 }
 
-type NoteItem = Extract<Item, { kind: "note" | "text" }>;
+/** What can be done to a mark that is picked. */
+interface Hands {
+	open: (item: Placed) => void;
+	key: (e: ReactKeyboardEvent, item: Placed) => void;
+	settle: () => void;
+}
 
 /** The marks of a page. Felt ink and highlights sit in a layer of their
- * own, blended with the page, so the words stay dark under them. */
+ * own, blended with the page, so the words stay dark under them. Black
+ * boxes lie over everything, as they do in a saved copy. */
 const Marks = memo(function Marks({
 	page,
 	pw,
 	ph,
-	items = [],
-	canOpen,
+	items: kept = [],
+	moved,
+	canMove,
+	canBlack,
+	picked,
+	unit,
 	labelOf,
-	onOpen,
+	on,
+	keysId,
 }: {
 	page: number;
 	pw: number;
 	ph: number;
 	items?: Item[];
-	canOpen: boolean;
+	/** One of them, where it is being moved to. */
+	moved: Placed | null;
+	/** Notes and text boxes can be moved and opened. */
+	canMove: boolean;
+	/** Black boxes can be picked. */
+	canBlack: boolean;
+	/** The black box picked. */
+	picked: string | null;
+	/** A pixel of the screen, in the page's points. */
+	unit: number;
 	labelOf: (item: Item) => string | undefined;
-	onOpen: (note: NoteItem) => void;
+	on: Hands;
+	keysId: string;
 }) {
+	const items = moved
+		? kept.map((item) => (item.id === moved.id ? moved : item))
+		: kept;
 	const under = items.filter(
 		(i) => i.kind === "highlight" || (i.kind === "ink" && i.marker),
 	);
-	const over = items.filter((i) => !under.includes(i));
+	const black = items.filter((i): i is BlackBox => i.kind === "blackout");
+	const over = items.filter((i) => !under.includes(i) && i.kind !== "blackout");
 	const view = `0 0 ${pw} ${ph}`;
+	/** What lets a mark be taken hold of, by pointer or keyboard. */
+	const held = (item: Placed, can: boolean, label: string) => ({
+		role: "button",
+		tabIndex: can ? 0 : -1,
+		"aria-label": label,
+		"aria-describedby": can
+			? `${keysId}-${item.kind === "blackout" ? "box" : "note"}`
+			: undefined,
+		"data-grip": can ? "move" : undefined,
+		"data-mark": item.id,
+		onClick: can ? () => on.open(item) : undefined,
+		onKeyDown: can ? (e: ReactKeyboardEvent) => on.key(e, item) : undefined,
+		onKeyUp: can ? on.settle : undefined,
+		onBlur: can ? on.settle : undefined,
+	});
 	return (
 		<>
 			<svg className={s.markUnder} viewBox={view} aria-hidden="true">
@@ -1624,19 +2085,9 @@ const Marks = memo(function Marks({
 					item.kind === "text" ? (
 						<g
 							key={item.id}
-							// biome-ignore lint/a11y/useSemanticElements: a mark inside a drawing, which a button cannot be
-							role="button"
-							tabIndex={canOpen ? 0 : -1}
-							aria-label={item.text}
-							className={canOpen ? s.markNote : undefined}
+							{...held(item, canMove, item.text)}
+							className={canMove ? s.markNote : undefined}
 							data-testid="mark-text"
-							onClick={() => canOpen && onOpen(item)}
-							onKeyDown={(e) => {
-								if ((e.key === "Enter" || e.key === " ") && canOpen) {
-									e.preventDefault();
-									onOpen(item);
-								}
-							}}
 						>
 							<rect
 								x={item.x * pw}
@@ -1661,19 +2112,9 @@ const Marks = memo(function Marks({
 					) : item.kind === "note" ? (
 						<g
 							key={item.id}
-							// biome-ignore lint/a11y/useSemanticElements: a mark inside a drawing, which a button cannot be
-							role="button"
-							tabIndex={canOpen ? 0 : -1}
-							aria-label={item.text}
-							className={canOpen ? s.markNote : undefined}
+							{...held(item, canMove, item.text)}
+							className={canMove ? s.markNote : undefined}
 							data-testid="mark-note-pin"
-							onClick={() => canOpen && onOpen(item)}
-							onKeyDown={(e) => {
-								if ((e.key === "Enter" || e.key === " ") && canOpen) {
-									e.preventDefault();
-									onOpen(item);
-								}
-							}}
 						>
 							<rect
 								x={item.x * pw - NOTE_SIZE / 2}
@@ -1694,6 +2135,15 @@ const Marks = memo(function Marks({
 									stroke="#735c0d"
 								/>
 							))}
+							{/* A finger's width, where the page is small. */}
+							{canMove && (
+								<circle
+									cx={item.x * pw}
+									cy={item.y * ph}
+									r={Math.max(NOTE_SIZE / 2, 16 * unit)}
+									fill="transparent"
+								/>
+							)}
 						</g>
 					) : (
 						<MarkShape
@@ -1705,10 +2155,101 @@ const Marks = memo(function Marks({
 						/>
 					),
 				)}
+				{black.map((item) => {
+					const at = cornerOf(item, pw, ph, unit);
+					const isPicked = item.id === picked;
+					return (
+						<Fragment key={item.id}>
+							{isPicked && (
+								// Chromium gives a finger to the nearest thing that can
+								// be clicked: without a handler of its own, to the box.
+								<circle
+									{...at}
+									onClick={() => {}}
+									r={22 * unit}
+									fill="transparent"
+									className={s.markSize}
+									data-grip="size"
+									data-mark={item.id}
+									data-testid="mark-black-size"
+								/>
+							)}
+							<g
+								{...held(item, canBlack, t("Black box"))}
+								aria-pressed={canBlack ? isPicked : undefined}
+								className={canBlack ? s.markBlack : undefined}
+								data-testid="mark-black"
+							>
+								<BlackShape
+									box={item}
+									pw={pw}
+									ph={ph}
+									unit={unit}
+									grip={canBlack}
+									picked={isPicked}
+								/>
+							</g>
+							{isPicked && (
+								<circle
+									{...at}
+									r={8 * unit}
+									strokeWidth={2 * unit}
+									className={s.markCorner}
+								/>
+							)}
+						</Fragment>
+					);
+				})}
 			</svg>
 		</>
 	);
 });
+
+/** Where a black box is pulled by: off its corner, so it hides nothing
+ * of it, and at the page's edge still on the page. */
+const cornerOf = (box: TextBox, pw: number, ph: number, unit: number) => ({
+	cx: Math.min((box.x + box.w) * pw + 8 * unit, pw - 9 * unit),
+	cy: Math.min((box.y + box.h) * ph + 8 * unit, ph - 9 * unit),
+});
+
+function BlackShape({
+	box,
+	pw,
+	ph,
+	unit = 1,
+	grip = false,
+	picked = false,
+}: {
+	box: TextBox;
+	pw: number;
+	ph: number;
+	/** A pixel of the screen, in the page's points. */
+	unit?: number;
+	/** With room around it to take hold of one as thin as a line of print. */
+	grip?: boolean;
+	picked?: boolean;
+}) {
+	const around = (by: number) => ({
+		x: box.x * pw - by,
+		y: box.y * ph - by,
+		width: box.w * pw + 2 * by,
+		height: box.h * ph + 2 * by,
+	});
+	return (
+		<>
+			{grip && <rect {...around(6 * unit)} fill="transparent" />}
+			{/* The edge shows it on a page shown dark. */}
+			<rect {...around(0)} fill="#000" stroke="#808080" strokeWidth={0.5} />
+			{picked && (
+				<rect
+					{...around(2 * unit)}
+					strokeWidth={2 * unit}
+					className={s.markPicked}
+				/>
+			)}
+		</>
+	);
+}
 
 function MarkShape({
 	item,
@@ -1730,7 +2271,8 @@ function MarkShape({
 				strokeWidth={item.width}
 			/>
 		);
-	if (item.kind === "note" || item.kind === "text") return null;
+	if (item.kind === "note" || item.kind === "text" || item.kind === "blackout")
+		return null;
 	if (item.kind === "measure") {
 		const spots = item.points.map(([u, v]) => [u * pw, v * ph]);
 		const middle = spots.reduce(
@@ -1752,13 +2294,13 @@ function MarkShape({
 				{label && (
 					<text
 						x={middle[0]}
-						y={middle[1] - 5}
+						y={middle[1] - LABEL_LIFT}
 						textAnchor="middle"
 						fill={item.color}
 						stroke="#fff"
 						strokeWidth={3}
 						paintOrder="stroke"
-						style={{ font: `600 ${textFont(11)}` }}
+						style={{ font: labelFont }}
 						data-testid="measure-label"
 					>
 						{label}
@@ -1833,6 +2375,7 @@ function LiveMark({
 	marker,
 	boxes,
 	boxColor,
+	black,
 }: {
 	live: Live;
 	pw: number;
@@ -1842,8 +2385,20 @@ function LiveMark({
 	marker: boolean;
 	boxes: Array<{ x: number; y: number; w: number; h: number }>;
 	boxColor: string;
+	/** A black box, as it would be let go now. */
+	black?: TextBox;
 }) {
 	const blended = marker || live.kind === "text";
+	if (black)
+		return (
+			<svg
+				className={s.markOver}
+				viewBox={`0 0 ${pw} ${ph}`}
+				aria-hidden="true"
+			>
+				<BlackShape box={black} pw={pw} ph={ph} />
+			</svg>
+		);
 	if (live.kind === "line")
 		return (
 			<svg

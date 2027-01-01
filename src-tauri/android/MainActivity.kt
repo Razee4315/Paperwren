@@ -58,6 +58,7 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.Locale
+import java.util.PriorityQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -103,13 +104,13 @@ import java.util.concurrent.atomic.AtomicInteger
  *    the page is built again instead of the app vanishing. When the
  *    app does close without warning (a crash, a panic in the Rust
  *    side, not responding, or the system ending it), the next start
- *    says so and offers to send the details (showLastCrash).
+ *    says so and offers the details (showLastCrash).
  * 10. A large PDF read a piece at a time (readRange), so pdf.js never
  *    holds the whole file. A file too large to copy in is handed to
  *    the page by its content:// address instead, for this run only.
  *    Started by another app to show a file, the app's task stays out
- *    of the system's recent apps; started from its icon, it is shown
- *    there again.
+ *    of the system's recent apps; started from its icon, or with a tool
+ *    open or work not saved yet, it is shown there again.
  *
  * This file is copied verbatim over the generated activity by
  * scripts/install-android.mjs. Keep it self-contained.
@@ -292,6 +293,8 @@ class MainActivity : TauriActivity() {
   private var saveFile: File? = null
   /** Open content:// URIs that savePicker must refuse to overwrite. */
   private var saveOpenUris: Set<Uri> = emptySet()
+  /** When the save screen was asked for: what it makes is newer. */
+  private var saveAskedAt = 0L
   private val savePicker =
     registerForActivityResult(object : androidx.activity.result.contract.ActivityResultContract<Pair<String, String>, Uri?>() {
       override fun createIntent(context: Context, input: Pair<String, String>): Intent =
@@ -307,6 +310,7 @@ class MainActivity : TauriActivity() {
       val token = saveToken
       val file = saveFile
       val openUris = saveOpenUris
+      val askedAt = saveAskedAt
       saveToken = null
       saveFile = null
       saveOpenUris = emptySet()
@@ -328,6 +332,8 @@ class MainActivity : TauriActivity() {
       }
       try {
         ioExecutor.execute {
+          var made = false
+          var opened = false
           val result = try {
             // A tree and a standalone picker can name the same document
             // differently. Compare identities before opening for truncation.
@@ -335,9 +341,12 @@ class MainActivity : TauriActivity() {
               callWeb("__paperwrenSaved", JSONObject.quote(token) + ",\"is_open\"")
               return@execute
             }
+            made = justMade(uri, askedAt)
             file.inputStream().use { source ->
-              contentResolver.openOutputStream(uri, "wt")?.use { out -> source.copyTo(out) }
-                ?: throw IllegalStateException("no stream")
+              contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                opened = true
+                source.copyTo(out)
+              } ?: throw IllegalStateException("no stream")
             }
             JSONObject()
               .put("name", queryDisplayName(uri))
@@ -345,7 +354,11 @@ class MainActivity : TauriActivity() {
               .put("claimAccess", true)
               .toString()
           } catch (e: Exception) {
-            "null"
+            // The save screen had made an empty file with the copy's name:
+            // take it away again. A file that was there before is never
+            // deleted; once opened for writing it is no longer whole.
+            val left = if (made) !deleteDocument(uri) else opened
+            if (left) "\"incomplete\"" else "null"
           } finally {
             file.delete()
           }
@@ -356,6 +369,30 @@ class MainActivity : TauriActivity() {
         callWeb("__paperwrenSaved", JSONObject.quote(token) + ",null")
       }
     }
+
+  /** Whether the save screen has just made this document: it is empty,
+   * and dated after the screen was asked for. One that cannot be told
+   * apart from a file the reader had before counts as theirs. */
+  private fun justMade(uri: Uri, askedAt: Long): Boolean {
+    return try {
+      contentResolver.query(
+        uri,
+        arrayOf(
+          DocumentsContract.Document.COLUMN_SIZE,
+          DocumentsContract.Document.COLUMN_LAST_MODIFIED
+        ),
+        null, null, null
+      )?.use { c ->
+        c.moveToFirst() && !c.isNull(0) && c.getLong(0) == 0L &&
+          !c.isNull(1) && c.getLong(1) >= askedAt
+      } == true
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  private fun deleteDocument(uri: Uri): Boolean =
+    try { DocumentsContract.deleteDocument(contentResolver, uri) } catch (_: Exception) { false }
 
   /** The web layer's token for the document pick in flight, if any. */
   private var pickToken: String? = null
@@ -529,8 +566,21 @@ class MainActivity : TauriActivity() {
     super.onPause()
   }
 
+  /** The activity is kept through every change (configChanges, written by
+   * scripts/install-android.mjs): made anew, it would lose the open
+   * document and a form half filled in. The WebView follows the display
+   * size, the language and dark mode by itself. The phone's text size it
+   * takes only when it is made, so a new one is handed on here, worked
+   * out as the WebView does. */
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
+    findWebView()?.let { webView ->
+      val zoom = (newConfig.fontScale * 100).toInt()
+      if (zoom > 0 && webView.settings.textZoom != zoom) webView.settings.textZoom = zoom
+      // The bars' room is told in CSS pixels, which a new display size
+      // changes even where the bars keep theirs.
+      ViewCompat.requestApplyInsets(webView)
+    }
     if (barsHidden) {
       applySystemBars()
       main.postDelayed(rehideAfterTransition, 300L)
@@ -571,9 +621,9 @@ class MainActivity : TauriActivity() {
     (view.parent as? android.view.ViewGroup)?.removeView(view)
     view.destroy()
     // One renderer serves every WebView of the app, and each of them
-    // reports its death. One left from a screen Android has already
-    // made anew (for a change of text size, say) reports it too: taken
-    // for a second death, it closed the app the page could come back in.
+    // reports its death. One left from a screen that has already been
+    // made anew reports it too: taken for a second death, it closed the
+    // app the page could come back in.
     if (destroyed) {
       android.util.Log.i("Paperwren", "WebView of an earlier screen gone too ($how)")
       return true
@@ -622,27 +672,38 @@ class MainActivity : TauriActivity() {
   /** After a restart for a dead renderer, say so once the page can
    * (it holds the translations); a page that never gets there leaves
    * it to a plain toast. Main thread. */
-  private fun sayIfRestarted(attempt: Int = 0) {
-    if (destroyed) return
+  private fun sayIfRestarted() {
     val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-    if (attempt == 0) {
-      if (!prefs.getBoolean(RESTART_PENDING, false)) return
-      prefs.edit().putBoolean(RESTART_PENDING, false).apply()
+    if (!prefs.getBoolean(RESTART_PENDING, false)) return
+    prefs.edit().putBoolean(RESTART_PENDING, false).apply()
+    tellPage("restarted") {
+      Toast.makeText(this, "Paperwren had to restart.", Toast.LENGTH_LONG).show()
     }
-    val fallback = "Paperwren had to restart."
+  }
+
+  /** Have the starting page say `code`, asking again until it can (about
+   * 15 seconds): `told` once it has, `otherwise` if it never does. Main
+   * thread. */
+  private fun tellPage(
+    code: String, attempt: Int = 0, told: () -> Unit = {}, otherwise: () -> Unit
+  ) {
+    if (destroyed) return
     if (attempt > 60) {
-      Toast.makeText(this, fallback, Toast.LENGTH_LONG).show()
+      otherwise()
       return
     }
+    val again = Runnable { tellPage(code, attempt + 1, told, otherwise) }
     val webView = findWebView()
     if (webView == null || !isAppOrigin(recordWebUrl(webView))) {
-      main.postDelayed({ sayIfRestarted(attempt + 1) }, 250)
+      main.postDelayed(again, 250)
       return
     }
     webView.evaluateJavascript(
-      "(window.__paperwrenNativeError && window.__paperwrenNativeError(\"restarted\")) ? 'ok' : 'wait'"
+      "(window.__paperwrenNativeError && window.__paperwrenNativeError(" +
+        JSONObject.quote(code) + ")) ? 'ok' : 'wait'"
     ) { result ->
-      if (!destroyed && result != "\"ok\"") main.postDelayed({ sayIfRestarted(attempt + 1) }, 250)
+      if (destroyed) return@evaluateJavascript
+      if (result == "\"ok\"") told() else main.postDelayed(again, 250)
     }
   }
 
@@ -653,9 +714,9 @@ class MainActivity : TauriActivity() {
    * renderer that died twice in a minute) and, on Android 11 and later,
    * the system's own record of how the process ended (a native crash,
    * not responding, or ended for memory or by a signal while on
-   * screen). If either is there, the reader is asked whether to send
-   * the details: without them a close on a device we do not have
-   * cannot be found. */
+   * screen). If either is there, the reader is told and offered the
+   * details: without them a close on a device we do not have cannot be
+   * found. The note stays until they have been told (offerCrash). */
   private fun showLastCrash() {
     val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
     try {
@@ -669,8 +730,6 @@ class MainActivity : TauriActivity() {
           }
         } catch (_: Exception) {
           // Unreadable: nothing to say about it.
-        } finally {
-          note.delete()
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
           try {
@@ -679,10 +738,14 @@ class MainActivity : TauriActivity() {
             // The system's record is a help, not a need.
           }
         }
-        if (parts.isEmpty()) return@execute
+        if (parts.isEmpty()) {
+          note.delete()
+          prefs.edit().remove(CRASH_UNTOLD).apply()
+          return@execute
+        }
         val context = crashContext(parts.joinToString("\n"))
         val report = (deviceSummary() + "\n\n" + context).take(MAX_CRASH_REPORT)
-        main.post { if (!destroyed && !isFinishing) askToSendCrash(report) }
+        main.post { if (!destroyed && !isFinishing) offerCrash(report) }
       }
     } catch (_: Exception) {
       // The executor is shut down: the activity is ending anyway.
@@ -847,6 +910,32 @@ class MainActivity : TauriActivity() {
     return lines.joinToString("\n").ifEmpty { "Unexpected process exit" }
   }
 
+  /** The details of the last run's end, for the page to show. */
+  @Volatile private var lastCrash: String? = null
+
+  /** The page says it, in the reader's language, with the details behind
+   * a button (src/screens/CrashDetails.tsx). The box below is for a page
+   * that never starts: it did not answer now, or the last start ended
+   * before it could. Main thread. */
+  private fun offerCrash(report: String) {
+    val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+    val told = {
+      File(filesDir, CRASH_FILE).delete()
+      prefs.edit().remove(CRASH_UNTOLD).apply()
+    }
+    val box = {
+      told()
+      askToSendCrash(report)
+    }
+    if (prefs.getBoolean(CRASH_UNTOLD, false)) {
+      box()
+      return
+    }
+    prefs.edit().putBoolean(CRASH_UNTOLD, true).apply()
+    lastCrash = report
+    tellPage("closed", told = told, otherwise = box)
+  }
+
   /** Main thread. */
   private fun askToSendCrash(report: String) {
     try {
@@ -861,7 +950,15 @@ class MainActivity : TauriActivity() {
         if (shareCrash(report)) preview.dismiss()
       }
       preview.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
-        if (copyCrash(report)) preview.dismiss()
+        if (copyCrash(report)) {
+          // Android 13 and later confirm a copy themselves.
+          if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, "Details copied.", Toast.LENGTH_SHORT).show()
+          }
+          preview.dismiss()
+        } else {
+          Toast.makeText(this, "Could not copy the report.", Toast.LENGTH_SHORT).show()
+        }
       }
     } catch (_: Exception) {
       // No window to show it in: the details are lost, as before.
@@ -883,6 +980,7 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  /** Any thread: whoever asked says what came of it. */
   private fun copyCrash(report: String): Boolean {
     return try {
       val clip = ClipData.newPlainText("Paperwren crash report", report)
@@ -893,13 +991,8 @@ class MainActivity : TauriActivity() {
       }
       val clipboard = getSystemService(ClipboardManager::class.java) ?: throw IllegalStateException()
       clipboard.setPrimaryClip(clip)
-      // Android 13 and later confirm a copy themselves.
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Toast.makeText(this, "Details copied.", Toast.LENGTH_SHORT).show()
-      }
       true
     } catch (_: Exception) {
-      Toast.makeText(this, "Could not copy the report.", Toast.LENGTH_SHORT).show()
       false
     }
   }
@@ -1339,6 +1432,24 @@ class MainActivity : TauriActivity() {
     startActivity(chooser)
   }
 
+  /** The phone's dialler with a number in it, or its mail app with a new
+   * mail to an address: both wait for the person there. Neither needs a
+   * permission (calling by itself would). The card the words come from is
+   * a stranger's file, and some diallers act on a code such as *#06# as
+   * soon as they are given it: a number is digits here and nothing else.
+   * Null for anything else, and on a device with no such app. */
+  private fun reaching(kind: String, to: String): Intent? {
+    val ask = when {
+      kind == "tel" && Regex("\\+?[0-9]{3,20}").matches(to) -> Intent(Intent.ACTION_DIAL)
+      kind == "mailto" && to.length <= 254 &&
+        Regex("[A-Za-z0-9_.%+'-]{1,64}@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+").matches(to) ->
+        Intent(Intent.ACTION_SENDTO)
+      else -> return null
+    }
+    ask.data = Uri.fromParts(kind, to, null)
+    return if (ask.resolveActivity(packageManager) != null) ask else null
+  }
+
   /** Prints a file's own bytes: for a PDF this is exact, with no
    * re-rendering through the web page. */
   private fun filePrintAdapter(target: String, name: String) = object : PrintDocumentAdapter() {
@@ -1430,12 +1541,36 @@ class MainActivity : TauriActivity() {
 
   // ---------- Folders (Storage Access Framework) ----------
 
+  /** A document found in a folder; `order` is its place in the walk. */
+  private class FolderRow(
+    val order: Int, val id: String, val name: String, val size: Long,
+    val modified: Long, val folder: String
+  )
+
   /** Documents under a picked folder and the status of the traversal.
-   * A provider failure must not be reported as an empty folder. */
+   * A provider failure must not be reported as an empty folder, nor the
+   * bounds of a scan as a failure: "limited" says those left some out.
+   * Of more documents than fit, the newest are kept. */
   private fun scanFolder(tree: Uri, extensions: Set<String>): JSONObject {
-    val found = JSONArray()
+    // The first in line is the first to go: the oldest.
+    val found = PriorityQueue<FolderRow>(compareBy<FolderRow>({ it.modified }, { -it.order }))
+    var order = 0
     var partial = false
-    fun result(status: String) = JSONObject().put("status", status).put("files", found)
+    var limited = false
+    fun result(status: String): JSONObject {
+      val files = JSONArray()
+      for (row in found.sortedBy { it.order }) {
+        files.put(
+          JSONObject()
+            .put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, row.id).toString())
+            .put("name", row.name)
+            .put("size", row.size)
+            .put("modified", row.modified)
+            .put("folder", row.folder)
+        )
+      }
+      return JSONObject().put("status", status).put("limited", limited).put("files", files)
+    }
     val columns = arrayOf(
       DocumentsContract.Document.COLUMN_DOCUMENT_ID,
       DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -1447,7 +1582,7 @@ class MainActivity : TauriActivity() {
     val queue = ArrayDeque<Triple<String, String, Int>>()
     queue.addLast(Triple(DocumentsContract.getTreeDocumentId(tree), "", 0))
     var visited = 0
-    while (queue.isNotEmpty() && found.length() < MAX_FOLDER_FILES && visited < MAX_FOLDERS) {
+    while (queue.isNotEmpty() && visited < MAX_FOLDERS) {
       val (parent, label, depth) = queue.pollFirst() ?: break
       visited++
       val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
@@ -1460,7 +1595,7 @@ class MainActivity : TauriActivity() {
             partial = true
           }
           if (c.extras.getBoolean(DocumentsContract.EXTRA_LOADING)) partial = true
-          while (c.moveToNext() && found.length() < MAX_FOLDER_FILES) {
+          while (c.moveToNext()) {
             val id = c.getString(0)
             val name = c.getString(1)
             if (id.isNullOrEmpty() || name.isNullOrEmpty()) {
@@ -1472,31 +1607,31 @@ class MainActivity : TauriActivity() {
               if (name.startsWith(".")) continue
               if (depth < MAX_FOLDER_DEPTH && queue.size < MAX_FOLDERS - visited) {
                 queue.addLast(Triple(id, if (label.isEmpty()) name else "$label/$name", depth + 1))
-              } else partial = true
+              } else limited = true
               continue
             }
             val extension = name.substringAfterLast('.', "").lowercase()
             if (extension !in extensions) continue
             val rowSize = if (c.isNull(3)) -1L else c.getLong(3).let { if (it >= 0L) it else -1L }
-            found.put(
-              JSONObject()
-                .put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, id).toString())
-                .put("name", name)
-                .put("size", rowSize)
-                .put("modified", if (c.isNull(4)) 0L else c.getLong(4))
-                .put("folder", label)
-            )
+            val modified = if (c.isNull(4)) 0L else c.getLong(4)
+            val oldest = found.peek()
+            if (oldest != null && found.size >= MAX_FOLDER_FILES) {
+              limited = true
+              if (modified <= oldest.modified) continue
+              found.poll()
+            }
+            found.add(FolderRow(order++, id, name, rowSize, modified, label))
           }
-          partial = partial || (found.length() >= MAX_FOLDER_FILES && !c.isAfterLast)
         }
       } catch (e: Exception) {
         if (depth == 0) return result(if (e is SecurityException) "revoked" else "unavailable")
         partial = true
       }
     }
+    if (queue.isNotEmpty()) limited = true
     return result(when {
-      partial || queue.isNotEmpty() -> "partial"
-      found.length() == 0 -> "empty"
+      partial -> "partial"
+      found.isEmpty() -> "empty"
       else -> "ready"
     })
   }
@@ -1699,7 +1834,10 @@ class MainActivity : TauriActivity() {
    * The grant that came with it usually lasts only while the app runs;
    * where the sender allows keeping it, it is kept. */
   private fun inPlace(uri: Uri, mime: String?, caller: String?): Delivery {
-    val type = mime ?: try { contentResolver.getType(uri) } catch (e: Exception) { null }
+    // "Some file" is what many apps share a document as. The app that
+    // keeps it may know more.
+    val type = mime?.takeUnless { it == "application/octet-stream" || it.endsWith("/*") }
+      ?: try { contentResolver.getType(uri) } catch (e: Exception) { null }
     var persisted = false
     try {
       contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1914,7 +2052,7 @@ class MainActivity : TauriActivity() {
   private fun withExtension(name: String, mime: String?): String {
     if (name.substringAfterLast('.', "").length in 1..5) return name
     val ext = when (mime) {
-      "application/pdf" -> "pdf"
+      "application/pdf", "application/x-pdf" -> "pdf"
       "application/msword" -> "doc"
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
       "application/vnd.ms-word.document.macroEnabled.12" -> "docm"
@@ -1952,6 +2090,14 @@ class MainActivity : TauriActivity() {
       "text/vcard", "text/x-vcard", "text/directory" -> "vcf"
       "model/gltf-binary" -> "glb"
       "text/plain" -> "txt"
+      "text/html" -> "html"
+      "message/rfc822" -> "eml"
+      "application/vnd.ms-outlook" -> "msg"
+      "text/calendar" -> "ics"
+      "application/zip", "application/x-zip-compressed" -> "zip"
+      "application/vnd.apple.pages" -> "pages"
+      "application/vnd.apple.numbers" -> "numbers"
+      "application/vnd.apple.keynote" -> "key"
       else -> null
     }
     return if (ext != null) "$name.$ext" else name
@@ -2096,6 +2242,14 @@ class MainActivity : TauriActivity() {
       if (!fromApp()) return false
       val uri = outgoingUri(target) ?: return false
       onMain("open-with", "No other app can open this file.") { openElsewhere(uri, mime) }
+      return true
+    }
+
+    @JavascriptInterface
+    fun reach(kind: String, to: String): Boolean {
+      if (!fromApp()) return false
+      val ask = reaching(kind, to) ?: return false
+      onMain("reach", "No other app can do that.") { startActivity(ask) }
       return true
     }
 
@@ -2255,6 +2409,32 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun restartedAfterCrash(): Boolean = fromApp() && reopenSkip.getAndSet(false)
 
+    /** What ended the last run, for "Show details", or null. Nothing
+     * leaves the phone unless the reader shares or copies it. */
+    @JavascriptInterface
+    fun crashReport(): String? = if (fromApp()) lastCrash else null
+
+    @JavascriptInterface
+    fun shareCrashReport(): Boolean {
+      val report = crashReport() ?: return false
+      return main.post { if (!destroyed) shareCrash(report) }
+    }
+
+    @JavascriptInterface
+    fun copyCrashReport(): Boolean {
+      val report = crashReport() ?: return false
+      return copyCrash(report)
+    }
+
+    /** A tool is open, or work is not saved yet. Opened from another app,
+     * Paperwren stays out of recent apps (#83); now it is shown there, so
+     * that someone who leaves to look something up finds it again. */
+    @JavascriptInterface
+    fun showInRecents() {
+      if (!fromApp()) return
+      main.post { if (!destroyed) setTaskExcludedFromRecents(false) }
+    }
+
     /** A slide show takes the whole screen, or gives it back: the
      * status and navigation bars, and (for slides wider than tall) the
      * way the screen is turned. */
@@ -2370,7 +2550,9 @@ class MainActivity : TauriActivity() {
     }
 
     /** Ask where the copy goes, offering `name`. Answers through
-     * window.__paperwrenSaved(token, {name, uri, persisted} | "cancel" | "is_open" | null). */
+     * window.__paperwrenSaved(token, {name, uri, persisted} | "cancel" |
+     * "is_open" | "incomplete" | null): "incomplete" when a file was left
+     * there without all of the copy in it, null when nothing was. */
     @JavascriptInterface
     fun saveFinish(token: String, name: String, mime: String, openUris: String): Boolean {
       if (!fromApp()) return false
@@ -2400,6 +2582,7 @@ class MainActivity : TauriActivity() {
           saveToken = token
           saveFile = file
           saveOpenUris = openSet
+          saveAskedAt = System.currentTimeMillis()
           savePicker.launch(Pair(name, mime.ifEmpty { "application/octet-stream" }))
         } catch (e: Exception) {
           saveToken = null
@@ -2434,7 +2617,7 @@ class MainActivity : TauriActivity() {
     }
 
     /** List a picked folder's documents. Answers through
-     * window.__paperwrenFolderList(token, {status, files} | null). */
+     * window.__paperwrenFolderList(token, {status, limited, files} | null). */
     @JavascriptInterface
     fun listFolder(treeUri: String, extensions: String, token: String): Boolean {
       if (!fromApp() || !treeUri.startsWith("content://")) return false
@@ -2992,6 +3175,9 @@ private const val RESTART_PENDING = "rendererRestartPending"
 /** Set with every dead renderer, cleared by the next start. */
 private const val REOPEN_SKIP = "rendererReopenSkip"
 private const val RESTART_WINDOW_MS = 60_000L
+/** Set while the page is being asked to tell of a crash: still set at the
+ * next start, that page never got there. */
+private const val CRASH_UNTOLD = "crashUntold"
 
 /** Where the app writes down what made it fail, in filesDir, for the
  * next start to offer to send (MainActivity.showLastCrash). The Rust

@@ -2,8 +2,8 @@
  * What SheetJS Community does not expose about an .xlsx / .xlsm
  * workbook, read straight from the package: cell styling (font
  * emphasis and colour, fills, borders, alignment, wrapping), frozen
- * panes, gridlines, conditional formatting, and the pictures and charts
- * placed on each sheet.
+ * panes, gridlines, conditional formatting, the looks of tables, and the
+ * pictures, charts and text boxes placed on each sheet.
  *
  * Runs inside the parse worker, where there is no DOMParser, so the
  * few elements needed are picked out with bounded regular expressions.
@@ -12,6 +12,7 @@
  */
 
 import { guardedUnzip } from "./safeZip";
+import { type PartLook, type TableLook, builtInLook } from "./tableStyles";
 
 export interface CellStyle {
 	font?: string;
@@ -86,19 +87,45 @@ export interface AnchorPoint {
 	rowOff: number;
 }
 
-/** A picture or chart placed on a sheet, in the file's coordinates. */
+/** A table on a sheet, with the look of its style. */
+export interface SheetTable {
+	box: CellBox;
+	/** Whether its first row is the headings, and its last one totals. */
+	header: boolean;
+	total: boolean;
+	/** Which of the style's parts the table asks for. */
+	stripes: boolean;
+	columnStripes: boolean;
+	first: boolean;
+	last: boolean;
+	look: TableLook;
+}
+
+/** A picture, chart or shape placed on a sheet, in the file's
+ * coordinates. */
 export interface SheetAnchor {
 	from: AnchorPoint;
 	/** Opposite corner, when the object stretches with the cells. */
 	to?: AnchorPoint;
 	/** Fixed size in EMU, when it does not. */
 	ext?: { cx: number; cy: number };
+	/** It shrinks with the rows and columns under it, hidden ones too. */
+	resizes?: boolean;
 	/** Index into the workbook's media. */
 	image?: number;
 	/** The words the file gives for the picture. */
 	alt?: string;
 	/** The chart part's XML, parsed later where there is a DOM. */
 	chartXml?: string;
+	/** A text box, a shape or a group of them: its own XML, likewise. */
+	shapeXml?: string;
+	/** The pictures in a group, by relationship, as indexes into the
+	 * workbook's media. */
+	images?: Record<string, number>;
+	/** A line: it may have no height, or no width. */
+	line?: boolean;
+	/** Something nothing here can draw, so that it can be said. */
+	missing?: "image" | "drawing";
 }
 
 export interface WorkbookStyles {
@@ -113,15 +140,21 @@ export interface WorkbookStyles {
 	gridless: Set<string>;
 	/** Sheet name -> its conditional-formatting rules. */
 	conditional?: Map<string, CondRule[]>;
-	/** Sheet name -> pictures and charts on it. */
+	/** Sheet name -> its tables. */
+	tables?: Map<string, SheetTable[]>;
+	/** Sheet name -> pictures, charts and shapes on it. */
 	anchors: Map<string, SheetAnchor[]>;
 	media: Array<{ bytes: Uint8Array; type: string }>;
 	/** Theme accents 1-6 as "#rrggbb", for chart series. */
 	accents: string[];
+	/** The theme's ten colours ("rrggbb"): paper, ink, their seconds and
+	 * the accents. */
+	theme?: string[];
 }
 
 /** Bounds: a sheet stuffed with objects must not stall the parse. */
 const MAX_ANCHORS = 200;
+const MAX_TABLES = 200;
 const MAX_MEDIA_BYTES = 40 * 1024 * 1024;
 
 /** Sheets larger than this keep the neutral look. */
@@ -165,7 +198,7 @@ function safeCodePoint(n: number, fallback: string): string {
 		: fallback;
 }
 
-function decodeXml(text: string): string {
+export function decodeXml(text: string): string {
 	return text
 		.replace(/&#x([0-9a-f]{1,8});/gi, (full, h: string) =>
 			safeCodePoint(Number.parseInt(h, 16), full),
@@ -651,7 +684,7 @@ const IMAGE_TYPES: Record<string, string> = {
 	webp: "image/webp",
 };
 
-/** The pictures and charts in a drawing part. */
+/** The pictures, charts and shapes in a drawing part. */
 function readDrawing(
 	xml: string,
 	rels: Map<string, string>,
@@ -660,7 +693,8 @@ function readDrawing(
 	decode: (b: Uint8Array) => string,
 ): SheetAnchor[] {
 	const out: SheetAnchor[] = [];
-	const openAnchor = /<(?:\w+:)?(twoCellAnchor|oneCellAnchor)\b/g;
+	const openAnchor =
+		/<(?:\w+:)?(twoCellAnchor|oneCellAnchor|absoluteAnchor)\b/g;
 	const int = (block: string | undefined, name: string) =>
 		Number(
 			new RegExp(`<(?:\\w+:)?${name}>(-?\\d+)<`).exec(block ?? "")?.[1] ?? 0,
@@ -678,6 +712,9 @@ function readDrawing(
 					rowOff: int(body, "rowOff"),
 				};
 	};
+	// A shape is handed on as XML, which needs the names its part declares.
+	const root = /<(?:\w+:)?wsDr\b[^>]*>/.exec(xml)?.[0] ?? "";
+	const spaces = (root.match(/\sxmlns:\w+="[^"]*"/g) ?? []).join("");
 	let scanned = 0;
 	for (
 		let m = openAnchor.exec(xml);
@@ -691,29 +728,124 @@ function readDrawing(
 		const closeTag = `</${openTag}>`;
 		const end = xml.indexOf(closeTag, gt + 1);
 		if (end < 0) break;
-		const block = xml.slice(m.index, end + closeTag.length);
 		openAnchor.lastIndex = end + closeTag.length;
-		const from = point(block, "from");
-		if (!from) continue;
+		// What newer objects leave for older programs ("This chart isn't
+		// available in your version of Excel") is not part of the sheet.
+		const block = xml
+			.slice(m.index, end + closeTag.length)
+			.replace(/<mc:Fallback\b[^>]*>[\s\S]*?<\/mc:Fallback>/g, "");
+		const at = /<(?:\w+:)?pos\b[^>]*\bx="(-?\d+)"[^>]*\by="(-?\d+)"/.exec(
+			block,
+		);
+		const from =
+			m[1] === "absoluteAnchor"
+				? { col: 0, row: 0, colOff: Number(at?.[1]), rowOff: Number(at?.[2]) }
+				: point(block, "from");
+		if (!from || !Number.isFinite(from.colOff)) continue;
 		const ext = /<(?:\w+:)?ext\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(block);
+		// Excel writes a chart's own size as 0 by 0: its corners place it.
+		// (Read as its size, every chart made in Excel was left out.)
+		const size = { cx: Number(ext?.[1]), cy: Number(ext?.[2]) };
 		const placed = {
 			from,
 			to: point(block, "to"),
-			ext: ext ? { cx: Number(ext[1]), cy: Number(ext[2]) } : undefined,
+			ext: size.cx > 0 || size.cy > 0 ? size : undefined,
+			resizes:
+				(m[1] === "twoCellAnchor" &&
+					!/^<[^>]*\seditAs="(?:oneCell|absolute)"/.test(block)) ||
+				undefined,
 		};
+		const kind = /<(?:\w+:)?(graphicFrame|grpSp|pic|sp|cxnSp)\b/.exec(
+			block,
+		)?.[1];
+		const named = /<(?:\w+:)?cNvPr\b[^>]*>/.exec(block)?.[0] ?? "";
+		if (!kind || /\shidden="(1|true)"/.test(named)) continue;
 		const chart = /<(?:\w+:)?chart\b[^>]*\br:id="([^"]+)"/.exec(block);
-		const blip = /<(?:\w+:)?blip\b[^>]*\br:embed="([^"]+)"/.exec(block);
-		if (chart) {
-			const part = charts[rels.get(chart[1]) ?? ""];
-			if (part) out.push({ ...placed, chartXml: decode(part) });
-		} else if (blip) {
-			const image = wantMedia(rels.get(blip[1]) ?? "");
-			const alt = /<(?:\w+:)?cNvPr\b[^>]*\bdescr="([^"]+)"/.exec(block)?.[1];
-			if (image !== undefined)
-				out.push({ ...placed, image, alt: alt && decodeXml(alt) });
+		const blips = [
+			...block.matchAll(/<(?:\w+:)?blip\b[^>]*\br:embed="([^"]+)"/g),
+		].map((blip) => blip[1]);
+		if (kind === "graphicFrame") {
+			const part = chart && charts[rels.get(chart[1]) ?? ""];
+			out.push(
+				part
+					? { ...placed, chartXml: decode(part) }
+					: { ...placed, missing: "drawing" },
+			);
+		} else if (kind === "pic") {
+			const image = wantMedia(rels.get(blips[0]) ?? "");
+			const alt = attr(named, "descr");
+			out.push(
+				image === undefined
+					? { ...placed, missing: "image" }
+					: { ...placed, image, alt: alt && decodeXml(alt) },
+			);
+		} else {
+			const images: Record<string, number> = {};
+			for (const id of blips) {
+				const image = wantMedia(rels.get(id) ?? "");
+				if (image !== undefined) images[id] = image;
+			}
+			out.push({
+				...placed,
+				shapeXml: `<shape${spaces}>${block}</shape>`,
+				images: blips.length ? images : undefined,
+				line: kind === "cxnSp" || /\bprst="line"/.test(block) || undefined,
+			});
 		}
 	}
 	return out;
+}
+
+const on = (tag: string, name: string, usual = false) => {
+	const value = attr(tag, name);
+	return value === undefined ? usual : value === "1" || value === "true";
+};
+
+/** The tables' styles the file defines itself, by name. */
+function readTableStyles(
+	xml: string,
+	dxfs: CondLook[],
+): Map<string, TableLook> {
+	const out = new Map<string, TableLook>();
+	for (const style of section(xml, "tableStyles", "tableStyle")) {
+		const parts: Record<string, PartLook> = {};
+		for (const el of style.match(/<tableStyleElement\b[^>]*>/g) ?? []) {
+			const look = dxfs[Number(attr(el, "dxfId") ?? -1)];
+			if (look) parts[attr(el, "type") ?? ""] = look;
+		}
+		out.set(decodeXml(attr(tagOf(style, "tableStyle") ?? "", "name") ?? ""), {
+			whole: parts.wholeTable ?? {},
+			header: parts.headerRow ?? {},
+			total: parts.totalRow ?? {},
+			stripe: parts.firstRowStripe ?? {},
+			columnStripe: parts.firstColumnStripe ?? {},
+			first: parts.firstColumn ?? {},
+			last: parts.lastColumn ?? {},
+		});
+	}
+	return out;
+}
+
+/** One table part of a sheet, or null when it has no look to give. */
+function readTable(
+	xml: string,
+	lookOf: (name: string) => TableLook | null,
+): SheetTable | null {
+	const head = tagOf(xml, "table") ?? "";
+	const info = tagOf(xml, "tableStyleInfo") ?? "";
+	const box = readBoxes(attr(head, "ref") ?? "")[0];
+	const look = lookOf(decodeXml(attr(info, "name") ?? ""));
+	if (!box || !look) return null;
+	return {
+		box,
+		header: attr(head, "headerRowCount") !== "0",
+		total: Number(attr(head, "totalsRowCount") ?? 0) > 0,
+		stripes: on(info, "showRowStripes"),
+		columnStripes: on(info, "showColumnStripes"),
+		first: on(info, "showFirstColumn"),
+		last: on(info, "showLastColumn"),
+		look,
+	};
 }
 
 /**
@@ -734,16 +866,19 @@ export function readXlsxStyles(bytes: Uint8Array): WorkbookStyles | null {
 				f.name === "xl/workbook.xml" ||
 				f.name.endsWith(".rels") ||
 				/^xl\/theme\/theme\d*\.xml$/.test(f.name) ||
-				(/^xl\/(drawings|charts)\/[^/]+\.xml$/.test(f.name) &&
+				(/^xl\/(drawings|charts|tables)\/[^/]+\.xml$/.test(f.name) &&
 					f.originalSize < 4 * 1024 * 1024),
 		});
 		const workbookXml = meta["xl/workbook.xml"];
 		if (!workbookXml) return null;
 		const themeName = Object.keys(meta).find((n) => n.startsWith("xl/theme/"));
 		const theme = readTheme(themeName ? decode(meta[themeName]) : undefined);
-		const stylesXml = meta["xl/styles.xml"];
-		const table = stylesXml ? readStyleTable(decode(stylesXml), theme) : [];
-		const dxfs = stylesXml ? readDxfs(decode(stylesXml), theme) : [];
+		const stylesXml = decode(meta["xl/styles.xml"] ?? new Uint8Array(0));
+		const table = stylesXml ? readStyleTable(stylesXml, theme) : [];
+		const dxfs = stylesXml ? readDxfs(stylesXml, theme) : [];
+		const ownTables = readTableStyles(stylesXml, dxfs);
+		const shade = (i: number, tint = 0) =>
+			`#${tint ? applyTint(theme[i], tint) : theme[i].toLowerCase()}`;
 		// Only styles that change how a cell looks are worth carrying.
 		const visible = table.map((s) => Object.keys(s).length > 0);
 
@@ -762,6 +897,7 @@ export function readXlsxStyles(bytes: Uint8Array): WorkbookStyles | null {
 		const freeze = new Map<string, { rows: number; cols: number }>();
 		const gridless = new Set<string>();
 		const conditional = new Map<string, CondRule[]>();
+		const tables = new Map<string, SheetTable[]>();
 		const anchors = new Map<string, SheetAnchor[]>();
 		// Pictures are inflated once, at the end, for those actually placed.
 		const mediaIndex = new Map<string, number>();
@@ -828,12 +964,24 @@ export function readXlsxStyles(bytes: Uint8Array): WorkbookStyles | null {
 				if (rows > 0 || cols > 0) freeze.set(name, { rows, cols });
 			}
 
-			const drawing = /<drawing\b[^>]*\br:id="([^"]+)"/.exec(
-				xml.slice(Math.max(0, xml.length - 20_000)),
-			)?.[1];
-			const drawingPart = drawing
-				? relsOf(meta, part, decode).get(drawing)
-				: undefined;
+			const end = xml.slice(Math.max(0, xml.length - 20_000));
+			const rels = relsOf(meta, part, decode);
+			if (end.includes("<tablePart ")) {
+				const found = [...rels.values()]
+					.filter((path) => path.startsWith("xl/tables/") && meta[path])
+					.slice(0, MAX_TABLES)
+					.map((path) =>
+						readTable(
+							decode(meta[path]),
+							(style) => ownTables.get(style) ?? builtInLook(style, shade),
+						),
+					)
+					.filter((found) => found !== null);
+				if (found.length) tables.set(name, found);
+			}
+
+			const drawing = /<drawing\b[^>]*\br:id="([^"]+)"/.exec(end)?.[1];
+			const drawingPart = drawing ? rels.get(drawing) : undefined;
 			const drawingXml = drawingPart ? meta[drawingPart] : undefined;
 			if (drawingPart && drawingXml) {
 				const found = readDrawing(
@@ -874,6 +1022,7 @@ export function readXlsxStyles(bytes: Uint8Array): WorkbookStyles | null {
 			!freeze.size &&
 			!gridless.size &&
 			!conditional.size &&
+			!tables.size &&
 			!anchors.size
 		)
 			return null;
@@ -883,9 +1032,11 @@ export function readXlsxStyles(bytes: Uint8Array): WorkbookStyles | null {
 			freeze,
 			gridless,
 			conditional,
+			tables,
 			anchors,
 			media,
 			accents: theme.slice(4, 10).map((hex) => `#${hex.toLowerCase()}`),
+			theme,
 		};
 	} catch {
 		return null;

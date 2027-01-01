@@ -18,6 +18,7 @@ import {
 } from "./lib/env";
 import { language, loadLanguage } from "./lib/i18n";
 import { followNativeInsets } from "./lib/insets";
+import { startTextSize } from "./lib/textSize";
 import { traceMark } from "./lib/trace";
 import { watchWindow } from "./lib/windowState";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
@@ -33,10 +34,11 @@ document.documentElement.classList.toggle("mac", isMac);
 document.documentElement.classList.toggle("linux", isLinux);
 
 // The first screen is drawn in the language last used, so its table is
-// fetched first (English needs none); a failure still starts the app.
+// fetched first (English needs none), and at the text size last used; a
+// failure still starts the app.
 const root = document.getElementById("root");
 if (root) {
-	loadLanguage(language())
+	Promise.all([loadLanguage(language()), startTextSize()])
 		.catch(() => {})
 		.finally(() =>
 			createRoot(root).render(

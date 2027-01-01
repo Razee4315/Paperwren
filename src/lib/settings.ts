@@ -10,6 +10,7 @@ import {
 	type ResolvedTheme,
 	SPEECH_RATES,
 	type Settings,
+	type TextSize,
 	type ThemeSetting,
 	type UpdateChecks,
 } from "./types";
@@ -56,6 +57,7 @@ const RETIRED_THEMES: Record<string, ResolvedTheme> = {
 export function isDarkTheme(theme: ResolvedTheme): boolean {
 	return theme === "dark" || theme === "plain-dark";
 }
+const SIZES: TextSize[] = ["normal", "large", "larger"];
 const ZOOMS: PdfZoom[] = ["page-width", "page-fit", "auto"];
 /** The darkest the screen is made over a document. */
 export const MAX_DIM = 0.7;
@@ -109,6 +111,7 @@ export function normalizeSettings(value: unknown): Settings {
 			THEMES,
 			DEFAULT_SETTINGS.theme,
 		),
+		textSize: pick(raw.textSize, SIZES, DEFAULT_SETTINGS.textSize),
 		language: pick(
 			raw.language,
 			["system", ...LANGUAGES.map(([lang]) => lang)] as LanguageSetting[],
@@ -127,6 +130,7 @@ export function normalizeSettings(value: unknown): Settings {
 			PAGE_COLORS,
 			DEFAULT_SETTINGS.pageColor,
 		),
+		darkPagesAsked: bool(raw.darkPagesAsked, DEFAULT_SETTINGS.darkPagesAsked),
 		readingFont: pick(raw.readingFont, FONTS, DEFAULT_SETTINGS.readingFont),
 		keepAwake: bool(raw.keepAwake, DEFAULT_SETTINGS.keepAwake),
 		keepRecents: bool(raw.keepRecents, DEFAULT_SETTINGS.keepRecents),

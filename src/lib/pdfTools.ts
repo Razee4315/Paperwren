@@ -8,14 +8,17 @@
 
 import type {
 	PDFDocument as Doc,
+	PDFCheckBox,
 	PDFDict,
 	PDFField,
 	PDFFont,
 	PDFImage,
+	PDFName,
 	PDFObject,
 	PDFOperator,
 	PDFPage,
 	PDFRef,
+	PDFTextField,
 	PDFRawStream as RawStream,
 	SecurityOptions,
 } from "@cantoo/pdf-lib";
@@ -76,8 +79,8 @@ export function fontRuns(
 	return runs;
 }
 
-/** What the reader put on a page: a picture (a signature, a tick) or a
- * line of text. Text in a script the standard PDF fonts lack is
+/** What the reader put on a page: a picture (a signature, a tick; marks
+ * that share its bytes share it in the file too) or a line of text. Text in a script the standard PDF fonts lack is
  * handed over as a picture of it. */
 export type Mark = Placement &
 	(
@@ -92,11 +95,13 @@ export type Mark = Placement &
 		  }
 	);
 
-/** A form field's new value, by its full name: text, a ticked box, the
- * chosen option of a list or a group of radio buttons. */
+/** A form field's new value, by its full name: text, the option chosen in
+ * a list, or the on-state of the box ticked in a check box or a group of
+ * radio buttons (`true`: a check box's own, where it has just one). */
 export interface FieldValue {
 	name: string;
-	/** null clears a choice. An empty string can itself be an export value. */
+	/** null clears a choice and unticks a box. An empty string can itself be
+	 * an export value. */
 	value: string | boolean | null;
 }
 
@@ -119,12 +124,16 @@ export class ToolError extends Error {
 export async function open(bytes: Uint8Array, password?: string): Promise<Doc> {
 	const { PDFDocument } = await lib();
 	try {
-		return await PDFDocument.load(bytes, {
+		const doc = await PDFDocument.load(bytes, {
 			// A file whose author only limits what a reader may do opens with
 			// the empty password; pdf-lib tries none unless it is given.
 			password: password ?? "",
 			updateMetadata: false,
 		});
+		// Every tool needs the pages. A file whose page list is broken still
+		// loads: it is said to be damaged here, not as some other failure.
+		if (!doc.getPageCount()) throw new Error("no pages");
+		return doc;
 	} catch (err) {
 		const text = String((err as Error)?.message ?? err).toLowerCase();
 		if (/password|encrypt/.test(text)) throw new ToolError("password", text);
@@ -212,7 +221,7 @@ export function pagePoint(
 }
 
 /** The size of the page as shown, in points. */
-function shownSize(box: ReturnType<typeof shownBox>): [number, number] {
+export function shownSize(box: ReturnType<typeof shownBox>): [number, number] {
 	return box.turn % 180 ? [box.height, box.width] : [box.width, box.height];
 }
 
@@ -232,6 +241,7 @@ async function drawMark(
 	doc: Doc,
 	mark: Mark,
 	fontOf: (font?: MarkFont) => Promise<PDFFont>,
+	imageOf: (png: Uint8Array) => Promise<PDFImage>,
 ) {
 	const { degrees } = await lib();
 	const page = doc.getPage(mark.page);
@@ -244,7 +254,7 @@ async function drawMark(
 	const height = mark.h * shownH;
 	const rotate = degrees(box.turn);
 	if (mark.kind === "image") {
-		const image = await doc.embedPng(mark.png);
+		const image = await imageOf(mark.png);
 		page.drawImage(image, { x, y, width, height, rotate });
 		return;
 	}
@@ -280,7 +290,70 @@ async function drawMark(
 const plainAnswer = (text: string) =>
 	standardText(text.replace(/[\r\n\t]/g, " "));
 
-/** What a field's drawing says: its text, or the option chosen. */
+/** Whether a box's on-state is the one asked for. pdf.js hands over a check
+ * box's as its bytes, but a radio button's read as text: outside Latin
+ * letters the two differ. */
+function isState(
+	L: Awaited<ReturnType<typeof lib>>,
+	state: PDFName,
+	wanted: string,
+): boolean {
+	if (state.decodeText() === wanted) return true;
+	const read = Array.from(state.asBytes(), (byte) => {
+		const letter = L.pdfDocEncodingDecode(Uint8Array.of(byte));
+		return letter === "\ufffd" ? String.fromCharCode(byte) : letter;
+	}).join("");
+	return read === wanted;
+}
+
+/**
+ * Tick the boxes of a check box whose on-state is the one asked for, and no
+ * others. Boxes that share a name and an on-state are ticked together; with
+ * an on-state each (Yes and No) they are a choice between them. pdf-lib's
+ * own `check()` knows only the first box's. `states`: those of every field
+ * of this name. False when no box has the one asked for.
+ */
+function tick(
+	L: Awaited<ReturnType<typeof lib>>,
+	field: PDFCheckBox,
+	value: string | true | null,
+	states: PDFName[],
+): boolean {
+	const off = L.PDFName.of("Off");
+	// A box the file never drew has no name for its on-state: "Yes", as
+	// pdf-lib draws it.
+	const unnamed = L.PDFName.of("Yes");
+	const only = new Set(states).size < 2 ? (states[0] ?? unnamed) : undefined;
+	const on =
+		value === null
+			? off
+			: value === true
+				? (states[0] ?? unnamed)
+				: (states.find((state) => isState(L, state, value)) ?? only);
+	if (!on) return false;
+	field.acroField.dict.set(L.PDFName.of("V"), on);
+	for (const widget of field.acroField.getWidgets())
+		widget.setAppearanceState(
+			(widget.getOnValue() ?? unnamed) === on ? on : off,
+		);
+	return true;
+}
+
+/** An empty box for formatted text, which pdf-lib refuses to read. */
+function isBlank(
+	L: Awaited<ReturnType<typeof lib>>,
+	field: PDFTextField,
+): boolean {
+	const { dict } = field.acroField;
+	return (
+		field.isRichFormatted() &&
+		!dict.lookup(L.PDFName.of("V")) &&
+		!dict.lookup(L.PDFName.of("RV"))
+	);
+}
+
+/** What a field's drawing says: its text, or the option chosen. Throws for
+ * one pdf-lib can't read (formatted text with no plain copy of it). */
 function answerOf(
 	L: Awaited<ReturnType<typeof lib>>,
 	field: PDFField,
@@ -435,6 +508,7 @@ export async function fillAndSign(
 		paint?: (text: string, box: AnswerBox) => Promise<Uint8Array>;
 	},
 ): Promise<Uint8Array> {
+	const L = await lib();
 	const {
 		PDFCheckBox,
 		PDFDropdown,
@@ -445,7 +519,7 @@ export async function fillAndSign(
 		PDFBool,
 		PDFHexString,
 		StandardFonts,
-	} = await lib();
+	} = L;
 	const doc = await open(bytes, password);
 	let helvetica: PDFFont | null = null;
 	const font = async () => {
@@ -479,23 +553,50 @@ export async function fillAndSign(
 		// Values that could not be written: the copy is not saved
 		// without them, rather than saying "Saved" over an empty field.
 		let adopted = flatten;
-		if (flatten) adoptStrayFields(await lib(), doc);
-		for (const { name, value } of fields) {
-			let field = form.getFieldMaybe(name);
-			if (!field && !adopted) {
+		if (flatten) adoptStrayFields(L, doc);
+		// Two fields of one name are one field to whoever fills them in: the
+		// answer goes into both.
+		const listed = () => {
+			const map = new Map<string, PDFField[]>();
+			for (const field of form.getFields()) {
+				const name = field.getName();
+				const same = map.get(name);
+				if (same) same.push(field);
+				else map.set(name, [field]);
+			}
+			return map;
+		};
+		let named = listed();
+		const answers: Array<[PDFField, FieldValue]> = [];
+		for (const answer of fields) {
+			if (!named.has(answer.name) && !adopted) {
 				// A widget the page shows whose field the form does not
 				// list (a copy made by an older Paperwren): list it.
 				adopted = true;
-				if (adoptStrayFields(await lib(), doc))
-					field = form.getFieldMaybe(name);
+				if (adoptStrayFields(L, doc)) named = listed();
 			}
-			if (!field || field.isReadOnly()) throw new ToolError("fields", name);
+			const same = named.get(answer.name) ?? [];
+			const main = same.find((field) => !field.isReadOnly());
+			if (!main) throw new ToolError("fields", answer.name);
+			for (const field of same)
+				if (field.constructor === main.constructor)
+					answers.push([field, answer]);
+		}
+		for (const [field, { name, value }] of answers) {
 			try {
 				if (field instanceof PDFTextField && typeof value === "string") {
 					field.setText(value || undefined);
-				} else if (field instanceof PDFCheckBox && typeof value === "boolean") {
-					if (value) field.check();
-					else field.uncheck();
+					// Plain text now: the formatted copy of the old words goes.
+					field.acroField.dict.delete(PDFName.of("RV"));
+				} else if (field instanceof PDFCheckBox) {
+					const states = (named.get(name) ?? []).flatMap((same) =>
+						same.acroField
+							.getWidgets()
+							.flatMap((widget) => widget.getOnValue() ?? []),
+					);
+					if (!tick(L, field, value === false ? null : value, states))
+						throw new ToolError("fields", name);
+					form.markFieldAsDirty(field.ref);
 				} else if (field instanceof PDFRadioGroup) {
 					if (value === null) {
 						// ISO 32000, button field flags bit 15 (NoToggleToOff).
@@ -506,7 +607,10 @@ export async function fillAndSign(
 						// pdf.js supplies the on-state. It can differ from /Opt.
 						const on = field.acroField
 							.getOnValues()
-							.find((v) => v.decodeText() === value);
+							.find(
+								(state) =>
+									typeof value === "string" && isState(L, state, value),
+							);
 						if (on) {
 							// /Opt labels need not be unique. Selecting by label
 							// can activate a different widget with the same label.
@@ -547,11 +651,34 @@ export async function fillAndSign(
 				throw new ToolError("fields", name);
 			}
 		}
+		// Fields pdf-lib can't read. Nobody changed them (an answer given here
+		// can be read), so they stay as they are and never block a copy.
+		const unread = new Set<PDFRef>();
 		for (const field of form.getFields()) {
-			const text = answerOf(await lib(), field);
-			const mapped =
-				(field instanceof PDFDropdown || field instanceof PDFOptionList) &&
-				field.getSelected().join("\n") !== text;
+			let text: string | null;
+			let mapped: boolean;
+			try {
+				// An empty box for formatted text is an empty box: flattened, it
+				// is drawn as one.
+				if (flatten && field instanceof PDFTextField && isBlank(L, field))
+					field.disableRichFormatting();
+				text = answerOf(L, field);
+				mapped =
+					(field instanceof PDFDropdown || field instanceof PDFOptionList) &&
+					field.getSelected().join("\n") !== text;
+			} catch {
+				unread.add(field.ref);
+				// Made part of the page, it is what its drawing shows. Without
+				// one its words would be gone.
+				if (
+					flatten &&
+					!field.acroField
+						.getWidgets()
+						.every((widget) => widget.getAppearances()?.normal)
+				)
+					throw new ToolError("flatten");
+				continue;
+			}
 			// A deliberately blank label must not show its internal value.
 			if (text === null || (!mapped && (!text || plainAnswer(text)))) continue;
 			const drawn = field.acroField
@@ -562,7 +689,7 @@ export async function fillAndSign(
 			if (!paint) needsReader = true;
 			else {
 				try {
-					await drawAnswer(await lib(), doc, field, text, await font(), paint);
+					await drawAnswer(L, doc, field, text, await font(), paint);
 				} catch {
 					if (flatten) throw new ToolError("flatten");
 					throw new ToolError("fields", field.getName());
@@ -577,10 +704,20 @@ export async function fillAndSign(
 			form.acroForm.dict.set(PDFName.of("NeedAppearances"), PDFBool.True);
 		} else {
 			try {
-				form.updateFieldAppearances(await font());
+				const face = await font();
+				for (const field of form.getFields()) {
+					if (unread.has(field.ref)) continue;
+					try {
+						if (field.needsAppearancesUpdate())
+							field.defaultUpdateAppearances(face);
+					} catch (err) {
+						// One nobody changed stays as the file has it.
+						if (flatten || form.fieldIsDirty(field.ref)) throw err;
+					}
+				}
 				if (flatten) {
 					form.flatten({ updateFieldAppearances: false });
-					if (form.getFields().length || hasWidgets(await lib(), doc))
+					if (form.getFields().length || hasWidgets(L, doc))
 						throw new ToolError("flatten");
 				}
 			} catch {
@@ -589,7 +726,14 @@ export async function fillAndSign(
 			}
 		}
 	}
-	for (const mark of marks) await drawMark(doc, mark, markFont);
+	// A picture put on many pages is in the file once.
+	const pictures = new Map<Uint8Array, Promise<PDFImage>>();
+	const picture = (png: Uint8Array) => {
+		const known = pictures.get(png) ?? doc.embedPng(png);
+		pictures.set(png, known);
+		return known;
+	};
+	for (const mark of marks) await drawMark(doc, mark, markFont, picture);
 	return doc.save({ updateFieldAppearances: false });
 }
 
@@ -742,16 +886,19 @@ export async function pdfInfo(
 	protected: boolean;
 	attachments?: number;
 	hasForm?: boolean;
+	hasXfa?: boolean;
 }> {
 	const doc = await open(bytes, password);
-	const extras: { attachments?: number; hasForm?: boolean } = {};
-	if (countAttachments) {
-		const L = await lib();
-		extras.attachments = embeddedFiles(L, doc);
-		// Some writers add an empty AcroForm to every new document. Read
-		// the field list without creating a form or scanning all widgets.
-		const form = doc.catalog.lookup(L.PDFName.of("AcroForm"));
-		if (form instanceof L.PDFDict) {
+	const extras: { attachments?: number; hasForm?: boolean; hasXfa?: boolean } =
+		{};
+	const L = await lib();
+	if (countAttachments) extras.attachments = embeddedFiles(L, doc);
+	const form = doc.catalog.lookup(L.PDFName.of("AcroForm"));
+	if (form instanceof L.PDFDict) {
+		// Only these files need a second look at the first page. A hybrid
+		// form can have XFA and still have ordinary, usable fields.
+		if (form.has(L.PDFName.of("XFA"))) extras.hasXfa = true;
+		if (countAttachments) {
 			const fields = form.lookup(L.PDFName.of("Fields"));
 			if (fields instanceof L.PDFArray && fields.size()) extras.hasForm = true;
 		}
@@ -1421,6 +1568,9 @@ export interface ReadWord {
 	rtl: boolean;
 	/** How sure the reader was, out of 100, for words it read itself. */
 	sure?: number;
+	/** How far the word leans on the page, in degrees clockwise: its box is
+	 * turned this much about its own middle. None for a level word. */
+	angle?: number;
 }
 
 /** Tesseract's own font for a text layer (Apache-2.0): every character
@@ -1521,14 +1671,26 @@ function wordCommands(
 		hex += unit.charCodeAt(0).toString(16).padStart(4, "0");
 	// Stretched so the word covers what it says on the page.
 	const stretch = (width / (text.length * size * 0.5)) * 100;
-	const [x, y] = pagePoint(box, word.x, word.y + word.h);
-	const turn = (box.turn * Math.PI) / 180;
+	// A word that leans starts where the corner of its leaning box is.
+	const lean = ((word.angle ?? 0) * Math.PI) / 180;
+	const [x, y] = pagePoint(
+		box,
+		word.x +
+			word.w / 2 -
+			(width * Math.cos(lean) + size * Math.sin(lean)) / 2 / shownW,
+		word.y +
+			word.h / 2 -
+			(width * Math.sin(lean) - size * Math.cos(lean)) / 2 / shownH,
+	);
+	// The page's own space turns the other way from the screen.
+	const turn = (box.turn * Math.PI) / 180 - lean;
 	const n = (value: number) => Number(value.toFixed(3));
+	const fine = (value: number) => Number(value.toFixed(5));
 	const place = [
-		Math.round(Math.cos(turn)),
-		Math.round(Math.sin(turn)),
-		-Math.round(Math.sin(turn)),
-		Math.round(Math.cos(turn)),
+		fine(Math.cos(turn)),
+		fine(Math.sin(turn)),
+		fine(-Math.sin(turn)),
+		fine(Math.cos(turn)),
 		n(x),
 		n(y),
 	].join(" ");

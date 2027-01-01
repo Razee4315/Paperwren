@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { besideSpot, useItemSteps } from "./itemSteps";
+import { besideSpot, samePlace, useItemSteps } from "./itemSteps";
 
 interface Mark {
 	id: string;
@@ -165,5 +165,49 @@ describe("where a copy goes", () => {
 
 	it("gives a mark as large as the page the place it can", () => {
 		expect(besideSpot(at(0, 0, 1, 1), [], page)).toEqual({ x: 0, y: 0 });
+	});
+});
+
+describe("the same place on another page", () => {
+	const a4: [number, number] = [595, 842];
+	// Initials by the bottom right corner: 30 points from either edge.
+	const initials = {
+		x: (595 - 30 - 72) / 595,
+		y: (842 - 30 - 24) / 842,
+		w: 72 / 595,
+		h: 24 / 842,
+	};
+
+	it("is the same on a page of the same size", () => {
+		const spot = samePlace(initials, a4, a4);
+		for (const side of ["x", "y", "w", "h"] as const)
+			expect(spot[side]).toBeCloseTo(initials[side]);
+	});
+
+	it("keeps its size and its distance from the corner on any other", () => {
+		for (const to of [
+			[612, 792],
+			[842, 595],
+			[298, 420],
+		] as Array<[number, number]>) {
+			const spot = samePlace(initials, a4, to);
+			expect(spot.w * to[0]).toBeCloseTo(72);
+			expect(spot.h * to[1]).toBeCloseTo(24);
+			expect((1 - spot.x - spot.w) * to[0]).toBeCloseTo(30);
+			expect((1 - spot.y - spot.h) * to[1]).toBeCloseTo(30);
+		}
+	});
+
+	it("leaves a mark in the middle in the middle, and fits a small page", () => {
+		const middle = { x: 0.25, y: 0.1, w: 0.5, h: 0.1 };
+		const spot = samePlace(middle, a4, [842, 595]);
+		expect(spot.x + spot.w / 2).toBeCloseTo(0.5);
+		const tiny = samePlace(middle, a4, [200, 200]);
+		expect(tiny.w).toBeLessThanOrEqual(1);
+		expect(tiny.x).toBeGreaterThanOrEqual(0);
+		expect(tiny.x + tiny.w).toBeLessThanOrEqual(1.000001);
+		expect((tiny.w * 200) / (tiny.h * 200)).toBeCloseTo(
+			(0.5 * 595) / (0.1 * 842),
+		);
 	});
 });

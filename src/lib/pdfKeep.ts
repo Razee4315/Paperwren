@@ -25,6 +25,7 @@ import type {
 	PDFPageLeaf,
 	PDFRef,
 } from "@cantoo/pdf-lib";
+import { dropTags } from "./pdfTags";
 
 type Lib = typeof import("@cantoo/pdf-lib");
 
@@ -38,11 +39,11 @@ export interface Pick {
 
 // ---------- reading objects ----------
 
-function deref(L: Lib, ctx: PDFContext, o: PDFObject | undefined) {
+export function deref(L: Lib, ctx: PDFContext, o: PDFObject | undefined) {
 	return o instanceof L.PDFRef ? ctx.lookup(o) : o;
 }
 
-function dictOf(
+export function dictOf(
 	L: Lib,
 	ctx: PDFContext,
 	o: PDFObject | undefined,
@@ -51,7 +52,7 @@ function dictOf(
 	return v instanceof L.PDFDict ? v : undefined;
 }
 
-function arrayOf(
+export function arrayOf(
 	L: Lib,
 	ctx: PDFContext,
 	o: PDFObject | undefined,
@@ -60,7 +61,7 @@ function arrayOf(
 	return v instanceof L.PDFArray ? v : undefined;
 }
 
-function textOf(L: Lib, o: PDFObject | undefined): string | undefined {
+export function textOf(L: Lib, o: PDFObject | undefined): string | undefined {
 	if (o instanceof L.PDFString || o instanceof L.PDFHexString)
 		return o.decodeText();
 	if (o instanceof L.PDFName) return o.decodeText();
@@ -102,13 +103,13 @@ function treeLeaves<K>(
 	return out;
 }
 
-function nameTree(L: Lib, ctx: PDFContext, node: PDFObject | undefined) {
+export function nameTree(L: Lib, ctx: PDFContext, node: PDFObject | undefined) {
 	return treeLeaves(L, ctx, node, "Names", (o) => textOf(L, o));
 }
 
 /** A doc's named destinations, both the name tree and the old /Dests
  * dictionary, by name. */
-function destNames(L: Lib, doc: PDFDocument): Map<string, PDFObject> {
+export function destNames(L: Lib, doc: PDFDocument): Map<string, PDFObject> {
 	const ctx = doc.context;
 	const map = new Map<string, PDFObject>();
 	const names = dictOf(L, ctx, doc.catalog.get(L.PDFName.of("Names")));
@@ -124,7 +125,7 @@ function destNames(L: Lib, doc: PDFDocument): Map<string, PDFObject> {
 
 /** Where a destination goes, as an explicit [page, view...] array: a
  * name is looked up, and a dictionary gives its /D. */
-function explicitDest(
+export function explicitDest(
 	L: Lib,
 	ctx: PDFContext,
 	names: Map<string, PDFObject>,
@@ -139,7 +140,7 @@ function explicitDest(
 
 /** The destination of a link or bookmark: its /Dest, or the /D of a
  * GoTo action. `action` is that action's dictionary, when it is one. */
-function destOf(
+export function destOf(
 	L: Lib,
 	ctx: PDFContext,
 	d: PDFDict,
@@ -235,7 +236,7 @@ function topField(L: Lib, ctx: PDFContext, ref: PDFRef): PDFRef {
 }
 
 /** The widgets on a page, by reference. */
-function widgetsOn(L: Lib, ctx: PDFContext, page: PDFDict): PDFRef[] {
+export function widgetsOn(L: Lib, ctx: PDFContext, page: PDFDict): PDFRef[] {
 	const annots = arrayOf(L, ctx, page.get(L.PDFName.of("Annots")));
 	const out: PDFRef[] = [];
 	if (!annots) return out;
@@ -814,6 +815,9 @@ export function reorderInPlace(
 		if (oldDests)
 			for (const [k, v] of oldDests.entries())
 				if (gone(explicitDest(L, ctx, names, v)?.get(0))) oldDests.delete(k);
+		// Tags of pages taken out: they name their page, and would keep all
+		// of it in the file.
+		dropTags(L, doc, removed);
 		// An opening view on a page taken out.
 		const opening = doc.catalog.get(L.PDFName.of("OpenAction"));
 		if (opening) {
@@ -855,6 +859,7 @@ export function reorderInPlace(
 		form?.delete(L.PDFName.of("XFA"));
 		doc.catalog.delete(L.PDFName.of("NeedsRendering"));
 	}
+	for (const ref of removed) ctx.delete(ref);
 	dropUnreachable(L, doc);
 }
 

@@ -106,14 +106,21 @@ export type ReadingFont = "original" | "serif" | "sans";
  * scroll on and come back only for a tap. */
 export type ReadingBars = "always" | "scroll" | "tap";
 
+/** How large the app's own words and buttons are, on a computer. */
+export type TextSize = "normal" | "large" | "larger";
+
 export interface Settings {
 	theme: ThemeSetting;
+	textSize: TextSize;
 	/** The interface language; "system" follows the phone. */
 	language: LanguageSetting;
 	pdfZoom: PdfZoom;
 	pdfFlow: PdfFlow;
 	rememberPosition: boolean;
 	pageColor: PageColor;
+	/** The reader has chosen a page colour, or has been offered dark pages:
+	 * they are not offered again. */
+	darkPagesAsked: boolean;
 	readingFont: ReadingFont;
 	/** Keep the screen from dimming while a document is open. */
 	keepAwake: boolean;
@@ -158,6 +165,7 @@ export const SPEECH_RATES = [0.75, 1, 1.25, 1.5, 2];
 
 export const DEFAULT_SETTINGS: Settings = {
 	theme: "system",
+	textSize: "normal",
 	language: "system",
 	// Fit width, but never past 125%: a phone gets the full width, a
 	// wide window a readable page instead of a quarter of one.
@@ -165,6 +173,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	pdfFlow: "down",
 	rememberPosition: true,
 	pageColor: "original",
+	darkPagesAsked: false,
 	readingFont: "original",
 	keepAwake: false,
 	keepRecents: true,

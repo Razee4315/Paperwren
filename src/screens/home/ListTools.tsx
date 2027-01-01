@@ -1,8 +1,9 @@
 import { type FormatKind, kindLabel } from "@/lib/formats";
-import { t } from "@/lib/i18n";
-import { IconButton, kindColor } from "@/ui";
-import { Search, X } from "lucide-react";
-import type { CSSProperties } from "react";
+import { msg, t } from "@/lib/i18n";
+import { type Sort, setSort, useSort } from "@/state/sorting";
+import { IconButton, Sheet, SheetItem, kindColor } from "@/ui";
+import { ArrowUpDown, Search, X } from "lucide-react";
+import { type CSSProperties, useState } from "react";
 import s from "./Home.module.css";
 
 /** A file family to show, or all of them. */
@@ -65,6 +66,62 @@ export function SearchField({
 				</IconButton>
 			)}
 		</label>
+	);
+}
+
+const SORTS = [
+	["name", msg("Name")],
+	["size", msg("Size")],
+] as const;
+
+/** The button that says how a list is ordered, and its choices. `newest`
+ * is the list's own word for the order it starts with. */
+export function SortButton({
+	list,
+	newest,
+}: {
+	list: Parameters<typeof setSort>[0];
+	newest: string;
+}) {
+	const [open, setOpen] = useState(false);
+	const sort = useSort(list);
+	const choice = (value: Sort, label: string) => (
+		<SheetItem
+			key={value}
+			checked={sort === value}
+			onClick={() => {
+				setSort(list, value);
+				setOpen(false);
+			}}
+			testId={`sort-${value}`}
+		>
+			{label}
+		</SheetItem>
+	);
+	return (
+		<>
+			<IconButton
+				label={t("Sort")}
+				active={sort !== "newest"}
+				onClick={() => setOpen(true)}
+				data-testid="sort"
+			>
+				<ArrowUpDown size={18} />
+			</IconButton>
+			<Sheet
+				open={open}
+				title={t("Sort by")}
+				onClose={() => setOpen(false)}
+				testId="sort-menu"
+			>
+				{open && (
+					<>
+						{choice("newest", newest)}
+						{SORTS.map(([value, label]) => choice(value, t(label)))}
+					</>
+				)}
+			</Sheet>
+		</>
 	);
 }
 

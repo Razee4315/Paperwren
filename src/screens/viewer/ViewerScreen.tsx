@@ -1,5 +1,12 @@
 import { backend, formatBytes } from "@/lib/backend";
+import { isBackupFile } from "@/lib/backupFile";
 import { type OpenFailure, classifyError, failureCopy } from "@/lib/errors";
+import {
+	type OtherKind,
+	otherKind,
+	otherKindOf,
+	otherKindWords,
+} from "@/lib/fileKinds";
 import {
 	type FileFormat,
 	formatFromName,
@@ -37,16 +44,20 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { Elsewhere } from "../files/Elsewhere";
 import { PasswordDialog } from "./Dialogs";
 import { FileChangedBar, useFileChanged } from "./FileChanged";
 import { type ViewerFile, ViewerFileContext } from "./FileMenu";
 import styles from "./Pane.module.css";
+import type { KeptMarks } from "./carriedMarks";
+import { useOpenedOnce } from "./openedOnce";
 import { type Pane, PaneContext, docPanelId, docTabId } from "./pane";
 import { runWorker } from "./runWorker";
 import type { ViewerProps } from "./types";
 
-/** Formats that are zip archives inside. */
-const ZIP_FORMATS: ReadonlySet<FileFormat> = new Set<FileFormat>([
+/** Formats that are containers inside (a zip, or an older kind): with
+ * nothing in them that can be read, they are damaged. */
+const PACKED_FORMATS: ReadonlySet<FileFormat> = new Set<FileFormat>([
 	"docx",
 	"xlsx",
 	"pptx",
@@ -55,6 +66,11 @@ const ZIP_FORMATS: ReadonlySet<FileFormat> = new Set<FileFormat>([
 	"odp",
 	"epub",
 	"cbz",
+	"zip",
+	"msg",
+	"pages",
+	"numbers",
+	"key",
 ]);
 
 // Each engine is its own chunk: opening a spreadsheet never loads pdf.js.
@@ -69,6 +85,11 @@ const contacts = lazy(() => import("./ContactsView"));
 const model = lazy(() => import("./ModelView"));
 const text = lazy(() => import("./TextView"));
 const image = lazy(() => import("./ImageView"));
+const html = lazy(() => import("./HtmlView"));
+const email = lazy(() => import("./EmailView"));
+const calendar = lazy(() => import("./CalendarView"));
+const zip = lazy(() => import("./ZipView"));
+const apple = lazy(() => import("./AppleView"));
 Object.assign(VIEWERS, {
 	pdf,
 	docx,
@@ -89,7 +110,18 @@ Object.assign(VIEWERS, {
 	glb: model,
 	image,
 	cbz: image,
+	html,
+	eml: email,
+	msg: email,
+	ics: calendar,
+	zip,
+	pages: apple,
+	numbers: apple,
+	key: apple,
 });
+
+/** Asks whether to bring a Paperwren backup back, over its words. */
+const OpenedBackup = lazy(() => import("@/screens/notes/Backup"));
 
 /** Content URIs often carry no extension; name the file after what
  * the bytes turned out to be. Provider-verified names stay as-is. */
@@ -116,6 +148,8 @@ type Loaded = {
 	stream?: PdfStreamSource;
 	/** True when the file was unlocked with a password. */
 	passwordProtected?: boolean;
+	/** A Paperwren backup, offered to be brought back. */
+	backup?: boolean;
 };
 
 /** A PDF that may be read a piece at a time: one named so, or a phone's
@@ -259,6 +293,8 @@ function Viewer({
 	const isRecent = useIsRecent(request.id);
 	const [loaded, setLoaded] = useState<Loaded | null>(null);
 	const [failure, setFailure] = useState<OpenFailure | null>(null);
+	// What a file of no type Paperwren opens is, when its bytes tell.
+	const [other, setOther] = useState<OtherKind>();
 	// A very large file is read only once the reader has said so. A PDF
 	// that can be streamed is never read whole, so it is not asked about.
 	const [allowed, setAllowed] = useState(
@@ -282,6 +318,21 @@ function Viewer({
 	const place = useRef<string | null>(null);
 	// Counts the reads of the file: a reload reads it again.
 	const [reads, setReads] = useState(0);
+	const once = useOpenedOnce({
+		request,
+		file: loaded && {
+			name: loaded.name,
+			format: loaded.format,
+			reopen: request.reopen,
+		},
+		active,
+		opened: initialPosition,
+		latest,
+		place,
+	});
+	/** What is kept of the file is kept by this: itself, or the copy the
+	 * reader saved of a file lent for one visit. */
+	const own = once.own;
 
 	// A password-protected Office file, waiting for its password.
 	const [locked, setLocked] = useState<{
@@ -311,7 +362,7 @@ function Viewer({
 	) => {
 		let found: Position | undefined;
 		if (request.reopen.kind === "memory") return;
-		if (request.ephemeral) {
+		if (own.ephemeral) {
 			if (!keepRef.current) return;
 			try {
 				[place.current] = await Promise.all([
@@ -325,7 +376,7 @@ function Viewer({
 			}
 		} else {
 			await whenRead();
-			found = positionOf(request.id);
+			found = positionOf(own.id);
 		}
 		// A reload goes on from where the reader is.
 		const at = latest.current ?? request.position ?? found;
@@ -341,11 +392,14 @@ function Viewer({
 	) => {
 		const format = sniffFormat(data, request.name);
 		if (format === "unknown") {
-			// A .docx, .epub or other zip-based file whose archive cannot be
-			// read is damaged, most often cut short by a download. Calling it
+			// What its bytes say it is comes first: a film named "report.pages".
+			// A .docx, .epub or other packed file whose inside cannot be read is
+			// damaged, most often cut short by a download. Calling it
 			// unsupported sent people looking for another app.
+			const kind = otherKindOf(request.name, new Uint8Array(data));
+			setOther(kind);
 			setFailure(
-				ZIP_FORMATS.has(formatFromName(request.name))
+				!kind && PACKED_FORMATS.has(formatFromName(request.name))
 					? "corrupt"
 					: "unsupported",
 			);
@@ -363,17 +417,18 @@ function Viewer({
 		const { name, verified } = displayName(request, format);
 		firstOpen.current = !list().some((e) => e.id === request.id);
 		// A file inside another one has no place to reopen it from.
-		if (request.reopen.kind !== "memory" && !request.ephemeral)
+		if (own.reopen.kind !== "memory" && !own.ephemeral)
 			record({
-				id: request.id,
-				name,
+				id: own.id,
+				name: own === request ? name : own.name,
 				nameVerified: verified ? undefined : false,
 				format,
 				size,
-				reopen: request.reopen,
+				reopen: own.reopen,
 				position: request.position,
 			});
-		setLoaded({ data, format, name, size, stream, passwordProtected });
+		const backup = format === "txt" && isBackupFile(data);
+		setLoaded({ data, format, name, size, stream, passwordProtected, backup });
 	};
 
 	const unlock = (password: string) => {
@@ -469,9 +524,25 @@ function Viewer({
 		!!loaded && active,
 		reads,
 	);
+	// Marks follow what is in a file, so a changed one comes back without
+	// them. They are taken from the version on show before it goes, and
+	// offered on the new one. An offer not answered yet waits for the next.
+	const [kept, setKept] = useState<KeptMarks | null>(null);
+	const takeMarks = useRef<(() => Promise<KeptMarks | null>) | null>(null);
+	const rereading = useRef(false);
+	const [taking, setTaking] = useState(false);
 	const reload = () => {
-		askLeave([scope], () => {
+		askLeave([scope], async () => {
+			if (rereading.current) return;
 			capturePositions();
+			if (takeMarks.current) {
+				rereading.current = true;
+				setTaking(true);
+				const marks = await takeMarks.current().catch(() => null);
+				rereading.current = false;
+				setTaking(false);
+				if (marks) setKept(marks);
+			}
 			setInitialPosition((was) => latest.current ?? was);
 			setLoaded(null);
 			setReads((n) => n + 1);
@@ -495,10 +566,11 @@ function Viewer({
 		(p: Position) => {
 			latest.current = p;
 			if (request.reopen.kind === "memory") return;
-			if (!request.ephemeral) setPosition(request.id, p);
+			if (!own.ephemeral) setPosition(own.id, p);
 			else if (place.current && keepRef.current) setPlace(place.current, p);
+			once.read(p);
 		},
-		[request.id, request.ephemeral, request.reopen.kind, setPosition],
+		[own, request.reopen.kind, setPosition, once.read],
 	);
 	// Where the reader got to is written as they leave the document: for
 	// another tab, Home, Settings, or closing it.
@@ -525,19 +597,20 @@ function Viewer({
 		() =>
 			loaded && {
 				file: {
-					name: loaded.name,
+					name: own === request ? loaded.name : own.name,
 					format: loaded.format,
-					reopen: request.reopen,
+					reopen: own.reopen,
 				},
-				id: request.id,
-				...(request.ephemeral ? { ephemeral: true } : {}),
+				id: own.id,
+				...(own.ephemeral ? { ephemeral: true } : {}),
+				keep: once.keep,
 				// Shown again under its new name, from where it now is.
 				onRenamed:
 					request.reopen.kind === "memory"
 						? undefined
 						: (name, reopen, id) =>
 								onReplace({
-									...request,
+									...own,
 									id,
 									name,
 									nameVerified: true,
@@ -553,14 +626,30 @@ function Viewer({
 				openOver: onOpen,
 				openTools:
 					onTools && request.reopen.kind !== "memory"
-						? (tool) => onTools(tool, request)
+						? (tool) => onTools(tool, own)
 						: undefined,
 			},
-		[loaded, request, onReplace, onOpen, onTools, positionOf, initialPosition],
+		[
+			loaded,
+			request,
+			own,
+			once.keep,
+			onReplace,
+			onOpen,
+			onTools,
+			positionOf,
+			initialPosition,
+		],
 	);
 
 	if (failure) {
 		const copy = failureCopy(failure, request.name);
+		// It was open a moment ago: its drive may yet come back.
+		const again = reads > 0 && copy.action === "locate";
+		const foreign =
+			failure === "unsupported"
+				? (other ?? otherKind(request.name))
+				: undefined;
 		return (
 			<Dialog
 				open
@@ -576,7 +665,7 @@ function Viewer({
 								{t("Cancel")}
 							</Button>
 						)}
-						{isRecent && copy.action === "locate" && (
+						{isRecent && copy.action === "locate" && !again && (
 							<Button
 								variant="danger"
 								onClick={() => {
@@ -589,17 +678,33 @@ function Viewer({
 								{t("Remove")}
 							</Button>
 						)}
+						{failure === "unsupported" && (
+							<Elsewhere request={request} kind={foreign} />
+						)}
 						{copy.action === "locate" ? (
-							<Button onClick={onLocate}>{t("Choose the file again")}</Button>
+							<Button variant={again ? "ghost" : "primary"} onClick={onLocate}>
+								{t("Choose the file again")}
+							</Button>
 						) : (
 							<Button onClick={onClose} data-testid="error-ok">
 								{t("OK")}
 							</Button>
 						)}
+						{again && (
+							<Button
+								onClick={() => {
+									setFailure(null);
+									setReads((n) => n + 1);
+								}}
+								data-testid="error-again"
+							>
+								{t("Try again")}
+							</Button>
+						)}
 					</>
 				}
 			>
-				{copy.message}
+				{foreign ? otherKindWords(foreign) : copy.message}
 			</Dialog>
 		);
 	}
@@ -664,13 +769,27 @@ function Viewer({
 						onPosition={onPosition}
 						onClose={onClose}
 						active={active}
+						// One question at a time, in the same place.
+						kept={changed ? null : kept}
+						onKeptDone={() => setKept(null)}
+						takeMarks={takeMarks}
 						passwordProtected={loaded.passwordProtected}
 						onBroken={onBroken}
+						onRetry={reload}
 					/>
 				</Suspense>
 			</ViewerBoundary>
 			{changed && active && (
-				<FileChangedBar onReload={reload} onDismiss={keepVersion} />
+				<FileChangedBar
+					busy={taking}
+					onReload={reload}
+					onDismiss={keepVersion}
+				/>
+			)}
+			{loaded.backup && (
+				<Suspense fallback={null}>
+					<OpenedBackup file={request.reopen} active={active} />
+				</Suspense>
 			)}
 		</ViewerFileContext.Provider>
 	);

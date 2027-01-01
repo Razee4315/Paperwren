@@ -4,7 +4,7 @@
  */
 
 import { startsRtl } from "./bidi";
-import type { Markup, TextPicture } from "./pdfMarkup";
+import type { LabelPicture, Markup, TextPicture } from "./pdfMarkup";
 
 type TextMark = Extract<Markup, { kind: "text" }>;
 
@@ -130,6 +130,65 @@ export function paintText(
 	});
 }
 
+/** The words on a measurement: their size, and how far over the middle
+ * of what was measured they stand, in points. */
+export const LABEL_SIZE = 11;
+export const LABEL_LIFT = 5;
+export const labelFont = `600 ${textFont(LABEL_SIZE)}`;
+
+/** Write a measurement's words with their middle at `x` and their foot
+ * on `y`, with white around the letters so a line under them does not
+ * run through them. */
+export function paintLabel(
+	ctx: CanvasRenderingContext2D,
+	text: string,
+	x: number,
+	y: number,
+	color: string,
+) {
+	ctx.font = labelFont;
+	ctx.textAlign = "center";
+	ctx.textBaseline = "alphabetic";
+	ctx.lineJoin = "round";
+	ctx.lineWidth = 3;
+	ctx.strokeStyle = "#fff";
+	ctx.strokeText(text, x, y);
+	ctx.fillStyle = color;
+	ctx.fillText(text, x, y);
+}
+
+const pngOf = async (canvas: HTMLCanvasElement) => {
+	const blob = await new Promise<Blob | null>((done) =>
+		canvas.toBlob(done, "image/png"),
+	);
+	if (!blob) throw new Error("text picture");
+	return new Uint8Array(await blob.arrayBuffer());
+};
+
+/** A measurement's words as a PNG: a picture, as a text box is, so that
+ * any script and its digits can be written. On white of its own: a clear
+ * edge around the white would be drawn grey by most PDF readers. */
+export async function labelPicture(
+	text: string,
+	color: string,
+): Promise<LabelPicture> {
+	const canvas = document.createElement("canvas");
+	const ctx = canvas.getContext("2d");
+	if (!ctx) throw new Error("text canvas");
+	ctx.font = labelFont;
+	const width = Math.ceil(ctx.measureText(text).width) + 6;
+	const below = 3;
+	const height = LABEL_SIZE + 1 + below;
+	canvas.width = width * SHARPNESS;
+	canvas.height = height * SHARPNESS;
+	ctx.scale(SHARPNESS, SHARPNESS);
+	ctx.fillStyle = "#fff";
+	ctx.fillRect(0, 0, width, height);
+	paintLabel(ctx, text, width / 2, height - below, color);
+	const lift = LABEL_LIFT - below;
+	return { png: await pngOf(canvas), width, height, lift };
+}
+
 /** A text box as a PNG with a clear background. `pw` and `ph` are the
  * page's size in points. */
 export async function textPicture(
@@ -153,9 +212,5 @@ export async function textPicture(
 		width,
 		mark.color,
 	);
-	const blob = await new Promise<Blob | null>((done) =>
-		canvas.toBlob(done, "image/png"),
-	);
-	if (!blob) throw new Error("text picture");
-	return { png: new Uint8Array(await blob.arrayBuffer()) };
+	return { png: await pngOf(canvas) };
 }

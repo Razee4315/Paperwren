@@ -710,7 +710,22 @@ export function parseOdt(bytes: Uint8Array, files?: Files): RichDoc {
 		const first = blocks[from];
 		if (first?.kind === "para") first.list ??= { level: 0, marker: mark };
 	}
-	return { kind: "rich", blocks, media };
+	const heads = ["header", "footer"].flatMap((name) =>
+		["", "-left", "-first"].flatMap((page) => [
+			...(pkg.styles?.getElementsByTagNameNS("*", name + page) ?? []),
+		]),
+	);
+	return {
+		kind: "rich",
+		blocks,
+		media,
+		left: heads.some((el) => el.textContent?.trim())
+			? { headers: true }
+			: undefined,
+		changed:
+			pkg.content.getElementsByTagNameNS("*", "changed-region").length > 0 ||
+			undefined,
+	};
 }
 
 function sameFormat(a: RichRun, b: TextFormat): boolean {
@@ -1100,6 +1115,8 @@ export function parseOdp(bytes: Uint8Array, files?: Files): RawDeck {
 			const box = placement(el);
 			if (name === "frame") {
 				const img = kids(el, "image")[0];
+				// (A video or a sound; the picture beside it is its still.)
+				const plugin = kids(el, "plugin")[0];
 				const table = kids(el, "table")[0];
 				const textBox = kids(el, "text-box")[0];
 				if (table) {
@@ -1174,7 +1191,7 @@ export function parseOdp(bytes: Uint8Array, files?: Files): RawDeck {
 					const text = textBody(textBox, styles, shape);
 					if (text || fill || line)
 						out.push({ kind: "shape", ...box, geom: "rect", fill, line, text });
-				} else if (img) {
+				} else if (img || plugin) {
 					out.push({
 						kind: "image",
 						...box,
@@ -1183,6 +1200,13 @@ export function parseOdp(bytes: Uint8Array, files?: Files): RawDeck {
 							null,
 						),
 						alt: altOf(el),
+						media:
+							plugin &&
+							(/\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|wma|aiff?|midi?)$/i.test(
+								plugin.getAttribute("xlink:href") ?? "",
+							)
+								? "sound"
+								: "video"),
 					});
 				} else if (kids(el, "object")[0] || kids(el, "object-ole")[0]) {
 					out.push({ kind: "placeholder", ...box, label: "Embedded object" });

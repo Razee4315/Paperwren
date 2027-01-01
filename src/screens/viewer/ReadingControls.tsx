@@ -1,9 +1,11 @@
 import { t, uiDir } from "@/lib/i18n";
 import { MAX_DIM, SCROLL_SPEEDS } from "@/lib/settings";
+import { holdScreen } from "@/lib/wake";
 import { useSetting, useUpdateSetting } from "@/state/settings";
 import { IconButton, Sheet } from "@/ui";
 import { Pause, Play, Rabbit, Turtle, X } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import s from "./Shell.module.css";
 
 /** A scroll by hand sets the reading aside this long before it goes on. */
@@ -12,13 +14,20 @@ const HAND_PAUSE_MS = 1500;
 /**
  * The document scrolls by itself, at a pace the reader sets (and keeps):
  * for reading on without touching the screen, or a lyric sheet or a
- * speech. A touch or the wheel holds it for a moment; it stops at the end.
+ * speech. A touch or the wheel holds it for a moment, a search or a
+ * selection for as long as it is there; it stops at the end. Its buttons
+ * are in the viewer's bar (`bar`).
  */
 export function AutoScroll({
 	of,
+	bar,
+	held,
 	onClose,
 }: {
 	of: RefObject<HTMLElement | null>;
+	bar: HTMLElement | null;
+	/** The reader is searching. */
+	held: boolean;
 	onClose: () => void;
 }) {
 	const scrollSpeed = useSetting("scrollSpeed");
@@ -26,6 +35,43 @@ export function AutoScroll({
 	const [running, setRunning] = useState(true);
 	const speed = useRef(scrollSpeed);
 	speed.current = scrollSpeed;
+
+	const [selected, setSelected] = useState(false);
+	useEffect(() => {
+		const look = () => {
+			const range = window.getSelection();
+			setSelected(
+				!!range &&
+					!range.isCollapsed &&
+					!!of.current?.contains(range.anchorNode),
+			);
+		};
+		document.addEventListener("selectionchange", look);
+		return () => document.removeEventListener("selectionchange", look);
+	}, [of]);
+	// Paused for them, and on again after, unless the reader paused it or
+	// went on meanwhile.
+	const busy = held || selected;
+	const runningRef = useRef(running);
+	runningRef.current = running;
+	const resume = useRef(false);
+	useEffect(() => {
+		if (busy) {
+			resume.current = runningRef.current;
+			setRunning(false);
+		} else if (resume.current) {
+			resume.current = false;
+			setRunning(true);
+		}
+	}, [busy]);
+	const byHand = (on: boolean) => {
+		resume.current = false;
+		setRunning(on);
+	};
+	// Read without touching the screen, which must not go dark.
+	useEffect(() => {
+		if (running) return holdScreen();
+	}, [running]);
 
 	useEffect(() => {
 		const el = of.current;
@@ -74,7 +120,8 @@ export function AutoScroll({
 			),
 		);
 
-	return (
+	if (!bar) return null;
+	return createPortal(
 		<div
 			className={s.speech}
 			dir={uiDir()}
@@ -88,7 +135,7 @@ export function AutoScroll({
 			{running ? (
 				<IconButton
 					label={t("Pause")}
-					onClick={() => setRunning(false)}
+					onClick={() => byHand(false)}
 					data-testid="auto-scroll-pause"
 				>
 					<Pause size={20} />
@@ -96,7 +143,7 @@ export function AutoScroll({
 			) : (
 				<IconButton
 					label={t("Resume")}
-					onClick={() => setRunning(true)}
+					onClick={() => byHand(true)}
 					data-testid="auto-scroll-play"
 				>
 					<Play size={20} />
@@ -109,9 +156,9 @@ export function AutoScroll({
 			>
 				<Rabbit size={18} />
 			</IconButton>
-			<span className={s.speechRate} data-testid="auto-scroll-speed">
-				{scrollSpeed}
-			</span>
+			<output className={s.pace} data-testid="auto-scroll-speed">
+				<span>{t("Speed")}</span> {scrollSpeed}
+			</output>
 			<IconButton
 				label={t("Stop scrolling")}
 				onClick={onClose}
@@ -119,7 +166,8 @@ export function AutoScroll({
 			>
 				<X size={18} />
 			</IconButton>
-		</div>
+		</div>,
+		bar,
 	);
 }
 

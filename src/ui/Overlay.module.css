@@ -95,6 +95,11 @@
 	max-height: calc(100vh - var(--bar-h) - 8px);
 	max-height: calc(100dvh - var(--bar-h) - 8px);
 }
+/* On a tablet, between the system's bars. */
+:global(html:not(.desktop)) .menu {
+	max-height: calc(100vh - 16px - var(--safe-top) - var(--safe-bottom));
+	max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
+}
 /* The items scroll inside the menu's own edge. */
 .menuBody {
 	flex: 1;
@@ -155,6 +160,17 @@
 .menu .tile svg {
 	width: 18px;
 	height: 18px;
+}
+/* And at a finger's size. */
+:global(html:not(.desktop)) .menu:has(.tiles) {
+	width: 360px;
+}
+:global(html:not(.desktop)) .menu .item {
+	min-height: 48px;
+	font-size: 15px;
+}
+:global(html:not(.desktop)) .menu .tile {
+	min-height: 68px;
 }
 .itemKeys {
 	flex-shrink: 0;
@@ -583,6 +599,8 @@
  * slim to fit the 48px a full-height sheet leaves above its title and
  * Close button. */
 :global(html:not(.desktop)) .toast[data-over] {
+	left: max(calc(16px + var(--safe-left)), var(--menu-left, 0px));
+	right: max(calc(16px + var(--safe-right)), var(--menu-right, 0px));
 	top: calc(6px + var(--safe-top));
 	bottom: auto;
 	padding-block: 4px;

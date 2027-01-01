@@ -28,6 +28,11 @@ describe("settings", () => {
 			normalizeSettings({ pageColor: "dark", darkPages: false }).pageColor,
 		).toBe("dark");
 		expect(normalizeSettings({ darkPages: false }).pageColor).toBe("original");
+		// Offered once: an answer is kept, and anything else is no answer.
+		expect(normalizeSettings({ darkPagesAsked: true }).darkPagesAsked).toBe(
+			true,
+		);
+		expect(normalizeSettings({ darkPagesAsked: 1 }).darkPagesAsked).toBe(false);
 	});
 
 	it("turns the old bars switch into the choice that replaced it", () => {

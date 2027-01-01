@@ -1,4 +1,19 @@
-# Unreleased changes since 1.14.0
+# Unreleased changes
+
+## Since 1.15.0: the January 2027 product audit
+
+What changed, and where to confirm it, is in [BEHAVIOR_NOTES.md](../../BEHAVIOR_NOTES.md#product-audit-january-2027).
+
+Before a release:
+
+- [ ] Read the CI results, above all the new Windows installer check, the Android emulator checks and the browser tests.
+- [ ] In the packaged Windows app, click through every picker, drop, double-click, rename, next picture and folder on Home. The page lost its fs and dialog permissions.
+- [ ] On an ordinary Android phone: open from WhatsApp, sign, change the text size halfway, share, print a PDF with a password, scan five pages, read aloud with the screen timing out.
+- [ ] Update from an installed 1.15.0 on Windows and check what opens a Word file by double-click. Then uninstall and check again.
+- [ ] Ask a native speaker to read the new Arabic, Urdu and Hindi words.
+- [ ] Give the new version's heading in `CHANGELOG.md` its `<!-- released: YYYY-MM-DD -->` line. About shows that date.
+
+## Since 1.14.0
 
 The [1.15.0 release notes](v1.15.0.md) describe the candidate. Keep this
 checklist open until the remaining checks and publication are complete.

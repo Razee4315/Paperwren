@@ -63,7 +63,7 @@ function MarkCard({
 	useLayoutEffect(() => {
 		setNote("boxes" in mark ? (mark.note ?? "") : "");
 	}, [mark]);
-	const color = mark.kind === "note" ? "#ffd93b" : mark.color;
+	const color = "color" in mark ? mark.color : "#ffd93b";
 	return (
 		<li
 			className={s.markCard}
@@ -105,6 +105,27 @@ function MarkCard({
 	);
 }
 
+/** A document note goes in a text file, never in a marked PDF. */
+export async function saveMarkText(
+	name: string,
+	text: string,
+): Promise<boolean> {
+	const [stem] = splitName(name);
+	try {
+		const saved = await backend.saveFile(
+			`${stem} (${t("notes")}).md`,
+			new TextEncoder().encode(text),
+			"text/markdown",
+		);
+		if (!saved) return false;
+		toast(t("Saved as {name}", { name: saved.name }));
+		return true;
+	} catch {
+		toast(t("Couldn't save a copy. Try another folder, or free some space."));
+		return false;
+	}
+}
+
 /**
  * What the reader has marked in this document, in reading order, with a
  * place for a note on the whole of it. Everything here is kept as it is
@@ -115,6 +136,7 @@ export function MarksPanel({
 	name,
 	label,
 	onShow,
+	onNoteKept,
 	onSaveCopy,
 	savingCopy = false,
 	marksVisible = true,
@@ -126,6 +148,9 @@ export function MarksPanel({
 	/** How the document names a page, from 0. */
 	label: (page: number) => string;
 	onShow: (mark: DocMark) => void;
+	/** The note on the document was put somewhere outside the app's own
+	 * record of it: a file of its own, or Notes. */
+	onNoteKept?: (note: string) => void;
 	onSaveCopy: () => void;
 	/** True while saving a copy with marks is in flight. */
 	savingCopy?: boolean;
@@ -157,21 +182,9 @@ export function MarksPanel({
 		if (savingText.current) return;
 		savingText.current = true;
 		setTextBusy(true);
+		const { note } = store;
 		try {
-			const [stem] = splitName(name);
-			const saved = await backend
-				.saveFile(
-					`${stem} (${t("notes")}).md`,
-					new TextEncoder().encode(markdown()),
-					"text/markdown",
-				)
-				.catch(() => {
-					toast(
-						t("Couldn't save a copy. Try another folder, or free some space."),
-					);
-					return null;
-				});
-			if (saved) toast(t("Saved as {name}", { name: saved.name }));
+			if (await saveMarkText(name, markdown())) onNoteKept?.(note);
 		} finally {
 			savingText.current = false;
 			setTextBusy(false);
@@ -183,16 +196,16 @@ export function MarksPanel({
 		if (addingNote.current) return;
 		addingNote.current = true;
 		setNoteBusy(true);
+		const { note } = store;
 		const made = newNote();
 		made.title = splitName(name)[0];
 		made.blocks = [{ kind: "text", id: blockId(), text: markdown() }];
 		await saveNote(made)
-			.then(() => toast(t("Added to Notes")))
-			.catch(() =>
-				toast(
-					t("Couldn't save a copy. Try another folder, or free some space."),
-				),
-			)
+			.then(() => {
+				onNoteKept?.(note);
+				toast(t("Added to Notes"));
+			})
+			.catch(() => toast(t("Couldn't save this note")))
 			.finally(() => {
 				addingNote.current = false;
 				setNoteBusy(false);

@@ -142,6 +142,46 @@
 	color: #595959;
 	font-style: italic;
 }
+/* Tracked changes: a double line under what was added, one through what
+ * was taken out, so neither rests on its colour or is taken for the
+ * document's own underlining. Paper is always white (see above). */
+.docx :global(ins),
+.changeKey ins {
+	background: #e2f2e8;
+	color: #0b5c36;
+	text-decoration: underline double #0b5c36;
+	text-underline-offset: 2px;
+}
+.docx :global(del),
+.changeKey del {
+	background: #fbe7e4;
+	color: #a12a1c;
+	text-decoration: line-through #a12a1c;
+}
+/* Words in the file's own colour (white, on a dark cell) would be lost on
+ * these grounds. */
+.docx :global(:is(ins, del) span:not(.pw-shape, .pw-shape *)) {
+	background-color: transparent !important;
+	color: inherit !important;
+}
+/* A row says so in its empty cells too, over the file's own shading. */
+.docx :global(tr.pw-row-ins > td) {
+	background-image: linear-gradient(rgba(11, 92, 54, 0.07) 0 0);
+	text-decoration: underline double #0b5c36;
+	text-underline-offset: 2px;
+}
+.docx :global(tr.pw-row-del > td) {
+	background-image: linear-gradient(rgba(161, 42, 28, 0.07) 0 0);
+	text-decoration: line-through #a12a1c;
+}
+.changeKey {
+	margin-top: 4px;
+	font-size: 12px;
+}
+.changeKey :is(ins, del) {
+	padding: 1px 5px;
+	border-radius: 2px;
+}
 .docx :global(.pw-chart > svg) {
 	display: block;
 	max-width: 100%;
@@ -266,14 +306,11 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
-	margin-inline: 12px;
-	padding: 8px 8px 8px 14px;
-}
-:global([dir="rtl"]) .bannerOffer {
-	padding: 8px 14px 8px 8px;
+	width: min(760px, 100% - 24px);
+	padding-block: 8px;
+	padding-inline: 14px 8px;
 }
 .bannerOffer strong {
-	display: block;
 	font-size: 14px;
 	color: var(--text);
 }

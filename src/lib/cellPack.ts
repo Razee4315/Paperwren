@@ -17,9 +17,6 @@ import type { GridCell } from "./workbookModel";
  * so 1024 leaves room). */
 export const CELL_STRIDE = 1024;
 
-/** Looks like a number, as a person would type one (right-aligned). */
-export const NUMERIC = /^[-+(]?[$€£¥]?\s?[\d.,]+%?\)?$/;
-
 /** A cell's place as one number: its row, then its column. */
 export const cellKey = (r: number, c: number) => r * CELL_STRIDE + c;
 
@@ -54,20 +51,27 @@ export function packCells(
 	cells: Array<[number, number, GridCell]>,
 ): PackedCells {
 	const n = cells.length;
-	const order = new Uint32Array(n);
+	// Most sheets arrive in row order. Merges and styled blanks can
+	// change that, so sort only when a cell is actually out of place.
 	const places = new Int32Array(n);
+	let sorted = true;
 	for (let i = 0; i < n; i++) {
-		order[i] = i;
 		places[i] = cellKey(cells[i][0], cells[i][1]);
+		if (i && places[i] < places[i - 1]) sorted = false;
 	}
-	order.sort((a, b) => places[a] - places[b] || a - b);
+	let order: Uint32Array | undefined;
+	if (!sorted) {
+		order = new Uint32Array(n);
+		for (let i = 0; i < n; i++) order[i] = i;
+		order.sort((a, b) => places[a] - places[b] || a - b);
+	}
 	const keys: number[] = [];
 	const styles: number[] = [];
 	const values: string[] = [];
 	let numbers: Float64Array | undefined;
 	const rich: PackedCells["rich"] = [];
 	for (let i = 0; i < n; i++) {
-		const from = order[i];
+		const from = order ? order[i] : i;
 		const place = places[from];
 		// The same place again: the later cell replaces the earlier one.
 		if (keys.length && keys[keys.length - 1] === place) {
@@ -76,20 +80,23 @@ export function packCells(
 			values.pop();
 			if (rich.length && rich[rich.length - 1][0] === keys.length) rich.pop();
 		}
-		const { value, style, number, ...more } = cells[from][2];
+		const cell = cells[from][2];
+		const { value, style, number } = cell;
 		const at = keys.length;
 		if (number !== undefined) numbers ??= new Float64Array(n).fill(Number.NaN);
 		if (numbers) numbers[at] = number ?? Number.NaN;
 		keys.push(place);
 		styles.push(style ?? -1);
 		values.push(value);
-		let any = false;
-		for (const k in more)
-			if ((more as Record<string, unknown>)[k] !== undefined) {
-				any = true;
-				break;
-			}
-		if (any) rich.push([at, more]);
+		if (
+			cell.formula !== undefined ||
+			cell.noCachedResult !== undefined ||
+			cell.link !== undefined ||
+			cell.note !== undefined
+		) {
+			const { value: _, style: _style, number: _number, ...more } = cell;
+			rich.push([at, more]);
+		}
 	}
 	return {
 		keys: Int32Array.from(keys),

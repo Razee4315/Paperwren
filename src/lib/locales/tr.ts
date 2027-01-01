@@ -44,8 +44,6 @@ export const tr: Table = {
 	"Couldn't read the file": "Dosya okunamadı",
 	"Empty file": "Boş dosya",
 	"File is damaged": "Dosya bozuk",
-	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
-		"Paperwren; PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown ve metin dosyalarını, çizgi romanları, resimleri ve kaynak kodlarını açar.",
 	"Can't unlock this file": "Bu dosyanın kilidi açılamıyor",
 	"Couldn't show this file": "Bu dosya gösterilemedi",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
@@ -97,7 +95,6 @@ export const tr: Table = {
 	"Remove this folder from Paperwren": "Bu klasörü Paperwren'den kaldır",
 	"No documents in this folder.": "Bu klasörde belge yok.",
 	"No files of this type here.": "Burada bu türde dosya yok.",
-	"Showing the first {n} documents.": "İlk {n} belge gösteriliyor.",
 	"Meet Paperwren": "Paperwren ile tanışın",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB kitapları, çizgi romanlar, resimler ve metinler. Eski .doc ve .ppt dosyaları bile.",
@@ -314,8 +311,6 @@ export const tr: Table = {
 	"The start and the end of the document": "Belgenin başı ve sonu",
 	"Start a slide show": "Slayt gösterisini başlat",
 	"The previous and the next sheet": "Önceki ve sonraki sayfa",
-	"To open documents with Paperwren by a double-click, choose it in Windows Settings, under Apps, Default apps.":
-		"Belgeleri çift tıklamayla Paperwren'de açmak için Windows Ayarları > Uygulamalar > Varsayılan uygulamalar bölümünden seçin.",
 	"To open documents with Paperwren by a double-click, select one in Finder, choose File, then Get Info, and pick Paperwren under Open with.":
 		"Belgeleri çift tıklamayla Paperwren'de açmak için Finder'da bir dosya seçip Dosya > Bilgi Ver'i açın ve Birlikte Aç altından Paperwren'i seçin.",
 	File: "Dosya",
@@ -510,12 +505,9 @@ export const tr: Table = {
 		"Kopya kaydetmek için bu PDF'nin parolası gerekiyor",
 	Tick: "Onay işareti",
 	"Type here": "Buraya yazın",
-	"Type into the form's fields": "Form alanlarına yazın",
 	"Type into the form's fields, or add to the page from the tools":
 		"Form alanlarına yazın veya araçlardan sayfaya ekleyin",
 	"Use it": "Kullan",
-	"What you added is lost unless you save a copy.":
-		"Bir kopya kaydetmezseniz ekledikleriniz kaybolur.",
 	"Your initials": "Parafınız",
 	"Your name": "Adınız",
 	"Your signature": "İmzanız",
@@ -605,8 +597,6 @@ export const tr: Table = {
 	Bookmarks: "Yer imleri",
 	"Remove bookmark": "Yer imini kaldır",
 	"Bookmark added": "Yer imi eklendi",
-	"No bookmarks yet. Add one from the menu.":
-		"Henüz yer imi yok. Menüden bir tane ekleyin.",
 	"{n}% through": "%{n} tamamlandı",
 	"Bookmark this place": "Burayı yer imine ekle",
 	"Bookmarks deleted": "Yer imleri silindi",
@@ -710,8 +700,6 @@ export const tr: Table = {
 	"Add the finishing touches": "Son dokunuşları yapın",
 	"Choose your PDF, add your details and signature, then save a copy.":
 		"PDF'nizi seçin, bilgilerinizi ve imzanızı ekleyin, ardından kopyayı kaydedin.",
-	"Add at least two PDFs. Arrange them from top to bottom, then save them as one file.":
-		"En az iki PDF ekleyin. Yukarıdan aşağıya sıralayın, ardından tek dosya olarak kaydedin.",
 	"Choose a PDF, select the pages you want to change, then save a copy.":
 		"Bir PDF seçin, değiştirmek istediğiniz sayfaları seçin, ardından kopyayı kaydedin.",
 	"Choose a PDF and enter the page numbers you want to keep.":
@@ -730,8 +718,6 @@ export const tr: Table = {
 		"Kilitli bir PDF seçin ve kilitsiz kopya kaydetmek için geçerli parolasını girin.",
 	"How it works": "Nasıl çalışır",
 	"Add text, dates or your signature": "Metin, tarih veya imzanızı ekleyin",
-	"Add at least two PDFs to continue.":
-		"Devam etmek için en az iki PDF ekleyin.",
 	"Selected files": "Seçili dosyalar",
 	"Remove {name}": "{name} öğesini kaldır",
 	"Start with your PDF": "PDF'nizle başlayın",
@@ -939,8 +925,6 @@ export const tr: Table = {
 	"p. {n}": "s. {n}",
 	"Everything you marked, in one list": "İşaretlediğiniz her şey tek listede",
 	"Highlights and notes": "Vurgular ve notlar",
-	"A new PDF other apps can show them in":
-		"Diğer uygulamaların gösterebileceği yeni bir PDF",
 	"Save a copy with my marks": "İşaretlerimle bir kopya kaydet",
 	"All results": "Tüm sonuçlar",
 	Highlights: "Vurgular",
@@ -1049,7 +1033,6 @@ export const tr: Table = {
 	Loading: "Yükleniyor",
 	"Big files take a little longer": "Büyük dosyalar biraz daha uzun sürer",
 	Top: "Üst",
-	Foot: "Alt",
 	Align: "Hizala",
 	Left: "Sol",
 	Middle: "Orta",
@@ -1116,7 +1099,6 @@ export const tr: Table = {
 	"Show side by side": "Yan yana göster",
 	"Move the tab back or on": "Sekmeyi geri veya ileri taşı",
 	"Add pictures": "Resim ekle",
-	"Add PDFs": "PDF ekle",
 	"Choose pictures": "Resim seç",
 	"Choose documents": "Belge seç",
 	"Adding {n} of {total}…": "Ekleniyor: {n} / {total}…",
@@ -1293,8 +1275,6 @@ export const tr: Table = {
 		"“{name}” bozuk veya eksik görünüyor. Yeniden indirmeyi deneyin.",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"Bu dosya bozuk veya eksik görünüyor. Yeniden indirmeyi deneyin.",
-	"No bookmarks yet. Add one from the menu, or with {key}.":
-		"Henüz yer imi yok. Menüden veya {key} ile bir tane ekleyin.",
 	"Show bars": "Çubukları göster",
 	"Side panel": "Yan panel",
 	"Something went wrong": "Bir şeyler ters gitti",
@@ -1633,10 +1613,6 @@ export const tr: Table = {
 		"Yukarıdan ne ekleyeceğinizi seçin, sonra sayfada yerine dokunun.",
 	"Choose what to add above, then click the page where it goes.":
 		"Yukarıdan ne ekleyeceğinizi seçin, sonra sayfada yerine tıklayın.",
-	"Choose a tool, or tap a note to change it.":
-		"Bir araç seçin ya da değiştirmek için bir nota dokunun.",
-	"Choose a tool, or click a note to change it.":
-		"Bir araç seçin ya da değiştirmek için bir nota tıklayın.",
 	"One finger draws, two fingers zoom.":
 		"Bir parmak çizer, iki parmak yakınlaştırır.",
 	"Draw on the page with the mouse.": "Fareyle sayfanın üzerine çizin.",
@@ -1684,24 +1660,15 @@ export const tr: Table = {
 		"Değişiklikleriniz hâlâ burada. Bunları korumak için bir kopya kaydedin veya Notlar’a dönmek için değişiklikleri iptal edin.",
 	"Your edits are still here. Save a locked copy to keep them, or discard them to return to Notes.":
 		"Değişiklikleriniz hâlâ burada. Bunları korumak için kilitli bir kopya kaydedin veya Notlar’a dönmek için değişiklikleri iptal edin.",
-	"Couldn't bring back all notes. Some may already be in Notes.":
-		"Tüm notlar geri yüklenemedi. Bazıları zaten Notlar’da olabilir.",
 	"Couldn't load your notes": "Notlarınız yüklenemedi",
 	"Couldn't load your marks": "İşaretleriniz yüklenemedi",
-	"Back up notes and PDF marks": "Notları ve PDF işaretlerini yedekle",
-	"Locked notes stay locked. PDF files are left out.":
-		"Kilitli notlar kilitli kalır. PDF dosyaları yedeğe dahil edilmez.",
 	"PDFs with marks": "İşaretli PDF dosyaları",
-	"No notes or PDF marks to back up yet.":
-		"Henüz yedeklenecek not veya PDF işareti yok.",
 	"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.":
 		"Yedek hazırlanamadı. Notlarınızın ve PDF işaretlerinizin kaydedildiğinden emin olun, sonra tekrar deneyin.",
 	"Keep editing or save a copy as a backup file. You can restore it from Notes.":
 		"Düzenlemeye devam edin veya bir kopyayı yedek dosyası olarak kaydedin. Kopyayı Notlar’dan geri yükleyebilirsiniz.",
 	"Keep editing or save a locked copy as a backup file. You can restore it with your Notes password.":
 		"Düzenlemeye devam edin veya kilitli bir kopyayı yedek dosyası olarak kaydedin. Kopyayı Notlar parolanızla geri yükleyebilirsiniz.",
-	"The backup adds notes and PDF marks. Newer changes on this device are kept.":
-		"Yedekteki notlar ve PDF işaretleri eklenir. Bu cihazdaki daha yeni değişiklikler korunur.",
 	"Marks restored for {n} PDFs": {
 		one: "{n} PDF dosyasının işaretleri geri yüklendi",
 		other: "{n} PDF dosyasının işaretleri geri yüklendi",
@@ -1820,4 +1787,340 @@ export const tr: Table = {
 	"Other PDF readers may let people edit these marks.":
 		"Diğer PDF okuyucular bu işaretlerin düzenlenmesine izin verebilir.",
 	Duplicate: "Çoğalt",
+	"Add a bookmark here": "Buraya yer imi ekle",
+	"Add at least two files to continue.":
+		"Devam etmek için en az iki dosya ekleyin.",
+	"Add files": "Dosya ekle",
+	"Add two or more PDFs or pictures. Arrange them from top to bottom, then save them as one file.":
+		"En az iki PDF veya resim ekleyin. Yukarıdan aşağıya sıralayın, ardından tek dosya olarak kaydedin.",
+	Added: "Eklendi",
+	"Also put on {n} other pages": {
+		one: "Diğer {n} sayfaya da eklendi",
+		other: "Diğer {n} sayfaya da eklendi",
+	},
+	"Anyone who gets the file can use them.":
+		"Dosyayı alan herkes bu imza ve damgaları kullanabilir.",
+	"Back up": "Yedekle",
+	"Backups you made before still ask for the old password.":
+		"Önceki yedekleriniz için hâlâ eski parola gerekir.",
+	"Black box": "Siyah kutu",
+	"Black out": "Karart",
+	Bottom: "Alt",
+	"Bring back": "Geri yükle",
+	"Bring them": "Bu sürüme aktar",
+	"Bring your highlights and notes from the previous version?":
+		"Önceki sürümdeki vurgularınız ve notlarınız bu sürüme aktarılsın mı?",
+	"Brought {n} marks": {
+		one: "{n} işaret aktarıldı",
+		other: "{n} işaret aktarıldı",
+	},
+	"Brought {n} of {total}. The others don't fit this version, and stay with the old one.":
+		"Toplam {total} işaretten {n} tanesi aktarıldı. Diğerleri bu sürüme uymadığı için eski sürümde kaldı.",
+	Call: "Ara",
+	Cancelled: "İptal edildi",
+	"Carry on with your scan": "Taramaya devam edin",
+	Cc: "Bilgi",
+	"Change Notes password": "Notlar parolasını değiştir",
+	"Choose a PDF, drag a box over what to hide, then save a copy.":
+		"Bir PDF seçin, gizlemek istediğiniz alanı sürükleyerek bir kutu içine alın, ardından kopyayı kaydedin.",
+	"Click each corner, then choose Finish shape.":
+		"Her köşeye tıklayın, ardından Şekli bitir'i seçin.",
+	"Click or drag over a mark to remove it.":
+		"Bir işareti kaldırmak için üzerine tıklayın veya üzerinden sürükleyin.",
+	"Close the other Paperwren windows first, then try again.":
+		"Önce diğer Paperwren pencerelerini kapatın, sonra yeniden deneyin.",
+	"Copied. Pages that are scans were left out.":
+		"Kopyalandı. Taranmış sayfalar atlandı.",
+	"Couldn't bring everything back. Some of it may already be here. Trying again adds only what is missing.":
+		"Her şey geri yüklenemedi. Bir kısmı zaten burada olabilir. Yeniden denediğinizde yalnızca eksikler eklenir.",
+	"Couldn't change the password. Your locked notes still open with the old one.":
+		"Parola değiştirilemedi. Kilitli notlarınızı eski parolanızla açabilirsiniz.",
+	"Couldn't delete the locked notes. Please try again.":
+		"Kilitli notlar silinemedi. Lütfen yeniden deneyin.",
+	"Couldn't make the copy": "Kopya oluşturulamadı",
+	"Couldn't make this picture. Please try again.":
+		"Bu resim oluşturulamadı. Lütfen yeniden deneyin.",
+	"Couldn't open it. In Windows Settings, choose Apps, then Default apps.":
+		"Açılamadı. Windows Ayarları'nda önce Uygulamalar'ı, sonra Varsayılan uygulamalar'ı seçin.",
+	"Couldn't read pages {pages}": {
+		one: "Şu sayfa okunamadı: {pages}",
+		other: "Şu sayfalar okunamadı: {pages}",
+	},
+	"Couldn't read your saved signatures. Untick them to back up the rest.":
+		"Kayıtlı imzalarınız okunamadı. Geri kalanını yedeklemek için imza seçeneğinin işaretini kaldırın.",
+	"Dark pages too?": "Sayfalar da koyu olsun mu?",
+	"Delete the highlights and notes in {n} documents?": {
+		one: "{n} belgedeki vurgular ve notlar silinsin mi?",
+		other: "{n} belgedeki vurgular ve notlar silinsin mi?",
+	},
+	"Delete this locked note?": "Bu kilitli not silinsin mi?",
+	"Delete unfinished forms": "Yarım kalan formları sil",
+	"Delete {n} bookmarks?": {
+		one: "{n} yer imi silinsin mi?",
+		other: "{n} yer imi silinsin mi?",
+	},
+	"Delete {n} locked notes": {
+		one: "{n} kilitli notu sil",
+		other: "{n} kilitli notu sil",
+	},
+	"Delete {n} signatures and initials?": {
+		one: "{n} imza veya paraf silinsin mi?",
+		other: "{n} imza ve paraf silinsin mi?",
+	},
+	"Delete {n} stamps?": {
+		one: "{n} damga silinsin mi?",
+		other: "{n} damga silinsin mi?",
+	},
+	"Drag a box over what to hide.":
+		"Gizlemek istediğiniz alanı sürükleyerek bir kutu içine alın.",
+	"Drag a note, text or black box to move it. Click a note to change it.":
+		"Notu, metni veya siyah kutuyu taşımak için sürükleyin. Notu değiştirmek için üzerine tıklayın.",
+	"Drag a note, text or black box to move it. Tap a note to change it.":
+		"Notu, metni veya siyah kutuyu taşımak için sürükleyin. Notu değiştirmek için üzerine dokunun.",
+	"Event without a name": "Adsız etkinlik",
+	"Every page": "Her sayfa",
+	"Everything in this backup is already here.":
+		"Bu yedekteki her şey zaten burada.",
+	"Forgot the password?": "Parolayı mı unuttunuz?",
+	"Forgot your Notes password?": "Notlar parolanızı mı unuttunuz?",
+	From: "Kimden",
+	"Headers and footers are not shown.":
+		"Üstbilgiler ve altbilgiler gösterilmez.",
+	"Headers, footers and text boxes are not shown.":
+		"Üstbilgiler, altbilgiler ve metin kutuları gösterilmez.",
+	"Hide changes": "Değişiklikleri gizle",
+	"Hide something for good in a copy":
+		"Kopyadaki bir alanı kalıcı olarak gizleyin",
+	"In the copy you save, the page becomes a picture and what is under the box is gone for good. The file you opened still has it.":
+		"Kopyada sayfa resme dönüşür. Kutunun altındaki içerik kalıcı olarak silinir. Özgün dosyada ise korunur.",
+	"In your time: {when}": "Sizin saatinize göre: {when}",
+	"It was last changed {when}. What it says can't be shown without your Notes password. A deleted note can't be brought back.":
+		"Son değişiklik: {when}. Notlar parolanız olmadan içeriği gösterilemez. Silinen bir not geri getirilemez.",
+	"Keep this file": "Bu dosyayı sakla",
+	Larger: "Daha büyük",
+	"Locked notes deleted. You can set a new password.":
+		"Kilitli notlar silindi. Yeni bir parola belirleyebilirsiniz.",
+	"Locked notes stay locked. Your files, the recent and pinned lists and your settings are not in it.":
+		"Kilitli notlar kilitli kalır. Yedek, dosyalarınızı, son kullanılan ve sabitlenen dosyaların listelerini ya da ayarlarınızı içermez.",
+	"Look in {name}": "{name} içinde ara",
+	"Made in Apple's {app} app, which alone can open it. Ask whoever sent it for a PDF.":
+		"Bu dosya Apple’ın {app} uygulamasında oluşturulmuş ve yalnızca bu uygulamada açılabilir. Gönderenden PDF isteyin.",
+	"Made in Apple's {app} app. All its pages are in it as a PDF.":
+		"Bu dosya Apple’ın {app} uygulamasında oluşturulmuş. Tüm sayfalar dosyada PDF olarak da yer alıyor.",
+	"Made in Apple's {app} app. This is only a preview: ask for a PDF to see the whole document.":
+		"Bu dosya Apple’ın {app} uygulamasında oluşturulmuş. Bu yalnızca bir önizleme. Belgenin tamamını görmek için gönderenden PDF isteyin.",
+	"Makes words and buttons larger, and a document too where it does not fill the width.":
+		"Metni ve düğmeleri büyütür. Belge tüm genişliği kaplamıyorsa onu da büyütür.",
+	"Move it with the arrow keys, or press Enter to change it.":
+		"Ok tuşlarıyla taşıyın veya değiştirmek için Enter'a basın.",
+	"Move to page": "Sayfaya taşı",
+	"New password": "Yeni parola",
+	"New versions": "Yeni sürümler",
+	"Newest first": "En yeni önce",
+	"No app on this phone can do that":
+		"Bu telefonda bu işlemi yapabilecek bir uygulama yok",
+	"No bookmarks yet": "Henüz yer imi yok",
+	"No events found": "Etkinlik bulunamadı",
+	"No file names and no words from your documents are in here. Nothing is sent unless you share it.":
+		"Bu raporda dosya adları veya belgelerinizden metinler yoktur. Siz paylaşmadıkça hiçbir şey gönderilmez.",
+	"No note is locked now, so nothing is lost. Your notes stay.":
+		"Şu anda kilitli not yok, bu yüzden hiçbir şey kaybolmaz. Tüm notlarınız korunur.",
+	"No subject": "Konu yok",
+	"Notes password changed": "Notlar parolası değiştirildi",
+	"Only part of your scan could be brought back.":
+		"Taramanızın yalnızca bir kısmı geri getirilebildi.",
+	"Only the last photo could be brought back.":
+		"Yalnızca son fotoğraf geri getirilebildi.",
+	"Open PDFs with Paperwren": "PDF'leri Paperwren ile aç",
+	"Open tabs": "Açık sekmeler",
+	"Open the PDF": "PDF'yi aç",
+	"Opened once. Save a copy to find it here again.":
+		"Dosya tek seferlik açıldı. Daha sonra burada bulmak için bir kopya kaydedin.",
+	Organiser: "Düzenleyen",
+	"Original file": "Özgün dosya",
+	"PDF, Word, Excel, PowerPoint, pictures and more.":
+		"PDF, Word, Excel, PowerPoint, resimler ve daha fazlası.",
+	"Pages with a black box become pictures. Attached files, and details such as title and author, are left out.":
+		"Siyah kutu bulunan sayfalar resme dönüşür. Ekler, başlık ve yazar gibi bilgiler kopyaya dahil edilmez.",
+	"Paperwren closed unexpectedly": "Paperwren beklenmedik şekilde kapandı",
+	"Paperwren does not go online, so it can't tell you about new versions. If it did not come from an app store, look here now and then:":
+		"Paperwren internete bağlanmadığı için yeni sürümleri size bildiremez. Uygulama mağazasından yüklemediyseniz ara sıra buraya bakın:",
+	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, text, email, web page and ZIP files, and pictures. Ask whoever sent this one for a PDF.":
+		"Paperwren PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, metin ve ZIP dosyalarını, e-postaları, web sayfalarını ve resimleri açar. Gönderenden PDF isteyin.",
+	"Part of this document can't be shown.":
+		"Bu belgenin bir kısmı gösterilemiyor.",
+	"Password removed. You can set a new one.":
+		"Parola kaldırıldı. Yeni bir parola belirleyebilirsiniz.",
+	"Pinned files stay in the list.": "Sabitlenmiş dosyalar listede kalır.",
+	"Preview of {name}": "{name} önizlemesi",
+	"Put my {n} saved signatures and stamps in it too": {
+		one: "Kayıtlı {n} imzamı veya damgamı da yedekle",
+		other: "Kayıtlı {n} imzamı ve damgamı da yedekle",
+	},
+	"Put on every page": "Her sayfaya ekle",
+	"Reading aids": "Okuma yardımı",
+	"Remove the password": "Parolayı kaldır",
+	Removed: "Silindi",
+	"Reopen closed tab": "Kapatılan sekmeyi yeniden aç",
+	Repeats: "Yinelenir",
+	"Rotate and mirror": "Döndür ve yansıt",
+	"Scan discarded": "Tarama silindi",
+	"Search open tabs": "Açık sekmelerde ara",
+	"Searching…": "Aranıyor…",
+	"Show changes": "Değişiklikleri göster",
+	"Show details": "Ayrıntıları göster",
+	"Showing the newest {n} documents. Choose a smaller folder to see the rest.":
+		"En son değiştirilen {n} belge gösteriliyor. Geri kalanını görmek için daha küçük bir klasör seçin.",
+	"Shows the Windows page where you choose the app that opens your files.":
+		"Dosyalarınızı hangi uygulamanın açacağını seçtiğiniz Windows sayfasını gösterir.",
+	"Some apps let Paperwren open a file only once. Save a copy to find it here.":
+		"Bazı uygulamalar Paperwren'in bir dosyayı yalnızca bir kez açmasına izin verir. Dosyayı burada bulmak için bir kopya kaydedin.",
+	"Some pages are scans, so Find can't see their words.":
+		"Bazı sayfalar tarama olduğu için “Bul” ile bu sayfalarda arama yapılamaz.",
+	"Some pages are scans, so they are not read aloud.":
+		"Bazı sayfalar taranmış olduğu için sesli okuma sırasında atlanır.",
+	"Some pictures are not shown: they are not in this file, and Paperwren does not go online.":
+		"Bazı resimler dosyada yok. Paperwren internete bağlanmadığı için bu resimler gösterilemiyor.",
+	"Sound, not played here": "Ses burada çalınmaz",
+	Speed: "Hız",
+	"Start over": "Baştan başla",
+	"Started over": "Form sıfırlandı",
+	"Stored only on this device. Turning it off removes pinned files too.":
+		"Yalnızca bu cihazda saklanır. Kapatırsanız sabitlenmiş dosyalar da listeden kaldırılır.",
+	"Text boxes are not shown.": "Metin kutuları gösterilmez.",
+	"The backup adds what is in it. Newer changes on this device are kept.":
+		"Yedeğin içeriği eklenir. Bu cihazdaki daha yeni değişiklikler korunur.",
+	"The copy is ready to share": "Kopya paylaşılmaya hazır",
+	"The copy was cut short, so that file is incomplete. Save it again.":
+		"Kaydetme yarıda kaldığı için kopya eksik. Yeniden kaydedin.",
+	"The copy with your marks is saved first, then shared.":
+		"İşaretlerinizi içeren kopya önce kaydedilir, sonra paylaşılır.",
+	"The original file doesn't have your marks.":
+		"Özgün dosyada işaretleriniz yok.",
+	"The original still shows what is under your black boxes.":
+		"Özgün dosyada siyah kutuların altındaki içerik hâlâ görünür.",
+	"The password you have now": "Geçerli parola",
+	"The words of your notes go on a last sheet.":
+		"Notlarınızın metni en sona eklenen ayrı bir sayfaya yazdırılır.",
+	"There is no other copy. Your files are not touched.":
+		"Başka kopya yok. Dosyalarınıza dokunulmaz.",
+	"There is nothing to back up yet.": "Henüz yedeklenecek bir şey yok.",
+	"This PDF is damaged, so it can't be copied as it is.":
+		"Bu PDF bozuk, bu yüzden olduğu gibi kopyalanamıyor.",
+	"This ZIP has a password, so Paperwren can't open the files in it. Unpack it with another app first.":
+		"Bu ZIP dosyası parolalı olduğu için Paperwren içindeki dosyaları açamıyor. Önce başka bir uygulamayla dosyaları çıkarın.",
+	"This ZIP is empty.": "Bu ZIP dosyası boş.",
+	"This backup was made by a newer Paperwren. Update this one, then try again.":
+		"Bu yedek Paperwren'in daha yeni bir sürümünde oluşturulmuş. Paperwren'i güncelleyip yeniden deneyin.",
+	"This document has tracked changes": "Bu belgede izlenen değişiklikler var",
+	"This document has tracked changes. Its final text is shown.":
+		"Bu belgede izlenen değişiklikler var. Metnin tüm değişiklikler kabul edilmiş hâli gösteriliyor.",
+	"This download has not finished. Wait for it to end, or download the file again.":
+		"İndirme henüz bitmedi. Bitmesini bekleyin veya dosyayı yeniden indirin.",
+	"This email has no text.": "Bu e-postada metin yok.",
+	"This email is encrypted. Only the app it was sent to can show what it says.":
+		"Bu e-posta şifreli. İçeriğini yalnızca gönderildiği uygulama gösterebilir.",
+	"This file holds data for another app, not pages to read.":
+		"Bu dosyada başka bir uygulamaya ait veriler var. Okunacak sayfa yok.",
+	"This file is a Paperwren backup. Bringing it back adds what is in it. Newer changes on this device are kept.":
+		"Bu dosya bir Paperwren yedeği. Geri yüklediğinizde yedeğin içeriği eklenir. Bu cihazdaki daha yeni değişiklikler korunur.",
+	"This file is too large for Paperwren to show.":
+		"Bu dosya Paperwren'in gösteremeyeceği kadar büyük.",
+	"This folder is too big to show all of it. Choose a smaller folder to see the rest.":
+		"Bu klasör çok büyük olduğu için tamamı gösterilemiyor. Geri kalanını görmek için daha küçük bir klasör seçin.",
+	"This form adds up some boxes by itself, and Paperwren can't. Check the totals.":
+		"Bu form bazı alanları kendiliğinden toplar. Paperwren bu hesabı yapamaz. Lütfen toplamları kontrol edin.",
+	"This form was made only for Adobe Reader and can't be shown here. Open it in Adobe Reader on a computer, or ask for an ordinary PDF.":
+		"Bu form yalnızca Adobe Reader için hazırlanmış ve burada gösterilemiyor. Bilgisayarda Adobe Reader ile açın veya gönderenden standart bir PDF isteyin.",
+	"This is a CAD drawing or a 3D model. Ask whoever sent it for a PDF.":
+		"Bu bir CAD çizimi veya 3D model. Gönderenden PDF isteyin.",
+	"This is a design file, from Photoshop or an app like it. Ask whoever sent it for a PDF or a picture.":
+		"Bu dosya Photoshop veya benzeri bir uygulamada hazırlanmış bir tasarım. Gönderenden PDF veya resim isteyin.",
+	"This is a disk image, not a document.":
+		"Bu bir disk görüntüsü, belge değil.",
+	"This is a document only the app it was made with can read. Ask whoever sent it for a PDF.":
+		"Bu belgeyi yalnızca oluşturulduğu uygulama okuyabilir. Gönderenden PDF isteyin.",
+	"This is a font, not a document.": "Bu bir yazı tipi dosyası, belge değil.",
+	"This is a packed archive of a kind Paperwren can't look into. Unpack it with another app, or ask for a ZIP.":
+		"Paperwren bu tür sıkıştırılmış arşivlerin içeriğini gösteremiyor. Dosyaları başka bir uygulamayla çıkarın veya gönderenden ZIP isteyin.",
+	"This is a picture of a kind Paperwren can't show. Ask whoever sent it for a JPG.":
+		"Paperwren bu tür resimleri gösteremiyor. Gönderenden JPG isteyin.",
+	"This is a program or an installer, not a document. Paperwren never runs programs. If you did not expect it, delete it.":
+		"Bu bir program veya yükleyici, belge değil. Paperwren hiçbir zaman program çalıştırmaz. Böyle bir dosya beklemiyorsanız silin.",
+	"This is a scan, so Find can't see its words.":
+		"Bu bir tarama olduğu için “Bul” ile metinde arama yapılamaz.",
+	"This is a scan, so there are no words to copy.":
+		"Bu bir tarama olduğu için kopyalanabilecek metin yok.",
+	"This is a scan, so there are no words to read aloud.":
+		"Bu bir tarama olduğu için sesli okunabilecek metin yok.",
+	"This is a sound file. Open it in an app that plays music.":
+		"Bu bir ses dosyası. Müzik çalan bir uygulamada açın.",
+	"This is a video. Open it in an app that plays videos.":
+		"Bu bir video. Video oynatan bir uygulamada açın.",
+	"This is a web page, not a PDF. The download probably needed you to sign in.":
+		"Bu bir web sayfası, PDF değil. İndirmek için önce oturum açmanız gerekmiş olabilir.",
+	"This is a web page, not a {type} file. The download probably needed you to sign in.":
+		"Bu bir web sayfası, {type} dosyası değil. İndirmek için önce oturum açmanız gerekmiş olabilir.",
+	"This is an e-book of a kind Paperwren can't read. Look for it as EPUB or PDF.":
+		"Paperwren bu tür e-kitapları okuyamıyor. Kitabın EPUB veya PDF sürümünü arayın.",
+	"This page couldn't be shown": "Bu sayfa gösterilemedi",
+	"This place is already signed": "Bu alan zaten imzalanmış",
+	"This spreadsheet is locked with a password and can't be opened.":
+		"Bu elektronik tablo parola ile kilitli ve açılamıyor.",
+	"This version is from {date}": "Bu sürümün tarihi: {date}",
+	To: "Kime",
+	"To open documents with Paperwren by a double-click, right-click one in your file manager, choose Open with, and make Paperwren the default.":
+		"Belgeleri çift tıklamayla Paperwren'de açmak için dosya yöneticinizde bir belgeye sağ tıklayın, Birlikte Aç'ı seçin ve Paperwren'i varsayılan uygulama yapın.",
+	"Turn on": "Etkinleştir",
+	"Turned as on screen": "Ekrandaki gibi döndürülmüş",
+	"Unfinished forms deleted": "Yarım kalan formlar silindi",
+	"Use this look for every page": "Bu görünümü her sayfaya uygula",
+	"Video, not played here": "Video burada oynatılmaz",
+	"What you marked in the previous version isn't in this one.":
+		"Önceki sürümde işaretlediğiniz içerik bu sürümde yok.",
+	When: "Tarih ve saat",
+	"With my marks": "İşaretlerimle",
+	"Without it nobody can read your {n} locked notes, not even Paperwren. To start again with a new password, those notes are deleted for good. Your other notes stay.":
+		{
+			one: "Bu parola olmadan {n} kilitli notunuzu kimse okuyamaz, Paperwren bile. Yeni bir parolayla başlamak için bu not kalıcı olarak silinir. Diğer notlarınız korunur.",
+			other:
+				"Bu parola olmadan {n} kilitli notunuzu kimse okuyamaz, Paperwren bile. Yeni bir parolayla başlamak için bu notlar kalıcı olarak silinir. Diğer notlarınız korunur.",
+		},
+	"Your black boxes won’t be in this copy either: what is under them can be read.":
+		"Siyah kutularınız da bu kopyada yer almaz. Altlarındaki içerik okunabilir.",
+	"Your folders": "Klasörleriniz",
+	"Your marks are kept with this PDF on this device. To send them, save a copy.":
+		"İşaretleriniz bu cihazda bu PDF ile birlikte saklanır. Göndermek için bir kopya kaydedin.",
+	"Your notes about this document are lost unless you save them as a text file.":
+		"Metin dosyası olarak kaydetmezseniz bu belge hakkındaki notlarınız kaybolur.",
+	"Your notes, PDF marks and bookmarks in one file":
+		"Notlarınız, PDF işaretleriniz ve yer imleriniz tek dosyada",
+	"Your unsaved work is back, without some pictures. Add those again.":
+		"Kaydetmediğiniz değişiklikler geri getirildi ancak bazı resimler eksik. Lütfen bunları yeniden ekleyin.",
+	"Your unsaved work is back.": "Kaydetmediğiniz değişiklikler geri getirildi.",
+	"hide redact black out cover censor number private":
+		"gizle gizleme karart karartma kapat sansürle numara özel gizlilik",
+	"{n} bookmarks brought back, for when you open their files": {
+		one: "{n} yer imi geri yüklendi. Dosyasını açtığınızda kullanabilirsiniz.",
+		other:
+			"{n} yer imi geri yüklendi. İlgili dosyaları açtığınızda kullanabilirsiniz.",
+	},
+	"{n} events": {
+		one: "{n} etkinlik",
+		other: "{n} etkinlik",
+	},
+	"{n} required boxes are empty.": {
+		one: "{n} zorunlu alan boş.",
+		other: "{n} zorunlu alan boş.",
+	},
+	"{n} signatures and stamps brought back": {
+		one: "{n} imza veya damga geri yüklendi",
+		other: "{n} imza ve damga geri yüklendi",
+	},
+	"{n} signatures or stamps were left out: {max} of each is the most.": {
+		one: "{n} imza veya damga geri yüklenmedi. Her birinden en fazla {max} tane saklanabilir.",
+		other:
+			"{n} imza veya damga geri yüklenmedi. Her birinden en fazla {max} tane saklanabilir.",
+	},
+	"Leave without saving": "Kaydetmeden çık",
 };

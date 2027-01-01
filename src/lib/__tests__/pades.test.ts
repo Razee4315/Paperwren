@@ -25,8 +25,8 @@ import { fillAndSign, protect } from "../pdfTools";
 import { ecdsaRaw } from "../sign/cms";
 import * as cms from "../sign/cms";
 import { buffer, concat, der, objectId, read, sequence } from "../sign/der";
+import { formFacts } from "../sign/formFacts";
 import {
-	PdfSignError,
 	canSign,
 	prepareSigningCopy,
 	readDigitalId,
@@ -1111,9 +1111,14 @@ describe("incremental PAdES signatures", () => {
 		expect(
 			after.getForm().acroForm.dict.get(PDFName.of("NeedAppearances")),
 		).toBe(PDFBool.True);
+		// Only the free place is offered (Fill & sign asks formFacts).
+		const ref = after.context.getObjectRef(field.dict);
+		const place = `${ref?.objectNumber}R`;
+		expect((await formFacts(original)).signed[place]).toBe(false);
+		expect((await formFacts(signed)).signed[place]).toBe(true);
 		await expect(
 			signPdf(signed, await id(), { field: "Prepared", appearance: null }),
-		).rejects.toBeInstanceOf(PdfSignError);
+		).rejects.toMatchObject({ reason: "occupied" });
 	});
 	it("refuses encrypted, no-changes certified and damaged inputs with reason codes", async () => {
 		const plain = await pages();

@@ -88,9 +88,8 @@ read_screen() {
 	fi
 	adb exec-out cat "$ui_xml" > "$TMP/ui.xml" && [ -s "$TMP/ui.xml" ]
 }
-words() {
-	read_screen && python3 scripts/emulator_state.py contains "$@" < "$TMP/ui.xml"
-}
+seen() { python3 scripts/emulator_state.py contains "$@" < "$TMP/ui.xml"; }
+words() { read_screen && seen "$@"; }
 showing() { front "$PKG" && words "$@" && front "$PKG"; }
 timeout_evidence() {
 	describe_state
@@ -139,6 +138,7 @@ cleanup() {
 		adb shell "cd $ui_dir && rm -f pw-ui.ready pw-ui.request pw-ui.stop pw-ui.xml pw-ui.jar" || true
 	fi
 	adb shell settings put system font_scale 1.0 || true
+	adb shell wm density reset || true
 	adb shell rm -f /data/local/tmp/webview-command-line || true
 	adb shell rm -f /sdcard/pw-test-ui.xml /sdcard/Download/pw-test-* || true
 	rm -rf "$TMP"
@@ -244,6 +244,15 @@ hand_over() {
 	wait_for 60 showing "$3"
 }
 
+recents() { adb shell dumpsys activity -a recents | python3 scripts/emulator_state.py recents "$1"; }
+# Tap the one button with these words on the screen last read.
+tap_seen() {
+	local center x y
+	center=$(python3 scripts/emulator_state.py center "$1" < "$TMP/ui.xml") || return 1
+	read -r x y <<< "$center"
+	adb shell input tap "$x" "$y"
+}
+
 echo "== Back to another app after a cold and a warm handoff"
 adb shell am force-stop "$PKG"
 for state in cold warm; do
@@ -270,6 +279,22 @@ for state in cold warm; do
 	fi
 	warm_pid=$(app_pid)
 done
+
+echo "== Opened from another app it stays out of recent apps, until a tool opens"
+adb shell am force-stop "$PKG"
+hand_over sample.pdf application/pdf 'Paperwren test page 1 of 3'
+recents hidden || fail "A file from another app is in recent apps"
+tool_listed() {
+	recents listed && return 0
+	# A first tap can be lost while the WebView gets focus.
+	showing 'Fill & sign' && tap_seen 'Fill & sign'
+	return 1
+}
+wait_for 45 tool_listed
+shot 02-tool
+adb shell am force-stop "$PKG"
+launch
+wait_for 45 showing 'Open file'
 
 echo "== PDF handoff and rotation"
 hand_over sample.pdf application/pdf 'Paperwren test page 1 of 3'
@@ -322,18 +347,49 @@ note="/data/user/0/$PKG/files/last-crash.txt"
 adb shell "test -s '$note'" || fail "No renderer crash note"
 adb shell "printf '\\njava.lang.IllegalStateException: /Private/PW53-personal.pdf\\n' >> '$note'"
 launch
-wait_for 30 showing 'closed unexpectedly'
-wait_for 15 showing 'IllegalStateException' 'PW53-personal|/Private/'
+# The page says it in one line, which goes again after a while: read the
+# screen once per try. The details come only when they are asked for.
+offer_taps=0
+offer_opened() {
+	read_screen && front "$PKG" || return 1
+	[ "$offer_taps" -gt 0 ] && seen 'IllegalStateException' 'PW53-personal|/Private/' && return 0
+	seen 'closed unexpectedly' 'IllegalStateException' || return 1
+	tap_seen 'Show details' && offer_taps=$((offer_taps + 1))
+	return 1
+}
+wait_for 45 offer_opened
 shot 06-offer
 adb shell input keyevent KEYCODE_BACK
 wait_for 45 showing 'Open file'
+adb shell "test ! -e '$note'" || fail "The crash note was told but kept"
 
-echo "== A photographed page, and slides with large system text"
+echo "== A new text size and a new display size keep the open document"
+text_height() { words "$1" && python3 scripts/emulator_state.py height "$1" < "$TMP/ui.xml"; }
+plain=$(text_height Tools) || fail "Cannot measure the text on Home"
+before=$(app_pid)
 hand_over photo.pdf application/pdf 'Page 1 of 1|1 / 1'
 shot 07-photo-page
-adb shell settings put system font_scale 1.3
-adb shell am wait-for-broadcast-idle >/dev/null
-wait_for 45 showing 'Open file|Page 1 of 1|1 / 1'
+density=$(adb shell wm density | tr -d '\r' | sed -nE 's/^Physical density: ([0-9]+)$/\1/p')
+[[ "$density" =~ ^[1-9][0-9]*$ ]] || fail "Cannot read the display density"
+for change in "settings put system font_scale 1.3" "wm density $((density * 6 / 5))" "wm density reset"; do
+	adb shell "$change"
+	adb shell am wait-for-broadcast-idle >/dev/null
+	# An activity made anew starts at Home. Give that time to happen.
+	sleep 5
+	wait_for 20 showing 'Page 1 of 1|1 / 1'
+done
+[ "$before" = "$(app_pid)" ] || fail "A new text or display size ended Paperwren"
+shot 07-photo-larger-text
+# Back puts the document away and steps behind the app before it.
+adb shell input keyevent KEYCODE_BACK
+behind() { ! front "$PKG"; }
+wait_for 20 behind
+launch
+wait_for 45 showing 'Open file'
+larger=$(text_height Tools) || fail "Cannot measure the larger text on Home"
+(( larger * 100 >= plain * 115 )) || fail "The page did not follow the text size ($plain to $larger px)"
+
+echo "== Slides with large system text"
 hand_over sample.pptx application/vnd.openxmlformats-officedocument.presentationml.presentation 'Quarterly Review'
 shot 08-slides-large-text
 echo "== A dead page after a new text size"

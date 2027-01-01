@@ -1,8 +1,10 @@
 import { type SavedFile, backend } from "@/lib/backend";
 import { startsRtl } from "@/lib/bidi";
+import { copyFailure } from "@/lib/copyFailure";
 import { isDesktop, isTouch } from "@/lib/env";
 import { answerPicture } from "@/lib/fieldPicture";
 import { copyName } from "@/lib/fileName";
+import type { DraftPictures, FillDraft } from "@/lib/fillDrafts";
 import { fitWhenSettled } from "@/lib/fullscreen";
 import {
 	FACES,
@@ -15,7 +17,7 @@ import {
 	handWrites,
 	loadHand,
 } from "@/lib/handwriting";
-import { formatDate, formatNumber, msg, t } from "@/lib/i18n";
+import { formatDate, formatNumber, msg, t, tn } from "@/lib/i18n";
 import { INKS, type Ink } from "@/lib/inks";
 import { keys } from "@/lib/keys";
 import { placeText } from "@/lib/lineWrap";
@@ -30,6 +32,7 @@ import {
 	standardText,
 } from "@/lib/pdfTools";
 import type { SignBlocker } from "@/lib/sign";
+import type { FormFacts } from "@/lib/sign/formFacts";
 import {
 	asksForSignature,
 	drawnRules,
@@ -61,8 +64,8 @@ import {
 	Button,
 	Dialog,
 	IconButton,
+	LeaveDialog,
 	Sheet,
-	SheetDivider,
 	SheetItem,
 	Spinner,
 	toast,
@@ -76,6 +79,7 @@ import {
 	CopyPlus,
 	Ellipsis,
 	FileKey,
+	Files,
 	Info,
 	Minus,
 	PenLine,
@@ -118,10 +122,12 @@ import { SignaturePad } from "./SignaturePad";
 import { StampPad } from "./StampPad";
 import s from "./Tools.module.css";
 import { blockerMessage, signatureCaption } from "./certificate";
+import { fieldLabel, oddState, stateLabel } from "./fieldNames";
 import { type FieldBox, fieldReach } from "./fieldReach";
-import { besideSpot, useItemSteps } from "./itemSteps";
+import { besideSpot, samePlace, useItemSteps } from "./itemSteps";
 import { fullWords } from "./keptWords";
 import { useRoomy } from "./roomy";
+import { useFillDraft } from "./useFillDraft";
 import { usePageZoom } from "./usePageZoom";
 import { MAX_ZOOM, MIN_ZOOM } from "./zoomSteps";
 
@@ -177,7 +183,11 @@ function stepRadio(event: React.KeyboardEvent<HTMLDivElement>) {
 
 /** A form field of the file, where it sits. */
 interface Field extends Box {
+	/** pdf.js's id for it. */
+	id: string;
 	name: string;
+	/** Its name in words (fieldNames.ts); "" when the file has none. */
+	label: string;
 	kind: "text" | "check" | "radio" | "choice" | "signature";
 	multiline?: boolean;
 	/** A check box's or radio button's own value when it is on. */
@@ -193,6 +203,9 @@ interface Field extends Box {
 	required: boolean;
 	canClear: boolean;
 }
+
+/** A check box whose tick pdf.js can miss. */
+const odd = (f: Field) => f.kind === "check" && oddState(f.on ?? "");
 
 /** Something the reader put on a page. */
 interface Item extends Box {
@@ -215,6 +228,15 @@ interface Item extends Box {
 /** The height of a line of text placed on a page, as a share of the
  * page's height (about 12 points on A4). */
 const LINE = 0.021;
+/** How large the last tick or cross, and the last line of text, were made,
+ * in points: the next ones are too, until the app is closed. A printed box
+ * is 10 to 14 points, so a tick starts at that. */
+const lastSize: { tick: number; line: number | null } = {
+	tick: 12,
+	line: null,
+};
+/** Tools that stay in hand: a form has many boxes to tick in a row. */
+const STAYS: Tool[] = ["check", "cross"];
 /** The faces typed text can take, by name. */
 const FACE_NAMES: Record<Face, string> = {
 	plain: msg("Plain"),
@@ -225,6 +247,10 @@ const FACE_NAMES: Record<Face, string> = {
 /** Typing on a phone is at least this size, in CSS pixels (a phone
  * also zooms in on a field any smaller). */
 const READABLE = 16;
+/** The file could not be asked about its boxes. */
+const NO_FACTS: FormFacts = { signed: {}, ticked: {}, described: {} };
+/** A larger file is not read again only for the names of its boxes. */
+const NAMES_LIMIT = 16 * 1024 * 1024;
 /** Smaller than this, what is typed can't be read, label or not. */
 const LEAST_TYPED = 11;
 /** The part of a narrow screen kept, at most, for the words before a
@@ -272,9 +298,14 @@ const newId = () => `m${++made}`;
 
 /** pdf.js's widget annotations, as far as they are read here. */
 interface Widget {
+	id?: string;
 	subtype: string;
 	fieldType?: string;
 	fieldName?: string;
+	/** The form's own description of it. */
+	alternativeText?: string;
+	/** The file's scripts, by what starts them. None is ever run. */
+	actions?: { Calculate?: unknown } | null;
 	fieldValue?: unknown;
 	rect: number[];
 	readOnly?: boolean;
@@ -300,6 +331,8 @@ interface Form {
 	locked: Set<number>;
 	scanned: Set<number>;
 	partial: boolean;
+	/** It has boxes that a script of the file adds up. */
+	sums: boolean;
 }
 
 /** Read one page's viewport size and editable form fields. */
@@ -312,6 +345,7 @@ export async function readPageForm(
 	fields: Field[];
 	locked: boolean;
 	partial: boolean;
+	sums: boolean;
 }> {
 	const page = await doc.getPage(pageIndex + 1);
 	const view = whole(page, () => page.getViewport({ scale: 1 }));
@@ -319,12 +353,15 @@ export async function readPageForm(
 	const widgets = (await page
 		.getAnnotations({ intent: "display" })
 		.catch(() => null)) as Widget[] | null;
-	if (!widgets) return { size, fields: [], locked: true, partial: true };
+	if (!widgets)
+		return { size, fields: [], locked: true, partial: true, sums: false };
 	const out: Field[] = [];
 	let locked = false;
 	let partial = false;
+	let sums = false;
 	for (const w of widgets) {
 		if (w.subtype !== "Widget") continue;
+		if (w.actions?.Calculate && !w.hidden) sums = true;
 		// Fields the file locks, or hides, are shown as it drew them: the
 		// page keeps its fields in the picture.
 		if (w.readOnly || w.pushButton || !w.fieldName) {
@@ -364,7 +401,9 @@ export async function readPageForm(
 		const required = !!w.required || !!(flags & 2);
 		const base = {
 			...box,
+			id: w.id ?? "",
 			name: w.fieldName,
+			label: fieldLabel(w.fieldName, w.alternativeText),
 			required,
 			canClear: !required && !(w.radioButton && flags & (1 << 14)),
 			size: pt > 0 ? pt / view.height : undefined,
@@ -377,14 +416,16 @@ export async function readPageForm(
 				maxLength: w.maxLen || undefined,
 				initial: typeof w.fieldValue === "string" ? w.fieldValue : "",
 			});
-		else if (w.fieldType === "Btn" && w.checkBox)
-			out.push({
-				...base,
-				kind: "check",
-				on: w.exportValue ?? "Yes",
-				initial: !!w.fieldValue && w.fieldValue !== "Off",
-			});
-		else if (w.fieldType === "Btn" && w.radioButton)
+		else if (w.fieldType === "Btn" && w.checkBox) {
+			const ticked =
+				typeof w.fieldValue === "string" && w.fieldValue !== "Off"
+					? w.fieldValue
+					: null;
+			// As a radio button: which box is ticked, not that one is. Boxes
+			// of one name can each have a value of their own (Yes and No).
+			const on = w.exportValue ?? ticked ?? "Yes";
+			out.push({ ...base, kind: "check", on, initial: ticked && on });
+		} else if (w.fieldType === "Btn" && w.radioButton)
 			out.push({
 				...base,
 				kind: "radio",
@@ -422,7 +463,7 @@ export async function readPageForm(
 		for (const field of out)
 			if (field.kind === "text") field.labelRight = labelOnRight(lines, field);
 	}
-	return { size, fields: out, locked, partial };
+	return { size, fields: out, locked, partial, sums };
 }
 
 /** A picture of a mark the PDF's standard font cannot write (a tick,
@@ -485,10 +526,10 @@ async function picture(
 export function FillSign({
 	doc,
 	fileSize,
+	docKey = null,
 	source,
 	name,
 	password,
-	canMark,
 	signed = false,
 	checkingSignatures = false,
 	protection = null,
@@ -501,16 +542,18 @@ export function FillSign({
 }: {
 	doc: PDFDocumentProxy;
 	fileSize?: number;
+	/** What the file contains (docMarks), to find the form left unfinished:
+	 * undefined while it is worked out, null to keep nothing of it (a file
+	 * opened with a password). */
+	docKey?: string | null;
 	source?: Reopen;
 	name: string;
 	password?: string;
-	/** The file's author allows more than its form to be filled. */
-	canMark: boolean;
 	/** The file has a digital signature, which a copy will not keep. */
 	signed?: boolean;
 	checkingSignatures?: boolean;
 	/** Viewer highlights and notes are separate from this editor's additions. */
-	localMarksExcluded?: boolean;
+	localMarksExcluded?: boolean | "boxes";
 	/** What a copy will not keep of the file's password or limits. */
 	protection?: Protection | null;
 	/** The page to open at, from 0. */
@@ -522,7 +565,8 @@ export function FillSign({
 	startAt?: [u: number, v: number];
 	onClose: () => void;
 	/** `at`: what was signed: its page, from 0, and its top and foot as
-	 * shares of the page. */
+	 * shares of the page. Left out when the reader saved on the way
+	 * somewhere else: the copy is said, not shown. */
 	onSaved?: (
 		saved: SavedFile,
 		size?: number,
@@ -530,7 +574,56 @@ export function FillSign({
 	) => void;
 }) {
 	const [form, setForm] = useState<Form | null>(null);
-	const fields = form?.fields ?? null;
+	// pdf.js doesn't say which places are signed already, reads some ticks
+	// wrong, and leaves out a description written for a group of boxes. The
+	// file itself is asked, and only about a form with boxes like that.
+	const [facts, setFacts] = useState<FormFacts | null>(null);
+	const asksFile = !!form?.fields.some(
+		(f) =>
+			(f.kind === "signature" && signed) ||
+			odd(f) ||
+			(!f.label && (fileSize ?? 0) <= NAMES_LIMIT),
+	);
+	useEffect(() => {
+		if (!asksFile) return;
+		const control = new AbortController();
+		(async () => {
+			const { CHECK_LIMIT, formInWorker } = await import("@/lib/sign/check");
+			if ((fileSize ?? 0) > CHECK_LIMIT) throw new Error("too large");
+			const bytes = await doc.getData();
+			const read = await formInWorker(bytes, password, control.signal);
+			if (!control.signal.aborted) setFacts(read);
+		})().catch(() => {
+			if (!control.signal.aborted) setFacts(NO_FACTS);
+		});
+		return () => control.abort();
+	}, [asksFile, doc, password, fileSize]);
+	/** The boxes to fill in; and the places to sign that are not offered:
+	 * signed already, or not known to be free. */
+	const { fields, closed } = useMemo(() => {
+		const open: Field[] = [];
+		const shut: Field[] = [];
+		for (const f of form?.fields ?? []) {
+			if (
+				f.kind === "signature" &&
+				(signed || checkingSignatures) &&
+				facts?.signed[f.id] !== false
+			) {
+				shut.push(f);
+				continue;
+			}
+			const label = f.label || fieldLabel("", facts?.described[f.id]);
+			if (odd(f) && facts?.ticked[f.id])
+				open.push({ ...f, label, initial: f.on ?? null });
+			else open.push(label === f.label ? f : { ...f, label });
+		}
+		return { fields: form && open, closed: shut };
+	}, [form, facts, signed, checkingSignatures]);
+	const waiting = closed.length > 0 && !facts;
+	const partial =
+		form?.partial ||
+		(facts === NO_FACTS && fields?.some(odd)) ||
+		(!!facts && closed.some((f) => facts.signed[f.id] === undefined));
 	const [values, setValues] = useState<Record<string, FieldValue["value"]>>({});
 	const [checking, setChecking] = useState(false);
 	// What was put on the pages, with Undo and Redo. A digital signature is
@@ -539,6 +632,7 @@ export function FillSign({
 		items,
 		edit: setItems,
 		settle: settleItems,
+		reset: resetItems,
 		undo,
 		redo,
 		canUndo,
@@ -629,6 +723,7 @@ export function FillSign({
 						locked: new Set(),
 						scanned: new Set(),
 						partial: false,
+						sums: false,
 					});
 				}
 				return;
@@ -642,9 +737,11 @@ export function FillSign({
 				fields: [] as Field[],
 				locked: true,
 				partial: true,
+				sums: false,
 			}));
 			if (!live) return;
 			let partial = firstInfo.partial;
+			let sums = firstInfo.sums;
 			foundFields.push(...firstInfo.fields);
 			if (firstInfo.locked) locked.add(first);
 			scanned.add(first);
@@ -656,6 +753,7 @@ export function FillSign({
 			setForm({
 				fields: [...foundFields],
 				partial,
+				sums,
 				locked: new Set(locked),
 				scanned: new Set(scanned),
 			});
@@ -668,6 +766,7 @@ export function FillSign({
 				setForm({
 					fields: [...foundFields],
 					partial,
+					sums,
 					locked: new Set(locked),
 					scanned: new Set(scanned),
 				});
@@ -684,10 +783,12 @@ export function FillSign({
 					fields: [] as Field[],
 					locked: true,
 					partial: true,
+					sums: false,
 				}));
 				if (!live) return;
 				out[p] = info.size;
 				partial ||= info.partial;
+				sums ||= info.sums;
 				if (info.fields.length) foundFields.push(...info.fields);
 				if (info.locked) locked.add(p);
 				scanned.add(p);
@@ -701,7 +802,13 @@ export function FillSign({
 		})().catch(() => {
 			if (!live) return;
 			const pages = new Set(Array.from({ length: doc.numPages }, (_, i) => i));
-			setForm({ fields: [], locked: pages, scanned: pages, partial: true });
+			setForm({
+				fields: [],
+				locked: pages,
+				scanned: pages,
+				partial: true,
+				sums: false,
+			});
 		});
 		loadSignatures()
 			.then((list) => live && setSignatures(list))
@@ -813,7 +920,16 @@ export function FillSign({
 
 	const hasAnswer = (name: string) =>
 		Object.prototype.hasOwnProperty.call(values, name);
-	const value = (f: Field) => (hasAnswer(f.name) ? values[f.name] : f.initial);
+	/** What the file has in each field. Boxes of one name are one field: the
+	 * one ticked is its answer, whichever of them is read first. */
+	const initials = useMemo(() => {
+		const map = new Map<string, FieldValue["value"]>();
+		for (const f of fields ?? [])
+			if ((map.get(f.name) ?? null) === null) map.set(f.name, f.initial);
+		return map;
+	}, [fields]);
+	const value = (f: Field) =>
+		hasAnswer(f.name) ? values[f.name] : (initials.get(f.name) ?? null);
 	const changedFields = useMemo<FieldValue[]>(() => {
 		if (!fields) return [];
 		const seen = new Set<string>();
@@ -825,11 +941,11 @@ export function FillSign({
 			)
 				continue;
 			seen.add(f.name);
-			if (values[f.name] !== f.initial)
+			if (values[f.name] !== initials.get(f.name))
 				out.push({ name: f.name, value: values[f.name] });
 		}
 		return out;
-	}, [fields, values]);
+	}, [fields, values, initials]);
 	const digitalItem = items.find((item) => item.kind === "digital");
 	// A digital signature to add when saving: one that shows has its
 	// place on a page.
@@ -838,12 +954,42 @@ export function FillSign({
 	const onlyDigital = !!digital && (digital.signed || signed);
 	// A canceled dialog can be followed by reverting every field and
 	// saving just a mark. Never apply an option the reader can no longer see.
-	const canFlatten = changedFields.length > 0 && !onlyDigital && !form?.partial;
+	const canFlatten = changedFields.length > 0 && !onlyDigital && !partial;
 	const flatten = canFlatten && flattenRequested;
 	const othersPending =
 		onlyDigital &&
 		(items.some((item) => item.kind !== "digital") || changedFields.length > 0);
 	const dirty = items.length > 0 || changedFields.length > 0 || signing;
+	/** The names with boxes of their own value each (Yes and No): each says
+	 * which one it is. */
+	const choices = useMemo(() => {
+		const first = new Map<string, string | undefined>();
+		const out = new Set<string>();
+		for (const f of fields ?? []) {
+			if (f.kind !== "check") continue;
+			if (!first.has(f.name)) first.set(f.name, f.on);
+			else if (first.get(f.name) !== f.on) out.add(f.name);
+		}
+		return out;
+	}, [fields]);
+	/** The boxes the form says must be filled in and are still empty. */
+	const needed = useMemo(() => {
+		const out = new Set<string>();
+		if (onlyDigital) return out;
+		const required = (fields ?? []).filter((f) => f.required);
+		for (const f of required) {
+			const answer = Object.prototype.hasOwnProperty.call(values, f.name)
+				? values[f.name]
+				: initials.get(f.name);
+			if (f.kind === "signature" || !String(answer ?? "").trim())
+				out.add(f.name);
+		}
+		// Signed, or written on with a tool, it is filled in too.
+		for (const f of required)
+			if (out.has(f.name) && items.some((item) => within(f, item)))
+				out.delete(f.name);
+		return out;
+	}, [fields, values, initials, items, onlyDigital]);
 
 	/** Hold this digital ID, letting go of the one held before. */
 	const holdDigital = useCallback((next: Chosen | null) => {
@@ -865,9 +1011,72 @@ export function FillSign({
 		settleItems((list) => list.filter((item) => item.kind !== "digital"));
 	};
 
+	/** Put back the form left unfinished here, and say so once. */
+	const restoreDraft = (draft: FillDraft, pictures: DraftPictures) => {
+		let missing = false;
+		const back: Item[] = [];
+		for (const { picture, ...mark } of draft.marks) {
+			if (mark.page >= doc.numPages) continue;
+			const drawn = ["sign", "initials", "stamp"].includes(mark.kind);
+			const src = picture && pictures[picture];
+			if (drawn && !src) missing = true;
+			else back.push({ ...mark, id: newId(), src: src || undefined });
+		}
+		if (!back.length && !Object.keys(draft.values).length) return;
+		resetItems(back);
+		setValues(draft.values);
+		setInk(draft.ink);
+		setFace(draft.face);
+		toast(
+			missing
+				? t(
+						"Your unsaved work is back, without some pictures. Add those again.",
+					)
+				: t("Your unsaved work is back."),
+			{ label: t("Start over"), run: startOver },
+		);
+	};
+	/** Everything the draft brought back goes, and can come back. */
+	const startOver = () => {
+		if (!alive.current || savingRef.current) return;
+		const had = { items: itemsNow.current, values: valuesNow.current };
+		const show = (items: Item[], values: typeof had.values) => {
+			if (!alive.current || savingRef.current) return;
+			resetItems(items);
+			setValues(values);
+			setSelected(null);
+			setEditing(null);
+			setFloating(null);
+		};
+		show(
+			had.items.filter((item) => item.kind === "digital"),
+			{},
+		);
+		toast(t("Started over"), {
+			label: t("Undo"),
+			run: () => show(had.items, had.values),
+		});
+	};
+	const { looked, forget } = useFillDraft({
+		docKey: password ? null : docKey,
+		name,
+		marks: items,
+		values,
+		ink,
+		face,
+		dirty:
+			items.some((item) => item.kind !== "digital") ||
+			changedFields.length > 0 ||
+			// Answers put back to pages not read yet.
+			(form?.scanned.size !== doc.numPages && Object.keys(values).length > 0),
+		restore: restoreDraft,
+	});
+
 	/** Where Discard goes: this editor's own close, or a close of the
 	 * whole document asked about here (state/leave). */
 	const leaveTo = useRef(onClose);
+	/** Where to go once the copy is saved, when it is saved on the way out. */
+	const onward = useRef<(() => void) | null>(null);
 	// A digital ID read and held is work too: leaving lets go of it, and
 	// its password would be asked for again.
 	const unsaved = dirty || !!digital;
@@ -877,6 +1086,20 @@ export function FillSign({
 		if (unsaved) setLeaving(true);
 		else onClose();
 	}, [unsaved, onClose]);
+	/** Thrown away: the draft is gone before the leaving goes on, which can
+	 * end the app. The question stays up meanwhile: closing it is taken for
+	 * "Keep editing" (LeaveDialog). */
+	const discarding = useRef(false);
+	const discard = () => {
+		if (discarding.current) return;
+		discarding.current = true;
+		void forget().then(() => {
+			discarding.current = false;
+			if (!alive.current) return;
+			leaveTo.current();
+			setLeaving(false);
+		});
+	};
 	useLeaveGuard(unsaved || saving === "busy", (go, cancel) => {
 		if (savingRef.current) return cancel?.();
 		leaveTo.current = go;
@@ -897,6 +1120,8 @@ export function FillSign({
 	// The list as it is now, for a callback that keeps one identity.
 	const itemsNow = useRef(items);
 	itemsNow.current = items;
+	const valuesNow = useRef(values);
+	valuesNow.current = values;
 	/** Counts the times text was opened to be typed in: what is typed in
 	 * one go is one step of Undo. */
 	const typedIn = useRef(0);
@@ -949,13 +1174,7 @@ export function FillSign({
 	 * Never a digital signature: a picture of one would vouch for nothing. */
 	const duplicate = (id: string) => {
 		const from = itemsNow.current.find((item) => item.id === id);
-		if (
-			!canMark ||
-			!from ||
-			from.kind === "digital" ||
-			onlyDigital ||
-			savingRef.current
-		)
+		if (!from || from.kind === "digital" || onlyDigital || savingRef.current)
 			return;
 		if (from.kind === "text" && !from.text?.trim()) return;
 		const copy: Item = {
@@ -979,8 +1198,54 @@ export function FillSign({
 			made?.focus({ preventScroll: true });
 		});
 	};
+	const everyone = form?.scanned.size === doc.numPages;
+	const marked = items.find((item) => item.id === selected);
+	/** Where the signature, initials or stamp picked would go on the other
+	 * pages: not where it is already, nor over somebody's signature. */
+	const elsewhere = useMemo(() => {
+		if (!marked || !everyone) return [];
+		if (!["sign", "initials", "stamp"].includes(marked.kind)) return [];
+		const from = sizes[marked.page];
+		if (!from) return [];
+		return sizes.flatMap((size, page) => {
+			if (page === marked.page) return [];
+			const spot = { page, ...samePlace(marked, from, size) };
+			const there = itemsByPage
+				.get(page)
+				?.some((item) => item.src === marked.src && within(spot, item));
+			const signedThere = closed.some(
+				(f) =>
+					f.page === page &&
+					f.x < spot.x + spot.w &&
+					f.x + f.w > spot.x &&
+					f.y < spot.y + spot.h &&
+					f.y + f.h > spot.y,
+			);
+			return there || signedThere ? [] : [spot];
+		});
+	}, [marked, everyone, sizes, itemsByPage, closed]);
+	/** The mark picked on every other page too, as one step of Undo. Each
+	 * is its own mark from then on. */
+	const putEverywhere = () => {
+		if (!marked || !elsewhere.length || savingRef.current) return;
+		const copies = elsewhere.map((spot) => ({
+			...marked,
+			...spot,
+			id: newId(),
+			slot: undefined,
+		}));
+		setItems((list) => [...list, ...copies]);
+		setFloating(null);
+		toast(
+			tn(
+				copies.length,
+				"Also put on {n} other page",
+				"Also put on {n} other pages",
+			),
+		);
+	};
 	const stepTo = (go: () => void) => {
-		if (!canMark || savingRef.current || onlyDigital) return;
+		if (savingRef.current || onlyDigital) return;
 		go();
 		setSelected(null);
 		setEditing(null);
@@ -1068,7 +1333,7 @@ export function FillSign({
 		if (!tool || !byKeys.current) return;
 		byKeys.current = false;
 		const spot = spotInView();
-		if (spot) place(spot.page, tool === "text" ? 0.3 : 0.5, spot.v);
+		if (spot) place(spot.page, tool === "text" ? 0.3 : 0.5, spot.v, true);
 	}, [tool]);
 
 	/** What was used last here, or the only one kept: put on the page
@@ -1248,7 +1513,7 @@ export function FillSign({
 	 * opens, does not: the last that does. Read once. */
 	const signPage = useRef<number | null | undefined>(undefined);
 	const findSignPage = async (shown: number | undefined) => {
-		if (shown !== 0 || signPage.current !== undefined) return;
+		if (shown !== 0 || signPage.current !== undefined || waiting) return;
 		if (signLines.current.get(0)?.length) return;
 		const asks = (page: number) =>
 			fieldsByPage.get(page)?.some((f) => f.kind === "signature");
@@ -1285,14 +1550,24 @@ export function FillSign({
 				// Its foot a little under the line, as a hand writes.
 				y: Math.max(0, line.y - h * 0.85),
 			};
-			const taken = items.some(
-				(item) =>
-					item.page === page &&
-					item.x < box.x + box.w &&
-					item.x + item.w > box.x &&
-					item.y < line.y &&
-					item.y + item.h > line.y - 0.01,
-			);
+			const taken =
+				items.some(
+					(item) =>
+						item.page === page &&
+						item.x < box.x + box.w &&
+						item.x + item.w > box.x &&
+						item.y < line.y &&
+						item.y + item.h > line.y - 0.01,
+				) ||
+				// Nor where someone has signed already.
+				closed.some(
+					(f) =>
+						f.page === page &&
+						f.x < box.x + box.w &&
+						f.x + f.w > box.x &&
+						f.y < box.y + box.h &&
+						f.y + f.h > box.y,
+				);
 			if (!taken) return box;
 		}
 		return null;
@@ -1480,17 +1755,20 @@ export function FillSign({
 	};
 
 	// Opened to sign: once the page, its fields and what is kept are read.
-	const signedNow = useRef(!signNow || !canMark);
+	const signedNow = useRef(!signNow);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: once, when all of it is ready
 	useEffect(() => {
-		if (signedNow.current || !form || !listed || !width) return;
+		if (signedNow.current || !fields || !listed || !width) return;
+		if (waiting || !looked) return;
 		signedNow.current = true;
-		const field = form.fields.find(
+		// What came back is signed already.
+		if (items.some((item) => item.kind === "sign")) return;
+		const field = fields.find(
 			(f) => f.kind === "signature" && f.page === startPage,
 		);
 		if (field) signInto(field);
 		else pick("sign");
-	}, [form, listed, width]);
+	}, [fields, listed, width, waiting, looked]);
 
 	// Opened at a field: it is in view and has the keyboard.
 	const atField = useRef(!startAt);
@@ -1538,13 +1816,49 @@ export function FillSign({
 		else setPadFor("digital");
 	};
 
-	/** Put the chosen thing where the page was tapped. */
-	const place = (page: number, u: number, v: number) => {
-		if (!tool) return;
+	/** A digital signature can't go where one is already. */
+	const refused = (kind: Tool, page: number, u: number, v: number) => {
+		const spot = { page, x: u, y: v, w: 0, h: 0 };
+		if (
+			kind !== "digital" ||
+			!closed.some((f) => facts?.signed[f.id] && within(f, spot))
+		)
+			return false;
+		toast(t("This place is already signed"));
+		return true;
+	};
+	/** The tick just placed, and when. */
+	const ticked = useRef<{ id?: string; at: number }>({ at: 0 });
+	/** Put the chosen thing where the page was tapped. `once`: from the
+	 * keyboard, which puts it in the middle: it is picked, to be moved. */
+	const place = (page: number, u: number, v: number, once = false) => {
+		if (!tool || refused(tool, page, u, v)) return;
 		const [pw, ph] = sizes[page] ?? [600, 800];
-		const ratio = pw / ph;
-		let w = 0.04;
-		let h = 0.04 * ratio;
+		let w = lastSize.tick / pw;
+		let h = lastSize.tick / ph;
+		const stays = !once && STAYS.includes(tool);
+		// A box ticked already: another tap takes the tick out, as in any
+		// form, and a cross takes its place. Two quick taps tick it once.
+		const there = stays
+			? items.find(
+					(item) =>
+						STAYS.includes(item.kind) &&
+						item.page === page &&
+						Math.hypot(
+							(item.x + item.w / 2 - u) * pw,
+							(item.y + item.h / 2 - v) * ph,
+						) <
+							(item.h * ph) / 2,
+				)
+			: undefined;
+		const now = Date.now();
+		const quick =
+			there?.id === ticked.current.id && now - ticked.current.at < 400;
+		if (quick) return;
+		if (there?.kind === tool) {
+			setItems((list) => list.filter((item) => item !== there));
+			return;
+		}
 		let text: string | undefined;
 		let src: string | undefined;
 		if (tool === "sign" || tool === "initials" || tool === "stamp") {
@@ -1562,7 +1876,7 @@ export function FillSign({
 		} else if (tool === "text" || tool === "date") {
 			text =
 				tool === "date" ? formatDate(new Date(), { dateStyle: "medium" }) : "";
-			h = LINE;
+			h = lastSize.line ? lastSize.line / ph : LINE;
 			w = Math.max(0.12, textWidth(text, h, pw, ph, familyFor(face, text)));
 		}
 		const item: Item = {
@@ -1585,11 +1899,17 @@ export function FillSign({
 			]);
 		else
 			setItems(
-				(list) => [...list, item],
+				(list) => [...list.filter((other) => other !== there), item],
 				// The words typed into it next belong to the same step.
 				tool === "text" ? `text:${item.id}:${++typedIn.current}` : undefined,
 				true,
 			);
+		// A tick stays in hand for the next box, and its buttons out of the
+		// way. Only a tap places one: a finger that scrolls never does.
+		if (stays) {
+			ticked.current = { id: item.id, at: now };
+			return;
+		}
 		setSelected(item.id);
 		if (tool === "text") setEditing(item.id);
 		// One at a time, so a later touch on the page can't add another by
@@ -1639,6 +1959,7 @@ export function FillSign({
 			floating === selected
 				? items.find((other) => other.id === floating)
 				: undefined;
+		if (item && refused(item.kind, page, u, v)) return;
 		setFloating(null);
 		if (item) {
 			void moveTo(item, page, u, v);
@@ -1651,6 +1972,17 @@ export function FillSign({
 	/** What was put on the pages, as the PDF tools take it. */
 	const marksOf = async (placed: Item[]): Promise<Mark[]> => {
 		const marks: Mark[] = [];
+		// The same picture, on however many pages, is the same bytes: it goes
+		// into the file once (fillAndSign).
+		const drawn = new Map<string, Uint8Array>();
+		const once = async (
+			key: string,
+			make: () => Uint8Array | Promise<Uint8Array>,
+		) => {
+			const png = drawn.get(key) ?? (await make());
+			drawn.set(key, png);
+			return png;
+		};
 		// Each line of typed text is written where it is seen.
 		const list = placed.flatMap((item) => {
 			const { lines } = item;
@@ -1694,8 +2026,13 @@ export function FillSign({
 				w: item.w,
 				h: item.h,
 			};
-			if (item.src)
-				marks.push({ ...box, kind: "image", png: pngBytes(item.src) });
+			const { src } = item;
+			if (src)
+				marks.push({
+					...box,
+					kind: "image",
+					png: await once(src, () => pngBytes(src)),
+				});
 			else if (
 				(item.kind === "text" || item.kind === "date") &&
 				hand &&
@@ -1727,7 +2064,15 @@ export function FillSign({
 				marks.push({
 					...box,
 					kind: "image",
-					png: await picture(item, pw, ph, INKS[ink]),
+					png: await once(
+						[
+							item.kind,
+							Math.round(item.w * pw * 4),
+							Math.round(item.h * ph * 4),
+							item.text,
+						].join(),
+						() => picture(item, pw, ph, INKS[ink]),
+					),
 				});
 		}
 		return marks;
@@ -1874,8 +2219,9 @@ export function FillSign({
 		signed ||
 		!!protection ||
 		changedFields.length > 0 ||
-		form?.partial ||
-		localMarksExcluded;
+		needed.size > 0 ||
+		partial ||
+		!!localMarksExcluded;
 	const reviewId = useId();
 	const discovering = checkingSignatures || form?.scanned.size !== doc.numPages;
 	const placing = !!(moving || loadingPicture || (digital && !signing));
@@ -1885,6 +2231,20 @@ export function FillSign({
 	);
 	const latest = useRef(revision);
 	latest.current = revision;
+	/** Not saved after all: nowhere is gone to, either. */
+	const stay = () => {
+		onward.current = null;
+		setLeaving(false);
+	};
+	/** Saved first, then on to where the reader was going. */
+	const saveAndLeave = () => {
+		if (savingRef.current) return;
+		onward.current = leaveTo.current;
+		if (!asks) return void save();
+		// What a copy changes is said first, in this question's place.
+		setLeaving(false);
+		setSaving("ask");
+	};
 	const save = async () => {
 		if (
 			savingRef.current ||
@@ -1899,6 +2259,7 @@ export function FillSign({
 		setSaving("busy");
 		const held = signing ? heldId.current : null;
 		setChecking(false);
+		let writing = false;
 		try {
 			// pdf.js holds the file's bytes (the ones read were handed to it).
 			const original = await doc.getData();
@@ -1914,6 +2275,7 @@ export function FillSign({
 			if (!alive.current) return;
 			const signedCopy =
 				!!held || items.some((i) => i.kind === "sign" || i.kind === "initials");
+			writing = true;
 			const saved = await backend.saveFile(
 				copyName(name, signedCopy ? t("signed") : t("filled in")),
 				bytes,
@@ -1923,22 +2285,36 @@ export function FillSign({
 			if (!alive.current) return;
 			if (!saved) {
 				setSaving(asks ? "ask" : null);
+				if (!asks) stay();
 				return;
 			}
 			if (revision !== latest.current) {
 				setSaving(null);
+				stay();
 				toast(t("Copy saved. Your latest changes still need saving."));
 				return;
 			}
+			await forget();
+			if (!alive.current) return;
+			// The leaving goes on before its question closes (LeaveDialog).
+			const go = onward.current === onClose ? null : onward.current;
+			go?.();
+			stay();
 			// Signed: the ID is let go at once.
 			if (held) holdDigital(null);
 			setSaving(null);
 			const seen = items.find((i) => i.kind === "sign") ?? items[0];
-			onSaved?.({ ...saved, ofOriginal: true }, bytes.byteLength, {
-				page: seen?.page ?? startPage ?? 0,
-				top: seen?.y ?? 0,
-				foot: seen ? seen.y + seen.h : 0,
-			});
+			onSaved?.(
+				{ ...saved, ofOriginal: true },
+				bytes.byteLength,
+				go
+					? undefined
+					: {
+							page: seen?.page ?? startPage ?? 0,
+							top: seen?.y ?? 0,
+							foot: seen ? seen.y + seen.h : 0,
+						},
+			);
 			onClose();
 		} catch (err) {
 			if (!alive.current) return;
@@ -1946,26 +2322,28 @@ export function FillSign({
 				const { PdfSignError } = await import("@/lib/sign");
 				if (err instanceof PdfSignError) {
 					setSaving(null);
+					stay();
 					toast(blockerMessage(err.reason));
 					if (err.reason === "certified-visible") setIdFlow("held");
 					return;
 				}
 			}
 			setSaving(asks ? "ask" : null);
+			if (!asks) stay();
+			if (err instanceof ToolError && err.reason === "fields") {
+				const field = fields?.find((f) => f.name === err.message);
+				const which = field && nameOf(field);
+				toast(
+					[t("Some fields couldn't be filled in, so no copy was saved"), which]
+						.filter(Boolean)
+						.join(" · "),
+				);
+				return;
+			}
 			toast(
-				err instanceof ToolError && err.reason === "password"
-					? t("This PDF's password is needed to save a copy")
-					: err instanceof ToolError && err.reason === "flatten"
-						? t(
-								"Couldn’t flatten the form. Try again or keep the fields editable.",
-							)
-						: err instanceof ToolError && err.reason === "fields"
-							? `${t("Some fields couldn't be filled in, so no copy was saved")} · ${err.message}`
-							: held
-								? t("Couldn't sign the copy")
-								: t(
-										"Couldn't save a copy. Try another folder, or free some space.",
-									),
+				held && !writing && !(err instanceof ToolError)
+					? t("Couldn't sign the copy")
+					: copyFailure(err, writing),
 			);
 		} finally {
 			savingRef.current = false;
@@ -2101,7 +2479,6 @@ export function FillSign({
 			picked.kind === "initials" ||
 			picked.kind === "stamp");
 	const copyable =
-		canMark &&
 		!!picked &&
 		picked.kind !== "digital" &&
 		// (Words not typed yet are not in the saved copy either.)
@@ -2135,6 +2512,16 @@ export function FillSign({
 					{t("Duplicate")}
 				</button>
 			)}
+			{elsewhere.length > 0 && (
+				<button
+					type="button"
+					className={s.cancelTool}
+					onClick={putEverywhere}
+					data-testid="fill-everywhere"
+				>
+					{t("Put on every page")}
+				</button>
+			)}
 			<button
 				type="button"
 				className={s.cancelTool}
@@ -2145,11 +2532,65 @@ export function FillSign({
 			</button>
 		</>
 	);
+	const stays = !!tool && STAYS.includes(tool);
+	// The ink, and the lettering, belong to what is written or ticked: they
+	// are there while that is in hand or picked, and not before.
+	const styled = tool ?? picked?.kind;
+	const lettered = styled === "text" || styled === "date";
+	const inked = lettered || styled === "check" || styled === "cross";
+	const inkChoice = (
+		<div className={s.fillInk} role="radiogroup" aria-label={t("Ink")}>
+			{(["blue", "black"] as const).map((colour) => (
+				<button
+					key={colour}
+					type="button"
+					// biome-ignore lint/a11y/useSemanticElements: a pair of buttons with radio semantics
+					role="radio"
+					aria-checked={ink === colour}
+					aria-label={colour === "blue" ? t("Blue ink") : t("Black ink")}
+					title={colour === "blue" ? t("Blue ink") : t("Black ink")}
+					// One stop for the pair; the arrows switch between
+					// them (KeyboardGroups).
+					onClick={() => setInk(colour)}
+					data-testid={`fill-ink-${colour}`}
+				>
+					<span style={{ background: INKS[colour] }} aria-hidden="true" />
+				</button>
+			))}
+		</div>
+	);
+	/** The face of typed text, each in its own face: by name, or on a phone
+	 * as a sample that is as wide in every language. */
+	const faceChoice = (
+		<div
+			className={s.fillFaces}
+			role="radiogroup"
+			aria-label={t("Handwriting")}
+		>
+			{FACES.map((f) => (
+				<button
+					key={f}
+					type="button"
+					// biome-ignore lint/a11y/useSemanticElements: buttons with radio semantics, as the inks
+					role="radio"
+					aria-checked={face === f}
+					aria-label={compact ? t(FACE_NAMES[f]) : undefined}
+					onClick={() => setFace(f)}
+					style={{ fontFamily: faceFamily(f) }}
+					data-testid={`fill-face-${f}`}
+				>
+					{compact ? "Aa" : t(FACE_NAMES[f])}
+				</button>
+			))}
+		</div>
+	);
 	/** Put down the tool in hand. */
 	const cancelTool = () => {
 		// A digital signature that shows is not wanted without its place.
 		if (tool === "digital" && !digitalItem) holdDigital(null);
 		setTool(null);
+		// The button pressed goes with the tool.
+		keepKeys();
 	};
 	/** What a tap does with the tool in hand. */
 	const whereHint = (kind: Tool) => {
@@ -2183,7 +2624,7 @@ export function FillSign({
 			: (tools.find(([other]) => other === kind)?.[1] ?? "");
 	// On a phone, what the tool in hand or the mark picked needs takes the
 	// tools' own place: nothing lies over the page, and it stays as large.
-	const markBar = compact && canMark && (tool || picked) && (
+	const markBar = compact && (tool || picked) && (
 		<div
 			className={`${s.toolbar} ${s.markBar}`}
 			role="toolbar"
@@ -2234,6 +2675,17 @@ export function FillSign({
 					<span>{t("Duplicate")}</span>
 				</button>
 			)}
+			{!tool && elsewhere.length > 0 && (
+				<button
+					type="button"
+					className={`${s.tool} ${s.everywhere}`}
+					onClick={putEverywhere}
+					data-testid="fill-everywhere"
+				>
+					<Files size={20} />
+					<span>{t("Every page")}</span>
+				</button>
+			)}
 			<button
 				type="button"
 				className={s.tool}
@@ -2246,14 +2698,14 @@ export function FillSign({
 					setEditing(null);
 					setFloating(null);
 				}}
-				data-testid={tool ? undefined : "fill-item-done"}
+				data-testid={tool ? "fill-tool-done" : "fill-item-done"}
 			>
-				{tool ? <X size={20} /> : <Check size={20} />}
-				<span>{tool ? t("Cancel") : t("Done")}</span>
+				{tool && !stays ? <X size={20} /> : <Check size={20} />}
+				<span>{tool && !stays ? t("Cancel") : t("Done")}</span>
 			</button>
 		</div>
 	);
-	const steps = canMark && (
+	const steps = (
 		<>
 			<IconButton
 				label={t("Undo")}
@@ -2277,8 +2729,29 @@ export function FillSign({
 	);
 	const cancelSave = () => {
 		if (savingRef.current) return;
+		stay();
 		setChecking(false);
 		setSaving(null);
+	};
+	/** From the save dialog to the first required box that is still empty. */
+	const showNeeded = () => {
+		cancelSave();
+		// Once the dialog is gone, and has given the keyboard back.
+		requestAnimationFrame(() => {
+			let first: HTMLElement | undefined;
+			let top = Number.POSITIVE_INFINITY;
+			for (const el of scroller.current?.querySelectorAll<HTMLElement>(
+				"[data-needed]",
+			) ?? []) {
+				const at = el.getBoundingClientRect().top;
+				// Boxes on one line keep the form's own order.
+				if (at >= top - 4) continue;
+				first = el;
+				top = at;
+			}
+			first?.scrollIntoView({ block: "center", inline: "nearest" });
+			first?.focus({ preventScroll: true });
+		});
 	};
 	const saveWord = signing ? t("Save a signed copy") : t("Save a copy");
 	const saveButton = (
@@ -2329,7 +2802,7 @@ export function FillSign({
 			aria-modal="true"
 			aria-label={t("Fill & sign")}
 			data-testid="fill-sign"
-			data-can-mark={canMark || undefined}
+			data-can-mark=""
 			data-compact={compact || undefined}
 			data-toast-foot=""
 		>
@@ -2347,12 +2820,12 @@ export function FillSign({
 						<strong>{t("Fill & sign")}</strong>
 						<span dir="auto">{name}</span>
 					</div>
-					{compact && steps && <div className={s.fillSteps}>{steps}</div>}
+					{compact && <div className={s.fillSteps}>{steps}</div>}
 				</div>
 				{compact && saveButton}
 			</header>
 			{markBar}
-			{canMark && !markBar && (
+			{!markBar && (
 				<div
 					className={s.toolbar}
 					role="toolbar"
@@ -2425,17 +2898,17 @@ export function FillSign({
 					"Move it with the arrow keys, change its size with + and −, or remove it with Delete.",
 				)}
 			</p>
-			{(form?.partial ||
+			{(partial ||
 				!compact ||
 				(!markBar && (othersPending || (digital && !digital.visible)))) && (
 				<div
 					className={s.fillHint}
 					data-testid="fill-guidance"
-					data-warning={othersPending || form?.partial || undefined}
+					data-warning={othersPending || partial || undefined}
 				>
 					<Info size={17} aria-hidden="true" />
 					<p aria-live="polite" data-testid="fill-hint">
-						{form?.partial && (
+						{partial && (
 							<span data-testid="fill-partial">
 								{t(
 									"Some form fields couldn’t be read. Check every page before saving.",
@@ -2460,71 +2933,36 @@ export function FillSign({
 												? t(
 														"Type into the form's fields, or add to the page from the tools",
 													)
-												: canMark
-													? isTouch
-														? t(
-																"Choose what to add above, then tap the page where it goes.",
-															)
-														: t(
-																"Choose what to add above, then click the page where it goes.",
-															)
-													: t("Type into the form's fields")}
+												: isTouch
+													? t(
+															"Choose what to add above, then tap the page where it goes.",
+														)
+													: t(
+															"Choose what to add above, then click the page where it goes.",
+														)}
 					</p>
-					{/* Here rather than in the tool bar: the ink for everything
-					 * added, the signature too. A phone has it in More. */}
-					{canMark && !compact && (
-						<div className={s.fillInk} role="radiogroup" aria-label={t("Ink")}>
-							{(["blue", "black"] as const).map((colour) => (
-								<button
-									key={colour}
-									type="button"
-									// biome-ignore lint/a11y/useSemanticElements: a pair of buttons with radio semantics
-									role="radio"
-									aria-checked={ink === colour}
-									aria-label={
-										colour === "blue" ? t("Blue ink") : t("Black ink")
-									}
-									title={colour === "blue" ? t("Blue ink") : t("Black ink")}
-									// One stop for the pair; the arrows switch between
-									// them (KeyboardGroups).
-									onClick={() => setInk(colour)}
-									data-testid={`fill-ink-${colour}`}
-								>
-									<span
-										style={{ background: INKS[colour] }}
-										aria-hidden="true"
-									/>
-								</button>
-							))}
+					{/* Their place is kept, so the page never moves under the
+					 * pointer as a text is picked. A phone has them in a row of
+					 * their own. */}
+					{!compact && (
+						<div className={s.styleSlot} data-off={!inked || undefined}>
+							{inkChoice}
 						</div>
 					)}
-					{/* The face of typed text, each name in its own face. */}
-					{canMark && !compact && (
-						<div
-							className={s.fillFaces}
-							role="radiogroup"
-							aria-label={t("Handwriting")}
-						>
-							{FACES.map((f) => (
-								<button
-									key={f}
-									type="button"
-									// biome-ignore lint/a11y/useSemanticElements: buttons with radio semantics, as the inks
-									role="radio"
-									aria-checked={face === f}
-									onClick={() => setFace(f)}
-									style={{ fontFamily: faceFamily(f) }}
-									data-testid={`fill-face-${f}`}
-								>
-									{t(FACE_NAMES[f])}
-								</button>
-							))}
+					{!compact && (
+						<div className={s.styleSlot} data-off={!lettered || undefined}>
+							{faceChoice}
 						</div>
 					)}
 					{pickedButtons}
 					{tool && (
-						<button type="button" className={s.cancelTool} onClick={cancelTool}>
-							{t("Cancel")}
+						<button
+							type="button"
+							className={s.cancelTool}
+							onClick={cancelTool}
+							data-testid="fill-tool-done"
+						>
+							{stays ? t("Done") : t("Cancel")}
 						</button>
 					)}
 					{!tool && digital && !compact && (
@@ -2556,6 +2994,34 @@ export function FillSign({
 							{dirty && t("Changes ready to save")}
 						</p>
 					)}
+				</div>
+			)}
+			{compact && inked && !editing && (
+				<div className={s.fillStyle} data-testid="fill-style">
+					{inkChoice}
+					{lettered && faceChoice}
+				</div>
+			)}
+			{/* Two fingers, or two quick taps, zoom. For who has neither (a
+			 * keyboard, a switch) the buttons come out when they are reached. */}
+			{compact && (
+				<div className={s.zoomKeys}>
+					<IconButton
+						label={t("Zoom out")}
+						disabled={zoom <= MIN_ZOOM}
+						onClick={zoomOut}
+						data-testid="fill-zoom-out"
+					>
+						<Minus size={18} />
+					</IconButton>
+					<IconButton
+						label={t("Zoom in")}
+						disabled={zoom >= MAX_ZOOM}
+						onClick={zoomIn}
+						data-testid="fill-zoom-in"
+					>
+						<Plus size={18} />
+					</IconButton>
 				</div>
 			)}
 			<div
@@ -2619,13 +3085,13 @@ export function FillSign({
 								forms={form?.scanned.has(page) ? !form.locked.has(page) : null}
 								label={t("Page {n}: place it here", { n: page + 1 })}
 								onTap={(u, v) => (tool ? place : tapped)(page, u, v)}
+								onKeyPlace={(u, v) => place(page, u, v, true)}
 							>
 								{orderedSlots.map((slot) =>
 									slot.kind === "field" ? (
 										<FieldInput
 											key={`${slot.f.name}-${slot.i}`}
 											onSign={
-												canMark &&
 												!signedIn(slot.f, pageItems) &&
 												(!onlyDigital || tool === "digital")
 													? () => signInto(slot.f)
@@ -2633,6 +3099,12 @@ export function FillSign({
 											}
 											locked={onlyDigital}
 											field={slot.f}
+											label={
+												choices.has(slot.f.name)
+													? `${nameOf(slot.f)} · ${stateLabel(slot.f.on ?? "")}`
+													: nameOf(slot.f)
+											}
+											needed={needed.has(slot.f.name)}
 											value={value(slot.f)}
 											reach={reach?.[slot.i]}
 											onTyping={startTyping}
@@ -2646,7 +3118,7 @@ export function FillSign({
 										<div
 											key={`radio-${slot.name}`}
 											role="radiogroup"
-											aria-label={slot.name}
+											aria-label={nameOf(slot.group[0].f)}
 											aria-required={slot.group.some(({ f }) => f.required)}
 											data-radio-group={slot.name}
 											style={{ display: "contents" }}
@@ -2657,6 +3129,8 @@ export function FillSign({
 													key={`${f.name}-${i}`}
 													locked={onlyDigital}
 													field={f}
+													label={`${nameOf(f)} · ${f.on}`}
+													needed={needed.has(f.name)}
 													value={value(f)}
 													tabIndex={radioTab.get(f.name) === i ? 0 : -1}
 													reach={reach?.[i]}
@@ -2668,6 +3142,20 @@ export function FillSign({
 											))}
 										</div>
 									),
+								)}
+								{closed.map(
+									(f) =>
+										f.page === page &&
+										facts?.signed[f.id] && (
+											<span
+												key={f.id}
+												role="img"
+												className={s.fieldSigned}
+												style={at(f)}
+												aria-label={t("This place is already signed")}
+												data-testid="fill-signed"
+											/>
+										),
 								)}
 								{pageItems.map((item) => (
 									<PlacedItem
@@ -2713,6 +3201,7 @@ export function FillSign({
 										}}
 										onChange={(change, keys) => {
 											setFloating(null);
+											if (change.h) keepSize(item, change.h * ph);
 											update(
 												item.id,
 												change,
@@ -2779,81 +3268,6 @@ export function FillSign({
 							testId="fill-tool-digital"
 						>
 							{t("Sign with a digital ID")}
-						</SheetItem>
-						<SheetDivider />
-						{(["blue", "black"] as const).map((colour) => (
-							<SheetItem
-								key={colour}
-								icon={
-									// The size of the icons beside it: an svg with only a
-									// viewBox fills the row (about 300 px on a phone).
-									<svg
-										viewBox="0 0 20 20"
-										width={20}
-										height={20}
-										aria-hidden="true"
-									>
-										<circle
-											cx="10"
-											cy="10"
-											r="8"
-											fill={INKS[colour]}
-											className={s.inkSwatch}
-										/>
-									</svg>
-								}
-								checked={ink === colour}
-								onClick={() => {
-									setInk(colour);
-									setMoreOpen(false);
-								}}
-								testId={`fill-ink-${colour}`}
-							>
-								{colour === "blue" ? t("Blue ink") : t("Black ink")}
-							</SheetItem>
-						))}
-						<SheetDivider />
-						{FACES.map((f) => (
-							<SheetItem
-								key={f}
-								icon={
-									<span
-										className={s.faceSample}
-										style={{ fontFamily: faceFamily(f) }}
-										aria-hidden="true"
-									>
-										Aa
-									</span>
-								}
-								checked={face === f}
-								onClick={() => {
-									setFace(f);
-									setMoreOpen(false);
-								}}
-								testId={`fill-face-${f}`}
-							>
-								<span style={{ fontFamily: faceFamily(f) }}>
-									{t(FACE_NAMES[f])}
-								</span>
-							</SheetItem>
-						))}
-						<SheetDivider />
-						<SheetItem
-							icon={<Plus size={20} />}
-							hint={`${Math.round(zoom * 100)}%`}
-							disabled={zoom >= MAX_ZOOM}
-							onClick={zoomIn}
-							testId="fill-zoom-in"
-						>
-							{t("Zoom in")}
-						</SheetItem>
-						<SheetItem
-							icon={<Minus size={20} />}
-							disabled={zoom <= MIN_ZOOM}
-							onClick={zoomOut}
-							testId="fill-zoom-out"
-						>
-							{t("Zoom out")}
 						</SheetItem>
 					</div>
 				)}
@@ -3006,11 +3420,38 @@ export function FillSign({
 						</>
 					}
 				>
+					{needed.size > 0 && (
+						<p className={s.neededNote} data-testid="fill-needed">
+							<span>
+								{tn(
+									needed.size,
+									"{n} required box is empty.",
+									"{n} required boxes are empty.",
+								)}
+							</span>{" "}
+							<button
+								type="button"
+								className={s.cancelTool}
+								disabled={saving === "busy"}
+								onClick={showNeeded}
+								data-testid="fill-needed-show"
+							>
+								{t("Show")}
+							</button>
+						</p>
+					)}
+					{form?.sums && changedFields.length > 0 && (
+						<p className={s.neededNote} data-testid="fill-sums">
+							{t(
+								"This form adds up some boxes by itself, and Paperwren can't. Check the totals.",
+							)}
+						</p>
+					)}
 					<ExportSummary
 						id={reviewId}
 						total={doc.numPages}
 						fields={
-							form?.partial
+							partial
 								? "possible"
 								: canFlatten
 									? flatten
@@ -3081,7 +3522,7 @@ export function FillSign({
 							)}
 						</>
 					)}
-					{form?.partial && (
+					{partial && (
 						<p className={s.hint}>
 							{t(
 								"Some form fields couldn’t be read. Check every page before saving.",
@@ -3104,49 +3545,42 @@ export function FillSign({
 					)}
 				</Dialog>
 			)}
-			{leaving && (
-				<Dialog
-					open
-					title={t("Leave without saving?")}
-					onClose={() => setLeaving(false)}
-					alert
-					testId="fill-leave"
-					actions={
-						<>
-							<Button variant="ghost" onClick={() => setLeaving(false)}>
-								{t("Keep editing")}
-							</Button>
-							<Button
-								variant="danger"
-								onClick={() => {
-									setLeaving(false);
-									leaveTo.current();
-								}}
-								data-testid="fill-discard"
-							>
-								{t("Discard")}
-							</Button>
-						</>
-					}
-				>
-					{t("What you added is lost unless you save a copy.")}
-				</Dialog>
-			)}
+			<LeaveDialog
+				open={leaving}
+				onKeep={() => !discarding.current && stay()}
+				onDiscard={discard}
+				// Nothing to save without the place a digital signature still
+				// needs, or while other changes are in its way.
+				onSave={
+					dirty && !othersPending && (!digital || signing)
+						? saveAndLeave
+						: undefined
+				}
+				saving={saving === "busy"}
+				waiting={discovering || placing}
+				testId="fill-leave"
+				saveTestId="fill-leave-save"
+				discardTestId="fill-discard"
+			/>
 		</div>,
 		document.body,
 	);
 }
 
+/** Whether a mark sits in a box of the form. */
+const within = (field: Box, item: Box) =>
+	item.page === field.page &&
+	item.x + item.w / 2 > field.x &&
+	item.x + item.w / 2 < field.x + field.w &&
+	item.y + item.h / 2 > field.y &&
+	item.y + item.h / 2 < field.y + field.h;
+
 /** Whether a signature already sits in a signature field. */
 function signedIn(field: Field, items: Item[]): boolean {
 	return items.some(
 		(i) =>
-			i.page === field.page &&
 			(i.kind === "sign" || i.kind === "initials" || i.kind === "digital") &&
-			i.x + i.w / 2 > field.x &&
-			i.x + i.w / 2 < field.x + field.w &&
-			i.y + i.h / 2 > field.y &&
-			i.y + i.h / 2 < field.y + field.h,
+			within(field, i),
 	);
 }
 
@@ -3184,8 +3618,22 @@ const at = (b: FieldBox): CSSProperties => ({
 	height: `${b.h * 100}%`,
 });
 
+/** The next tick, or line of text, is as large as this one was made. */
+function keepSize(item: Item, tall: number) {
+	if (STAYS.includes(item.kind)) lastSize.tick = tall;
+	else if (item.kind === "text" || item.kind === "date")
+		lastSize.line = tall / (item.lines?.length ?? 1);
+}
+
+/** What a field is called: in the form's own words, or by where it is. */
+const nameOf = (field: Field) =>
+	field.label ||
+	`${t("Field")} · ${t("Page {n}", { n: formatNumber(field.page + 1) })}`;
+
 function FieldInput({
 	field,
+	label,
+	needed = false,
 	value,
 	tabIndex,
 	pageHeight,
@@ -3197,6 +3645,10 @@ function FieldInput({
 	onTyped,
 }: {
 	field: Field;
+	/** Its name, said aloud. */
+	label: string;
+	/** It must be filled in, and is empty. */
+	needed?: boolean;
 	value: FieldValue["value"];
 	tabIndex?: number;
 	pageHeight: number;
@@ -3235,14 +3687,19 @@ function FieldInput({
 			}}
 		/>
 	);
+	const mark = (needed && !locked) || undefined;
 	if (field.kind === "signature")
 		return onSign ? (
 			<button
 				type="button"
 				className={s.fieldSign}
-				aria-label={t("Sign here")}
+				// A form can have one for each person who signs.
+				aria-label={
+					field.label ? `${t("Sign here")} · ${label}` : t("Sign here")
+				}
 				style={at(field)}
 				onClick={onSign}
+				data-needed={mark}
 				data-testid="fill-sign-here"
 			>
 				<PenLine size={Math.max(10, Math.min(px * 0.5, 18))} />
@@ -3256,12 +3713,8 @@ function FieldInput({
 			? Math.min(px * 0.62, pageHeight * 0.016)
 			: px * 0.62;
 	const font = Math.max(8, written);
-	const label = field.name;
 	if (field.kind === "check" || field.kind === "radio") {
-		const on =
-			field.kind === "check"
-				? value === true
-				: value === field.on && !!field.on;
+		const on = value === field.on;
 		return (
 			<>
 				{around}
@@ -3271,15 +3724,19 @@ function FieldInput({
 					role={field.kind === "check" ? "checkbox" : "radio"}
 					tabIndex={tabIndex}
 					aria-checked={on}
-					aria-label={field.kind === "radio" ? `${label} · ${field.on}` : label}
+					aria-label={label}
+					// (A radio button's group says it.)
+					aria-required={
+						(field.kind === "check" && field.required) || undefined
+					}
 					className={`${s.fieldBox} ${field.kind === "radio" ? s.fieldRadio : ""}`}
 					style={at(field)}
 					disabled={locked}
 					onClick={() => {
-						if (field.kind === "check") onChange(!on);
-						else if (!on && field.on) onChange(field.on);
-						else if (on && field.canClear) onChange(null);
+						if (!on) onChange(field.on ?? null);
+						else if (field.kind === "check" || field.canClear) onChange(null);
 					}}
+					data-needed={mark}
 					data-testid="fill-field"
 				>
 					{on && (
@@ -3305,8 +3762,9 @@ function FieldInput({
 					style={{ ...at(field), fontSize: font }}
 					value={value === null ? off : String(value)}
 					aria-label={label}
-					aria-required={field.required}
+					aria-required={field.required || undefined}
 					disabled={locked}
+					data-needed={mark}
 					onChange={(e) =>
 						onChange(e.target.value === off ? null : e.target.value)
 					}
@@ -3343,7 +3801,9 @@ function FieldInput({
 				value={String(value)}
 				maxLength={field.maxLength}
 				aria-label={label}
+				aria-required={field.required || undefined}
 				readOnly={locked}
+				data-needed={mark}
 				data-label={field.labelRight ? "right" : undefined}
 				enterKeyHint={field.multiline ? undefined : "next"}
 				onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {

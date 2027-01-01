@@ -44,8 +44,6 @@ export const ur: Table = {
 	"Couldn't read the file": "فائل نہیں پڑھی جا سکی",
 	"Empty file": "خالی فائل",
 	"File is damaged": "فائل خراب ہے",
-	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
-		"Paperwren یہ فائلیں کھولتا ہے: PDF، Word، Excel، PowerPoint، OpenDocument، RTF، EPUB، CSV، Markdown، متن، کامک کتابیں، تصاویر اور سورس کوڈ۔",
 	"Can't unlock this file": "یہ فائل اَن لاک نہیں ہو سکتی",
 	"Couldn't show this file": "یہ فائل نہیں دکھائی جا سکی",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
@@ -96,7 +94,6 @@ export const ur: Table = {
 	"Remove this folder from Paperwren": "یہ فولڈر Paperwren سے ہٹائیں",
 	"No documents in this folder.": "اس فولڈر میں کوئی دستاویز نہیں۔",
 	"No files of this type here.": "یہاں اس قسم کی کوئی فائل نہیں۔",
-	"Showing the first {n} documents.": "پہلی {n} دستاویزات دکھائی جا رہی ہیں۔",
 	"Meet Paperwren": "Paperwren سے ملیے",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF، Word، Excel، PowerPoint، OpenDocument، EPUB کتابیں، کامکس، تصاویر اور متن۔ پرانی .doc اور .ppt فائلیں بھی۔",
@@ -292,7 +289,7 @@ export const ur: Table = {
 	"Last opened": "آخری بار کھولی گئی",
 	"Show {n} more": "مزید {n} دکھائیں",
 	Minimise: "چھوٹا کریں",
-	Maximise: "بڑا کریں",
+	Maximise: "ونڈو بڑی کریں",
 	Restore: "بحال کریں",
 	"Close window": "ونڈو بند کریں",
 	"Show side panel": "سائیڈ پینل دکھائیں",
@@ -312,8 +309,6 @@ export const ur: Table = {
 	"The start and the end of the document": "دستاویز کا آغاز اور اختتام",
 	"Start a slide show": "سلائیڈ شو شروع کریں",
 	"The previous and the next sheet": "پچھلی اور اگلی شیٹ",
-	"To open documents with Paperwren by a double-click, choose it in Windows Settings, under Apps, Default apps.":
-		"ڈبل کلک سے دستاویزات Paperwren میں کھولنے کے لیے، اسے Windows کی ترتیبات میں Apps، پھر Default apps کے تحت منتخب کریں۔",
 	"To open documents with Paperwren by a double-click, select one in Finder, choose File, then Get Info, and pick Paperwren under Open with.":
 		"ڈبل کلک سے دستاویزات Paperwren میں کھولنے کے لیے، Finder میں کوئی دستاویز منتخب کریں، File پھر Get Info چنیں، اور Open with کے تحت Paperwren منتخب کریں۔",
 	File: "فائل",
@@ -511,12 +506,9 @@ export const ur: Table = {
 		"کاپی محفوظ کرنے کے لیے اس PDF کا پاس ورڈ درکار ہے",
 	Tick: "ٹک",
 	"Type here": "یہاں لکھیں",
-	"Type into the form's fields": "فارم کے خانوں میں لکھیں",
 	"Type into the form's fields, or add to the page from the tools":
 		"فارم کے خانوں میں لکھیں، یا اوزاروں سے صفحے پر کچھ لگائیں",
 	"Use it": "استعمال کریں",
-	"What you added is lost unless you save a copy.":
-		"جب تک آپ کاپی محفوظ نہ کریں، جو کچھ آپ نے لگایا وہ ضائع ہو جائے گا۔",
 	"Your initials": "آپ کے مخففات",
 	"Your name": "آپ کا نام",
 	"Your signature": "آپ کے دستخط",
@@ -605,8 +597,6 @@ export const ur: Table = {
 	Bookmarks: "بُک مارکس",
 	"Remove bookmark": "بُک مارک ہٹائیں",
 	"Bookmark added": "بُک مارک شامل ہو گیا",
-	"No bookmarks yet. Add one from the menu.":
-		"ابھی کوئی بُک مارک نہیں۔ مینو سے شامل کریں۔",
 	"{n}% through": "{n}% مکمل",
 	"Bookmark this place": "اس جگہ کو بُک مارک کریں",
 	"Bookmarks deleted": "بُک مارکس حذف ہو گئے",
@@ -709,8 +699,6 @@ export const ur: Table = {
 	"Add the finishing touches": "آخری تبدیلیاں کریں",
 	"Choose your PDF, add your details and signature, then save a copy.":
 		"اپنی PDF منتخب کریں، تفصیلات اور دستخط شامل کریں، پھر ایک نقل محفوظ کریں۔",
-	"Add at least two PDFs. Arrange them from top to bottom, then save them as one file.":
-		"کم از کم دو PDF شامل کریں۔ انہیں اوپر سے نیچے ترتیب دیں، پھر ایک فائل کے طور پر محفوظ کریں۔",
 	"Choose a PDF, select the pages you want to change, then save a copy.":
 		"ایک PDF منتخب کریں، بدلنے والے صفحات چنیں، پھر ایک نقل محفوظ کریں۔",
 	"Choose a PDF and enter the page numbers you want to keep.":
@@ -729,8 +717,6 @@ export const ur: Table = {
 		"پاس ورڈ والی PDF منتخب کریں اور اس کا موجودہ پاس ورڈ درج کریں تاکہ بغیر پاس ورڈ کی نقل محفوظ ہو۔",
 	"How it works": "یہ کیسے کام کرتا ہے",
 	"Add text, dates or your signature": "متن، تاریخ یا اپنے دستخط شامل کریں",
-	"Add at least two PDFs to continue.":
-		"آگے بڑھنے کے لیے کم از کم دو PDF شامل کریں۔",
 	"Selected files": "منتخب فائلیں",
 	"Remove {name}": "{name} ہٹائیں",
 	"Start with your PDF": "اپنی PDF سے شروع کریں",
@@ -940,8 +926,6 @@ export const ur: Table = {
 	"p. {n}": "ص {n}",
 	"Everything you marked, in one list": "آپ کے سب نشانات، ایک فہرست میں",
 	"Highlights and notes": "نمایاں اور نوٹس",
-	"A new PDF other apps can show them in":
-		"ایک نئی PDF جس میں دوسری ایپس انہیں دکھا سکیں",
 	"Save a copy with my marks": "میرے نشانات کے ساتھ نقل محفوظ کریں",
 	"All results": "تمام نتائج",
 	Highlights: "نمایاں",
@@ -1050,7 +1034,6 @@ export const ur: Table = {
 	Loading: "لوڈ ہو رہا ہے",
 	"Big files take a little longer": "بڑی فائلوں میں تھوڑا زیادہ وقت لگتا ہے",
 	Top: "اوپر",
-	Foot: "نیچے",
 	Align: "سیدھ",
 	Left: "بائیں",
 	Middle: "درمیان",
@@ -1116,7 +1099,6 @@ export const ur: Table = {
 	"Show side by side": "ساتھ ساتھ دکھائیں",
 	"Move the tab back or on": "ٹیب کو پیچھے یا آگے کریں",
 	"Add pictures": "تصاویر شامل کریں",
-	"Add PDFs": "PDF شامل کریں",
 	"Choose pictures": "تصاویر منتخب کریں",
 	"Choose documents": "دستاویزات منتخب کریں",
 	"Adding {n} of {total}…": "{total} میں سے {n} شامل ہو رہی ہے…",
@@ -1292,8 +1274,6 @@ export const ur: Table = {
 		"“{name}” خراب یا نامکمل لگتی ہے۔ اسے دوبارہ ڈاؤن لوڈ کر کے دیکھیں۔",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"یہ فائل خراب یا نامکمل لگتی ہے۔ اسے دوبارہ ڈاؤن لوڈ کر کے دیکھیں۔",
-	"No bookmarks yet. Add one from the menu, or with {key}.":
-		"ابھی کوئی بُک مارک نہیں۔ مینو سے یا {key} سے شامل کریں۔",
 	"Show bars": "بارز دکھائیں",
 	"Side panel": "سائیڈ پینل",
 	"Something went wrong": "کچھ غلط ہو گیا",
@@ -1640,10 +1620,6 @@ export const ur: Table = {
 		"اوپر سے چنیں کہ کیا لگانا ہے، پھر صفحے پر اس کی جگہ ٹیپ کریں۔",
 	"Choose what to add above, then click the page where it goes.":
 		"اوپر سے چنیں کہ کیا لگانا ہے، پھر صفحے پر اس کی جگہ کلک کریں۔",
-	"Choose a tool, or tap a note to change it.":
-		"کوئی اوزار چنیں، یا کسی نوٹ کو بدلنے کے لیے اس پر ٹیپ کریں۔",
-	"Choose a tool, or click a note to change it.":
-		"کوئی اوزار چنیں، یا کسی نوٹ کو بدلنے کے لیے اس پر کلک کریں۔",
 	"One finger draws, two fingers zoom.":
 		"ایک انگلی لکھتی ہے، دو انگلیاں زوم کرتی ہیں۔",
 	"Draw on the page with the mouse.": "ماؤس سے صفحے پر لکھیں۔",
@@ -1690,24 +1666,15 @@ export const ur: Table = {
 		"آپ کی تبدیلیاں اب بھی یہاں ہیں۔ انہیں رکھنے کے لیے ایک نقل محفوظ کریں، یا انہیں ضائع کر کے نوٹس پر واپس جائیں۔",
 	"Your edits are still here. Save a locked copy to keep them, or discard them to return to Notes.":
 		"آپ کی تبدیلیاں اب بھی یہاں ہیں۔ انہیں رکھنے کے لیے ایک مقفل کاپی محفوظ کریں، یا انہیں ضائع کر کے نوٹس پر واپس جائیں۔",
-	"Couldn't bring back all notes. Some may already be in Notes.":
-		"تمام نوٹس بحال نہیں ہو سکے۔ ہو سکتا ہے کچھ نوٹس پہلے ہی فہرست میں موجود ہوں۔",
 	"Couldn't load your notes": "آپ کے نوٹس لوڈ نہیں ہو سکے",
 	"Couldn't load your marks": "آپ کے نشانات لوڈ نہیں ہو سکے",
-	"Back up notes and PDF marks": "نوٹس اور PDF کے نشانات کا بیک اپ بنائیں",
-	"Locked notes stay locked. PDF files are left out.":
-		"لاک شدہ نوٹس لاک ہی رہیں گے۔ PDF فائلیں بیک اپ میں شامل نہیں ہوں گی۔",
 	"PDFs with marks": "نشانات والی PDF فائلیں",
-	"No notes or PDF marks to back up yet.":
-		"ابھی بیک اپ کے لیے کوئی نوٹ یا PDF کا نشان نہیں ہے۔",
 	"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.":
 		"بیک اپ تیار نہیں ہو سکا۔ دیکھیں کہ آپ کے نوٹس اور PDF کے نشانات محفوظ ہو گئے ہیں، پھر دوبارہ کوشش کریں۔",
 	"Keep editing or save a copy as a backup file. You can restore it from Notes.":
 		"ترمیم جاری رکھیں یا ایک نقل بیک اپ فائل کے طور پر محفوظ کریں۔ آپ اسے نوٹس سے بحال کر سکتے ہیں۔",
 	"Keep editing or save a locked copy as a backup file. You can restore it with your Notes password.":
 		"ترمیم جاری رکھیں یا ایک مقفل کاپی بیک اپ فائل کے طور پر محفوظ کریں۔ آپ اسے نوٹس کے پاس ورڈ سے بحال کر سکتے ہیں۔",
-	"The backup adds notes and PDF marks. Newer changes on this device are kept.":
-		"بیک اپ سے نوٹس اور PDF کے نشانات شامل ہو جائیں گے۔ اس آلے پر کی گئی زیادہ حالیہ تبدیلیاں برقرار رہیں گی۔",
 	"Marks restored for {n} PDFs": {
 		one: "{n} PDF فائل کے نشانات بحال ہو گئے",
 		other: "{n} PDF فائلوں کے نشانات بحال ہو گئے",
@@ -1828,4 +1795,333 @@ export const ur: Table = {
 	"Other PDF readers may let people edit these marks.":
 		"دوسری PDF ایپس میں ان نشانات کو بدلا جا سکتا ہے۔",
 	Duplicate: "نقل بنائیں",
+	"Add a bookmark here": "یہاں بُک مارک شامل کریں",
+	"Add at least two files to continue.":
+		"آگے بڑھنے کے لیے کم از کم دو فائلیں شامل کریں۔",
+	"Add files": "فائلیں شامل کریں",
+	"Add two or more PDFs or pictures. Arrange them from top to bottom, then save them as one file.":
+		"دو یا زیادہ PDF فائلیں یا تصاویر شامل کریں۔ انہیں اوپر سے نیچے ترتیب دیں، پھر ایک فائل کے طور پر محفوظ کریں۔",
+	Added: "شامل کردہ متن",
+	"Also put on {n} other pages": {
+		one: "مزید {n} صفحے پر بھی لگا دیا",
+		other: "مزید {n} صفحات پر بھی لگا دیا",
+	},
+	"Anyone who gets the file can use them.":
+		"جسے بھی یہ فائل ملے گی وہ انہیں استعمال کر سکے گا۔",
+	"Back up": "بیک اپ بنائیں",
+	"Backups you made before still ask for the old password.":
+		"پہلے بنائے گئے بیک اپ کے لیے اب بھی پرانا پاس ورڈ درکار ہوگا۔",
+	"Black box": "سیاہ خانہ",
+	"Black out": "سیاہ کریں",
+	Bottom: "نیچے",
+	"Bring back": "بحال کریں",
+	"Bring them": "کاپی کریں",
+	"Bring your highlights and notes from the previous version?":
+		"پچھلے ورژن سے اپنے نمایاں کیے ہوئے حصے اور نوٹس یہاں کاپی کریں؟",
+	"Brought {n} marks": {
+		one: "{n} نشان کاپی ہو گیا",
+		other: "{n} نشانات کاپی ہو گئے",
+	},
+	"Brought {n} of {total}. The others don't fit this version, and stay with the old one.":
+		"{total} میں سے {n} کاپی ہو گئے۔ باقی نشانات کی جگہ اس ورژن میں نہیں ملی، اس لیے وہ پچھلے ورژن میں ہی رہیں گے۔",
+	Call: "کال کریں",
+	Cancelled: "منسوخ",
+	"Carry on with your scan": "اپنا اسکین جاری رکھیں",
+	Cc: "سی سی",
+	"Change Notes password": "نوٹس کا پاس ورڈ بدلیں",
+	"Choose a PDF, drag a box over what to hide, then save a copy.":
+		"ایک PDF چنیں، جو حصہ چھپانا ہو اس پر خانہ کھینچیں، پھر ایک نقل محفوظ کریں۔",
+	"Click each corner, then choose Finish shape.":
+		"ہر کونے پر کلک کریں، پھر «شکل مکمل کریں» چنیں۔",
+	"Click or drag over a mark to remove it.":
+		"کسی نشان کو ہٹانے کے لیے اس پر کلک کریں یا ڈریگ کریں۔",
+	"Close the other Paperwren windows first, then try again.":
+		"پہلے Paperwren کی دوسری ونڈوز بند کریں، پھر دوبارہ کوشش کریں۔",
+	"Copied. Pages that are scans were left out.":
+		"کاپی ہو گیا۔ اسکین کیے ہوئے صفحات شامل نہیں کیے گئے۔",
+	"Couldn't bring everything back. Some of it may already be here. Trying again adds only what is missing.":
+		"سب کچھ بحال نہیں ہو سکا۔ کچھ چیزیں شاید پہلے ہی یہاں موجود ہوں۔ دوبارہ کوشش کرنے پر صرف وہی چیزیں شامل ہوں گی جو یہاں نہیں ہیں۔",
+	"Couldn't change the password. Your locked notes still open with the old one.":
+		"پاس ورڈ نہیں بدلا جا سکا۔ آپ کے لاک شدہ نوٹس اب بھی پرانے پاس ورڈ سے کھلتے ہیں۔",
+	"Couldn't delete the locked notes. Please try again.":
+		"لاک شدہ نوٹس حذف نہیں ہو سکے۔ دوبارہ کوشش کریں۔",
+	"Couldn't make the copy": "نقل نہیں بن سکی",
+	"Couldn't make this picture. Please try again.":
+		"یہ تصویر نہیں بن سکی۔ دوبارہ کوشش کریں۔",
+	"Couldn't open it. In Windows Settings, choose Apps, then Default apps.":
+		"یہ صفحہ نہیں کھل سکا۔ Windows کی ترتیبات میں Apps، پھر Default apps چنیں۔",
+	"Couldn't read pages {pages}": {
+		one: "صفحہ {pages} پڑھا نہیں جا سکا",
+		other: "صفحات {pages} پڑھے نہیں جا سکے",
+	},
+	"Couldn't read your saved signatures. Untick them to back up the rest.":
+		"آپ کے محفوظ دستخط نہیں پڑھے جا سکے۔ باقی چیزوں کا بیک اپ بنانے کے لیے دستخط کے خانے سے ٹک ہٹا دیں۔",
+	"Dark pages too?": "صفحات کا رنگ بھی گہرا کریں؟",
+	"Delete the highlights and notes in {n} documents?": {
+		one: "{n} دستاویز میں نمایاں کیے ہوئے حصے اور نوٹس حذف کریں؟",
+		other: "{n} دستاویزات میں نمایاں کیے ہوئے حصے اور نوٹس حذف کریں؟",
+	},
+	"Delete this locked note?": "یہ لاک شدہ نوٹ حذف کریں؟",
+	"Delete unfinished forms": "ادھورے فارم حذف کریں",
+	"Delete {n} bookmarks?": {
+		one: "{n} بُک مارک حذف کریں؟",
+		other: "{n} بُک مارکس حذف کریں؟",
+	},
+	"Delete {n} locked notes": {
+		one: "{n} لاک شدہ نوٹ حذف کریں",
+		other: "{n} لاک شدہ نوٹس حذف کریں",
+	},
+	"Delete {n} signatures and initials?": {
+		one: "{n} دستخط یا مخففات حذف کریں؟",
+		other: "{n} دستخط اور مخففات حذف کریں؟",
+	},
+	"Delete {n} stamps?": {
+		one: "{n} مہر حذف کریں؟",
+		other: "{n} مہریں حذف کریں؟",
+	},
+	"Drag a box over what to hide.": "جو حصہ چھپانا ہو اس پر خانہ کھینچیں۔",
+	"Drag a note, text or black box to move it. Click a note to change it.":
+		"نوٹ، متن یا سیاہ خانے کی جگہ بدلنے کے لیے اسے کھینچیں۔ نوٹ میں ترمیم کے لیے اس پر کلک کریں۔",
+	"Drag a note, text or black box to move it. Tap a note to change it.":
+		"نوٹ، متن یا سیاہ خانے کی جگہ بدلنے کے لیے اسے کھینچیں۔ نوٹ میں ترمیم کے لیے اس پر ٹیپ کریں۔",
+	"Event without a name": "بے نام ایونٹ",
+	"Every page": "ہر صفحے پر",
+	"Everything in this backup is already here.":
+		"اس بیک اپ کی ہر چیز پہلے ہی یہاں موجود ہے۔",
+	"Forgot the password?": "پاس ورڈ بھول گئے؟",
+	"Forgot your Notes password?": "نوٹس کا پاس ورڈ بھول گئے؟",
+	From: "بھیجنے والا",
+	"Headers and footers are not shown.": "ہیڈر اور فوٹر نہیں دکھائے گئے۔",
+	"Headers, footers and text boxes are not shown.":
+		"ہیڈر، فوٹر اور ٹیکسٹ باکس نہیں دکھائے گئے۔",
+	"Hide changes": "تبدیلیاں چھپائیں",
+	"Hide something for good in a copy": "نقل میں کوئی حصہ ہمیشہ کے لیے چھپائیں",
+	"In the copy you save, the page becomes a picture and what is under the box is gone for good. The file you opened still has it.":
+		"محفوظ نقل میں صفحہ تصویر بن جاتا ہے اور خانے کے نیچے کا حصہ ہمیشہ کے لیے مٹ جاتا ہے۔ اصل فائل میں وہ موجود رہتا ہے۔",
+	"In your time: {when}": "آپ کے مقامی وقت کے مطابق: {when}",
+	"It was last changed {when}. What it says can't be shown without your Notes password. A deleted note can't be brought back.":
+		"آخری تبدیلی: {when}۔ نوٹس کے پاس ورڈ کے بغیر اس کی تحریر نہیں دکھائی جا سکتی۔ حذف کیا گیا نوٹ واپس نہیں آ سکتا۔",
+	"Keep this file": "یہ فائل رکھیں",
+	Larger: "مزید بڑا",
+	"Locked notes deleted. You can set a new password.":
+		"لاک شدہ نوٹس حذف ہو گئے۔ اب آپ نیا پاس ورڈ سیٹ کر سکتے ہیں۔",
+	"Locked notes stay locked. Your files, the recent and pinned lists and your settings are not in it.":
+		"لاک شدہ نوٹس لاک ہی رہیں گے۔ آپ کی فائلیں، حالیہ اور پن شدہ فائلوں کی فہرستیں اور آپ کی ترتیبات بیک اپ میں شامل نہیں ہوں گی۔",
+	"Look in {name}": "{name} میں تلاش کریں",
+	"Made in Apple's {app} app, which alone can open it. Ask whoever sent it for a PDF.":
+		"یہ فائل Apple کی {app} ایپ میں بنی ہے اور صرف اسی میں کھل سکتی ہے۔ بھیجنے والے سے PDF مانگیں۔",
+	"Made in Apple's {app} app. All its pages are in it as a PDF.":
+		"یہ فائل Apple کی {app} ایپ میں بنی ہے۔ اس کے تمام صفحات اسی فائل میں PDF کی شکل میں موجود ہیں۔",
+	"Made in Apple's {app} app. This is only a preview: ask for a PDF to see the whole document.":
+		"یہ فائل Apple کی {app} ایپ میں بنی ہے۔ یہ صرف پیش منظر ہے۔ پوری دستاویز دیکھنے کے لیے PDF مانگیں۔",
+	"Makes words and buttons larger, and a document too where it does not fill the width.":
+		"متن اور بٹن بڑے ہو جاتے ہیں۔ اگر دستاویز اسکرین کی پوری چوڑائی سے چھوٹی ہو تو وہ بھی بڑی ہو جاتی ہے۔",
+	"Move it with the arrow keys, or press Enter to change it.":
+		"اس کی جگہ بدلنے کے لیے تیر والی کلیدیں استعمال کریں، یا ترمیم کے لیے Enter دبائیں۔",
+	"Move to page": "صفحے پر منتقل کریں",
+	"New password": "نیا پاس ورڈ",
+	"New versions": "نئے ورژن",
+	"Newest first": "تازہ ترین پہلے",
+	"No app on this phone can do that": "اس فون میں اس کام کے لیے کوئی ایپ نہیں",
+	"No bookmarks yet": "ابھی کوئی بُک مارک نہیں",
+	"No events found": "کوئی ایونٹ نہیں ملا",
+	"No file names and no words from your documents are in here. Nothing is sent unless you share it.":
+		"اس رپورٹ میں فائلوں کے نام یا آپ کی دستاویزات کا کوئی لفظ شامل نہیں۔ جب تک آپ خود شیئر نہ کریں، کچھ بھی نہیں بھیجا جاتا۔",
+	"No note is locked now, so nothing is lost. Your notes stay.":
+		"اب کوئی نوٹ لاک نہیں ہے، اس لیے کچھ ضائع نہیں ہوگا۔ آپ کے سارے نوٹس برقرار رہیں گے۔",
+	"No subject": "کوئی موضوع نہیں",
+	"Notes password changed": "نوٹس کا پاس ورڈ بدل گیا",
+	"Only part of your scan could be brought back.":
+		"آپ کے اسکین کا صرف کچھ حصہ بحال ہو سکا۔",
+	"Only the last photo could be brought back.": "صرف آخری تصویر بحال ہو سکی۔",
+	"Open PDFs with Paperwren": "PDF فائلیں Paperwren میں کھولیں",
+	"Open tabs": "کھلے ٹیب",
+	"Open the PDF": "PDF کھولیں",
+	"Opened once. Save a copy to find it here again.":
+		"فائل صرف ایک بار کھولنے کی اجازت ملی ہے۔ اسے یہاں دوبارہ دیکھنے کے لیے ایک نقل محفوظ کریں۔",
+	Organiser: "منتظم",
+	"Original file": "اصل فائل",
+	"PDF, Word, Excel, PowerPoint, pictures and more.":
+		"PDF، Word، Excel، PowerPoint، تصاویر اور بہت کچھ۔",
+	"Pages with a black box become pictures. Attached files, and details such as title and author, are left out.":
+		"جن صفحات پر سیاہ خانے ہیں وہ تصاویر بن جاتے ہیں۔ نقل میں منسلک فائلیں اور دستاویز کی تفصیلات، جیسے عنوان اور مصنف کا نام، شامل نہیں ہوتیں۔",
+	"Paperwren closed unexpectedly": "Paperwren اچانک بند ہو گیا تھا",
+	"Paperwren does not go online, so it can't tell you about new versions. If it did not come from an app store, look here now and then:":
+		"Paperwren انٹرنیٹ سے نہیں جڑتا، اس لیے نئے ورژن کی اطلاع نہیں دے سکتا۔ اگر آپ نے اسے کسی ایپ اسٹور سے نہیں لیا تو وقتاً فوقتاً یہاں دیکھیں:",
+	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, text, email, web page and ZIP files, and pictures. Ask whoever sent this one for a PDF.":
+		"Paperwren میں PDF، Word، Excel، PowerPoint، OpenDocument، EPUB، ٹیکسٹ اور ZIP فائلیں، ای میل، ویب صفحات اور تصاویر کھلتی ہیں۔ یہ فائل بھیجنے والے سے PDF مانگیں۔",
+	"Part of this document can't be shown.":
+		"اس دستاویز کا کچھ حصہ نہیں دکھایا جا سکتا۔",
+	"Password removed. You can set a new one.":
+		"پاس ورڈ ہٹا دیا گیا۔ اب آپ نیا پاس ورڈ سیٹ کر سکتے ہیں۔",
+	"Pinned files stay in the list.": "پن شدہ فائلیں فہرست میں رہیں گی۔",
+	"Preview of {name}": "{name} کا پیش منظر",
+	"Put my {n} saved signatures and stamps in it too": {
+		one: "میرا {n} محفوظ دستخط یا مہر بھی شامل کریں",
+		other: "میرے {n} محفوظ دستخط اور مہریں بھی شامل کریں",
+	},
+	"Put on every page": "ہر صفحے پر لگائیں",
+	"Reading aids": "مطالعے میں مدد",
+	"Remove the password": "پاس ورڈ ہٹائیں",
+	Removed: "ہٹایا گیا متن",
+	"Reopen closed tab": "بند ٹیب دوبارہ کھولیں",
+	Repeats: "بار بار ہوتا ہے",
+	"Rotate and mirror": "گھمائیں اور الٹیں",
+	"Scan discarded": "اسکین ضائع کر دیا گیا",
+	"Search open tabs": "کھلے ٹیبز میں تلاش کریں",
+	"Searching…": "تلاش جاری ہے…",
+	"Show changes": "تبدیلیاں دکھائیں",
+	"Show details": "تفصیلات دکھائیں",
+	"Showing the newest {n} documents. Choose a smaller folder to see the rest.":
+		"تازہ ترین {n} دستاویزات دکھائی جا رہی ہیں۔ باقی دیکھنے کے لیے کوئی چھوٹا فولڈر چنیں۔",
+	"Shows the Windows page where you choose the app that opens your files.":
+		"Windows کا وہ صفحہ کھلتا ہے جہاں آپ اپنی فائلیں کھولنے والی ایپ چن سکتے ہیں۔",
+	"Some apps let Paperwren open a file only once. Save a copy to find it here.":
+		"کچھ ایپس Paperwren کو فائل صرف ایک بار کھولنے دیتی ہیں۔ اسے یہاں دوبارہ دیکھنے کے لیے ایک نقل محفوظ کریں۔",
+	"Some pages are scans, so Find can't see their words.":
+		"کچھ صفحات اسکین کیے گئے ہیں، اس لیے ان کے الفاظ تلاش نہیں کیے جا سکتے۔",
+	"Some pages are scans, so they are not read aloud.":
+		"کچھ صفحات اسکین کیے گئے ہیں، اس لیے انہیں پڑھ کر نہیں سنایا جاتا۔",
+	"Some pictures are not shown: they are not in this file, and Paperwren does not go online.":
+		"کچھ تصاویر اس فائل میں موجود نہیں ہیں۔ Paperwren انٹرنیٹ سے نہیں جڑتا، اس لیے وہ تصاویر نہیں دکھائی گئیں۔",
+	"Sound, not played here": "آواز یہاں نہیں چلتی",
+	Speed: "رفتار",
+	"Start over": "پھر سے شروع کریں",
+	"Started over": "فارم خالی کر دیا گیا",
+	"Stored only on this device. Turning it off removes pinned files too.":
+		"فہرست صرف اسی آلے پر محفوظ ہے۔ اسے بند کرنے سے پن شدہ فائلیں بھی فہرست سے ہٹ جائیں گی۔",
+	"Text boxes are not shown.": "ٹیکسٹ باکس نہیں دکھائے گئے۔",
+	"The backup adds what is in it. Newer changes on this device are kept.":
+		"بیک اپ میں موجود چیزیں شامل ہو جائیں گی۔ اس آلے پر بعد میں کی گئی تبدیلیاں برقرار رہیں گی۔",
+	"The copy is ready to share": "نقل شیئر کرنے کے لیے تیار ہے",
+	"The copy was cut short, so that file is incomplete. Save it again.":
+		"نقل محفوظ کرنے کا عمل درمیان میں رک گیا، اس لیے نقل نامکمل ہے۔ اسے دوبارہ محفوظ کریں۔",
+	"The copy with your marks is saved first, then shared.":
+		"آپ کے نشانات والی نقل پہلے محفوظ ہو گی، پھر شیئر ہو گی۔",
+	"The original file doesn't have your marks.":
+		"اصل فائل میں آپ کے نشانات نہیں ہیں۔",
+	"The original still shows what is under your black boxes.":
+		"اصل فائل میں آپ کے سیاہ خانوں کے نیچے کا حصہ اب بھی نظر آتا ہے۔",
+	"The password you have now": "موجودہ پاس ورڈ",
+	"The words of your notes go on a last sheet.":
+		"آپ کے نوٹس کا متن آخر میں ایک الگ صفحے پر پرنٹ ہوگا۔",
+	"There is no other copy. Your files are not touched.":
+		"کوئی دوسری نقل نہیں ہے۔ آپ کی فائلیں جوں کی توں رہیں گی۔",
+	"There is nothing to back up yet.": "ابھی بیک اپ بنانے کے لیے کچھ نہیں ہے۔",
+	"This PDF is damaged, so it can't be copied as it is.":
+		"یہ PDF خراب ہے، اس لیے اس کی ہو بہو نقل نہیں بن سکتی۔",
+	"This ZIP has a password, so Paperwren can't open the files in it. Unpack it with another app first.":
+		"اس ZIP پر پاس ورڈ لگا ہے، اس لیے Paperwren اس کے اندر کی فائلیں نہیں کھول سکتا۔ پہلے کسی اور ایپ سے فائلیں نکالیں۔",
+	"This ZIP is empty.": "یہ ZIP خالی ہے۔",
+	"This backup was made by a newer Paperwren. Update this one, then try again.":
+		"یہ بیک اپ Paperwren کے ایک نئے ورژن میں بنا تھا۔ یہاں Paperwren کو اپ ڈیٹ کریں، پھر دوبارہ کوشش کریں۔",
+	"This document has tracked changes": "اس دستاویز میں تبدیلیاں نشان زد ہیں",
+	"This document has tracked changes. Its final text is shown.":
+		"اس دستاویز میں تبدیلیاں نشان زد ہیں۔ یہاں حتمی متن دکھایا گیا ہے۔",
+	"This download has not finished. Wait for it to end, or download the file again.":
+		"ڈاؤن لوڈ ابھی مکمل نہیں ہوا۔ اس کے مکمل ہونے کا انتظار کریں، یا فائل دوبارہ ڈاؤن لوڈ کریں۔",
+	"This email has no text.": "اس ای میل میں کوئی متن نہیں۔",
+	"This email is encrypted. Only the app it was sent to can show what it says.":
+		"یہ ای میل انکرپٹ کی گئی ہے۔ اس کا متن صرف وہی ایپ دکھا سکتی ہے جسے یہ بھیجی گئی تھی۔",
+	"This file holds data for another app, not pages to read.":
+		"اس فائل میں کسی اور ایپ کا ڈیٹا ہے، پڑھنے کے لیے صفحات نہیں ہیں۔",
+	"This file is a Paperwren backup. Bringing it back adds what is in it. Newer changes on this device are kept.":
+		"یہ فائل Paperwren کا بیک اپ ہے۔ اسے بحال کرنے سے اس میں موجود چیزیں شامل ہو جائیں گی۔ اس آلے پر بعد میں کی گئی تبدیلیاں برقرار رہیں گی۔",
+	"This file is too large for Paperwren to show.":
+		"یہ فائل اتنی بڑی ہے کہ Paperwren اسے نہیں دکھا سکتا۔",
+	"This folder is too big to show all of it. Choose a smaller folder to see the rest.":
+		"یہ فولڈر اتنا بڑا ہے کہ اس کا سارا مواد نہیں دکھایا جا سکتا۔ باقی دیکھنے کے لیے کوئی چھوٹا فولڈر چنیں۔",
+	"This form adds up some boxes by itself, and Paperwren can't. Check the totals.":
+		"یہ فارم کچھ خانوں کا مجموعہ خود نکالتا ہے۔ Paperwren ایسا نہیں کر سکتا۔ تمام مجموعے چیک کر لیں۔",
+	"This form was made only for Adobe Reader and can't be shown here. Open it in Adobe Reader on a computer, or ask for an ordinary PDF.":
+		"یہ فارم صرف Adobe Reader کے لیے بنا ہے اور یہاں نہیں دکھایا جا سکتا۔ اسے کمپیوٹر پر Adobe Reader میں کھولیں، یا عام PDF مانگیں۔",
+	"This is a CAD drawing or a 3D model. Ask whoever sent it for a PDF.":
+		"یہ CAD ڈرائنگ یا 3D ماڈل ہے۔ بھیجنے والے سے PDF مانگیں۔",
+	"This is a design file, from Photoshop or an app like it. Ask whoever sent it for a PDF or a picture.":
+		"یہ Photoshop یا اس جیسی کسی ایپ میں بنائی گئی ڈیزائن فائل ہے۔ بھیجنے والے سے PDF یا تصویر مانگیں۔",
+	"This is a disk image, not a document.": "یہ ڈسک امیج ہے، دستاویز نہیں۔",
+	"This is a document only the app it was made with can read. Ask whoever sent it for a PDF.":
+		"یہ دستاویز صرف اسی ایپ میں پڑھی جا سکتی ہے جس میں بنی تھی۔ بھیجنے والے سے PDF مانگیں۔",
+	"This is a font, not a document.": "یہ فونٹ ہے، دستاویز نہیں۔",
+	"This is a packed archive of a kind Paperwren can't look into. Unpack it with another app, or ask for a ZIP.":
+		"یہ کمپریس کی گئی فائل ہے جس کا مواد Paperwren نہیں دکھا سکتا۔ کسی اور ایپ سے اس کی فائلیں نکالیں، یا ZIP مانگیں۔",
+	"This is a picture of a kind Paperwren can't show. Ask whoever sent it for a JPG.":
+		"Paperwren اس قسم کی تصویر نہیں دکھا سکتا۔ بھیجنے والے سے JPG مانگیں۔",
+	"This is a program or an installer, not a document. Paperwren never runs programs. If you did not expect it, delete it.":
+		"یہ پروگرام یا انسٹالر ہے، دستاویز نہیں۔ Paperwren کبھی کوئی پروگرام نہیں چلاتا۔ اگر آپ کو ایسی فائل کی توقع نہیں تھی تو اسے حذف کر دیں۔",
+	"This is a scan, so Find can't see its words.":
+		"یہ اسکین ہے، اس لیے اس کے الفاظ تلاش نہیں کیے جا سکتے۔",
+	"This is a scan, so there are no words to copy.":
+		"یہ اسکین ہے، اس لیے کاپی کرنے کے لیے کوئی متن نہیں۔",
+	"This is a scan, so there are no words to read aloud.":
+		"یہ اسکین ہے، اس لیے پڑھ کر سنانے کے لیے کوئی متن نہیں۔",
+	"This is a sound file. Open it in an app that plays music.":
+		"یہ آڈیو فائل ہے۔ اسے موسیقی چلانے والی کسی ایپ میں کھولیں۔",
+	"This is a video. Open it in an app that plays videos.":
+		"یہ ویڈیو ہے۔ اسے ویڈیو چلانے والی کسی ایپ میں کھولیں۔",
+	"This is a web page, not a PDF. The download probably needed you to sign in.":
+		"یہ ویب صفحہ ہے، PDF نہیں۔ شاید ڈاؤن لوڈ کرنے کے لیے سائن ان کرنا ضروری تھا۔",
+	"This is a web page, not a {type} file. The download probably needed you to sign in.":
+		"یہ ویب صفحہ ہے، {type} فائل نہیں۔ شاید ڈاؤن لوڈ کرنے کے لیے سائن ان کرنا ضروری تھا۔",
+	"This is an e-book of a kind Paperwren can't read. Look for it as EPUB or PDF.":
+		"Paperwren اس قسم کی ای بک نہیں پڑھ سکتا۔ اسے EPUB یا PDF کی شکل میں تلاش کریں۔",
+	"This page couldn't be shown": "یہ صفحہ نہیں دکھایا جا سکا",
+	"This place is already signed": "یہاں پہلے ہی دستخط ہو چکے ہیں",
+	"This spreadsheet is locked with a password and can't be opened.":
+		"یہ اسپریڈشیٹ پاس ورڈ سے بند ہے اور نہیں کھل سکتی۔",
+	"This version is from {date}": "یہ ورژن {date} کا ہے",
+	To: "وصول کنندہ",
+	"To open documents with Paperwren by a double-click, right-click one in your file manager, choose Open with, and make Paperwren the default.":
+		"ڈبل کلک سے دستاویزات Paperwren میں کھولنے کے لیے فائل مینیجر میں کسی دستاویز پر دایاں کلک کریں، Open with چنیں اور Paperwren کو ڈیفالٹ ایپ بنائیں۔",
+	"Turn on": "فعال کریں",
+	"Turned as on screen": "رخ وہی جو اسکرین پر ہے",
+	"Unfinished forms deleted": "ادھورے فارم حذف ہو گئے",
+	"Use this look for every page": "ہر صفحے کے لیے یہی انداز استعمال کریں",
+	"Video, not played here": "ویڈیو یہاں نہیں چلتی",
+	"What you marked in the previous version isn't in this one.":
+		"پچھلے ورژن میں آپ نے جن حصوں پر نشان لگائے تھے وہ اس ورژن میں نہیں ہیں۔",
+	When: "کب",
+	"With my marks": "میرے نشانات کے ساتھ",
+	"Without it nobody can read your {n} locked notes, not even Paperwren. To start again with a new password, those notes are deleted for good. Your other notes stay.":
+		{
+			one: "پاس ورڈ کے بغیر آپ کا {n} لاک شدہ نوٹ کوئی نہیں پڑھ سکتا، Paperwren بھی نہیں۔ نیا پاس ورڈ سیٹ کرنے کے لیے یہ نوٹ ہمیشہ کے لیے حذف ہو جائے گا۔ آپ کے باقی نوٹس برقرار رہیں گے۔",
+			other:
+				"پاس ورڈ کے بغیر آپ کے {n} لاک شدہ نوٹس کوئی نہیں پڑھ سکتا، Paperwren بھی نہیں۔ نیا پاس ورڈ سیٹ کرنے کے لیے یہ نوٹس ہمیشہ کے لیے حذف ہو جائیں گے۔ آپ کے باقی نوٹس برقرار رہیں گے۔",
+		},
+	"Your black boxes won’t be in this copy either: what is under them can be read.":
+		"آپ کے سیاہ خانے بھی اس نقل میں شامل نہیں ہوں گے۔ ان کے نیچے جو لکھا ہے وہ پڑھا جا سکے گا۔",
+	"Your folders": "آپ کے فولڈر",
+	"Your marks are kept with this PDF on this device. To send them, save a copy.":
+		"آپ کے نشانات اسی آلے پر اس PDF کے ساتھ محفوظ ہیں۔ انہیں بھیجنے کے لیے ایک نقل محفوظ کریں۔",
+	"Your notes about this document are lost unless you save them as a text file.":
+		"اگر آپ نے اس دستاویز کے بارے میں اپنے نوٹس ٹیکسٹ فائل کے طور پر محفوظ نہ کیے تو وہ ضائع ہو جائیں گے۔",
+	"Your notes, PDF marks and bookmarks in one file":
+		"آپ کے نوٹس، PDF کے نشانات اور بُک مارکس ایک ہی فائل میں",
+	"Your unsaved work is back, without some pictures. Add those again.":
+		"آپ نے جو کام محفوظ نہیں کیا تھا وہ بحال ہو گیا ہے، مگر کچھ تصاویر رہ گئی ہیں۔ انہیں دوبارہ شامل کریں۔",
+	"Your unsaved work is back.":
+		"آپ نے جو کام محفوظ نہیں کیا تھا وہ بحال ہو گیا ہے۔",
+	"hide redact black out cover censor number private":
+		"چھپائیں چھپانا مٹائیں سیاہ کالا ڈھانپیں سینسر نمبر نجی خفیہ",
+	"{n} bookmarks brought back, for when you open their files": {
+		one: "{n} بُک مارک بحال ہو گیا۔ اس کی فائل کھولنے پر نظر آئے گا۔",
+		other: "{n} بُک مارکس بحال ہو گئے۔ ان کی فائلیں کھولنے پر نظر آئیں گے۔",
+	},
+	"{n} events": {
+		one: "{n} ایونٹ",
+		other: "{n} ایونٹس",
+	},
+	"{n} required boxes are empty.": {
+		one: "{n} لازمی خانہ خالی ہے۔",
+		other: "{n} لازمی خانے خالی ہیں۔",
+	},
+	"{n} signatures and stamps brought back": {
+		one: "{n} دستخط یا مہر کو بحال کر دیا گیا",
+		other: "{n} دستخط اور مہریں بحال ہو گئیں",
+	},
+	"{n} signatures or stamps were left out: {max} of each is the most.": {
+		one: "{n} دستخط یا مہر کو شامل نہیں کیا گیا۔ ہر قسم کی حد {max} ہے۔",
+		other: "{n} دستخط یا مہریں شامل نہیں ہوئیں۔ ہر قسم کی حد {max} ہے۔",
+	},
+	"Leave without saving": "محفوظ کیے بغیر چھوڑیں",
 };

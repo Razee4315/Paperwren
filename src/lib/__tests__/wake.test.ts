@@ -51,6 +51,17 @@ describe("holdScreen", () => {
 		expect(bridge).toHaveBeenCalledTimes(2);
 	});
 
+	it("keeps the screen on until the last of two holds has ended", () => {
+		const bridge = fakeBridge();
+		const setting = holdScreen();
+		const reading = holdScreen();
+		reading();
+		reading();
+		expect(bridge).not.toHaveBeenCalledWith(false);
+		setting();
+		expect(bridge).toHaveBeenLastCalledWith(false);
+	});
+
 	it("falls back to the shell when the lock is refused", async () => {
 		const lock = fakeWakeLock(false);
 		const bridge = fakeBridge();

@@ -79,6 +79,54 @@
         "mimeType": "model/gltf-binary"
       },
       {
+        "ext": ["eml"],
+        "name": "Email message",
+        "description": "Email message",
+        "role": "Viewer",
+        "rank": "Alternate",
+        "mimeType": "message/rfc822"
+      },
+      {
+        "ext": ["msg"],
+        "name": "Outlook message",
+        "description": "Outlook message",
+        "role": "Viewer",
+        "rank": "Alternate",
+        "mimeType": "application/vnd.ms-outlook"
+      },
+      {
+        "ext": ["ics"],
+        "name": "Calendar event",
+        "description": "Calendar event",
+        "role": "Viewer",
+        "rank": "Alternate",
+        "mimeType": "text/calendar"
+      },
+      {
+        "ext": ["pages"],
+        "name": "Pages document",
+        "description": "Pages document",
+        "role": "Viewer",
+        "rank": "Alternate",
+        "mimeType": "application/vnd.apple.pages"
+      },
+      {
+        "ext": ["numbers"],
+        "name": "Numbers spreadsheet",
+        "description": "Numbers spreadsheet",
+        "role": "Viewer",
+        "rank": "Alternate",
+        "mimeType": "application/vnd.apple.numbers"
+      },
+      {
+        "ext": ["key"],
+        "name": "Keynote presentation",
+        "description": "Keynote presentation",
+        "role": "Viewer",
+        "rank": "Alternate",
+        "mimeType": "application/vnd.apple.keynote"
+      },
+      {
         "ext": [
           "pdf"
         ],
@@ -92,7 +140,8 @@
         "ext": [
           "docx",
           "docm",
-          "dotx"
+          "dotx",
+          "dotm"
         ],
         "name": "Word document",
         "description": "Word document",
@@ -102,7 +151,8 @@
       },
       {
         "ext": [
-          "doc"
+          "doc",
+          "dot"
         ],
         "name": "Word 97-2003 document",
         "description": "Word 97-2003 document",
@@ -115,7 +165,8 @@
           "xlsx",
           "xlsm",
           "xlsb",
-          "xltx"
+          "xltx",
+          "xltm"
         ],
         "name": "Excel workbook",
         "description": "Excel workbook",
@@ -125,7 +176,8 @@
       },
       {
         "ext": [
-          "xls"
+          "xls",
+          "xlt"
         ],
         "name": "Excel 97-2003 workbook",
         "description": "Excel 97-2003 workbook",
@@ -148,7 +200,10 @@
         "ext": [
           "pptx",
           "pptm",
-          "ppsx"
+          "ppsx",
+          "ppsm",
+          "potx",
+          "potm"
         ],
         "name": "PowerPoint presentation",
         "description": "PowerPoint presentation",
@@ -159,7 +214,8 @@
       {
         "ext": [
           "ppt",
-          "pps"
+          "pps",
+          "pot"
         ],
         "name": "PowerPoint 97-2003 presentation",
         "description": "PowerPoint 97-2003 presentation",
@@ -169,7 +225,8 @@
       },
       {
         "ext": [
-          "odt"
+          "odt",
+          "ott"
         ],
         "name": "OpenDocument text",
         "description": "OpenDocument text",
@@ -179,7 +236,8 @@
       },
       {
         "ext": [
-          "ods"
+          "ods",
+          "ots"
         ],
         "name": "OpenDocument spreadsheet",
         "description": "OpenDocument spreadsheet",
@@ -189,7 +247,8 @@
       },
       {
         "ext": [
-          "odp"
+          "odp",
+          "otp"
         ],
         "name": "OpenDocument presentation",
         "description": "OpenDocument presentation",

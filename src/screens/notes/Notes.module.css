@@ -146,6 +146,16 @@
 	font-size: 12px;
 	color: var(--text-2);
 }
+/* A locked note can be deleted without its password: the bin beside it. */
+.lockedRow {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.lockedRow .row {
+	flex: 1;
+	min-width: 0;
+}
 .add {
 	position: absolute;
 	inset-inline-end: calc(16px + var(--safe-right, 0px));
@@ -332,6 +342,10 @@
 :global(html.desktop) .screen {
 	animation: pw-fade-in var(--t-fast) var(--ease);
 }
+/* The tools start where the note does, in the middle of a wide window. */
+:global(html.desktop) .tools {
+	padding-inline: max(16px, calc((100% - 720px) / 2 + 16px));
+}
 :global(html.desktop) .tool {
 	width: 36px;
 	height: 36px;
@@ -373,7 +387,8 @@
 	color: var(--text-2);
 }
 
-/* The Notes password dialogs. */
+/* The Notes password dialogs, and the one before a backup. */
+.backupText,
 .lockText {
 	margin: 0 0 12px;
 	line-height: 1.5;
@@ -411,6 +426,24 @@
 	font-size: 14px;
 	color: var(--danger);
 }
+.forgot {
+	min-height: 44px;
+	margin-top: 8px;
+	font-size: 14px;
+	font-weight: 650;
+	color: var(--accent);
+}
+:global(html.desktop) .forgot {
+	min-height: 32px;
+}
+@media (hover: hover) {
+	.forgot:hover {
+		text-decoration: underline;
+	}
+}
+.forgot:disabled {
+	color: var(--text-3);
+}
 .lockWarn {
 	margin: 16px 0 0;
 	font-weight: 700;
@@ -433,6 +466,11 @@
 	margin-top: 14px;
 	font-size: 14px;
 	line-height: 1.4;
+}
+.checkHint {
+	display: block;
+	margin-top: 2px;
+	color: var(--text-2);
 }
 .check input {
 	flex-shrink: 0;

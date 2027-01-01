@@ -96,6 +96,25 @@ describe("parsePptx on a modern, master-less deck", () => {
 		expect(pic.src).toBe("blob:picture");
 		expect(pic.crop).toEqual([0.25, 0, 0.25, 0]);
 		expect(pic.round).toBe("ellipse");
+		expect(pic.media).toBeUndefined();
+	});
+
+	it("knows a video's still and a sound's sign from a picture", () => {
+		const media = (file: string) => {
+			const pic = parsePptx(
+				deck(
+					SLIDE.replace(
+						'name="Photo"/><p:cNvPicPr/><p:nvPr/>',
+						`name="Photo"/><p:cNvPicPr/><p:nvPr><a:${file} r:link="rId9"/></p:nvPr>`,
+					),
+				),
+			).slides[0].elements[1];
+			return pic.kind === "image" ? pic.media : pic.kind;
+		};
+		expect(media("videoFile")).toBe("video");
+		expect(media("quickTimeFile")).toBe("video");
+		expect(media("audioFile")).toBe("sound");
+		expect(media("wavAudioFile")).toBe("sound");
 	});
 
 	it("omits hidden pictures without suppressing the visible use of the same media", () => {

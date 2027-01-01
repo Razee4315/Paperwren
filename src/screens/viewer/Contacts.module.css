@@ -54,13 +54,27 @@
 .name {
 	padding: 8px 0;
 }
+/* (A long word for Email goes under the address, not beside a sliver of
+ * it.) */
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 12px;
+	border-top: 1px solid var(--line);
+}
 .field {
 	position: relative;
 	display: block;
-	width: 100%;
+	flex: 1 1 170px;
+	min-width: 0;
 	padding: 10px 28px 10px 0;
 	padding-inline: 0 28px;
-	border-top: 1px solid var(--line);
+}
+.reach {
+	flex: none;
+	margin-block: 8px;
+	margin-inline-start: auto;
 }
 .field:focus-visible {
 	background: var(--bg);

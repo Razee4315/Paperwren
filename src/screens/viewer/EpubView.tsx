@@ -320,14 +320,15 @@ export default function EpubView(props: ViewerProps) {
 			turnPages={!!turnPage}
 			menu={
 				book
-					? (close) => (
+					? (close, showSide) => (
 							<>
 								{!isDesktop && book.toc.length > 0 && (
 									<SheetItem
 										icon={<ListTree size={20} />}
 										onClick={() => {
 											close();
-											setTocOpen(true);
+											if (showSide) showSide("contents");
+											else setTocOpen(true);
 										}}
 										testId="epub-contents"
 									>

@@ -234,7 +234,20 @@ jobs:
         id: tests
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: results.json
-        run: npx playwright test --reporter=list,json --fully-parallel --shard=${{ matrix.shard }}/4
+          # What the browser itself writes, apart from the test report: a page
+          # that crashes now and then leaves its reason only there.
+          DEBUG: pw:browser
+        run: npx playwright test --reporter=list,json --fully-parallel --shard=${{ matrix.shard }}/4 2> >(tee browser.log | grep -v 'pw:browser' >&2)
+
+      - name: Keep the browser's word on a crash
+        if: "!cancelled() && hashFiles('browser.log') != ''"
+        run: |
+          mkdir -p test-results
+          if grep -n -i -B 5 -A 60 -E 'received signal|check failed|segmentation fault|target crashed|out of memory|gpu process exited' browser.log > test-results/browser-crash.txt; then
+            echo "::warning::A browser process crashed in shard ${{ matrix.shard }}. See browser-crash.txt in the test results."
+          else
+            rm test-results/browser-crash.txt
+          fi
 
       - name: Collect timing data without logs or traces
         id: collect
@@ -362,6 +375,17 @@ jobs:
             src-tauri/target/release/bundle/nsis/*-setup.exe
             src-tauri/target/release/bundle/msi/*.msi
           if-no-files-found: error
+
+      # After the upload, so a build that fails here can still be looked at.
+      # The installer offers Paperwren for its file types and takes none
+      # over, and gives back what versions up to 1.15.0 took.
+      - name: Install, update, repair and uninstall
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          ./scripts/check-windows-installer.ps1 `
+            -Setup (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe).FullName `
+            -Msi (Get-Item src-tauri/target/release/bundle/msi/*.msi).FullName
 
   # The Linux packages, built as a release builds them, to try before
   # anything is published. The .rpm must ask for the WebKitGTK it runs

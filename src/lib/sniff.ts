@@ -5,11 +5,17 @@
  * so Home's first paint does not carry the unzip code.
  */
 
-import { type FileFormat, formatFromName } from "./formats";
+import { readCfb } from "./cfb";
+import { otherKind } from "./fileKinds";
+import { type FileFormat, extensionOf, formatFromName } from "./formats";
 import { isGlb } from "./glb";
+import { looksLikeMail, looksLikePage, looksLikeSavedPage } from "./markup";
+import { oleTop } from "./oleTop";
 import { guardedUnzip } from "./safeZip";
+import { isSheetText } from "./sheetText";
 import { decodeText } from "./text";
 import { utf16WithoutMark } from "./textEncoding";
+import { listZip } from "./zipList";
 
 /** ISO media brands of pictures (the box after "ftyp"). */
 const AVIF = ["avif", "avis"];
@@ -158,18 +164,38 @@ function hasUtf16(bytes: Uint8Array, name: string): boolean {
  */
 export function isEncryptedPackage(buffer: ArrayBuffer): boolean {
 	const bytes = new Uint8Array(buffer);
+	if (!startsWith(bytes, OLE_MAGIC)) return false;
+	// (Not one that only has a protected file placed in it.)
+	const top = oleTop(bytes);
+	return ["EncryptedPackage", "EncryptionInfo"].every((name) =>
+		top.length ? top.includes(name) : hasUtf16(bytes, name),
+	);
+}
+
+const OLE_FAMILIES: Array<[string, FileFormat]> = [
+	["WordDocument", "doc"],
+	["PowerPoint Document", "ppt"],
+	["Workbook", "xls"],
+	["Book", "xls"],
+];
+/** An Outlook message. Only the top of the container says so: a letter
+ * may be attached to one, and one may be placed in a letter. */
+function isOutlook(bytes: Uint8Array): boolean {
 	return (
-		startsWith(bytes, OLE_MAGIC) &&
-		hasUtf16(bytes, "EncryptedPackage") &&
-		hasUtf16(bytes, "EncryptionInfo")
+		hasUtf16(bytes, "__properties_version1.0") &&
+		!!readCfb(bytes)?.children.has("__properties_version1.0")
 	);
 }
 
 function oleFamily(bytes: Uint8Array): FileFormat {
-	if (hasUtf16(bytes, "WordDocument")) return "doc";
-	if (hasUtf16(bytes, "PowerPoint Document")) return "ppt";
-	if (hasUtf16(bytes, "Workbook") || hasUtf16(bytes, "Book")) return "xls";
-	return "unknown";
+	// What lies at the top of the container is the file itself. A
+	// workbook with a Word object in it holds a WordDocument as well, a
+	// level down.
+	const top = oleTop(bytes);
+	// (A directory that can't be read: whatever the bytes mention.)
+	const has = (name: string) =>
+		top.length ? top.includes(name) : hasUtf16(bytes, name);
+	return OLE_FAMILIES.find(([name]) => has(name))?.[1] ?? "unknown";
 }
 
 /**
@@ -212,9 +238,45 @@ export const COMIC_PAGE = /\.(png|jpe?g|gif|webp|bmp|avif)$/i;
 /** What else a comic archive carries: notes about it, not pages. */
 const COMIC_NOTES = /(^|\/)(comicinfo\.xml|[^/]*\.(txt|nfo|sfv|url|md))$/i;
 
-function zipFamily(bytes: Uint8Array): FileFormat {
+/** Documents that are a zip inside. One that holds none of its own parts
+ * is a damaged document, not an archive to look through. */
+const PACKED: ReadonlySet<FileFormat> = new Set<FileFormat>([
+	"docx",
+	"xlsx",
+	"pptx",
+	"odt",
+	"ods",
+	"odp",
+	"epub",
+]);
+
+const APPLE: ReadonlySet<FileFormat> = new Set<FileFormat>([
+	"pages",
+	"numbers",
+	"key",
+]);
+
+/** A document of Apple's Pages, Numbers or Keynote, by the files in it. */
+function appleFamily(names: string[], hinted: FileFormat): FileFormat | null {
+	const made = names.some(
+		(n) =>
+			/^Index\/.+\.iwa$/.test(n) ||
+			/^(Index\.zip|index\.apxl|buildVersionHistory\.plist)$/.test(n),
+	);
+	if (APPLE.has(hinted)) return hinted;
+	if (!made) return null;
+	return names.some((n) => /^(Index\/\w*Slide|index\.apxl$)/.test(n))
+		? "key"
+		: "pages";
+}
+
+/** Parts only a program has (an Android or iPhone app, Java). */
+const PROGRAM_PART = /^(AndroidManifest\.xml|Payload\/[^/]+\.app\/|.+\.class$)/;
+
+function zipFamily(bytes: Uint8Array, nameHint: string): FileFormat {
+	const hinted = formatFromName(nameHint);
+	const names: string[] = [];
 	try {
-		const names: string[] = [];
 		const entries = guardedUnzip(bytes, {
 			filter: (f) => {
 				names.push(f.name);
@@ -230,17 +292,33 @@ function zipFamily(bytes: Uint8Array): FileFormat {
 		}
 		const types = entries["[Content_Types].xml"];
 		if (types) return ooxmlFamily(latin1.decode(types));
+		const apple = appleFamily(names, hinted);
+		if (apple) return apple;
 		// A comic book: an archive of pictures, and little else (what is
 		// said about it: ComicInfo.xml, a note, a checksum list).
 		const files = names.filter(
 			(n) => !n.endsWith("/") && !isJunk(n) && !COMIC_NOTES.test(n),
 		);
 		const pages = files.filter((n) => COMIC_PAGE.test(n));
-		if (pages.length && pages.length >= files.length * 0.8) return "cbz";
+		// A document among the pictures would be lost in a comic.
+		const papers =
+			extensionOf(nameHint) !== "cbz" &&
+			files.some((n) => {
+				const inside = formatFromName(n);
+				return inside !== "unknown" && inside !== "image";
+			});
+		if (pages.length && !papers && pages.length >= files.length * 0.8)
+			return "cbz";
 	} catch {
-		// Not a readable zip.
+		// Not one that can be read that way.
 	}
-	return "unknown";
+	if (
+		PACKED.has(hinted) ||
+		otherKind(nameHint) ||
+		names.some((n) => PROGRAM_PART.test(n))
+	)
+		return "unknown";
+	return listZip(bytes) ? "zip" : "unknown";
 }
 
 /** What an archive carries besides its contents (a Mac's resource
@@ -267,11 +345,19 @@ export function sniffFormat(buffer: ArrayBuffer, nameHint = ""): FileFormat {
 	const head = bytes.subarray(0, 1024);
 	const hinted = formatFromName(nameHint);
 
+	// Before the PDF header is looked for: a PDF that is the first file of a
+	// ZIP, and not compressed, has its header near the start of it.
+	// (An archive with nothing in it is only its own end.)
+	if (
+		startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) ||
+		startsWith(bytes, [0x50, 0x4b, 0x05, 0x06])
+	)
+		return zipFamily(bytes, nameHint);
 	// The PDF header may follow junk; keep its magic out of served JS.
 	if (latin1.decode(head).includes(String.fromCharCode(37, 80, 68, 70, 45)))
 		return "pdf";
-	if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return zipFamily(bytes);
-	if (startsWith(bytes, OLE_MAGIC)) return oleFamily(bytes);
+	if (startsWith(bytes, OLE_MAGIC))
+		return isOutlook(bytes) ? "msg" : oleFamily(bytes);
 	if (latin1.decode(head.subarray(0, 5)) === "{\\rtf") return "rtf";
 	if (sniffImageType(bytes)) return "image";
 	if (isGlb(bytes)) return "glb";
@@ -280,17 +366,30 @@ export function sniffFormat(buffer: ArrayBuffer, nameHint = ""): FileFormat {
 		startsWith(bytes, [0xff, 0xfe]) ||
 		startsWith(bytes, [0xfe, 0xff]) ||
 		utf16WithoutMark(head) !== null;
-	if (
-		/^\uFEFF?(?:[ \t]*\r?\n)*BEGIN:VCARD[ \t]*(?:\r?\n|$)/i.test(
-			decodeText(bytes.slice(0, 8192).buffer),
-		)
-	)
-		return "vcf";
+	const opening = decodeText(bytes.slice(0, 8192).buffer);
+	const card =
+		/^\uFEFF?(?:[ \t]*\r?\n)*BEGIN:(VCARD|VCALENDAR)[ \t]*(?:\r?\n|$)/i.exec(
+			opening,
+		)?.[1];
+	if (card) return card.toUpperCase() === "VCARD" ? "vcf" : "ics";
 	if (hinted === "vcf") return "vcf";
 	// Named a model but not one by its bytes: the viewer says so, which
 	// is plainer than "unsupported".
 	if (hinted === "glb") return "glb";
 	if (!utf16 && !looksLikeText(head)) return "unknown";
 	if (hinted === "csv" || hinted === "md") return hinted;
+	// A bank's web page or columns of text, which Excel opens as a sheet.
+	if ((hinted === "xls" || hinted === "xlsx") && isSheetText(bytes))
+		return "xls";
+	if (hinted === "html") return "html";
+	// A text file or source code is shown as it was written, whatever is in
+	// it. Any other name only says what the file was meant to be: what came
+	// down as "invoice.pdf" may be a shop's page asking to sign in.
+	if (hinted === "txt") return "txt";
+	const named = hinted === "eml" || hinted === "msg";
+	if (!named && looksLikeSavedPage(opening)) return "html";
+	if ((named || hinted === "unknown") && looksLikeMail(opening, named))
+		return "eml";
+	if (looksLikePage(opening, hinted !== "unknown")) return "html";
 	return "txt";
 }

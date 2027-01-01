@@ -6,7 +6,9 @@ import {
 	engineFault,
 	explainFailure,
 	failureCopy,
+	refusedNote,
 } from "../errors";
+import { ZipTooLarge } from "../safeZip";
 
 describe("classifyError", () => {
 	it.each([
@@ -52,6 +54,14 @@ describe("classifyError", () => {
 			"permission",
 		],
 		["java.io.FileNotFoundException: open failed: ENOENT", "not_found"],
+		// A server, share or drive that does not answer: the file has not
+		// been moved or deleted, whatever Windows' words say.
+		[
+			"failed to open file at path: \\\\nas\\a.pdf with error: The network path was not found. (os error 53)",
+			"unreadable",
+		],
+		["The network name cannot be found. (os error 67)", "unreadable"],
+		["The semaphore timeout period has expired. (os error 121)", "unreadable"],
 		// A different error that merely starts with the same digit.
 		["failed to read: (os error 23)", "unreadable"],
 	])("%s -> %s", (message, expected) => {
@@ -64,6 +74,14 @@ describe("classifyError", () => {
 		);
 		expect(classifyError({ kind: "corrupt", message: "x" })).toBe("corrupt");
 		expect(classifyError({ kind: "io", message: "denied" })).toBe("permission");
+		// A program, and a path nobody chose: choosing it again helps with
+		// the second only.
+		expect(classifyError({ kind: "unsupported", message: "x" })).toBe(
+			"unsupported",
+		);
+		expect(
+			classifyError({ kind: "path", message: "not a path on this computer" }),
+		).toBe("permission");
 	});
 
 	it("keeps an explicit OpenError", () => {
@@ -73,6 +91,26 @@ describe("classifyError", () => {
 	it("tolerates non-errors", () => {
 		expect(classifyError(undefined)).toBe("unreadable");
 		expect(classifyError({ message: "enoent" })).toBe("not_found");
+	});
+});
+
+describe("refusedNote", () => {
+	const gone = (name: string) => ({ name, failure: "not_found" as const });
+	const program = { name: "setup.exe", failure: "unsupported" as const };
+
+	it("blames the drive only for a file that could not be read", () => {
+		expect(refusedNote([gone("a.pdf")])).toContain("“a.pdf”");
+		expect(refusedNote([gone("a.pdf")])).toContain("USB drive");
+		expect(refusedNote([program])).toBe(
+			"Paperwren can't open this kind of file",
+		);
+	});
+
+	it("says both in one message, naming a few", () => {
+		const note = refusedNote([...["a", "b", "c", "d"].map(gone), program]);
+		expect(note).toContain("“a, b, c, …”");
+		expect(note).not.toContain("setup.exe");
+		expect(note).toMatch(/Paperwren can't open this kind of file$/);
 	});
 });
 
@@ -131,5 +169,10 @@ describe("an out-of-date WebView", () => {
 
 	it("keeps the file's own message on an up-to-date engine", () => {
 		expect(explainFailure(new Error("bad xref"), "damaged")).toBe("damaged");
+	});
+
+	it("does not call a good file that is only too large damaged", () => {
+		const large = new ZipTooLarge("unpacks to too much");
+		expect(explainFailure(large, "damaged")).toContain("too large");
 	});
 });

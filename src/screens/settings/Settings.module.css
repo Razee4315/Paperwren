@@ -218,7 +218,7 @@
 .choices {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 6px;
+	gap: 2px 6px;
 }
 @media (min-width: 600px) {
 	.choices {
@@ -234,30 +234,32 @@
 	display: flex;
 	overflow-wrap: anywhere;
 	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
+	gap: 10px;
 	min-height: 44px;
-	padding: 6px 12px;
-	border: 1px solid var(--line-control);
+	padding: 6px 10px;
 	border-radius: var(--r-m);
-	background: var(--surface-2);
 	font-weight: 650;
-	color: var(--text-2);
+	color: var(--text);
 	text-align: start;
 }
+/* The round mark of one choice out of several. */
+.radio {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	border: 2px solid var(--line-control);
+	border-radius: 50%;
+}
 .choice[aria-checked="true"] {
-	border-color: var(--accent);
 	background: var(--accent-soft);
 	color: var(--accent);
 }
-
-.choice svg {
-	flex: none;
+.choice[aria-checked="true"] .radio {
+	border: 5px solid currentColor;
 }
 @media (hover: hover) {
-	.choice:hover {
-		border-color: var(--accent);
-		color: var(--accent);
+	.choice:hover:not([aria-checked="true"]) {
+		background: var(--surface-2);
 	}
 }
 /* Segmented control. The choices share a row, equally wide, while every
@@ -520,9 +522,12 @@
 }
 :global(html.desktop) .choice {
 	min-height: 34px;
-	padding: 6px 12px;
-	border-radius: var(--r-m);
+	padding: 6px 10px;
 	font-size: 13.5px;
+}
+:global(html.desktop) .radio {
+	width: 16px;
+	height: 16px;
 }
 :global(html.desktop) .segmented {
 	padding: 3px;

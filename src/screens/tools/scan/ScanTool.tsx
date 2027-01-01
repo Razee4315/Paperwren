@@ -6,6 +6,15 @@ import { SCAN_MARK, scansToPdf } from "@/lib/pdfTools";
 import { findPage, releaseDetector, warmUp } from "@/lib/scan/detect";
 import { scaleQuad } from "@/lib/scan/geometry";
 import { type Photo, ScanJob, decodePhoto, photoScale } from "@/lib/scan/job";
+import {
+	type KeptPage,
+	type KeptScan,
+	ScanKeeper,
+	dropScan,
+	keptScan,
+} from "@/lib/scan/keep";
+import { LOOKS, type Look } from "@/lib/scan/pixels";
+import { createStoredValue } from "@/lib/storedValue";
 import type { OpenRequest } from "@/lib/types";
 import { useLeaveGuard } from "@/state/leave";
 import { Button, Dialog, IconButton, Switch, toast } from "@/ui";
@@ -39,6 +48,8 @@ interface ScanPage extends PageSetup {
 	/** The photo as it was taken or chosen. */
 	source: Blob;
 	state: "working" | "ready" | "failed";
+	/** Where the page is in its photo is known: found, or set by hand. */
+	placed: boolean;
 	checkEdges?: boolean;
 	/** A small picture of the page, to show. */
 	thumb: string | null;
@@ -49,6 +60,40 @@ interface ScanPage extends PageSetup {
 	/** Bumped on each change, so a slow old render never wins. */
 	version: number;
 }
+
+type Paper = "fit" | "a4" | "letter";
+const PAPERS: Paper[] = ["fit", "a4", "letter"];
+
+/** The corners of a page not found in its photo yet. */
+const NOWHERE: PageSetup["quad"] = [
+	{ x: 0, y: 0 },
+	{ x: 0, y: 0 },
+	{ x: 0, y: 0 },
+	{ x: 0, y: 0 },
+];
+
+/** The look of the last scan, which the next one starts with. */
+const lastLook = createStoredValue<Look>({
+	key: "scan_look_v1",
+	initial: "clean",
+	normalize: (value) =>
+		LOOKS.includes(value as Look) ? (value as Look) : "clean",
+});
+
+/** A shot waits this long at most for its photo to be kept. */
+const KEEP_WAIT_MS = 1500;
+/** After a Discard, when the scanner should have gone. */
+const STILL_HERE_MS = 1000;
+
+const asKept = (page: ScanPage): KeptPage => ({
+	key: page.key,
+	source: page.source,
+	quad: page.placed ? page.quad : null,
+	quarters: page.quarters,
+	look: page.look,
+	checkEdges: page.checkEdges,
+	captured: page.captured,
+});
 
 let keys = 0;
 const MARK_KEY = "paperwren.scanMark";
@@ -95,7 +140,9 @@ export function ScanTool({
 		key?: number;
 		initial?: PageSetup;
 	} | null>(null);
-	const [paper, setPaper] = useState<"fit" | "a4" | "letter">("fit");
+	const [paper, setPaper] = useState<Paper>("fit");
+	const paperRef = useRef(paper);
+	paperRef.current = paper;
 	const [mark, setMarkState] = useState(markSetting);
 	// Finishing a queued render changes no user choice. Editing, removing
 	// or reordering pages invalidates an export, even during the picker.
@@ -181,6 +228,70 @@ export function ScanTool({
 		[renderNow],
 	);
 
+	/** Make a page from its photo, in its turn: found in it first, if it
+	 * has not been, then straightened and given the look it has by then. */
+	const make = useCallback(
+		(key: number) => {
+			queue.current = queue.current.then(async () => {
+				const page = () =>
+					alive.current
+						? pagesRef.current.find((p) => p.key === key)
+						: undefined;
+				const start = page();
+				// Gone, or made already by the turn before.
+				if (start?.state !== "working") return;
+				let photo: Photo | null = null;
+				let handed = false;
+				try {
+					photo = await decodePhoto(start.source);
+					const scale = photoScale(photo);
+					// The editor's canvas is not shown here.
+					photo.view.width = 0;
+					photo.view.height = 0;
+					if (!page()) return;
+					if (!page()?.placed) {
+						const found = await findPage(photo.find);
+						update(key, (p) =>
+							p.placed
+								? null
+								: {
+										quad: scaleQuad(found.quad, scale.find),
+										checkEdges: !found.found,
+										placed: true,
+									},
+						);
+					}
+					photo.find.width = 0;
+					photo.find.height = 0;
+					const now = page();
+					if (!now) return;
+					handed = true;
+					// Made now, not queued: only one photo is held at a time.
+					await renderNow(key, now.version, new ScanJob(photo.bitmap), now);
+				} catch {
+					update(key, () => ({ state: "failed" }));
+				} finally {
+					if (photo) {
+						if (!handed) photo.bitmap.close();
+						photo.view.width = 0;
+						photo.view.height = 0;
+						photo.find.width = 0;
+						photo.find.height = 0;
+					}
+				}
+			});
+		},
+		[renderNow, update],
+	);
+
+	// What a new page looks like: as the last scan did, until this one has
+	// a look of its own.
+	const scanLook = useRef<Look | null>(null);
+	const startLook = () => scanLook.current ?? lastLook.value.get();
+	useEffect(() => {
+		void lastLook.load();
+	}, []);
+
 	/** Several photos at once: each found, straightened and cleaned by
 	 * itself, to be checked afterwards with a tap. */
 	const addMany = useCallback(
@@ -189,84 +300,121 @@ export function ScanTool({
 				key: ++keys,
 				captured,
 				source,
-				quad: [
-					{ x: 0, y: 0 },
-					{ x: 0, y: 0 },
-					{ x: 0, y: 0 },
-					{ x: 0, y: 0 },
-				],
+				quad: NOWHERE,
+				placed: false,
 				quarters: 0,
-				look: "clean",
+				look: scanLook.current ?? lastLook.value.get(),
 				state: "working",
 				thumb: null,
 				version: 1,
 			}));
 			setPages((list) => [...list, ...added]);
-			for (const page of added) {
-				queue.current = queue.current.then(async () => {
-					if (!alive.current || !pagesRef.current.includes(page)) return;
-					let photo: Photo | null = null;
-					let handed = false;
-					try {
-						photo = await decodePhoto(page.source);
-						const scale = photoScale(photo);
-						// Batch scans never show the editor canvas.
-						photo.view.width = 0;
-						photo.view.height = 0;
-						if (!alive.current || !pagesRef.current.includes(page)) return;
-						const found = await findPage(photo.find);
-						photo.find.width = 0;
-						photo.find.height = 0;
-						if (!alive.current || !pagesRef.current.includes(page)) return;
-						const setup: PageSetup = {
-							quad: scaleQuad(found.quad, scale.find),
-							quarters: 0,
-							look: "clean",
-						};
-						update(page.key, () => ({ ...setup, checkEdges: !found.found }));
-						handed = true;
-						// Made now, not queued: only one photo is held at a time.
-						await renderNow(page.key, 1, new ScanJob(photo.bitmap), setup);
-					} catch {
-						update(page.key, () => ({ state: "failed" }));
-					} finally {
-						if (photo) {
-							if (!handed) photo.bitmap.close();
-							photo.view.width = 0;
-							photo.view.height = 0;
-							photo.find.width = 0;
-							photo.find.height = 0;
-						}
-					}
-				});
-			}
+			for (const page of added) make(page.key);
 		},
-		[renderNow, update, setPages],
+		[make, setPages],
 	);
 
-	const addCaptures = useCallback(
-		(files: Blob[]) => addMany(files, true),
-		[addMany],
+	/** Every page with this look: made again where it had another. */
+	const lookForAll = (look: Look) => {
+		scanLook.current = look;
+		const changed = pagesRef.current.filter((p) => p.look !== look);
+		for (const { key } of changed)
+			update(key, (p) => ({
+				look,
+				version: p.version + 1,
+				// A photo that could not be opened still cannot.
+				state: p.state === "failed" && !p.placed ? "failed" : "working",
+			}));
+		for (const { key } of changed) make(key);
+	};
+
+	// ---- Kept until it is saved (lib/scan/keep), should Android stop the
+	// app behind the camera. ----
+	const [keeper] = useState(() => new ScanKeeper());
+	const keepPages = useCallback(
+		() => keeper.keep(pagesRef.current.map(asKept), paperRef.current),
+		[keeper],
 	);
+	const addCaptures = useCallback(
+		(files: Blob[]) => {
+			addMany(files, true);
+			return Promise.race([
+				keepPages(),
+				new Promise<void>((done) => window.setTimeout(done, KEEP_WAIT_MS)),
+			]);
+		},
+		[addMany, keepPages],
+	);
+	/** Pages Android stopped in the making, as they were. */
+	const bringBack = useCallback(
+		(scan: KeptScan) => {
+			keeper.adopt(scan);
+			keys = Math.max(keys, ...scan.pages.map((page) => page.key));
+			if (PAPERS.includes(scan.paper as Paper)) setPaper(scan.paper as Paper);
+			const looks = new Set(scan.pages.map((page) => page.look));
+			if (looks.size === 1) [scanLook.current] = looks;
+			setPages((list) => [
+				...scan.pages.map<ScanPage>((page) => ({
+					...page,
+					quad: page.quad ?? NOWHERE,
+					placed: !!page.quad,
+					state: "working",
+					thumb: null,
+					version: 1,
+				})),
+				...list,
+			]);
+			for (const page of scan.pages) make(page.key);
+			if (scan.lost) toast(t("Only part of your scan could be brought back."));
+		},
+		[keeper, make, setPages],
+	);
+	const [offer, setOffer] = useState<KeptScan | null>(null);
+	const discardOffer = (scan: KeptScan) => {
+		setOffer(null);
+		toast(t("Scan discarded"), {
+			label: t("Undo"),
+			run: () => {
+				if (alive.current) setOffer(scan);
+			},
+			onExpire: () => void dropScan(scan.id).catch(() => {}),
+		});
+	};
+
 	const resumed = useRef(false);
 	const [recovering, setRecovering] = useState(
 		() => !!window.__paperwrenAndroidExtras?.recoveredPhoto?.(),
 	);
 	useEffect(() => {
-		if (!recovering || resumed.current) return;
+		if (resumed.current) return;
 		resumed.current = true;
-		void takeScanPhoto(true)
-			.then((photo) => {
-				if (photo && alive.current) addCaptures([photo]);
-			})
-			.catch(() => {
+		void (async () => {
+			const kept = await keptScan().catch(() => null);
+			if (!alive.current) return;
+			if (!recovering) {
+				if (kept?.pages.length) setOffer(kept);
+				return;
+			}
+			// Back from the camera: on with the same scan, and the new photo
+			// at its end. The photo is taken over first, so that pages too
+			// much for this device could not bring it back again and again.
+			let photo: Blob | null = null;
+			try {
+				photo = await takeScanPhoto(true);
+			} catch {
 				if (alive.current)
 					toast(t("The photo was interrupted. Take it again."));
-			})
-			.finally(() => {
-				if (alive.current) setRecovering(false);
-			});
-	}, [recovering, addCaptures]);
+			}
+			if (!alive.current) return;
+			if (kept?.pages.length) bringBack(kept);
+			if (photo) {
+				void addCaptures([photo]);
+				if (kept && !kept.pages.length)
+					toast(t("Only the last photo could be brought back."));
+			}
+			setRecovering(false);
+		})();
+	}, [recovering, addCaptures, bringBack]);
 
 	const take = (list: FileList | null) => {
 		const files = [...(list ?? [])].filter(
@@ -297,13 +445,14 @@ export function ScanTool({
 		warmUp();
 		return () => {
 			alive.current = false;
+			keeper.release();
 			releaseDetector();
 			for (const job of jobs.current) job.close();
 			jobs.current.clear();
 			for (const p of pagesRef.current)
 				if (p.thumb) URL.revokeObjectURL(p.thumb);
 		};
-	}, []);
+	}, [keeper]);
 
 	const done = (result: EditResult) => {
 		const target = editing;
@@ -315,18 +464,24 @@ export function ScanTool({
 			look: result.look,
 		};
 		const thumb = result.thumb ? URL.createObjectURL(result.thumb) : null;
+		// The look of a scan's only page is the scan's, and the next page
+		// starts with it. One page apart from the rest stays apart.
+		const others = pagesRef.current.some((p) => p.key !== target.key);
+		if (!others) scanLook.current = result.look;
 		if (target.key !== undefined) {
 			const key = target.key;
 			const version =
 				(pagesRef.current.find((p) => p.key === key)?.version ?? 0) + 1;
 			update(key, () => ({
 				...setup,
+				placed: true,
 				checkEdges: false,
 				state: "working",
 				thumb,
 				version,
 			}));
 			render(key, version, result.job, setup);
+			if (result.every) lookForAll(result.look);
 			return;
 		}
 		const key = ++keys;
@@ -336,12 +491,14 @@ export function ScanTool({
 				key,
 				source: target.source,
 				...setup,
+				placed: true,
 				state: "working",
 				thumb,
 				version: 1,
 			},
 		]);
 		render(key, 1, result.job, setup);
+		if (result.every) lookForAll(result.look);
 	};
 
 	const move = (key: number, by: -1 | 1) =>
@@ -370,10 +527,26 @@ export function ScanTool({
 		revision: string;
 	} | null>(null);
 	const dirty = pages.length > 0 && savedSnapshot?.revision !== revision;
-	useLeaveGuard(dirty || recovering);
-
-	const save = async () => {
-		if (recovering) return;
+	// Kept as it changes, and let go once it is saved, emptied or discarded.
+	const toKeep = JSON.stringify([
+		paper,
+		pages.map((p) => ({ ...asKept(p), source: undefined })),
+	]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: toKeep says what changed
+	useEffect(() => {
+		if (dirty) void keepPages();
+		else void keeper.clear();
+	}, [dirty, toKeep, keeper, keepPages]);
+	const discarded = useCallback(() => {
+		void keeper.clear();
+		// Still here a moment later: the leaving did not happen after all.
+		return () =>
+			void window.setTimeout(() => {
+				if (alive.current) void keepPages();
+			}, STILL_HERE_MS);
+	}, [keeper, keepPages]);
+	const save = async (leaving: boolean) => {
+		if (recovering) return false;
 		const exported = new WeakSet<ScanPage>();
 		const saved = await run(async () => {
 			const before = queue.current;
@@ -402,10 +575,24 @@ export function ScanTool({
 				bytes,
 				mime: "application/pdf",
 			};
-		});
+		}, leaving);
 		// Mark saved only once the PDF has actually been saved.
-		if (saved && alive.current) setSavedSnapshot({ pages: exported, revision });
+		if (!saved || !alive.current) return false;
+		setSavedSnapshot({ pages: exported, revision });
+		const looks = new Set(pages.map((p) => p.look));
+		const [look] = looks;
+		if (looks.size === 1 && look !== lastLook.value.get())
+			lastLook.edit(() => look);
+		return true;
 	};
+	useLeaveGuard(
+		dirty || recovering,
+		undefined,
+		discarded,
+		dirty && !recovering && !working && !failed && !running
+			? () => save(true)
+			: undefined,
+	);
 
 	const inputs = (
 		<>
@@ -439,6 +626,36 @@ export function ScanTool({
 			{inputs}
 			{!pages.length ? (
 				<>
+					{offer && (
+						<section
+							className={s.offer}
+							aria-label={t("Carry on with your scan")}
+							data-testid="scan-kept"
+						>
+							<p>
+								<strong>{t("Carry on with your scan")}</strong>
+								<span>{tn(offer.pages.length, "{n} page", "{n} pages")}</span>
+							</p>
+							<div className={s.offerButtons}>
+								<Button
+									variant="ghost"
+									onClick={() => discardOffer(offer)}
+									data-testid="scan-kept-discard"
+								>
+									{t("Discard")}
+								</Button>
+								<Button
+									onClick={() => {
+										setOffer(null);
+										bringBack(offer);
+									}}
+									data-testid="scan-kept-go"
+								>
+									{t("Continue")}
+								</Button>
+							</div>
+						</section>
+					)}
 					<div className={s.start}>
 						<ScanArt />
 						<h3>{t("Turn paper into a PDF")}</h3>
@@ -670,7 +887,7 @@ export function ScanTool({
 					}
 					disabled={recovering || !pages.length || failed}
 					running={running}
-					onClick={save}
+					onClick={() => void save(false)}
 				/>
 			)}
 			{editing && (
@@ -678,6 +895,8 @@ export function ScanTool({
 					<ScanEditor
 						source={editing.source}
 						initial={editing.initial}
+						startLook={startLook()}
+						others={pages.some((p) => p.key !== editing.key)}
 						editing={editing.key !== undefined}
 						page={
 							editing.key !== undefined

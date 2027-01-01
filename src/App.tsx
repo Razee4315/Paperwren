@@ -4,7 +4,14 @@ import {
 	requestForManagedCopy,
 	retainMemoryFiles,
 } from "@/lib/backend";
+import {
+	type ClosedTab,
+	asksReopen,
+	takeClosed,
+	withClosed,
+} from "@/lib/closedTabs";
 import { isDesktop, isMac, isTauri, sharesFrame } from "@/lib/env";
+import { refusedNote } from "@/lib/errors";
 import { toggleFullscreen, watchFullscreen } from "@/lib/fullscreen";
 import { language, subscribe, t } from "@/lib/i18n";
 import { isFullscreenKey } from "@/lib/keys";
@@ -15,7 +22,7 @@ import { idForReopen, sameReopen } from "@/lib/recents";
 import { chooseReopen, restartedAfterCrash } from "@/lib/reopenLast";
 import { createCallerReturn } from "@/lib/returnToCaller";
 import { NEW_WINDOW_KEYS, comboOf, matches, whoHas } from "@/lib/shortcuts";
-import { FIND_EVENT, SELECT_ALL_EVENT } from "@/lib/signals";
+import { COPY_EVENT, FIND_EVENT, SELECT_ALL_EVENT } from "@/lib/signals";
 import {
 	createStoredValue,
 	flushAllStores,
@@ -124,6 +131,7 @@ const SplitDivider = lazy(() =>
 		default: m.SplitDivider,
 	})),
 );
+const CrashDetails = lazy(() => import("@/screens/CrashDetails"));
 const UpdateHost = lazy(() =>
 	import("@/screens/Updates").then((m) => ({ default: m.UpdateHost })),
 );
@@ -154,6 +162,27 @@ const idle = (run: () => void) =>
 	window.requestIdleCallback
 		? window.requestIdleCallback(run, { timeout: 4000 })
 		: window.setTimeout(run, 1);
+
+/** A scan stopped before it was saved may be on the device (the flag is
+ * lib/scan/keep's). */
+const scanKept = () => {
+	try {
+		return localStorage.getItem("paperwren.scanKept") !== null;
+	} catch {
+		return false;
+	}
+};
+/** Its hour is counted from the start, not from the next visit to the
+ * scanner. */
+const expireScans = () => {
+	if (!scanKept()) return;
+	idle(
+		() =>
+			void import("@/lib/scan/keep")
+				.then((m) => m.expireScans())
+				.catch(() => {}),
+	);
+};
 
 const onboarded = createStoredValue<boolean>({
 	key: "onboarded",
@@ -356,7 +385,7 @@ function Root() {
 	// The list itself is only read in handlers (list()): a change of it
 	// does not draw Root.
 	const {
-		forget,
+		relocate,
 		list: recentList,
 		flushPositions,
 		whenWritten,
@@ -464,10 +493,19 @@ function Root() {
 		},
 		[nonViewerScopes, showNow, showScope],
 	);
+	/** Tabs closed here, for Reopen closed tab (lib/closedTabs). */
+	const closedTabs = useRef<ClosedTab[]>([]);
 	/** Take the tab of `key` away, asking nothing (see closeTab). */
 	const dropTab = useCallback(
-		(key: number) => {
+		(key: number, remember = true) => {
 			const rest = tabsRef.current.filter((tab) => tab.key !== key);
+			const at = tabsRef.current.findIndex((tab) => tab.key === key);
+			if (at >= 0 && remember)
+				closedTabs.current = withClosed(closedTabs.current, {
+					request: tabsRef.current[at].request,
+					at,
+					seen: used.current.includes(key),
+				});
 			const pair = splitRef.current;
 			if (pair && (pair.left === key || pair.right === key)) {
 				// The other half takes the window, and is shown.
@@ -504,7 +542,7 @@ function Root() {
 	/** Close the tab of `key` (its X, Ctrl+W, the close arrow), once what
 	 * it would lose has been asked about. */
 	const closeTab = useCallback(
-		(key: number) => {
+		(key: number, remember = true) => {
 			const scopes = [docScope(key)];
 			if (
 				screensRef.current.some(
@@ -513,7 +551,7 @@ function Root() {
 			) {
 				scopes.push(...nonViewerScopes());
 			}
-			askLeave(scopes, () => dropTab(key), showScope);
+			askLeave(scopes, () => dropTab(key, remember), showScope);
 		},
 		[dropTab, nonViewerScopes, showScope],
 	);
@@ -623,6 +661,35 @@ function Root() {
 		},
 		[push, addDesktopTab, show],
 	);
+	/** The tab closed last that can be opened again. With Recent files on,
+	 * one that was on show is among them: a file that could not be opened is
+	 * not, nor one the reader has taken out of the list since. */
+	const lastClosed = useCallback(
+		() =>
+			takeClosed(
+				closedTabs.current,
+				({ request, seen }) =>
+					!settings.keepRecents ||
+					!seen ||
+					recentList().some((e) => e.id === request.id && !e.unavailable),
+			),
+		[settings.keepRecents, recentList],
+	);
+	/** Bring it back at its place in the row. It opens where it was left,
+	 * as any recent file does. */
+	const reopenTab = useCallback(() => {
+		const last = lastClosed();
+		if (!last) return;
+		closedTabs.current = last.rest;
+		const before = tabsRef.current.length;
+		const tab = addDesktopTab(last.tab.request);
+		if (tabsRef.current.length > before) moveTabTo(tab.key, last.tab.at);
+		show(tab);
+	}, [lastClosed, addDesktopTab, moveTabTo, show]);
+	// Recent files turned off: the tabs closed until then go with them.
+	useEffect(() => {
+		if (!settings.keepRecents) closedTabs.current = [];
+	}, [settings.keepRecents]);
 	const replaceTab = useCallback(
 		(key: number, request: OpenRequest) => {
 			const scopes = [docScope(key), ...nonViewerScopes()];
@@ -689,10 +756,12 @@ function Root() {
 			try {
 				const request = await backend.pickFile();
 				if (!request) return;
-				if (replacing && replacing.id !== request.id)
-					await forget(replacing.id);
+				// Found again somewhere else: its pin, bookmarks and place go
+				// there. Not to a file that can be read only this once, which
+				// is not listed: the old row then stays.
+				if (replacing && !request.ephemeral) relocate(replacing.id, request);
 				open(
-					replacing?.position
+					replacing && request.ephemeral
 						? { ...request, position: replacing.position }
 						: request,
 				);
@@ -703,7 +772,7 @@ function Root() {
 				besideOf.current = null;
 			}
 		},
-		[open, forget],
+		[open, relocate],
 	);
 
 	// --- more than one window (a computer) ---
@@ -752,7 +821,7 @@ function Root() {
 						if (!sameTab()) return;
 						await newWindow([file]);
 						// A slow disk or window launch leaves time for another edit.
-						if (sameTab()) closeTab(tab.key);
+						if (sameTab()) closeTab(tab.key, false);
 					} catch {
 						toast(t("Couldn't open a new window"), {
 							label: t("Try again"),
@@ -1065,23 +1134,12 @@ function Root() {
 	// The document the app was started with (double-click, "Open with
 	// Paperwren"), and on a Mac one opened that way while it runs.
 	// One it was asked to open but cannot is said, not dropped without a
-	// word (one message at a time: the names go in one).
+	// word.
 	useEffect(
 		() =>
 			backend.onOpenFiles(
 				openGiven,
-				(names) => {
-					toast(
-						t(
-							"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.",
-							{
-								name:
-									names.slice(0, 3).join(", ") +
-									(names.length > 3 ? ", …" : ""),
-							},
-						),
-					);
-				},
+				(files) => toast(refusedNote(files)),
 				(idle) => {
 					if (!idle) resumed.current = true;
 					setLaunchReady(true);
@@ -1120,6 +1178,9 @@ function Root() {
 							picturesChecked.current = true;
 							return recoverKeptPictures();
 						})
+						// Forms left unfinished for a month go too.
+						.then(() => import("@/lib/fillDrafts"))
+						.then(({ sweepDrafts }) => sweepDrafts())
 						.catch(() => {
 							picturesChecked.current = false;
 						});
@@ -1180,6 +1241,9 @@ function Root() {
 			) {
 				e.preventDefault();
 				openWindow();
+			} else if (isDesktop && asksReopen(e)) {
+				e.preventDefault();
+				if (!e.repeat) reopenTab();
 			} else if (matches(e, "open")) {
 				e.preventDefault();
 				pick();
@@ -1251,6 +1315,7 @@ function Root() {
 		show,
 		deep,
 		moveTabTo,
+		reopenTab,
 		push,
 		openWindow,
 		settings.shortcuts,
@@ -1307,10 +1372,28 @@ function Root() {
 			.catch(() => {});
 	}, [viewing]);
 
+	useEffect(expireScans, []);
+
 	// Android: the shell cannot translate, so a hand-off that fails there
-	// is said here.
+	// is said here, and so is a run that ended in a crash.
+	const [crash, setCrash] = useState<string | null>(null);
 	useEffect(() => {
 		const say = (code: string) => {
+			if (code === "closed") {
+				const report = window.__paperwrenAndroidExtras?.crashReport?.();
+				toast(
+					t("Paperwren closed unexpectedly"),
+					report
+						? {
+								label: t("Show details"),
+								run: () => setCrash(report),
+								// It comes while the first screen is still new.
+								lasts: 12_000,
+							}
+						: undefined,
+				);
+				return true;
+			}
 			if (code === "scan-recovered") {
 				resumed.current = true;
 				push({ kind: "tools", tool: "scan" });
@@ -1332,6 +1415,8 @@ function Root() {
 			}
 			if (code === "scan-interrupted") {
 				resumed.current = true;
+				// Its earlier pages are in the scanner, to go on with.
+				if (scanKept()) push({ kind: "tools", tool: "scan" });
 				toast(t("The photo was interrupted. Take it again."));
 				return true;
 			}
@@ -1437,6 +1522,8 @@ function Root() {
 	const copyPicked = () => {
 		const text = picked?.text ?? "";
 		setPicked(null);
+		const ask = new CustomEvent(COPY_EVENT, { detail: text, cancelable: true });
+		if (!window.dispatchEvent(ask)) return;
 		navigator.clipboard
 			?.writeText(text)
 			.then(() => toast(t("Copied")))
@@ -1457,6 +1544,15 @@ function Root() {
 	const guarded = useSyncExternalStore(onGuardsChange, guardedScopes);
 	for (const tab of tabs)
 		if (guarded.split(" ").includes(docScope(tab.key))) kept.add(tab.key);
+
+	// Opened from another app, Paperwren stays out of the phone's recent
+	// apps (#83). With a tool open, or work not saved yet, someone who
+	// leaves to look something up must find it there again.
+	const working =
+		guarded !== "" || screens.some((screen) => screen.kind === "tools");
+	useEffect(() => {
+		if (working) window.__paperwrenAndroidExtras?.showInRecents?.();
+	}, [working]);
 
 	// What Home and the documents are handed, the same at every render:
 	// they are drawn again for what they show, not each time Root is.
@@ -1481,7 +1577,7 @@ function Root() {
 			tools: openTools,
 			locate: (key, id) => {
 				const entry = recentList().find((e) => e.id === id);
-				closeTab(key);
+				closeTab(key, false);
 				pick(entry);
 			},
 			focus: (key) => {
@@ -1692,6 +1788,8 @@ function Root() {
 							onMove={(tab, to) => moveTabTo(tab.key, to)}
 							onCloseOthers={(tab) => closeAround(tab, "others")}
 							onCloseAfter={(tab) => closeAround(tab, "after")}
+							lastClosed={() => lastClosed()?.tab.request.name ?? null}
+							onReopen={reopenTab}
 							onBeside={sideBySide.room ? sideBySide.beside : undefined}
 							onNewWindow={moveToWindow}
 						/>
@@ -1752,9 +1850,20 @@ function Root() {
 			<LinkGuard />
 			<LeaveHost show={showScope} />
 			<ToastHost />
+			{crash !== null && (
+				<ErrorBoundary fallback={null}>
+					<Suspense fallback={null}>
+						<CrashDetails report={crash} onClose={() => setCrash(null)} />
+					</Suspense>
+				</ErrorBoundary>
+			)}
 			<ErrorBoundary fallback={null}>
 				<Suspense fallback={null}>
-					<UpdateHost paused={welcome !== false} show={showScope} />
+					<UpdateHost
+						paused={welcome !== false}
+						over={!deep ? "home" : viewing ? "document" : "screen"}
+						show={showScope}
+					/>
 				</Suspense>
 			</ErrorBoundary>
 			<WindowControls />

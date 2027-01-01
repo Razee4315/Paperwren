@@ -1,6 +1,7 @@
 import { isDesktop } from "@/lib/env";
 import { msg, t } from "@/lib/i18n";
 import { scrollBehavior } from "@/lib/motion";
+import type { TextSize } from "@/lib/types";
 import { canUpdate } from "@/lib/updates";
 import { useNavActions, useNavScreens } from "@/state/navigation";
 import { useSetting, useUpdateSetting } from "@/state/settings";
@@ -17,11 +18,13 @@ import {
 	ShieldCheck,
 } from "lucide-react";
 import { Suspense, lazy, useEffect, useState } from "react";
+import { Segmented } from "./Controls";
 import s from "./Settings.module.css";
 
 // Appearance opens first. Every other panel loads on its first selection.
 function Appearance() {
 	const theme = useSetting("theme");
+	const textSize = useSetting("textSize");
 	const update = useUpdateSetting();
 	return (
 		<div className={s.card}>
@@ -34,6 +37,23 @@ function Appearance() {
 				</span>
 				<ThemePicker value={theme} onChange={(v) => update("theme", v)} />
 			</div>
+			{/* A phone's own text size reaches the app by itself. */}
+			{isDesktop && (
+				<Segmented<TextSize>
+					label={t("Text size")}
+					hint={t(
+						"Makes words and buttons larger, and a document too where it does not fill the width.",
+					)}
+					value={textSize}
+					onChange={(v) => update("textSize", v)}
+					options={[
+						["normal", t("Normal")],
+						["large", t("Large")],
+						["larger", t("Larger")],
+					]}
+					testId="text-size"
+				/>
+			)}
 		</div>
 	);
 }

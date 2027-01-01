@@ -7,6 +7,7 @@ import {
 	isLargeFile,
 	kindOf,
 	largeFileLimit,
+	mimeOf,
 } from "../formats";
 import { sniffFormat } from "../sniff";
 
@@ -84,6 +85,40 @@ describe("sniffFormat", () => {
 		expect(sniffFormat(bytes.buffer)).toBe("txt");
 	});
 
+	it("knows a web page, whatever it is called", () => {
+		const as = (text: string, name: string) =>
+			sniffFormat(new TextEncoder().encode(text).buffer as ArrayBuffer, name);
+		const page = "<!-- saved from x -->\n<!DOCTYPE html><html><body>Sign in";
+		for (const name of ["a.html", "a.htm", "invoice.pdf", "letter.doc", "a"])
+			expect(as(page, name)).toBe("html");
+		// Part of one, under a document's name only.
+		expect(as("<table><tr><td>1</td></tr></table>", "letter.doc")).toBe("html");
+		expect(as("<table><tr><td>1</td></tr></table>", "a")).toBe("txt");
+		// Text and code are shown as they were written.
+		for (const name of ["a.txt", "a.vue", "a.php", "a.xml"])
+			expect(as(page, name)).toBe("txt");
+		expect(
+			as(
+				"MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=x\r\n\r\n--x",
+				"export.doc",
+			),
+		).toBe("html");
+	});
+
+	it("knows an email and a calendar", () => {
+		const as = (text: string, name: string) =>
+			sniffFormat(new TextEncoder().encode(text).buffer as ArrayBuffer, name);
+		const mail = "From: a@example.com\nMessage-ID: <1>\nSubject: Hi\n\nHello";
+		expect(as(mail, "mail.eml")).toBe("eml");
+		expect(as(mail, "")).toBe("eml");
+		expect(as(`From a@example.com Thu Mar 5\n${mail}`, "mail.eml")).toBe("eml");
+		expect(as(mail, "mail.txt")).toBe("txt");
+		// A memo is not one.
+		expect(as("From: Anna\nTo: Bob\n\nHello", "")).toBe("txt");
+		expect(as("BEGIN:VCALENDAR\r\nEND:VCALENDAR", "a.txt")).toBe("ics");
+		expect(as("-----BEGIN PRIVATE KEY-----", "server.key")).toBe("txt");
+	});
+
 	it("uses the name only to refine text", () => {
 		const text = new TextEncoder().encode("# Title\n").buffer as ArrayBuffer;
 		expect(sniffFormat(text, "notes.md")).toBe("md");
@@ -96,6 +131,24 @@ describe("formatFromName / kindOf", () => {
 		expect(formatFromName("Report.PDF")).toBe("pdf");
 		expect(formatFromName("a.tar.gz")).toBe("unknown");
 		expect(formatFromName("noext")).toBe("unknown");
+	});
+	it("knows a photo saved by a browser, and templates", () => {
+		expect(formatFromName("download.jfif")).toBe("image");
+		expect(mimeOf("image", "download.jfif")).toBe("image/jpeg");
+		for (const [name, format] of [
+			["letter.dotm", "docx"],
+			["letter.dot", "doc"],
+			["budget.xltm", "xlsx"],
+			["budget.xlt", "xls"],
+			["theme.potx", "pptx"],
+			["theme.potm", "pptx"],
+			["show.ppsm", "pptx"],
+			["theme.pot", "ppt"],
+			["letter.ott", "odt"],
+			["budget.ots", "ods"],
+			["theme.otp", "odp"],
+		])
+			expect(formatFromName(name)).toBe(format);
 	});
 	it("groups formats into families", () => {
 		expect(kindOf("doc")).toBe("doc");
@@ -234,6 +287,36 @@ describe("the desktop's own list of documents", () => {
 			...rustList("SCRIPT_EXTENSIONS"),
 		].sort();
 		expect(desktop).toEqual([...PICKER_EXTENSIONS].sort());
+	});
+
+	it("offers the same files in both Windows installers as elsewhere", () => {
+		const config = JSON.parse(
+			readFileSync("src-tauri/tauri.conf.json", "utf-8"),
+		) as {
+			bundle: { fileAssociations: Array<{ ext: string[]; name: string }> };
+		};
+		const offered = config.bundle.fileAssociations.flatMap(({ ext, name }) =>
+			ext.map((e) => `${e} ${name}`),
+		);
+		for (const entry of offered)
+			expect(PICKER_EXTENSIONS).toContain(entry.split(" ")[0]);
+		// The setup .exe: the name matters too, as the class that older
+		// versions registered and an update has to clear away.
+		const setup = readFileSync("src-tauri/windows/installer.nsh", "utf-8");
+		expect(
+			[
+				...setup.matchAll(/insertmacro \$\{ACTION\} "([a-z0-9]+)" "([^"]+)"/g),
+			].map((m) => `${m[1]} ${m[2]}`),
+		).toEqual(expect.arrayContaining(offered));
+		const msi = readFileSync("src-tauri/windows/file-types.wxs", "utf-8");
+		expect(/Types = "([^"]+)"/.exec(msi)?.[1].split(";").sort()).toEqual(
+			offered.map((entry) => entry.split(" ")[0]).sort(),
+		);
+		// Tauri's own registration would take each type over.
+		const windows = JSON.parse(
+			readFileSync("src-tauri/tauri.windows.conf.json", "utf-8"),
+		);
+		expect(windows.bundle.fileAssociations).toEqual([]);
 	});
 
 	it("never hands on the same scripts the app keeps to itself", () => {

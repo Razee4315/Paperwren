@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 import {
 	PDFDict,
 	PDFDocument,
-	PDFForm,
 	PDFName,
 	PDFNumber,
 	PDFRawStream,
 	PDFString,
+	PDFTextField,
 	StandardFonts,
 	degrees,
 } from "@cantoo/pdf-lib";
@@ -124,6 +124,30 @@ describe("where a mark lands", () => {
 			expect(word?.v).toBeGreaterThan(0.7);
 			expect(word?.v).toBeLessThan(0.745);
 		}
+	});
+
+	it("puts a picture that is on every page into the file once", async () => {
+		const png = new Uint8Array(readFileSync("fixtures/sample.png"));
+		const spot = { kind: "image" as const, x: 0.7, y: 0.9, w: 0.2, h: 0.05 };
+		const images = async (
+			marks: Parameters<typeof fillAndSign>[1]["marks"],
+		) => {
+			const bytes = await fillAndSign(await pages(4), { marks });
+			const doc = await PDFDocument.load(bytes);
+			return doc.context
+				.enumerateIndirectObjects()
+				.filter(
+					([, object]) =>
+						object instanceof PDFRawStream &&
+						object.dict.get(PDFName.of("Subtype")) === PDFName.of("Image") &&
+						!object.dict.has(PDFName.of("Matte")),
+				).length;
+		};
+		const one = await images([{ ...spot, page: 0, png }]);
+		expect(one).toBeGreaterThan(0);
+		expect(
+			await images([0, 1, 2, 3].map((page) => ({ ...spot, page, png }))),
+		).toBe(one);
 	});
 
 	it("writes text in a handwriting face as real text, on the same line", async () => {
@@ -276,6 +300,136 @@ describe("filling a form", () => {
 			});
 	});
 
+	/** A check box as it was saved: its value, and the state of each box. */
+	async function boxes(bytes: Uint8Array, name: string) {
+		const { acroField } = (await PDFDocument.load(bytes))
+			.getForm()
+			.getCheckBox(name);
+		return [
+			acroField.getValue(),
+			...acroField.getWidgets().map((w) => w.getAppearanceState()),
+		].map((state) => state?.decodeText());
+	}
+	const questions = () =>
+		new Uint8Array(readFileSync("fixtures/features/questions.pdf"));
+	/** A name's bytes, as pdf.js hands a check box's on-state over. */
+	const raw = (text: string) =>
+		String.fromCharCode(...new TextEncoder().encode(text));
+
+	it("ticks the box that was picked where Yes and No share a name", async () => {
+		const save = async (name: string, value: string | null) =>
+			boxes(
+				await fillAndSign(questions(), { fields: [{ name, value }] }),
+				name,
+			);
+		expect(await save("Allergies", "No")).toEqual(["No", "Off", "No"]);
+		expect(await save("Allergies", "Yes")).toEqual(["Yes", "Yes", "Off"]);
+		expect(await save("Smoker", "Yes")).toEqual(["Yes", "Yes", "Off"]);
+		expect(await save("Smoker", null)).toEqual(["Off", "Off", "Off"]);
+		// One question drawn twice is ticked in both places.
+		expect(await save("Copy", "On")).toEqual(["On", "On", "On"]);
+		expect(await save("Licence", raw("Да"))).toEqual([
+			raw("Да"),
+			raw("Да"),
+			"Off",
+		]);
+		await expect(save("Allergies", "Maybe")).rejects.toMatchObject({
+			reason: "fields",
+			message: "Allergies",
+		});
+	});
+
+	it("answers two fields of one name as the one question they are", async () => {
+		const doc = await PDFDocument.load(await form());
+		const fields = doc.getForm();
+		fields.createCheckBox("no").addToPage(doc.getPage(0), { x: 90, y: 650 });
+		const { dict } = fields.getCheckBox("no").acroField;
+		dict.set(PDFName.of("T"), PDFString.of("agree"));
+		const [widget] = fields.getCheckBox("agree").acroField.getWidgets();
+		const drawn = widget.dict.lookup(PDFName.of("AP"), PDFDict);
+		const normal = drawn.lookup(PDFName.of("N"), PDFDict);
+		const on = normal.get(PDFName.of("Yes"));
+		if (!on) throw new Error("No drawing of the tick");
+		normal.delete(PDFName.of("Yes"));
+		normal.set(PDFName.of("1"), on);
+		const out = await fillAndSign(await doc.save(), {
+			fields: [{ name: "agree", value: "Yes" }],
+		});
+		const saved = (await PDFDocument.load(out))
+			.getForm()
+			.getFields()
+			.filter((field) => field.getName() === "agree")
+			.map((field) => [
+				field.acroField.dict.get(PDFName.of("V"))?.toString(),
+				field.acroField.getWidgets()[0].getAppearanceState()?.toString(),
+			]);
+		expect(saved).toEqual([
+			["/Yes", "/Off"],
+			["/Yes", "/Yes"],
+		]);
+	});
+
+	it("leaves a formatted box nobody touched as it is, and types plain text into one", async () => {
+		const entry = async (bytes: Uint8Array) => {
+			const field = (await PDFDocument.load(bytes))
+				.getForm()
+				.getTextField("Comments");
+			return [field.isRichFormatted(), field.acroField.dict.toString()];
+		};
+		const before = await entry(questions());
+		const fields = [{ name: "Price", value: "12" }];
+		const copy = await fillAndSign(questions(), { fields });
+		expect(await entry(copy)).toEqual(before);
+		expect(
+			(await PDFDocument.load(copy)).getForm().getTextField("Price").getText(),
+		).toBe("12");
+		const typed = await fillAndSign(questions(), {
+			fields: [{ name: "Comments", value: "Ring twice" }],
+		});
+		const comments = (await PDFDocument.load(typed))
+			.getForm()
+			.getTextField("Comments");
+		expect(comments.getText()).toBe("Ring twice");
+		expect(comments.isRichFormatted()).toBe(false);
+		// Empty, it is no reason not to flatten the rest either.
+		const flat = await fillAndSign(questions(), { fields, flatten: true });
+		expect((await PDFDocument.load(flat)).getForm().getFields()).toHaveLength(
+			0,
+		);
+		expect((await read(flat))[0].words.map((w) => w.text)).toContain("12");
+	});
+
+	it("never drops formatted words it can't read from a flat copy", async () => {
+		const doc = await PDFDocument.load(questions());
+		const { dict } = doc.getForm().getTextField("Comments").acroField;
+		dict.set(PDFName.of("RV"), PDFString.of("<body><p>Ring twice</p></body>"));
+		const source = await doc.save({ updateFieldAppearances: false });
+		const fields = [{ name: "Price", value: "12" }];
+		await expect(
+			fillAndSign(source, { fields, flatten: true }),
+		).rejects.toMatchObject({ reason: "flatten" });
+		const copy = await fillAndSign(source, { fields });
+		expect(
+			(await PDFDocument.load(copy))
+				.getForm()
+				.getTextField("Comments")
+				.acroField.dict.has(PDFName.of("RV")),
+		).toBe(true);
+	});
+
+	it("says a file whose page list is broken is damaged", async () => {
+		const text = Buffer.from(questions()).toString("latin1");
+		const broken = Uint8Array.from(
+			Buffer.from(
+				text.replace("/Type/Pages/Kids", "/Typ/Pages/Kids"),
+				"latin1",
+			),
+		);
+		await expect(
+			fillAndSign(broken, { fields: [{ name: "Price", value: "12" }] }),
+		).rejects.toMatchObject({ reason: "corrupt" });
+	});
+
 	it("selects the exact radio widget when two options have the same label", async () => {
 		const doc = await PDFDocument.load(await form());
 		const radio = doc.getForm().getRadioGroup("size").acroField;
@@ -334,7 +488,7 @@ describe("filling a form", () => {
 	it("never falls back to editable fields when flattening was requested", async () => {
 		const bytes = await form();
 		const fields = [{ name: "name", value: "Ayesha" }];
-		const fail = vi.spyOn(PDFForm.prototype, "updateFieldAppearances");
+		const fail = vi.spyOn(PDFTextField.prototype, "defaultUpdateAppearances");
 		try {
 			fail.mockImplementationOnce(() => {
 				throw new Error("appearance failure");
@@ -1198,6 +1352,25 @@ describe("addTextLayer", () => {
 		expect(rotate).toBe(90);
 		expect(words[0].u).toBeCloseTo(0.1, 1);
 		expect(words[0].v).toBeCloseTo(0.2, 1);
+	});
+
+	it("lays a leaning word along its own line", async () => {
+		const out = await addTextLayer(await blank(), [
+			{
+				page: 0,
+				words: [{ ...word("Leaning", 0.4, 0.49), angle: 10 }],
+			},
+		]);
+		const doc = await pdfjs.getDocument({ data: out.slice(), verbosity: 0 })
+			.promise;
+		const { items } = await (await doc.getPage(1)).getTextContent();
+		const [item] = items as Array<{ transform: number[] }>;
+		const [a, b, , , x, y] = item.transform;
+		// Clockwise on the screen is the other way round in a PDF.
+		expect((Math.atan2(b, a) * 180) / Math.PI).toBeCloseTo(-10, 1);
+		// Its box is 120 by 16 about the middle of the page (300, 400).
+		expect(x).toBeCloseTo(239.5, 0);
+		expect(y).toBeCloseTo(402.5, 0);
 	});
 
 	it("draws nothing that can be seen, and leaves other pages alone", async () => {

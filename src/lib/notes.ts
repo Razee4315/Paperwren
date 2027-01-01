@@ -12,6 +12,7 @@
  */
 
 import { backend } from "./backend";
+import { BACKUP_KIND } from "./backupFile";
 import {
 	type DocMarks,
 	prepareMarksRestore,
@@ -21,6 +22,7 @@ import {
 	type LockInfo,
 	isSealed,
 	keyOpensLock,
+	newLock,
 	openLock,
 	sameLock,
 	seal,
@@ -28,12 +30,17 @@ import {
 	validLock,
 } from "./noteCrypto";
 import {
+	MIN_PASSWORD,
 	adoptLock,
 	changingNotes,
+	lockNotes,
 	markChanging,
 	notesLock,
+	openSession,
 	readLockRecord,
+	relockKey,
 	sessionKey,
+	settleRelock,
 } from "./noteLock";
 import { StoreChanged } from "./serializedWriter";
 import {
@@ -91,8 +98,9 @@ export const SKETCH_WIDTH = 1000;
 /** A new sketch's height, on a sheet SKETCH_WIDTH across. */
 export const SKETCH_HEIGHT = 600;
 const SEARCH_LENGTH = 4000;
-/** What a backup file says it is. */
-const BACKUP_KIND = "paperwren-notes";
+/** The newest kind of backup this app reads. 2 added marks, 3 locked
+ * notes, 4 bookmarks and, where asked for, signatures. */
+const BACKUP_VERSION = 4;
 /** Said when a locked note is read or written without the key. */
 export const LOCKED = "locked";
 
@@ -123,15 +131,18 @@ export function isEmptyNote(note: Note): boolean {
 	);
 }
 
-export function summarize(note: Note): NoteSummary {
-	const text = note.blocks
+/** Every word of a note. */
+const wordsOf = (note: Note) =>
+	note.blocks
 		.flatMap((block) => (block.kind === "text" ? [block.text.trim()] : []))
 		.filter(Boolean)
 		.join("\n");
+
+export function summarize(note: Note): NoteSummary {
 	return {
 		id: note.id,
 		title: note.title.trim(),
-		text: text.slice(0, SEARCH_LENGTH),
+		text: wordsOf(note).slice(0, SEARCH_LENGTH),
 		drawn: note.blocks.some(
 			(block) => block.kind === "sketch" && block.strokes.length > 0,
 		),
@@ -149,13 +160,59 @@ const lockedSummary = (id: string, updatedAt: number): NoteSummary => ({
 	locked: true,
 });
 
-export function matchesNote(summary: NoteSummary, query: string): boolean {
+/** `all`, when given, is every word of the note in lower case: the list
+ * holds only the start of a long one (`readLongNotes`). */
+export function matchesNote(
+	summary: NoteSummary,
+	query: string,
+	all?: string,
+): boolean {
 	const q = query.trim().toLocaleLowerCase();
 	return (
 		!q ||
 		summary.title.toLocaleLowerCase().includes(q) ||
-		summary.text.toLocaleLowerCase().includes(q)
+		(all ?? summary.text.toLocaleLowerCase()).includes(q)
 	);
+}
+
+/** The words of a long note, as search wants them. */
+export interface LongNote {
+	updatedAt: number;
+	words: string;
+}
+
+/** The notes whose words in the list stop before their end, and are not
+ * in `known` as they are now. Never a locked one. */
+export const unreadLongNotes = (
+	list: readonly NoteSummary[],
+	known: ReadonlyMap<string, LongNote>,
+) =>
+	list.filter(
+		(row) =>
+			!row.locked &&
+			row.text.length >= SEARCH_LENGTH &&
+			known.get(row.id)?.updatedAt !== row.updatedAt,
+	);
+
+/** Read those notes, one at a time, for a search under way: once each,
+ * not at every key. `found` is told of each as it comes in. */
+export async function readLongNotes(
+	rows: readonly NoteSummary[],
+	found: (id: string, note: LongNote) => void,
+	active: () => boolean,
+): Promise<void> {
+	for (const row of rows) {
+		if (!active()) return;
+		const raw = await backend.storeGet(noteKey(row.id)).catch(() => null);
+		if (!active()) return;
+		const body = parseBody(raw);
+		// Locked or changed since the list was read: the list comes again.
+		if (!body || "iv" in body || body.updatedAt !== row.updatedAt) continue;
+		found(row.id, {
+			updatedAt: row.updatedAt,
+			words: wordsOf(body).toLocaleLowerCase(),
+		});
+	}
 }
 
 function validPoint(p: unknown): p is [number, number] {
@@ -447,6 +504,7 @@ async function putNote(
 		revision: fresh(),
 	};
 	return withDocumentWrites(async () => {
+		if (locked || changing) await settleRelock();
 		if (locked && key) {
 			// A closing editor may retain a key for its final write. Never
 			// seal work under a credential no longer kept on this device.
@@ -565,6 +623,7 @@ const newestFirst = (rows: Map<string, NoteSummary>) =>
 /** Repair interrupted writes from the bodies that made it to disk. */
 export function recoverLocks(): Promise<void> {
 	return withDocumentWrites(async () => {
+		await settleRelock();
 		const changing = await changingNotes();
 		const pending = await pendingRestore();
 		const removing = await pendingNotes("remove");
@@ -631,6 +690,8 @@ export async function openSummaries(
 		if (note)
 			opened.set(row.id, {
 				...summarize(note),
+				// Kept in memory only, so there is no need to cut it.
+				text: wordsOf(note),
 				updatedAt: row.updatedAt,
 				locked: true,
 			});
@@ -643,6 +704,7 @@ export function deleteNote(
 	expected: NoteVersion | null,
 ): Promise<NoteSummary[]> {
 	return withDocumentWrites(async () => {
+		if (expected?.locked) await settleRelock();
 		const index = await readIndex();
 		const record = await readBody(id);
 		const before = record.value;
@@ -668,24 +730,159 @@ export function deleteNote(
 	});
 }
 
+/** Delete a locked note from the list, without its password. `row` is
+ * the one the reader was asked about: a note changed or unlocked since
+ * stays. */
+export async function deleteLockedNote(
+	row: NoteSummary,
+): Promise<NoteSummary[]> {
+	const { value: body } = await readBody(row.id);
+	if (!body?.locked || body.updatedAt !== row.updatedAt)
+		throw new NoteConflict(!!body?.locked);
+	return deleteNote(row.id, versionOf(body));
+}
+
+/** Seal every locked note again under `next` (see noteLock): false when
+ * `current` is not the password. Rejects with the old password still the
+ * one that counts, and every note as it was. */
+export async function changeNotesPassword(
+	current: string,
+	next: string,
+): Promise<boolean> {
+	if (next.length < MIN_PASSWORD) throw new Error("too short");
+	// Whatever was cut short is finished first, under the old password.
+	await recoverLocks();
+	const before = await notesLock();
+	if (!before) throw new Error(LOCKED);
+	const oldKey = await openLock(before, current);
+	if (!oldKey) return false;
+	const made = await newLock(next);
+	await withDocumentWrites(async () => {
+		const locks = await readLockRecord();
+		if (
+			!locks.value.lock ||
+			!sameLock(locks.value.lock, before) ||
+			locks.value.changing.length ||
+			locks.value.relock
+		)
+			throw new Error("Notes lock changed");
+		const index = await readIndex();
+		const ids = index.value.flatMap((row) => (row.locked ? [row.id] : []));
+		try {
+			await locks.replace({
+				...locks.value,
+				relock: { ids, switched: false },
+			});
+			const bodies: StoredRecord<Body | null>[] = [];
+			for (const id of ids) {
+				const record = await readBody(id);
+				const body = record.value;
+				const note =
+					body && "iv" in body && (await openSealedNote(body, oldKey));
+				if (!body || !note) throw new Error("Unreadable locked note");
+				const copy = await readStoredRecord(relockKey(id), (raw) => raw);
+				await copy.replace({
+					...(await sealNote({ ...note, updatedAt: body.updatedAt }, made.key)),
+					revision: fresh(),
+				});
+				// Nothing takes the place of a note that was not read back.
+				const kept = validSealedNote(await backend.storeGet(relockKey(id)));
+				if (!kept || !(await openSealedNote(kept, made.key)))
+					throw new Error("Unreadable copy");
+				bodies.push(record);
+			}
+			for (const body of bodies) await body.assertCurrent();
+			// From this one write on, the new password is the one.
+			await locks.replace({
+				...locks.value,
+				lock: made.lock,
+				relock: { ids, switched: true },
+			});
+		} catch (error) {
+			const now = await notesLock().catch(() => null);
+			if (!now || !sameLock(now, made.lock)) {
+				await settleRelock().catch(() => {});
+				throw error;
+			}
+		}
+		// Cut short here, the next visit goes on with it.
+		await settleRelock().catch(() => {});
+	});
+	await openSession(made.lock, made.key);
+	return true;
+}
+
+/** Nobody can read the locked notes any more: delete them, and the
+ * password with them. `asked` are the ones the reader was told about;
+ * with any other locked since, nothing is deleted. */
+export async function forgetNotesPassword(
+	asked: readonly NoteSummary[],
+): Promise<void> {
+	lockNotes();
+	await recoverLocks();
+	await withDocumentWrites(async () => {
+		const locks = await readLockRecord();
+		const index = await readIndex();
+		const gone = index.value.filter((row) => row.locked);
+		const told = new Set(asked.map((row) => row.id));
+		if (
+			locks.value.changing.length ||
+			locks.value.relock ||
+			gone.some((row) => !told.has(row.id))
+		)
+			throw new NoteConflict(true);
+		if (gone.length) {
+			// The marker lets the next visit take the rest of them off the
+			// list, if this one is cut short.
+			const removing = await pendingNotes("remove");
+			await removing.replace([
+				...(removing.value ?? []),
+				...gone.map((row) => row.id),
+			]);
+			for (const { id } of gone) {
+				const record = await readBody(id);
+				if (record.value && !record.value.locked) throw new NoteConflict(false);
+				await record.replace(null);
+			}
+			await index.replace(index.value.filter((row) => !row.locked));
+			await removing.replace(null);
+		}
+		await locks.replace({ lock: null, changing: [] });
+	});
+}
+
+/** What else a backup may hold, beside notes and marks. Who keeps each
+ * of them writes it, and checks it again on the way back. */
+export interface BackupExtras {
+	bookmarks?: unknown;
+	signatures?: unknown;
+	stamps?: unknown;
+}
+
+/** Without extras it stays what version 3 was, so an older Paperwren can
+ * still bring it back. One with them it refuses, rather than drop them
+ * without a word. */
 function encodeBackup(
 	notes: Array<Note | SealedNote>,
 	lock: LockInfo | null,
 	marks: DocMarks[],
+	extras: BackupExtras = {},
 ): Uint8Array {
 	return new TextEncoder().encode(
 		JSON.stringify({
 			kind: BACKUP_KIND,
-			version: 3,
+			version: Object.keys(extras).length ? BACKUP_VERSION : 3,
 			notes,
 			...(lock ? { lock } : {}),
 			marks,
+			...extras,
 		}),
 	);
 }
 
 export interface NotesBackup {
-	bytes: Uint8Array;
+	/** The file, with whatever else is to go in it. */
+	encode(extras?: BackupExtras): Uint8Array;
 	notes: number;
 	documents: number;
 }
@@ -698,6 +895,7 @@ export async function prepareNotesBackup(
 ): Promise<NotesBackup> {
 	if (!(await flushMarksForBackup())) throw new Error("Unsaved PDF marks");
 	return withDocumentWrites(async () => {
+		await settleRelock();
 		const pending = await pendingRestore();
 		if (pending.value?.length) throw new Error("Incomplete restore");
 		const removing = await pendingNotes("remove");
@@ -733,7 +931,7 @@ export async function prepareNotesBackup(
 		await removing.assertCurrent();
 		await index.assertCurrent();
 		return {
-			bytes: encodeBackup(notes, lock, marks.docs),
+			encode: (extras) => encodeBackup(notes, lock, marks.docs, extras),
 			notes: notes.length,
 			documents: marks.docs.length,
 		};
@@ -741,7 +939,7 @@ export async function prepareNotesBackup(
 }
 
 export async function backupNotes(): Promise<Uint8Array> {
-	return (await prepareNotesBackup()).bytes;
+	return (await prepareNotesBackup()).encode();
 }
 
 /** Before handing a plain PDF to the picker, check for a lock added
@@ -821,6 +1019,18 @@ export interface Restored {
 	documents?: number;
 	/** Locked notes of the backup left out: no password for them. */
 	left: number;
+	/** What else the file holds, as it is there: not checked here. */
+	extras?: BackupExtras;
+}
+
+/** Whether a backup was made by a newer Paperwren than this one. */
+export function isNewerBackup(bytes: ArrayBuffer): boolean {
+	try {
+		const data = JSON.parse(new TextDecoder().decode(bytes));
+		return data?.kind === BACKUP_KIND && data.version > BACKUP_VERSION;
+	} catch {
+		return false;
+	}
 }
 
 async function askUntilRight(
@@ -867,7 +1077,8 @@ async function sealedForHere(
 
 /** Preflight the affected documents, including unlisted bodies. No
  * password adoption, index or document writes until every read succeeds.
- * Versions 1 and 2 predate locks. Version 1 also predates marks. */
+ * Versions 1 and 2 predate locks. Version 1 also predates marks. What
+ * version 4 added is handed back for its keepers to bring back. */
 export async function restoreNotes(
 	bytes: ArrayBuffer,
 	ask?: AskPassword,
@@ -878,7 +1089,7 @@ export async function restoreNotes(
 		notes?: unknown;
 		marks?: unknown;
 		lock?: unknown;
-	};
+	} & BackupExtras;
 	try {
 		data = JSON.parse(new TextDecoder().decode(bytes));
 	} catch {
@@ -886,7 +1097,9 @@ export async function restoreNotes(
 	}
 	if (
 		data?.kind !== BACKUP_KIND ||
-		(data.version !== 1 && data.version !== 2 && data.version !== 3) ||
+		!Number.isInteger(data.version) ||
+		Number(data.version) < 1 ||
+		Number(data.version) > BACKUP_VERSION ||
 		!Array.isArray(data.notes) ||
 		(data.marks !== undefined && !Array.isArray(data.marks))
 	)
@@ -895,7 +1108,7 @@ export async function restoreNotes(
 	const unique = new Map<string, Body>();
 	for (const raw of data.notes) {
 		const body = parseBody(raw);
-		if (!body || (body.locked && data.version !== 3)) return null;
+		if (!body || (body.locked && Number(data.version) < 3)) return null;
 		const previous = unique.get(body.id);
 		if (!previous || previous.updatedAt < body.updatedAt)
 			unique.set(body.id, body);
@@ -915,8 +1128,13 @@ export async function restoreNotes(
 			: [];
 	for (const note of sealed) incoming.push(note);
 	const marks = data.marks ?? [];
+	const extras: BackupExtras = {};
+	if (data.version === 4)
+		for (const name of ["bookmarks", "signatures", "stamps"] as const)
+			if (data[name] !== undefined) extras[name] = data[name];
 
 	return withDocumentWrites(async () => {
+		await settleRelock();
 		const index = await readIndex();
 		const pending = await pendingRestore();
 		const rows = new Map(index.value.map((row) => [row.id, row]));
@@ -984,6 +1202,7 @@ export async function restoreNotes(
 			added: writes.length,
 			left: sealedIn.length - sealed.length,
 			...(documents ? { documents } : {}),
+			...(Object.keys(extras).length ? { extras } : {}),
 		};
 	});
 }

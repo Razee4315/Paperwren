@@ -177,6 +177,13 @@
 		flex-shrink: 0;
 	}
 }
+/* The ink and the lettering, there only while they are for something. */
+.styleSlot {
+	display: contents;
+}
+.styleSlot[data-off] {
+	visibility: hidden;
+}
 /* The ink for text and marks, small enough to keep the hint row's
  * height. */
 .fillInk {
@@ -265,9 +272,13 @@
 	.fillFaces {
 		border-color: ButtonText;
 	}
-	.fillFaces > button[aria-checked="true"] {
+	.fillFaces > button[aria-checked="true"],
+	.fillInk > button[aria-checked="true"] {
 		outline: 2px solid Highlight;
 		outline-offset: -2px;
+	}
+	.fillInk > button > span {
+		forced-color-adjust: none;
 	}
 }
 :global(html:not(.desktop)) .signFill:not([data-compact]) .fillFaces {
@@ -280,15 +291,6 @@
 :global(html:not(.desktop)) .fill:not([data-compact]) .tool,
 :global(html:not(.desktop)) .cancelTool {
 	min-height: 44px;
-}
-/* "Aa" in a face, as an icon in a phone's More. */
-.faceSample {
-	flex-shrink: 0;
-	width: 20px;
-	color: var(--text-2);
-	font-size: 17px;
-	line-height: 20px;
-	text-align: center;
 }
 .cancelTool {
 	text-decoration: underline;
@@ -561,6 +563,32 @@
 	font-size: 13px;
 	font-weight: 700;
 }
+/* Must be filled in, and is empty. The paper is white in every theme, as
+ * the boxes' other colours expect. */
+.fieldText[data-needed]:not(:focus),
+.fieldBox[data-needed],
+.fieldSign[data-needed] {
+	border-color: #9f3020;
+}
+@media (forced-colors: active) {
+	.fieldText[data-needed],
+	.fieldBox[data-needed],
+	.fieldSign[data-needed] {
+		border: 3px double ButtonText;
+	}
+}
+/* A place signed already, as the file drew it: only said aloud. */
+.fieldSigned {
+	position: absolute;
+	pointer-events: none;
+}
+/* What to look at before a copy is saved. */
+.neededNote {
+	margin: 0 0 8px;
+	color: var(--text);
+	font-size: 14px;
+	line-height: 1.5;
+}
 
 /* What the reader put on a page. */
 .item {
@@ -582,6 +610,12 @@
 }
 .item:active {
 	cursor: grabbing;
+}
+/* One box after another: a tap beside a tick is for the next box, and a
+ * phone would hand it to the tick, as the nearest thing to press. */
+.fillPages[data-tool="check"] .item,
+.fillPages[data-tool="cross"] .item {
+	pointer-events: none;
 }
 .item[data-selected] {
 	/* Its handle over the next page, not under it. */
@@ -662,6 +696,14 @@
 		content: "";
 		position: absolute;
 		inset: -12px;
+	}
+	/* A tick is a few pixels on a phone's screen: a finger beside it picks
+	 * it, unless the next one is being placed. */
+	.fillPages:not([data-tool]) .item[data-kind="check"]::before,
+	.fillPages:not([data-tool]) .item[data-kind="cross"]::before {
+		content: "";
+		position: absolute;
+		inset: -8px;
 	}
 }
 
@@ -1704,7 +1746,10 @@
 		padding-inline: 6px;
 		font-size: 14px;
 	}
-	.actions > button[data-select][data-select] {
+	.actions > button[data-select][data-select],
+	/* On a row of its own, under it. */
+		.actions
+		> button[data-move] {
 		padding-inline: calc(var(--panel-pad) - 8px);
 		margin-inline-start: 0;
 	}
@@ -2003,6 +2048,61 @@
 .addMore {
 	padding-top: 6px;
 }
+/* The files just had open, to start from with one tap. */
+.recents {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.recents h3 {
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--text-2);
+}
+.recent {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 52px;
+	padding: 6px 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-m);
+	background: var(--surface);
+	text-align: start;
+	transition: border-color var(--t-fast) var(--ease), background-color
+		var(--t-fast) var(--ease);
+}
+@media (hover: hover) {
+	.recent:hover:not(:disabled) {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+}
+.recent:disabled {
+	color: var(--text-3);
+	cursor: default;
+}
+.recentText {
+	flex: 1;
+	min-width: 0;
+}
+/* Two lines: what tells a copy from its original is at the end. */
+.recentName {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	font-size: 14px;
+	font-weight: 650;
+	line-height: 1.3;
+	overflow-wrap: anywhere;
+}
+.recentMeta {
+	display: block;
+	color: var(--text-2);
+	font-size: 12.5px;
+	line-height: 1.4;
+}
 .fileHeading {
 	display: flex;
 	align-items: center;
@@ -2216,7 +2316,10 @@
 	.previewPage {
 		display: none;
 	}
-	.go > button {
+	.go > button,
+	/* The start of a tool, under the recent files: as easy to press. */
+		.addMore[data-first]
+		> button {
 		width: 100%;
 	}
 	.fillActions {
@@ -2262,6 +2365,14 @@
 	:global(html:not(.desktop)) .pickZone {
 		gap: 8px;
 		padding: 12px;
+	}
+	/* Two and two: the button under them stays in reach. */
+	:global(html:not(.desktop)) .recents {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	:global(html:not(.desktop)) .recents h3 {
+		grid-column: 1 / -1;
 	}
 	:global(html:not(.desktop)) .fileRow[data-one] {
 		padding-block: 4px;
@@ -2504,9 +2615,49 @@
 	stroke-linecap: round;
 	stroke-linejoin: round;
 }
+.markNote,
+.markBlack,
+.markSize {
+	/* A block: Chromium gives an inline element no touch-action of its own,
+	 * and a drawing's parts are inline. */
+	display: block;
+	pointer-events: auto;
+	user-select: none;
+}
+/* A finger on one moves it, and beside it moves the page. */
 .markNote {
 	cursor: pointer;
-	pointer-events: auto;
+	touch-action: none;
+}
+.markBlack {
+	cursor: move;
+}
+.markBlack[aria-pressed="true"] {
+	touch-action: none;
+}
+.markSize {
+	cursor: nwse-resize;
+	touch-action: none;
+}
+.markPicked {
+	fill: none;
+	stroke: var(--accent);
+}
+.markCorner {
+	fill: var(--accent);
+	stroke: var(--surface);
+	pointer-events: none;
+}
+/* What a tool says, with its one button beside it. */
+.markOptions[data-beside] {
+	flex-wrap: nowrap;
+}
+.markFill[data-compact] .markOptions[data-beside] p {
+	flex: 1;
+	min-width: 0;
+	padding-block: 4px;
+	text-align: start;
+	text-wrap: pretty;
 }
 
 /* A photo of a signature: the part kept, and how dark its ink reads. */
@@ -2844,6 +2995,71 @@
 	text-align: center;
 	overflow-wrap: break-word;
 }
+/* The ink, and the lettering, in a row over the bar: only while what they
+ * are for is in hand or picked. */
+.signFill[data-compact] {
+	grid-template-areas: "title" "pages" "hint" "style" "tools";
+	grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+}
+.fillStyle {
+	grid-area: style;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	padding-inline: calc(8px + var(--safe-left)) calc(8px + var(--safe-right));
+	border-top: 1px solid var(--line);
+	background: var(--surface);
+}
+.fillStyle .fillInk {
+	gap: 0;
+	margin: 0;
+}
+.fillStyle .fillInk > button {
+	width: 44px;
+	height: 44px;
+}
+.fillStyle .fillInk > button > span {
+	width: 22px;
+	height: 22px;
+}
+.fillStyle .fillFaces {
+	gap: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.fillStyle .fillFaces > button {
+	min-width: 44px;
+	min-height: 44px;
+	font-size: 18px;
+}
+.signFill[data-compact] .markBar:has(~ .fillStyle) {
+	border-top: 0;
+}
+/* A message sits above this row too. */
+:global(body):has(.signFill[data-compact] .fillStyle) {
+	--toast-bottom: calc(118px + var(--safe-bottom));
+}
+/* Out of sight, and out of a finger's way, until the keyboard is on them. */
+.zoomKeys {
+	grid-area: pages;
+	z-index: 2;
+	align-self: end;
+	justify-self: end;
+	display: flex;
+	margin: 12px;
+	border: 1px solid var(--line-control);
+	border-radius: var(--r-m);
+	background: var(--surface);
+	direction: ltr;
+	opacity: 0;
+	pointer-events: none;
+}
+.zoomKeys:focus-within {
+	opacity: 1;
+	pointer-events: auto;
+}
 /* Its buttons look like the tools they stand in for; the words between
  * them take the rest. */
 .fill[data-compact] .markBar .tool {
@@ -2881,10 +3097,20 @@
 	.markBar[data-full] > p:empty {
 		display: none;
 	}
+	/* The fifth, in two short lines rather than one long one. */
+	.fill[data-compact] .markBar[data-full] > .everywhere {
+		width: min-content;
+	}
 }
 /* Three on the smallest phone leave the words a column a few letters
  * wide: they are only read aloud there. */
 @media (max-width: 359px) {
+	.fill[data-compact] .markBar[data-full] {
+		gap: 0;
+	}
+	.fill[data-compact] .markBar[data-full] > .tool:not(.everywhere) {
+		min-width: 44px;
+	}
 	.markBar[data-copy]:not([data-full]) {
 		justify-content: space-between;
 	}
@@ -2925,7 +3151,9 @@
 	}
 	/* Undo and Redo always have their room. */
 	.signFill[data-compact] {
+		grid-template-areas: "close title tools save" "hint hint hint hint" "style style style style" "pages pages pages pages";
 		grid-template-columns: auto minmax(88px, 1fr) auto auto;
+		grid-template-rows: auto auto auto minmax(0, 1fr);
 	}
 	:global(body):has(.fill[data-compact]),
 	:global(body):has(.markFill[data-compact]) {
@@ -3005,11 +3233,6 @@
 		border-top: 1px solid var(--line);
 		background: var(--canvas);
 	}
-}
-/* An ink in the More sheet. */
-.inkSwatch {
-	stroke: var(--line-strong);
-	stroke-width: 1;
 }
 
 /* The stamp pad on a short screen: a smaller preview and the ready
@@ -3271,6 +3494,13 @@
 	.swatch[aria-checked="true"] > span {
 		outline: 3px solid Highlight;
 		outline-offset: 1px;
+	}
+	.markPicked {
+		stroke: Highlight;
+	}
+	.markCorner {
+		fill: Highlight;
+		stroke: Canvas;
 	}
 	.fillInk > button,
 	.fillInk > button > span,

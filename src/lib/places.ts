@@ -17,6 +17,8 @@ export interface Place {
 	position: Position;
 	/** When it was last read. */
 	at: number;
+	/** The reader was told once that Paperwren could open it only then. */
+	told?: true;
 }
 
 /** Every place kept, by the code of its file. */
@@ -43,9 +45,14 @@ export function normalizePlaces(stored: unknown): Places {
 	const all: Places = {};
 	for (const [key, raw] of Object.entries(stored)) {
 		if (!/^[0-9a-f]{32}$/.test(key)) continue;
-		const { position, at } = (raw ?? {}) as Partial<Place>;
+		const { position, at, told } = (raw ?? {}) as Partial<Place>;
 		const clean = cleanPosition(position);
-		if (clean) all[key] = { position: clean, at: Number(at) || 0 };
+		if (clean)
+			all[key] = {
+				position: clean,
+				at: Number(at) || 0,
+				...(told === true ? { told } : {}),
+			};
 	}
 	return capped(all);
 }
@@ -55,8 +62,12 @@ export function putPlace(
 	key: string,
 	position: Position,
 	at: number,
+	told = all[key]?.told,
 ): Places {
-	return capped({ ...all, [key]: { position, at } });
+	return capped({
+		...all,
+		[key]: { position, at, ...(told ? { told } : {}) },
+	});
 }
 
 /** The code of a file of `size` bytes, read through `read`. Rejects

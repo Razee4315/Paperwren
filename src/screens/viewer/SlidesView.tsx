@@ -14,9 +14,9 @@ import {
 	type TextBody,
 	parsePptxAsync,
 } from "@/lib/pptx/parse";
-import { fitPages, fitted } from "@/lib/print";
+import { fitPages, fitted, ownIds } from "@/lib/print";
 import { hintFor, matches } from "@/lib/shortcuts";
-import { textZoom } from "@/lib/textZoom";
+import { textZoom, watchTextZoom } from "@/lib/textZoom";
 import { useSetting } from "@/state/settings";
 import {
 	Button,
@@ -488,7 +488,9 @@ function Element({ el }: { el: SlideElement }) {
 							<img
 								className={s.img}
 								src={el.src}
-								alt={el.alt ?? ""}
+								alt={[el.alt, el.media && unplayed(el.media)]
+									.filter(Boolean)
+									.join(". ")}
 								draggable={false}
 								style={{
 									...(el.crop ? cropStyle(el.crop) : {}),
@@ -555,15 +557,64 @@ function Element({ el }: { el: SlideElement }) {
 	}
 }
 
+const unplayed = (media: "video" | "sound") =>
+	media === "video" ? t("Video, not played here") : t("Sound, not played here");
+
+/** Said on a video's still or a sound's sign, over the slide and not in
+ * the picture's own box, which may be tiny or turned. Inside a video's
+ * lower corner; centred under a sound's sign, or over it at the slide's
+ * foot, and not past the slide's sides.
+ * (Not the document's words: Find and Read aloud leave it out, and the
+ * picture says it to a screen reader.) */
+function Unplayed({
+	el,
+	width,
+	height,
+}: {
+	el: Extract<SlideElement, { kind: "image" }>;
+	width: number;
+	height: number;
+}) {
+	if (!el.media) return null;
+	const [a, b, c, d, e, f] = el.matrix ?? [1, 0, 0, 1, el.x, el.y];
+	const xs = [e, e + a * el.w, e + c * el.h, e + a * el.w + c * el.h];
+	const ys = [f, f + b * el.w, f + d * el.h, f + b * el.w + d * el.h];
+	const left = Math.max(0, Math.min(...xs));
+	const middle = (Math.min(...xs) + Math.max(...xs)) / 2;
+	const top = Math.max(0, Math.min(...ys));
+	const foot = Math.min(height, Math.max(...ys));
+	return (
+		<span
+			className={s.unplayed}
+			dir={uiDir()}
+			aria-hidden="true"
+			style={{
+				...(el.media === "video"
+					? { left, bottom: height - foot }
+					: {
+							left: `clamp(7.5em, ${middle}px, ${width}px - 7.5em)`,
+							transform: "translateX(-50%)",
+							...(foot < height * 0.85
+								? { top: foot }
+								: { bottom: height - top }),
+						}),
+			}}
+			data-testid="slide-unplayed"
+		>
+			{unplayed(el.media)}
+		</span>
+	);
+}
+
 /** One slide at its own size; the caller scales it. */
 const SlideCanvas = memo(function SlideCanvas({
 	slide,
 	width,
 	height,
 }: { slide: Slide; width: number; height: number }) {
-	// Asked as each slide is drawn: the setting may change while the app
-	// is open.
-	const [zoom] = useState(textZoom);
+	// The setting may change while the slides are open.
+	const [zoom, setZoom] = useState(textZoom);
+	useEffect(() => watchTextZoom(setZoom), []);
 	return (
 		<TextZoom.Provider value={zoom}>
 			<div
@@ -573,6 +624,13 @@ const SlideCanvas = memo(function SlideCanvas({
 				{slide.elements.map((el, j) => (
 					<Element key={j} el={el} />
 				))}
+				{slide.elements.map(
+					(el, j) =>
+						el.kind === "image" &&
+						el.media && (
+							<Unplayed key={j} el={el} width={width} height={height} />
+						),
+				)}
 			</div>
 		</TextZoom.Provider>
 	);
@@ -580,6 +638,8 @@ const SlideCanvas = memo(function SlideCanvas({
 
 /** Width a slide is drawn at in the list of slides, in CSS pixels. */
 const THUMB_WIDTH = 150;
+/** And in a tablet's wider panel, where they are all there is to see. */
+const TABLET_WIDTH = 236;
 const ZOOM_LEVELS = [50, 75, 100, 150, 200];
 
 /**
@@ -643,7 +703,8 @@ function SlideThumbs({
 			?.scrollIntoView({ block: "nearest" });
 	}, [follow, current]);
 
-	const k = THUMB_WIDTH / deck.width;
+	const width = follow && !isDesktop ? TABLET_WIDTH : THUMB_WIDTH;
+	const k = width / deck.width;
 	return (
 		<div ref={grid} className={s.thumbs} data-testid="slide-thumbs">
 			{deck.slides.map((slide, i) => (
@@ -663,7 +724,10 @@ function SlideThumbs({
 					<span className={s.thumbNumber}>{i + 1}</span>
 					<div
 						className={s.thumbFrame}
-						style={{ width: THUMB_WIDTH, height: deck.height * k }}
+						// As in the deck itself: the slide's bullets and lines do not
+						// turn with the app's language.
+						dir="ltr"
+						style={{ width, height: deck.height * k }}
 					>
 						{drawn.has(i) && (
 							<div style={{ zoom: k }}>
@@ -1205,12 +1269,13 @@ export default function SlidesView({
 			onFind={deck ? find.start : undefined}
 			menu={
 				deck && total > 1 && !isDesktop
-					? (close) => (
+					? (close, showSide) => (
 							<SheetItem
 								icon={<LayoutGrid size={20} />}
 								onClick={() => {
 									close();
-									setThumbsOpen(true);
+									if (showSide) showSide("slides");
+									else setThumbsOpen(true);
 								}}
 								testId="slides-grid"
 							>
@@ -1225,6 +1290,7 @@ export default function SlidesView({
 							const clone = list.current?.cloneNode(true) as HTMLElement | null;
 							if (!clone) return;
 							clone.style.zoom = "";
+							ownIds(clone);
 							// Upright slides are taller than some paper: each goes on one
 							// sheet. Wide ones keep to the paper's width, two to a sheet
 							// where there is room.
@@ -1342,7 +1408,11 @@ export default function SlidesView({
 			>
 				{deck && (
 					<div ref={stage} className={d.stage}>
-						<div ref={list} className={s.list} style={{ zoom: scale }}>
+						<div
+							ref={list}
+							className={s.list}
+							style={{ zoom: scale, "--unzoom": 1 / scale } as CSSProperties}
+						>
 							{deck.slides.map((slide, i) => (
 								<div
 									key={i}

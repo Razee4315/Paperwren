@@ -1,13 +1,31 @@
-import { type SavedFile, backend, requestForBytes } from "@/lib/backend";
+import {
+	type SavedFile,
+	backend,
+	canShareBytes,
+	requestForBytes,
+	shareBytes,
+} from "@/lib/backend";
+import { copyFailure } from "@/lib/copyFailure";
 import { type CropChoice, cropOn } from "@/lib/crop";
 import { pageNumberIn, westernDigits } from "@/lib/digits";
-import { type DocMark, contentKeyAsync, fileSample } from "@/lib/docMarks";
+import {
+	type DocMark,
+	contentKeyAsync,
+	fileSample,
+	marksToMarkdown,
+} from "@/lib/docMarks";
 import { isDesktop } from "@/lib/env";
-import { explainFailure } from "@/lib/errors";
+import { classifyError, explainFailure, failureCopy } from "@/lib/errors";
 import { copyName, splitName } from "@/lib/fileName";
 import { type FindOptions, sidewaysTo } from "@/lib/find";
 import { fitWhenSettled } from "@/lib/fullscreen";
-import { locale, subscribe as onLanguageChange, t, tn } from "@/lib/i18n";
+import {
+	locale,
+	subscribe as onLanguageChange,
+	t,
+	tn,
+	uiDir,
+} from "@/lib/i18n";
 import { measureLabel as labelOf } from "@/lib/measure";
 import { hasOwnText } from "@/lib/ocr";
 import { pageViewName } from "@/lib/pageViews";
@@ -17,19 +35,20 @@ import {
 	loadEngine,
 	pdfAsset,
 } from "@/lib/pdfEngine";
-import { type TextPicture, addMarkup } from "@/lib/pdfMarkup";
 import { STREAM_OPTIONS, createRangeTransport } from "@/lib/pdfRange";
 import { type Protection, digitallySignedSliced } from "@/lib/pdfTools";
 import { usePositionCapture } from "@/lib/positionCapture";
 import { PrintCancelled, type PrintJob } from "@/lib/print";
 import { resolvePageColor } from "@/lib/settings";
 import { hintFor, matches } from "@/lib/shortcuts";
+import { useSidePanel } from "@/lib/sideRoom";
 import { pageAsksForSignature } from "@/lib/signatureSpots";
-import { askingReader } from "@/lib/taskFeedback";
-import { TextOverflow, textPicture } from "@/lib/textBox";
+import { askingReader, withFeedback } from "@/lib/taskFeedback";
+import { TextOverflow } from "@/lib/textBox";
 import { loadThumb, saveThumb } from "@/lib/thumbs";
 import type { PdfFlow, Position } from "@/lib/types";
 import { useDelayed } from "@/lib/useDelayed";
+import { onSharpness } from "@/lib/webviewZoom";
 import { useLeaveGuard } from "@/state/leave";
 import { useBackClose } from "@/state/navigation";
 import { useSettingsOf, useTheme } from "@/state/settings";
@@ -38,6 +57,7 @@ import {
 	Dialog,
 	ErrorArt,
 	IconButton,
+	LeaveDialog,
 	Sheet,
 	SheetHeading,
 	SheetItem,
@@ -53,13 +73,11 @@ import {
 	BookOpen,
 	BookOpenText,
 	Crop,
-	FileDown,
 	FileSignature,
 	Highlighter,
 	ImageDown,
 	Layers as LayersIcon,
 	LayoutGrid,
-	LineSquiggle,
 	ListChecks,
 	ListTree,
 	Maximize,
@@ -81,6 +99,7 @@ import type {
 	PDFDocumentProxy,
 	PDFPageProxy,
 } from "pdfjs-dist";
+import type { PDFViewerOptions } from "pdfjs-dist/types/web/pdf_viewer";
 import type {
 	EventBus,
 	PDFFindController,
@@ -91,6 +110,7 @@ import type {
 import "pdfjs-dist/web/pdf_viewer.css";
 import { drawPage } from "@/lib/pagePicture";
 
+import type { HandOff } from "@/screens/files/FileActions";
 import { CopyWarnings } from "@/screens/tools/CopyWarnings";
 import { ExportSummary } from "@/screens/tools/ExportSummary";
 import type { MarkTool } from "@/screens/tools/MarkUp";
@@ -110,15 +130,14 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { CopyAll } from "./CopyAll";
 import { PageJump, PasswordDialog } from "./Dialogs";
 import { ViewerFileContext } from "./FileMenu";
 import { FindResults } from "./FindResults";
 import { Marking, type MarkingHandle, type PictureSpot } from "./Marking";
-import { MarksPanel } from "./MarksPanel";
+import { MarksPanel, saveMarkText } from "./MarksPanel";
 import {
-	type Attachment,
 	AttachmentList,
-	type Comment,
 	CommentList,
 	type Layer,
 	type LayerConfig,
@@ -126,7 +145,6 @@ import {
 	pageSize,
 	readAttachments,
 	readLayers,
-	useComments,
 } from "./PdfExtras";
 import { type DrawnPages, PdfThumbs } from "./PdfThumbs";
 import s from "./PdfView.module.css";
@@ -150,7 +168,7 @@ import {
 	hasFieldsToFill,
 	signatureField,
 } from "./formFields";
-import { useZoom } from "./hooks";
+import { fingersOn, useZoom } from "./hooks";
 import { PageCopies } from "./pageCopies";
 import { PageViewIcon, PageViewSheet } from "./paged";
 import { PaneContext, onShow } from "./pane";
@@ -165,18 +183,40 @@ import {
 	toShown,
 } from "./pdfMarks";
 import {
+	type Attachment,
+	type Comment,
+	allFiles,
+	notePageFiles,
+	useComments,
+	useIdleLook,
+	usePageFiles,
+} from "./pdfNotes";
+import {
 	type Box,
 	cutPicture,
 	findPictures,
-	looksScanned,
+	lostPicture,
 	placePictures,
 } from "./pdfPictures";
 import { type PrintMode, pdfPrintMode, renderPrintPages } from "./pdfPrint";
+import { notesToPrint } from "./printNotes";
 import { pageFileName, savePicture } from "./savePicture";
+import {
+	type ScanHit,
+	anyScanned,
+	keptText,
+	paintScanHits,
+	useScanFind,
+} from "./scans";
 import { pdfSpeech } from "./speechSources";
+import { spokenPages } from "./spokenPages";
 import type { ViewerProps } from "./types";
-import { useDocMarks } from "./useDocMarks";
+import { type MarkStore, useDocMarks } from "./useDocMarks";
+import { adobeFormMessage, madeForAdobe } from "./xfa";
 
+const BringMarks = lazy(() =>
+	import("./BringMarks").then((m) => ({ default: m.BringMarks })),
+);
 const CropPages = lazy(() =>
 	import("./CropPages").then((m) => ({ default: m.CropPages })),
 );
@@ -314,11 +354,57 @@ interface MobileCacheViewer {
 	};
 }
 
+/** What kept the document from being shown: a piece of the file could not
+ * be read (a drive pulled out, a network gone), it is a form only Adobe's
+ * own reader draws, or what was read is no good. */
+type Fault = { kind: "read" | "adobe" | "file"; error?: unknown };
+
+/** pdf.js says a file is not a sound PDF with one of these. Anything else
+ * that goes wrong is not put down to the file being damaged. */
+const DAMAGED = /InvalidPDF|UnknownError|FormatError|XRef|MissingPDF/;
+
 /** Reader position held across a viewport/orientation resize burst. */
 type ResizeAnchor = { page: number; spot: Spot };
 
 /** Which pages a print job takes. */
 type PrintChoice = { from: number; to: number };
+
+/** What to say in place of a document that is not shown. */
+function faultCopy(
+	fault: Fault | null,
+	name: string,
+): { title: string; message: string } {
+	if (fault?.kind === "read") {
+		// The file was there a moment ago: a drive pulled out also says "not
+		// found". Try again asks the file itself, which then says the rest.
+		const why = classifyError(fault.error);
+		return failureCopy(
+			why === "busy" || why === "permission" ? why : "unreadable",
+			name,
+		);
+	}
+	const title = t("Can't open this PDF");
+	if (fault?.kind === "adobe")
+		return {
+			title,
+			message: adobeFormMessage(),
+		};
+	const { name: kind, message } = (fault?.error ?? {}) as Partial<Error>;
+	return {
+		title,
+		message: explainFailure(
+			fault?.error,
+			DAMAGED.test(`${kind} ${message}`)
+				? t(
+						"This PDF is damaged or incomplete. Download it again, or ask for a new copy.",
+					)
+				: t(
+						"“{name}” contains something Paperwren can't draw. The file itself is untouched.",
+						{ name },
+					),
+		),
+	};
+}
 
 /** A PDF's own date ("D:20240131120000+05'00'") in the reader's words. */
 function pdfDate(raw: unknown): string | null {
@@ -422,7 +508,11 @@ export default function PdfView({
 	onClose,
 	active,
 	onBroken,
+	onRetry,
 	passwordProtected,
+	kept,
+	onKeptDone,
+	takeMarks,
 }: ViewerProps) {
 	const brokenRef = useRef(onBroken);
 	brokenRef.current = onBroken;
@@ -448,8 +538,8 @@ export default function PdfView({
 	const [status, setStatus] = useState<
 		"loading" | "ready" | "password" | "error"
 	>("loading");
-	/** Why it could not open: shown as the file's fault, or the phone's. */
-	const [fault, setFault] = useState<unknown>(null);
+	/** Why it is not shown: the file's fault, its drive's, or the phone's. */
+	const [fault, setFault] = useState<Fault | null>(null);
 	const [passwordWrong, setPasswordWrong] = useState(false);
 	const [page, setPage] = useState(1);
 	const [pageLabel, setPageLabel] = useState<string | null>(null);
@@ -503,9 +593,9 @@ export default function PdfView({
 	const [details, setDetails] = useState<Array<[string, string]>>([]);
 	const [attachments, setAttachments] = useState<Attachment[]>([]);
 	const [layers, setLayers] = useState<Layer[]>([]);
-	// What the file's author allows done to it: marks on its pages,
-	// filling in its form.
-	const [rights, setRights] = useState({ mark: true, fill: true });
+	// What the file's author allows done to it: marks on its pages, copying
+	// all its text.
+	const [rights, setRights] = useState({ mark: true, copy: true });
 	const [filling, setFilling] = useState(false);
 	const [signNow, setSignNow] = useState(false);
 	/** The field Fill & sign opens at, as shares of its page. */
@@ -522,6 +612,15 @@ export default function PdfView({
 		"comments" | "attachments" | "layers" | null
 	>(null);
 	const file = useContext(ViewerFileContext);
+	/** Those of the whole document, then those pinned to its pages. */
+	const pinned = usePageFiles(doc);
+	const files = useMemo(
+		() => allFiles(attachments, pinned),
+		[attachments, pinned],
+	);
+	/** The file behind each paperclip drawn. */
+	const clipFiles = useRef(new WeakMap<Element, Attachment>());
+	const openAttachmentRef = useRef<(item: Attachment) => void>(() => {});
 	const announce = useAnnounceSaved(file?.openOver);
 	/** The copy Fill & sign saved: opened once that has closed, as until
 	 * then it still holds its question about work not saved. */
@@ -573,6 +672,10 @@ export default function PdfView({
 		key: string;
 		persist: boolean;
 	} | null>(null);
+	/** Where what was read from its scans is kept, if it is. */
+	const docKey = markDoc?.persist ? markDoc.key : null;
+	const docKeyRef = useRef(docKey);
+	docKeyRef.current = docKey;
 	const marks = useDocMarks(
 		markDoc?.key ?? null,
 		name,
@@ -580,6 +683,18 @@ export default function PdfView({
 	);
 	const marksRef = useRef(marks);
 	marksRef.current = marks;
+	/** What the last copy saved has in it, and the note kept elsewhere. */
+	const [inCopy, setInCopy] = useState<Pick<
+		MarkStore,
+		"list" | "scales"
+	> | null>(null);
+	const [noteKept, setNoteKept] = useState("");
+	const unsavedMarks =
+		(marks.list.length > 0 || Object.keys(marks.scales).length > 0) &&
+		(inCopy?.list !== marks.list || inCopy.scales !== marks.scales);
+	// The note about the document goes in no PDF, only in the text.
+	const unsavedNote = !!marks.note.trim() && marks.note !== noteKept;
+	useIdleLook(doc, isDesktop && !stream && shown && status === "ready");
 	const marking = useRef<MarkingHandle>(null);
 	const [scrollBox, setScrollBox] = useState<HTMLDivElement | null>(null);
 	const holdScroller = useCallback((el: HTMLDivElement | null) => {
@@ -591,18 +706,44 @@ export default function PdfView({
 	// tab's X, the window): `leaving` is where Discard goes.
 	const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
 	useLeaveGuard(
-		!marks.persist &&
-			marks.ready &&
-			(marks.list.length > 0 ||
-				marks.note.trim().length > 0 ||
-				Object.keys(marks.scales).length > 0),
-		(go) => setLeaving({ go }),
+		!marks.persist && marks.ready && (unsavedMarks || unsavedNote),
+		(go, cancel) => {
+			if (savingMarks.current || askingSave.current) return cancel?.();
+			setLeaving({ go });
+		},
+		undefined,
+		undefined,
+		"document",
 	);
 	const [marksOpen, setMarksOpen] = useState(false);
 	const [marksVisible, setMarksVisible] = useState(true);
 	const marksVisibleRef = useRef(marksVisible);
 	marksVisibleRef.current = marksVisible;
 	const toggleMarksVisible = useCallback(() => setMarksVisible((v) => !v), []);
+	// A mark made or changed while they are hidden shows them again: made
+	// unseen, it was made twice.
+	const editable = useMemo<MarkStore>(() => {
+		const show = () => setMarksVisible(true);
+		return {
+			...marks,
+			set: (next) => {
+				show();
+				marks.set(next);
+			},
+			add: (more) => {
+				show();
+				marks.add(more);
+			},
+			edit: (id, patch) => {
+				show();
+				marks.edit(id, patch);
+			},
+			typeMarkNote: (id, text) => {
+				if (text !== null) show();
+				marks.typeMarkNote(id, text);
+			},
+		};
+	}, [marks]);
 	const [readingText, setReadingText] = useState(false);
 	// The reading pen is out. A tool over the pages puts it away.
 	const [penOut, setPenOut] = useState(false);
@@ -632,10 +773,12 @@ export default function PdfView({
 	const signedRef = useRef<boolean | null>(null);
 	signedRef.current = signed;
 	const docSizeRef = useRef(0);
-	const [askSigned, setAskSigned] = useState(false);
+	/** A copy with the marks waits for a yes: it will lose something. */
+	const [askSigned, setAskSigned] = useState<"share" | "save" | null>(null);
 	const [fillFrom, setFillFrom] = useState(0);
 	const finder = useRef<PDFFindController | null>(null);
 	const [resultsOpen, setResultsOpen] = useState(false);
+	const beside = useSidePanel();
 	const [sideFocus, setSideFocus] = useState<{ id: string; at: number }>();
 	/** A mark to draw the eye to, once its page is drawn. */
 	const pulse = useRef<string | null>(null);
@@ -743,8 +886,10 @@ export default function PdfView({
 		layerConfig.current = null;
 		setLayers([]);
 		setMarkDoc(null);
+		setInCopy(null);
+		setNoteKept("");
 		setDetails([]);
-		setRights({ mark: true, fill: true });
+		setRights({ mark: true, copy: true });
 		setProtection(null);
 		setSigned(null);
 		setSignedHint(false);
@@ -753,6 +898,7 @@ export default function PdfView({
 		const drawn = new Promise<void>((resolve) => {
 			firstDraw.current = resolve;
 		});
+		let unread = false;
 		loadEngine()
 			.then(({ pdfjs }) => {
 				// In development React runs this effect twice; the first run is
@@ -776,11 +922,12 @@ export default function PdfView({
 				release = started.release;
 				// A piece that cannot be read is said, rather than pdf.js
 				// waiting for it for ever.
-				const unreadable = (err: unknown) => {
+				const unreadable = (error: unknown) => {
 					if (!alive) return;
-					setFault(err);
+					// The file is not broken: it stays in Recent files.
+					unread = true;
+					setFault({ kind: "read", error });
 					setStatus("error");
-					brokenRef.current?.();
 				};
 				task = pdfjs.getDocument(
 					stream
@@ -809,7 +956,8 @@ export default function PdfView({
 					setStatus("password");
 				};
 				return task.promise.then((pdf) => {
-					if (!alive) return;
+					if (!alive || unread) return;
+					if (!pdf.numPages) throw new Error("InvalidPDF: no pages");
 					let scan: Promise<boolean> | undefined;
 					signatureScan.current = () => {
 						scan ??= drawn
@@ -879,13 +1027,13 @@ export default function PdfView({
 							);
 							if (Array.isArray(permissions)) {
 								const flag = pdfjs.PermissionFlag;
-								const mark =
-									permissions.includes(flag.MODIFY_CONTENTS) ||
-									permissions.includes(flag.MODIFY_ANNOTATIONS);
+								// Filling in and signing go into a copy, which says that
+								// it has none of these limits: always offered.
 								setRights({
-									mark,
-									fill:
-										mark || permissions.includes(flag.FILL_INTERACTIVE_FORMS),
+									mark:
+										permissions.includes(flag.MODIFY_CONTENTS) ||
+										permissions.includes(flag.MODIFY_ANNOTATIONS),
+									copy: !noCopy,
 								});
 							}
 							const text = (key: string) =>
@@ -919,6 +1067,13 @@ export default function PdfView({
 							// The notice offers the check; it runs only if asked.
 							const hasSignatures = meta.IsSignaturesPresent === true;
 							setSignedHint(hasSignatures);
+							madeForAdobe(pdf, meta)
+								.then((only) => {
+									if (!alive || unread || !only) return;
+									setFault({ kind: "adobe" });
+									setStatus("error");
+								})
+								.catch(() => {});
 							// A form already signed is read, not filled in again.
 							setHasForm(meta.IsAcroFormPresent === true && !hasSignatures);
 							if (
@@ -941,9 +1096,9 @@ export default function PdfView({
 						.catch(() => {});
 				});
 			})
-			.catch((err) => {
-				if (!alive) return;
-				setFault(err);
+			.catch((error) => {
+				if (!alive || unread) return;
+				setFault({ kind: "file", error });
 				setStatus("error");
 				brokenRef.current?.();
 			});
@@ -1051,6 +1206,14 @@ export default function PdfView({
 					annotationMode: ANNOTATIONS_SHOWN,
 					// The icon of a note left on a page.
 					imageResourcesPath: pdfAsset("images"),
+					// A link to a file in the PDF opens it. (A paperclip's, which
+					// pdf.js wants clicked twice, is opened by `onClick` below.)
+					downloadManager: {
+						openOrDownloadData: (bytes: Uint8Array, name: string) => {
+							openAttachmentRef.current({ name, bytes });
+							return true;
+						},
+					} as unknown as PDFViewerOptions["downloadManager"],
 				});
 				linkService.setViewer(v);
 				pdfViewer.current = v;
@@ -1093,8 +1256,35 @@ export default function PdfView({
 					}
 				};
 				const stopNaming = onLanguageChange(namePages);
+				/** A page that cannot be drawn says so, in its own place. */
+				const notShown = (view: DrawnPage) => {
+					if (cancelled || view.div.querySelector(`:scope > .${s.notShown}`))
+						return;
+					const note = document.createElement("p");
+					note.className = s.notShown;
+					note.dir = uiDir();
+					note.textContent = t("This page couldn't be shown");
+					view.div.classList.remove("loading", "loadingIcon");
+					view.div.append(note);
+				};
+				// pdf.js passes over a page it cannot find in the file, and says
+				// nothing: the pages on show are asked for here as well.
+				const asked = new Set<number>();
+				const askPages = () => {
+					const { ids } =
+						(v as unknown as MobileCacheViewer)._getVisiblePages?.() ?? {};
+					for (const id of ids ?? []) {
+						const view = v.getPageView(id - 1) as DrawnPage | undefined;
+						if (!view || view.pdfPage || asked.has(id)) continue;
+						asked.add(id);
+						doc.getPage(id).catch(() => notShown(view));
+					}
+				};
 				eventBus.on("pagesinit", () => {
 					namePages();
+					// Laying the pages out (again, when they are cropped) drops the
+					// numbers the document gave them.
+					if (pageLabels.current) v.setPageLabels(pageLabels.current);
 					// Layers the file lets a reader show or hide.
 					v.optionalContentConfigPromise
 						?.then((config) => {
@@ -1164,6 +1354,7 @@ export default function PdfView({
 							v.currentPageNumber = jumped;
 					}
 					setRotation(v.pagesRotation);
+					setPageLabel(v.currentPageLabel);
 				});
 				// The pictures of each page are read once, the first time it is
 				// drawn on coloured paper.
@@ -1276,9 +1467,23 @@ export default function PdfView({
 				});
 				eventBus.on(
 					"pagerendered",
-					(e: { source: DrawnPage; cssTransform?: boolean }) => {
+					(e: {
+						source: DrawnPage;
+						cssTransform?: boolean;
+						error?: unknown;
+					}) => {
 						firstDraw.current?.();
 						firstDraw.current = null;
+						if (e.error) notShown(e.source);
+						else if (!e.cssTransform && lostPicture(e.source.pdfPage))
+							// Blank, if the picture was all there was: a scan.
+							e.source.pdfPage
+								?.getTextContent()
+								.then(({ items }) => {
+									if (!hasOwnText(items as Array<{ str?: string }>))
+										notShown(e.source);
+								})
+								.catch(() => {});
 						if (tintedRef.current) {
 							keepPictures.current(e.source);
 						} else if (!isDesktop && !e.cssTransform) {
@@ -1294,6 +1499,29 @@ export default function PdfView({
 						for (const fn of onPageDrawn.current) fn();
 						if (!e.cssTransform) copies.current?.drawn(e.source);
 						trimMobilePages();
+					},
+				);
+				// A file pinned to a page is listed as soon as the page is drawn,
+				// and its paperclip named and worked like a button.
+				eventBus.on(
+					"annotationlayerrendered",
+					(e: { source: DrawnPage; pageNumber: number }) => {
+						const clips = e.source.div.querySelectorAll<HTMLElement>(
+							".fileAttachmentAnnotation",
+						);
+						if (!clips.length) return;
+						notePageFiles(doc, e.pageNumber)
+							.then((files) => {
+								for (const clip of clips) {
+									const file = files.get(clip.dataset.annotationId ?? "");
+									if (!file) continue;
+									clipFiles.current.set(clip, file);
+									clip.setAttribute("role", "button");
+									clip.setAttribute("aria-label", file.name);
+									clip.title = file.name;
+								}
+							})
+							.catch(() => {});
 					},
 				);
 				eventBus.on(
@@ -1385,6 +1613,7 @@ export default function PdfView({
 							}
 						}
 						trimMobilePages();
+						askPages();
 						if (!loc || !rememberRef.current || !sizeSteady) return;
 						unsaved = {
 							kind: "pdf",
@@ -1439,7 +1668,14 @@ export default function PdfView({
 				doc
 					.getPage(1)
 					.then((first) => !cancelled && setCropAvailable(canCrop(first)))
-					.catch(() => {});
+					.catch(() => {
+						// pdf.js lays nothing out without the first page: it would be
+						// an empty screen that never ends.
+						if (cancelled) return;
+						setFault({ kind: "file", error: new Error("InvalidPDF: page 1") });
+						setStatus("error");
+						brokenRef.current?.();
+					});
 				// A document read with its margins cropped opens that way.
 				if (cropRef.current) {
 					const version = ++cropVersion.current;
@@ -1490,9 +1726,9 @@ export default function PdfView({
 					cropStop.current = null;
 				};
 			})
-			.catch((err) => {
+			.catch((error) => {
 				if (cancelled) return;
-				setFault(err);
+				setFault({ kind: "file", error });
 				setStatus("error");
 				brokenRef.current?.();
 			});
@@ -1502,6 +1738,9 @@ export default function PdfView({
 			pdfViewer.current = null;
 		};
 	}, [doc, capturePosition]);
+
+	// Drawn for the pixels the screen had: with more or fewer, again.
+	useEffect(() => onSharpness(() => pdfViewer.current?.refresh()), []);
 
 	// --- zoom: the shared engine drives pdf.js's scale ---
 	const setPreset = (value: "page-width" | "page-fit") => {
@@ -1612,6 +1851,41 @@ export default function PdfView({
 		setFindOpen(false);
 		setFind({ query: "", total: 0, current: -1 });
 		runFind("", false);
+	};
+
+	// --- find, on pages that are pictures of pages ---
+	const scan = useScanFind({
+		doc,
+		finder: finder.current,
+		on: findOpen && !!find.query.trim() && !find.busy && !find.total,
+		query: find.query,
+		options: findOptions,
+		docKey,
+		page: () => pdfViewer.current?.currentPageNumber ?? 1,
+		again: readingText,
+	});
+	const [scanAt, setScanAt] = useState(0);
+	const showHit = (at: number, hits: ScanHit[] = scan.hits) => {
+		setScanAt(at);
+		const { page, box } = hits[at];
+		showSpot(page - 1, box.x, box.y);
+	};
+	// The first from the page on show, as pdf.js goes to its own.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only when there are new ones
+	useEffect(() => {
+		if (!scan.hits.length) return;
+		const here = pdfViewer.current?.currentPageNumber ?? 1;
+		showHit(
+			Math.max(
+				0,
+				scan.hits.findIndex((hit) => hit.page >= here),
+			),
+		);
+	}, [scan.hits]);
+	const stepFind = (dir: 1 | -1) => {
+		const count = scan.hits.length;
+		if (count) showHit((scanAt + dir + count) % count);
+		else runFind(find.query, true, dir === -1);
 	};
 
 	/** How the page read is seen: for Mark up to open the same way. */
@@ -1926,10 +2200,8 @@ export default function PdfView({
 		// across turns them. Pages in a row scroll and snap on their own.
 		let start: { x: number; y: number } | null = null;
 		const onStart = (e: TouchEvent) => {
-			start =
-				e.touches.length === 1
-					? { x: e.touches[0].clientX, y: e.touches[0].clientY }
-					: null;
+			const on = fingersOn(el, e);
+			start = on.length === 1 ? { x: on[0].clientX, y: on[0].clientY } : null;
 		};
 		const onEnd = (e: TouchEvent) => {
 			const from = start;
@@ -2033,10 +2305,7 @@ export default function PdfView({
 	// A scan has no words to search or select, and a form wants signing.
 	// Asked of the page on show, a moment after it settles, so paging
 	// through costs nothing.
-	// Once one page was found to be a scan, the others without words are
-	// taken for the same: asking reads all the drawing steps of the page,
-	// which on a page that is one big photo is costly on a phone.
-	const scanned = useRef<PDFDocumentProxy | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: asked again once Read text may have read the page
 	useEffect(() => {
 		if (!doc || status !== "ready") return;
 		let live = true;
@@ -2047,27 +2316,22 @@ export default function PdfView({
 				const { items } = await proxy.getTextContent();
 				if (!live) return;
 				const words = items as Array<{ str?: string }>;
-				const notes = rights.fill
-					? ((await proxy.getAnnotations()) as PageNote[])
-					: [];
+				const notes = (await proxy.getAnnotations()) as PageNote[];
 				if (!live) return;
 				let next: "scan" | "fill" | "sign" | null = null;
 				if (hasForm && hasFieldsToFill(notes)) next = "fill";
-				if (!next && !hasOwnText(words) && scanned.current === doc) {
+				// Not one that has been read already: then it can be searched.
+				if (
+					!next &&
+					!hasOwnText(words) &&
+					!pdfViewer.current
+						?.getPageView(page - 1)
+						?.div.querySelector(`.${s.notShown}`) &&
+					!(await keptText(docKey, page)) &&
+					(await anyScanned(doc, [page]))
+				)
 					next = "scan";
-				} else if (!next && !hasOwnText(words)) {
-					const { pdfjs } = await loadEngine();
-					try {
-						if (await looksScanned(proxy, pdfjs.OPS)) {
-							next = "scan";
-							scanned.current = doc;
-						}
-					} finally {
-						// Release the extra OPLIST decode on phones right away (#106).
-						if (!isDesktop) proxy.cleanup();
-					}
-				}
-				if (!next && rights.fill && signedRef.current !== true) {
+				if (!next && signedRef.current !== true) {
 					if (notes.some(signatureField) || pageAsksForSignature(words)) {
 						if (signedRef.current === false) {
 							next = "sign";
@@ -2119,7 +2383,7 @@ export default function PdfView({
 			window.clearTimeout(timer);
 			if (waitBus && onRendered) waitBus.off("pagerendered", onRendered);
 		};
-	}, [doc, status, page, rights.fill, hasForm]);
+	}, [doc, status, page, hasForm, docKey, readingText]);
 
 	// --- marks on the pages ---
 	const mapOf = (view: DrawnPage): PageMap | null =>
@@ -2140,6 +2404,7 @@ export default function PdfView({
 			label: measureLabel.current,
 		});
 		if (target && list.some((mark) => mark.id === target)) pulse.current = null;
+		paintScanHits(view.div, view.id, scan.hits, scanAt, map);
 	};
 	const markList = marks.list;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: drawn again whenever the marks change
@@ -2150,7 +2415,7 @@ export default function PdfView({
 			const view = v.getPageView(i) as DrawnPage | undefined;
 			if (view?.renderingState === RENDERED) paintPage.current(view);
 		}
-	}, [markList, marks.scales]);
+	}, [markList, marks.scales, scan.hits, scanAt]);
 
 	const spotOf = useCallback((pageNumber: number) => {
 		const view = pdfViewer.current?.getPageView(pageNumber - 1) as
@@ -2248,7 +2513,19 @@ export default function PdfView({
 	// through `onTap`.
 	useEffect(() => {
 		if (!scrollBox) return;
+		/** A paperclip opens the file behind it, by mouse, finger or key. */
+		const openClip = (e: Event) => {
+			const clip = (e.target as Element).closest(".fileAttachmentAnnotation");
+			const pinnedFile = clip && clipFiles.current.get(clip);
+			if (pinnedFile) openAttachmentRef.current(pinnedFile);
+			return !!pinnedFile;
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if ((e.key === "Enter" || e.key === " ") && openClip(e))
+				e.preventDefault();
+		};
 		const onClick = (e: MouseEvent) => {
+			if (e.button === 0 && openClip(e)) return;
 			if ((e as PointerEvent).pointerType === "touch" || e.button !== 0) return;
 			if ((e.target as Element).closest("a, .annotationLayer section")) return;
 			if (marksVisibleRef.current && marking.current?.tap(e.clientX, e.clientY))
@@ -2257,38 +2534,54 @@ export default function PdfView({
 				openFieldRef.current(e.clientX, e.clientY).catch(() => {});
 		};
 		scrollBox.addEventListener("click", onClick);
-		return () => scrollBox.removeEventListener("click", onClick);
+		scrollBox.addEventListener("keydown", onKey);
+		return () => {
+			scrollBox.removeEventListener("click", onClick);
+			scrollBox.removeEventListener("keydown", onKey);
+		};
 	}, [scrollBox]);
+
+	/** The list of marks: beside the document where there is room. */
+	const showMarks = () => {
+		if (beside) setSideFocus({ id: "highlights", at: Date.now() });
+		else setMarksOpen(true);
+	};
+
+	/** Go to a point of a page (from 0), given as shares of it. */
+	const showSpot = (index: number, u: number, v: number) => {
+		cancelResize.current();
+		const viewer = pdfViewer.current;
+		if (!viewer) return;
+		const spot = spotOf(index + 1);
+		const view = viewer.getPageView(index) as DrawnPage | undefined;
+		if (!spot || !view) {
+			viewer.currentPageNumber = index + 1;
+			return;
+		}
+		const [x, y] = toDrawn(spot.map, u, v);
+		// A little room above it, whichever way the page is turned.
+		const [left, top] = view.viewport.convertToPdfPoint(x, y - 48);
+		viewer.scrollPageIntoView({
+			pageNumber: index + 1,
+			destArray: [null, { name: "XYZ" }, left, top, null],
+			allowNegativeOffset: true,
+		});
+		// A page not drawn yet shows it when it is.
+		if (view.renderingState === RENDERED) paintPage.current(view);
+	};
 
 	/** Go to a mark and draw the eye to it. */
 	const showMark = (mark: DocMark) => {
-		cancelResize.current();
-		const v = pdfViewer.current;
-		if (!v) return;
 		setMarksOpen(false);
+		setMarksVisible(true);
 		pulse.current = mark.id;
-		const spot = spotOf(mark.page + 1);
-		const view = v.getPageView(mark.page) as DrawnPage | undefined;
-		if (!spot || !view) {
-			v.currentPageNumber = mark.page + 1;
-			return;
-		}
 		const place =
 			mark.kind === "ink" || mark.kind === "measure"
 				? mark.points[0]
 				: "boxes" in mark
 					? ([mark.boxes[0].x, mark.boxes[0].y] as [number, number])
 					: ([mark.x, mark.y] as [number, number]);
-		const [x, y] = toDrawn(spot.map, place[0], place[1]);
-		// A little room above it, whichever way the page is turned.
-		const [left, top] = view.viewport.convertToPdfPoint(x, y - 48);
-		v.scrollPageIntoView({
-			pageNumber: mark.page + 1,
-			destArray: [null, { name: "XYZ" }, left, top, null],
-			allowNegativeOffset: true,
-		});
-		// A page not drawn yet shows it when it is.
-		if (view.renderingState === RENDERED) paintPage.current(view);
+		showSpot(mark.page, place[0], place[1]);
 	};
 
 	const pageName = (index: number) => {
@@ -2298,69 +2591,136 @@ export default function PdfView({
 		return t("p. {n}", { n: view?.pageLabel || index + 1 });
 	};
 
-	/** A new PDF with what the reader has marked; the file stays as it is. */
+	/** Every copy saved with the marks ends here: from the menu, the list of
+	 * marks and Mark up alike. */
+	const markedCopySaved = (
+		saved: SavedFile,
+		size: number | undefined,
+		has: Pick<MarkStore, "list" | "scales">,
+	) => {
+		setInCopy({ list: has.list, scales: has.scales });
+		announce(saved, size);
+	};
+
+	/** A new PDF with what the reader has marked, saved where they say or
+	 * sent; the file stays as it is. */
 	const savingMarks = useRef(false);
 	const reviewId = useId();
 	const [marksSaving, setMarksSaving] = useState(false);
-	const saveWithMarks = async () => {
-		if (!doc || savingMarks.current) return;
+	const saveWithMarks = async (how: "share" | "save") => {
+		if (!doc || savingMarks.current) return false;
 		savingMarks.current = true;
 		setMarksSaving(true);
-		const list = marks.list;
+		const { list, scales } = marks;
+		let writing = false;
 		try {
-			const pictures: Array<TextPicture | undefined> = [];
-			const labels: Array<string | undefined> = [];
-			for (const mark of list) {
-				if (mark.kind !== "text" && mark.kind !== "measure") continue;
-				const page = await doc.getPage(mark.page + 1);
-				const shown = whole(page, () => page.getViewport({ scale: 1 }));
-				if (mark.kind === "text")
-					pictures.push(await textPicture(mark, shown.width, shown.height));
-				else labels.push(measureLabel.current(mark, shown.width, shown.height));
-			}
-			const bytes = await addMarkup(await doc.getData(), {
-				password: passwordRef.current,
-				marks: list,
-				pictures,
-				labels,
-			});
-			const saved = await backend.saveFile(
-				copyName(name, t("marked up")),
-				bytes,
-				"application/pdf",
-				[file?.file.reopen],
+			const { markedCopy } = await import("./markedCopy");
+			const bytes = await withFeedback("marked-copy", () =>
+				markedCopy(doc, list, {
+					password: passwordRef.current,
+					label: measureLabel.current,
+				}),
 			);
-			if (saved) announce(saved, bytes.byteLength);
+			const copy = copyName(name, t("marked up"));
+			if (how === "share" && canShareBytes()) {
+				shareMade(copy, bytes);
+				return false;
+			}
+			writing = true;
+			const saved = await backend.saveFile(copy, bytes, "application/pdf", [
+				file?.file.reopen,
+			]);
+			if (!saved) return false;
+			markedCopySaved(saved, bytes.byteLength, { list, scales });
+			if (how === "share" && saved.reopen)
+				backend
+					.share({ name: saved.name, format: "pdf", reopen: saved.reopen })
+					.catch(cannotShare);
+			return (
+				list === marksRef.current.list && scales === marksRef.current.scales
+			);
 		} catch (error) {
 			if (error instanceof TextOverflow) {
 				toast(t("Text won’t fit on this page. Shorten it before saving."));
-				return;
+				return false;
 			}
-			toast(t("Couldn't save a copy. Try another folder, or free some space."));
+			toast(copyFailure(error, writing));
+			return false;
 		} finally {
 			savingMarks.current = false;
 			setMarksSaving(false);
 		}
 	};
+	const cannotShare = () =>
+		toast(t("Couldn't share this file. Save a copy and send that instead."));
+	const shareMade = (copy: string, bytes: Uint8Array) => {
+		shareBytes(copy, bytes, "application/pdf").catch((error) => {
+			// The share sheet opens only on a press, and making the copy took
+			// longer than one lasts.
+			if ((error as Error)?.name !== "NotAllowedError") cannotShare();
+			else
+				toast(t("The copy is ready to share"), {
+					label: t("Share"),
+					run: () => shareMade(copy, bytes),
+				});
+		});
+	};
 
 	// The look for a signature can take a while on a large file (it is
 	// read back whole): a second press meanwhile does not save twice.
 	const askingSave = useRef(false);
-	const askSaveMarks = async () => {
+	const [checkingCopy, setCheckingCopy] = useState(false);
+	const finishCopy = async (how: "share" | "save") => {
+		if (savingMarks.current) return;
+		const kept = await saveWithMarks(how);
+		setAskSigned(null);
+		// A note about the whole document still needs its own answer.
+		if (!leaving || !kept || unsavedNote) return;
+		leaving.go();
+		setLeaving(null);
+	};
+	const saveNoteAndLeave = async () => {
+		if (!leaving || savingMarks.current) return;
+		savingMarks.current = true;
+		setMarksSaving(true);
+		try {
+			const { note, list } = marks;
+			const text = marksToMarkdown(name, { note, marks: list }, pageName);
+			if (!(await saveMarkText(name, text))) return;
+			if (note !== marksRef.current.note || list !== marksRef.current.list)
+				return;
+			leaving.go();
+			setNoteKept(note);
+			setLeaving(null);
+		} finally {
+			savingMarks.current = false;
+			setMarksSaving(false);
+		}
+	};
+	const askMarkedCopy = async (how: "share" | "save") => {
 		if (askingSave.current || savingMarks.current) return;
 		askingSave.current = true;
+		setCheckingCopy(true);
 		const scan = signatureScan.current;
 		try {
 			const found = await scan();
 			if (scan !== signatureScan.current) return;
-			if (found || protection) setAskSigned(true);
-			else void saveWithMarks();
-		} catch {
-			toast(t("Couldn't save a copy. Try another folder, or free some space."));
+			if (found || protection) setAskSigned(how);
+			else await finishCopy(how);
+		} catch (error) {
+			toast(copyFailure(error, false));
 		} finally {
 			askingSave.current = false;
+			setCheckingCopy(false);
 		}
 	};
+	const askSaveMarks = () => void askMarkedCopy("save");
+	/** Share and Save a copy, of a file with marks: which of the two? */
+	const [copyAsk, setCopyAsk] = useState<{
+		how: "share" | "save";
+		original: () => void;
+	} | null>(null);
+	const askCopy: HandOff = (how, original) => setCopyAsk({ how, original });
 
 	// Two pages side by side need the room: a wide window, a tablet or an
 	// unfolded phone held sideways.
@@ -2745,7 +3105,7 @@ export default function PdfView({
 	/** Fill & sign at the form field under a point of the screen; false
 	 * when there is none. */
 	const openField = async (x: number, y: number) => {
-		if (!hasForm || !rights.fill || signedRef.current === true) return false;
+		if (!hasForm || signedRef.current === true) return false;
 		const pageDiv = document
 			.elementsFromPoint(x, y)
 			.find((el) => el.classList.contains("page")) as HTMLElement | undefined;
@@ -2767,7 +3127,7 @@ export default function PdfView({
 		const shown = whole(proxy, () => proxy.getViewport({ scale: 1 }));
 		const [a, b, c, d] = shown.convertToViewportRectangle(field.rect);
 		setFillFrom(n - 1);
-		setSignNow(signatureField(field) && rights.mark);
+		setSignNow(signatureField(field));
 		setFieldStart([(a + c) / 2 / shown.width, (b + d) / 2 / shown.height]);
 		setFilling(true);
 		return true;
@@ -2779,12 +3139,7 @@ export default function PdfView({
 		<>
 			<SheetTile
 				icon={<Signature size={20} />}
-				disabled={!rights.fill}
-				hint={
-					rights.fill
-						? t("Fill in its form, sign it, add text or a date")
-						: t("Its author doesn't allow changes")
-				}
+				hint={t("Fill in its form, sign it, add text or a date")}
 				onClick={() => {
 					close();
 					fillAndSign();
@@ -2811,7 +3166,7 @@ export default function PdfView({
 			</SheetTile>
 		</>
 	);
-	const pdfMenu = (close: () => void) => {
+	const pdfMenu = (close: () => void, showSide?: (id: string) => void) => {
 		const own = (
 			<>
 				<SheetTile
@@ -2819,7 +3174,7 @@ export default function PdfView({
 					hint={t("Everything you marked, in one list")}
 					onClick={() => {
 						close();
-						setMarksOpen(true);
+						showMarks();
 					}}
 					testId="pdf-highlights"
 				>
@@ -2844,7 +3199,8 @@ export default function PdfView({
 		);
 		return (
 			<>
-				{/* A phone has no side panel: its lists are here. */}
+				{/* A phone has no side panel: its lists are here. A tablet with
+				 * room for one finds them in the same place, and they open it. */}
 				{!isDesktop && (
 					<>
 						<SheetHeading>{t("In this document")}</SheetHeading>
@@ -2853,7 +3209,8 @@ export default function PdfView({
 								icon={<LayoutGrid size={20} />}
 								onClick={() => {
 									close();
-									setThumbsOpen(true);
+									if (showSide) showSide("pages");
+									else setThumbsOpen(true);
 								}}
 								testId="pdf-pages"
 							>
@@ -2869,32 +3226,49 @@ export default function PdfView({
 								}
 								onClick={() => {
 									close();
-									setOutlineOpen(true);
+									if (showSide) showSide("contents");
+									else setOutlineOpen(true);
 								}}
 							>
 								{t("Contents")}
 							</SheetTile>
-							<SheetTile
-								icon={<MessageSquare size={20} />}
-								onClick={() => {
-									close();
-									setExtra("comments");
-								}}
-								testId="pdf-comments"
-							>
-								{t("Comments")}
-							</SheetTile>
+							{doc && (
+								<CommentsTile
+									doc={doc}
+									look={!stream}
+									own={marks.list.length > 0}
+									onClick={() => {
+										close();
+										if (showSide) showSide("comments");
+										else setExtra("comments");
+									}}
+								/>
+							)}
 							{own}
-							{attachments.length > 0 && (
+							{/* A narrow bar leaves Find out beside Read text. */}
+							{offer === "scan" && window.innerWidth < 600 && (
+								<SheetTile
+									icon={<Search size={20} />}
+									onClick={() => {
+										close();
+										setFindOpen(true);
+									}}
+									testId="pdf-find-tile"
+								>
+									{t("Find")}
+								</SheetTile>
+							)}
+							{files.length > 0 && (
 								<SheetTile
 									icon={<Paperclip size={20} />}
 									onClick={() => {
 										close();
-										setExtra("attachments");
+										if (showSide) showSide("attachments");
+										else setExtra("attachments");
 									}}
 									testId="pdf-attachments"
 								>
-									{`${t("Attachments")} (${attachments.length})`}
+									{`${t("Attachments")} (${files.length})`}
 								</SheetTile>
 							)}
 							{layers.length > 0 && (
@@ -2902,7 +3276,8 @@ export default function PdfView({
 									icon={<LayersIcon size={20} />}
 									onClick={() => {
 										close();
-										setExtra("layers");
+										if (showSide) showSide("layers");
+										else setExtra("layers");
 									}}
 									testId="pdf-layers"
 								>
@@ -2937,19 +3312,6 @@ export default function PdfView({
 					>
 						{t("Save page as picture")}
 					</SheetTile>
-					{marks.list.length > 0 && (
-						<SheetTile
-							icon={<FileDown size={20} />}
-							hint={t("A new PDF other apps can show them in")}
-							onClick={() => {
-								close();
-								askSaveMarks();
-							}}
-							testId="pdf-save-marks"
-						>
-							{t("Save a copy with my marks")}
-						</SheetTile>
-					)}
 					{file?.openTools && (
 						<SheetTile
 							icon={<Wrench size={20} />}
@@ -2969,9 +3331,9 @@ export default function PdfView({
 			</>
 		);
 	};
-	const pdfViewMenu = (close: () => void) => (
+	const pdfViewTiles = (close: () => void) => (
 		<>
-			<SheetItem
+			<SheetTile
 				icon={<PageViewIcon flow={flow} />}
 				hint={[
 					t(pageViewName(flow)),
@@ -2988,46 +3350,29 @@ export default function PdfView({
 				testId="pdf-page-view"
 			>
 				{t("Page view")}
-			</SheetItem>
-			<SheetItem
+			</SheetTile>
+			<SheetTile
 				icon={<RotateCw size={20} />}
-				shortcut={isDesktop ? hintFor("rotate") : undefined}
+				hint={isDesktop ? hintFor("rotate") : undefined}
 				onClick={() => {
 					rotate(90);
 					close();
 				}}
 				testId="pdf-rotate"
-				extra={
-					<IconButton
-						label={t("Rotate left")}
-						shortcut={hintFor("rotateLeft")}
-						onClick={() => {
-							rotate(-90);
-							close();
-						}}
-						data-testid="pdf-rotate-left"
-					>
-						<RotateCcw size={18} />
-					</IconButton>
-				}
 			>
 				{t("Rotate")}
-			</SheetItem>
-			{status === "ready" && (
-				<SheetItem
-					icon={<LineSquiggle size={20} />}
-					hint={t("Ink fades and is never saved")}
-					checked={penOut}
-					onClick={() => {
-						close();
-						if (penOut) putPenAway();
-						else setPenOut(true);
-					}}
-					testId="pdf-reading-pen"
-				>
-					{t("Reading pen")}
-				</SheetItem>
-			)}
+			</SheetTile>
+			<SheetTile
+				icon={<RotateCcw size={20} />}
+				hint={isDesktop ? hintFor("rotateLeft") : undefined}
+				onClick={() => {
+					rotate(-90);
+					close();
+				}}
+				testId="pdf-rotate-left"
+			>
+				{t("Rotate left")}
+			</SheetTile>
 		</>
 	);
 	/** How the pages lie, under the choice of page view. */
@@ -3039,6 +3384,7 @@ export default function PdfView({
 				<>
 					<SheetItem
 						icon={<StretchHorizontal size={20} />}
+						checked={preset === "page-width"}
 						onClick={() => {
 							setPreset("page-width");
 							close();
@@ -3049,6 +3395,7 @@ export default function PdfView({
 					</SheetItem>
 					<SheetItem
 						icon={<Maximize size={20} />}
+						checked={preset === "page-fit"}
 						onClick={() => {
 							setPreset("page-fit");
 							close();
@@ -3086,29 +3433,29 @@ export default function PdfView({
 				</SheetItem>
 			)}
 			{cropAvailable && (
-				<SheetItem
-					icon={<Crop size={20} />}
-					checked={cropOn(crop)}
-					onClick={() => {
-						close();
-						toggleCrop();
-					}}
-					testId="pdf-crop"
-					extra={
-						<IconButton
-							label={t("Crop by hand")}
-							onClick={() => {
-								close();
-								setCropping(true);
-							}}
-							data-testid="pdf-crop-hand"
-						>
-							<SlidersHorizontal size={18} />
-						</IconButton>
-					}
-				>
-					{t("Crop margins")}
-				</SheetItem>
+				<>
+					<SheetItem
+						icon={<Crop size={20} />}
+						checked={cropOn(crop)}
+						onClick={() => {
+							close();
+							toggleCrop();
+						}}
+						testId="pdf-crop"
+					>
+						{t("Crop margins")}
+					</SheetItem>
+					<SheetItem
+						icon={<SlidersHorizontal size={20} />}
+						onClick={() => {
+							close();
+							setCropping(true);
+						}}
+						testId="pdf-crop-hand"
+					>
+						{t("Crop by hand")}
+					</SheetItem>
+				</>
 			)}
 			{!paged && (
 				<SheetItem
@@ -3127,11 +3474,40 @@ export default function PdfView({
 		</>
 	);
 
+	// For the version another app may save over this one (carriedMarks.ts). A
+	// file with a password keeps nothing, here either.
+	useEffect(() => {
+		if (!takeMarks || !doc || !markDoc?.persist) return;
+		takeMarks.current = async () =>
+			(await import("./carriedMarks")).keepMarks(
+				doc,
+				markDoc.key,
+				marksRef.current,
+			);
+		return () => {
+			takeMarks.current = null;
+		};
+	}, [takeMarks, doc, markDoc]);
+
+	/** Where the sentence being read aloud is marked. */
+	const spoken = useMemo(
+		() =>
+			spokenPages({
+				viewer: () => pdfViewer.current,
+				bus: () => bus.current,
+				scroller: () => container.current,
+				spotOf,
+				moving: () => cancelResize.current(),
+			}),
+		[spotOf],
+	);
+
 	// --- printing ---
 	// Which pages: asked first, so a long file is not drawn in full to
 	// print two sheets of it.
 	const [printAsk, setPrintAsk] = useState<{
 		marks: number;
+		notes: boolean;
 		turn: number;
 		answer: (choice: (PrintChoice & { mode: PrintMode }) | null) => void;
 	} | null>(null);
@@ -3153,7 +3529,16 @@ export default function PdfView({
 		const turn = pdfViewer.current?.pagesRotation ?? rotation;
 		const list = marksRef.current.list;
 		const label = measureLabel.current;
-		const initial = pdfPrintMode(turn, marksVisibleRef.current, list.length);
+		// A locked file goes to no one as it is: Android's print screen cannot
+		// open it. Its pages are unlocked here, so they are printed instead.
+		const locked = !!passwordRef.current || !!passwordProtected;
+		const initial = pdfPrintMode(
+			turn,
+			// Black boxes are meant to hide: they count even while the marks are
+			// out of sight.
+			marksVisibleRef.current || list.some((mark) => mark.kind === "blackout"),
+			list.length,
+		);
 		let choice: PrintChoice & { mode: PrintMode } = {
 			from: 1,
 			to: doc.numPages,
@@ -3174,6 +3559,7 @@ export default function PdfView({
 							signal.addEventListener("abort", cancel, { once: true });
 							setPrintAsk({
 								marks: list.length,
+								notes: notesToPrint(list, 0, doc.numPages - 1).length > 0,
 								turn,
 								answer(result) {
 									signal.removeEventListener("abort", cancel);
@@ -3190,6 +3576,7 @@ export default function PdfView({
 			if (
 				choice.mode === "original" &&
 				count === doc.numPages &&
+				!locked &&
 				(await original())
 			)
 				return;
@@ -3204,6 +3591,7 @@ export default function PdfView({
 					list,
 					label,
 					signal,
+					(index) => pageLabels.current?.[index] || String(index + 1),
 				),
 			);
 			return signal;
@@ -3259,6 +3647,28 @@ export default function PdfView({
 		[],
 	);
 
+	/** Pages without words were passed over, or there was nothing else. */
+	const sayWordless = async (silent: number[], nothing: boolean) => {
+		if (!doc) return;
+		const scanned = await anyScanned(doc, silent).catch(() => false);
+		if (!shownRef.current) return;
+		if (scanned)
+			toast(
+				nothing
+					? t("This is a scan, so there are no words to read aloud.")
+					: t("Some pages are scans, so they are not read aloud."),
+				{ label: t("Read text"), run: () => setReadingText(true) },
+			);
+		else if (nothing)
+			toast(
+				silent.length > 1
+					? t("No words were found")
+					: t("No words on this page."),
+			);
+	};
+	const sayWordlessRef = useRef(sayWordless);
+	sayWordlessRef.current = sayWordless;
+
 	// --- read aloud: the text of each page, from the one on show ---
 	const speech = useMemo(
 		() =>
@@ -3270,9 +3680,15 @@ export default function PdfView({
 							const v = pdfViewer.current;
 							if (v) v.currentPageNumber = n;
 						},
+						{
+							read: (n) => keptText(docKeyRef.current, n),
+							passed: (silent, nothing) =>
+								void sayWordlessRef.current(silent, nothing),
+						},
+						spoken,
 					)
 				: undefined,
-		[doc, status],
+		[doc, status, spoken],
 	);
 
 	// --- comments, attachments and layers ---
@@ -3303,10 +3719,16 @@ export default function PdfView({
 					: Promise.reject(new Error("closed")),
 		[stream, doc],
 	);
+	const openedAt = useRef(0);
 	const openAttachment = (item: Attachment) => {
+		// A double click on a paperclip opens its file once.
+		const now = performance.now();
+		if (now - openedAt.current < 800) return;
+		openedAt.current = now;
 		setExtra(null);
 		file?.openOver?.(requestForBytes(item.name, item.bytes));
 	};
+	openAttachmentRef.current = openAttachment;
 	const toggleLayer = (layer: Layer) => {
 		const v = pdfViewer.current;
 		const config = layerConfig.current;
@@ -3322,8 +3744,8 @@ export default function PdfView({
 		setLayers(readLayers(config));
 	};
 
-	// --- the panel beside the document (desktop) ---
-	const hasFindQuery = findOpen && find.query.length > 0;
+	// --- the panel beside the document ---
+	const hasFindQuery = findOpen && find.query.length > 0 && !scan.hits.length;
 	const findQueryValue = useMemo(
 		() => ({ query: find.query, options: findOptions }),
 		[find.query, findOptions],
@@ -3392,10 +3814,11 @@ export default function PdfView({
 				icon: <Highlighter size={16} />,
 				content: (
 					<MarksPanel
-						store={marks}
+						store={editable}
 						name={name}
 						label={pageName}
 						onShow={showMark}
+						onNoteKept={setNoteKept}
 						onSaveCopy={askSaveMarks}
 						savingCopy={marksSaving}
 						marksVisible={marksVisible}
@@ -3410,18 +3833,14 @@ export default function PdfView({
 				icon: <MessageSquare size={16} />,
 				content: <Comments doc={doc} onPick={showComment} compact />,
 			},
-			...(attachments.length
+			...(files.length
 				? [
 						{
 							id: "attachments",
 							label: t("Attachments"),
 							icon: <Paperclip size={16} />,
 							content: (
-								<AttachmentList
-									items={attachments}
-									onOpen={openAttachment}
-									compact
-								/>
+								<AttachmentList items={files} onOpen={openAttachment} compact />
 							),
 						},
 					]
@@ -3444,9 +3863,9 @@ export default function PdfView({
 		status,
 		rotation,
 		outline,
-		attachments,
+		files,
 		layers,
-		marks,
+		editable,
 		marksSaving,
 		marksVisible,
 		toggleMarksVisible,
@@ -3454,6 +3873,23 @@ export default function PdfView({
 		hasFindQuery,
 	]);
 
+	/** Select all, then Copy, and some pages had no word to copy, or none. */
+	const sayNotCopied = async (wordless: number[], nothing: boolean) => {
+		if (!doc) return;
+		const scanned = await anyScanned(doc, wordless).catch(() => false);
+		if (scanned)
+			toast(
+				nothing
+					? t("This is a scan, so there are no words to copy.")
+					: t("Copied. Pages that are scans were left out."),
+				{ label: t("Read text"), run: () => setReadingText(true) },
+			);
+		else toast(nothing ? t("No words were found") : t("Copied"));
+	};
+
+	const unshown = faultCopy(fault, name);
+	const canOpenWith =
+		fault?.kind === "adobe" && !!file && backend.abilities(file.file).openWith;
 	const presets: ZoomPreset[] = [
 		{
 			label: t("Fit width"),
@@ -3472,8 +3908,7 @@ export default function PdfView({
 	// and starts there: nothing has to lie over the page to offer it.
 	// A copy signed here has its signature: signing it again is there, but
 	// it is not what the reader is asked to do.
-	const signHere =
-		offer === "sign" && rights.mark && !name.includes(`(${t("signed")})`);
+	const signHere = offer === "sign" && !name.includes(`(${t("signed")})`);
 	const fillHere = offer === "fill";
 	const offered = signHere ? t("Sign") : fillHere ? t("Fill in") : null;
 	const longNames = t("Fill & sign").length + t("Mark up").length > 22;
@@ -3481,28 +3916,26 @@ export default function PdfView({
 	const actions =
 		status === "error" ? undefined : (
 			<>
-				{rights.fill && (
-					<button
-						type="button"
-						className={s.signButton}
-						data-here={offered ? "true" : undefined}
-						data-long={longNames ? "" : undefined}
-						aria-label={offered ?? t("Fill & sign")}
-						title={
-							signHere
-								? t("This page has a place to sign.")
-								: fillHere
-									? t("Fill in its form, sign it, add text or a date")
-									: t("Fill & sign")
-						}
-						onClick={() => fillAndSign(signHere)}
-						disabled={status !== "ready"}
-						data-testid="pdf-sign"
-					>
-						<Signature size={20} aria-hidden="true" />
-						<span>{offered ?? t("Fill & sign")}</span>
-					</button>
-				)}
+				<button
+					type="button"
+					className={s.signButton}
+					data-here={offered ? "true" : undefined}
+					data-long={longNames ? "" : undefined}
+					aria-label={offered ?? t("Fill & sign")}
+					title={
+						signHere
+							? t("This page has a place to sign.")
+							: fillHere
+								? t("Fill in its form, sign it, add text or a date")
+								: t("Fill & sign")
+					}
+					onClick={() => fillAndSign(signHere)}
+					disabled={status !== "ready"}
+					data-testid="pdf-sign"
+				>
+					<Signature size={20} aria-hidden="true" />
+					<span>{offered ?? t("Fill & sign")}</span>
+				</button>
 				{offer === "scan" && (
 					<button
 						type="button"
@@ -3621,30 +4054,70 @@ export default function PdfView({
 					}
 					lead={status === "ready" ? menuLead : undefined}
 					menu={status === "ready" ? pdfMenu : undefined}
-					view={status === "ready" ? pdfViewMenu : undefined}
-					onPrint={doc ? printPages : undefined}
+					viewTiles={status === "ready" ? pdfViewTiles : undefined}
+					pen={
+						status === "ready"
+							? {
+									on: penOut,
+									toggle: () => (penOut ? putPenAway() : setPenOut(true)),
+								}
+							: undefined
+					}
+					onHandOff={
+						status === "ready" && marks.list.length ? askCopy : undefined
+					}
+					onPrint={doc && fault?.kind !== "adobe" ? printPages : undefined}
 					paper
 					chromeHidden={chromeHidden && !findOpen}
 					find={
 						findOpen ? (
 							<FindBar
 								active={active}
-								state={find}
+								state={
+									scan.hits.length
+										? { ...find, total: scan.hits.length, current: scanAt }
+										: find
+								}
 								onQuery={(query) =>
 									setFind((f) => ({ ...f, query, busy: !!query }))
 								}
-								onStep={(dir) => runFind(find.query, true, dir === -1)}
+								onStep={stepFind}
 								onClose={closeFind}
 								options={{ matchCase, wholeWords }}
 								onOptions={(o) => {
 									setMatchCase(o.matchCase);
 									setWholeWords(o.wholeWords);
 								}}
-								onList={() => {
-									if (isDesktop)
-										setSideFocus({ id: "results", at: Date.now() });
-									else setResultsOpen(true);
-								}}
+								onList={
+									scan.hits.length
+										? undefined
+										: () => {
+												if (beside)
+													setSideFocus({ id: "results", at: Date.now() });
+												else setResultsOpen(true);
+											}
+								}
+								note={
+									scan.unread && !scan.hits.length ? (
+										<>
+											<span>
+												{scan.unread === "all"
+													? t("This is a scan, so Find can't see its words.")
+													: t(
+															"Some pages are scans, so Find can't see their words.",
+														)}
+											</span>
+											<Button
+												variant="secondary"
+												onClick={() => setReadingText(true)}
+												data-testid="find-read-text"
+											>
+												<ScanText size={16} aria-hidden="true" />
+												{t("Read text")}
+											</Button>
+										</>
+									) : null
+								}
 							/>
 						) : undefined
 					}
@@ -3656,6 +4129,7 @@ export default function PdfView({
 						data-one={one || (across && spread) ? "" : undefined}
 						data-marks-hidden={marksVisible ? undefined : ""}
 						data-side-lock={sideLock && !paged ? "" : undefined}
+						data-unshown={status === "error" ? "" : undefined}
 						data-testid="pdf-scroll"
 						tabIndex={-1}
 					>
@@ -3703,20 +4177,31 @@ export default function PdfView({
 						<Marking
 							ref={marking}
 							container={scrollBox}
-							store={marks}
+							store={editable}
 							canMark={rights.mark}
 							active={active && !markingUp && !filling && !readingText}
 							spotOf={spotOf}
 							markAt={markAt}
 							pictureAt={pictureAt}
 							onFind={openFind}
-							onShowMarks={() => {
-								if (isDesktop)
-									setSideFocus({ id: "highlights", at: Date.now() });
-								else setMarksOpen(true);
-							}}
+							onShowMarks={showMarks}
 						/>
 					)}
+					{kept &&
+						doc &&
+						active &&
+						marks.ready &&
+						markDoc &&
+						markDoc.key !== kept.key && (
+							<Suspense fallback={null}>
+								<BringMarks
+									doc={doc}
+									kept={kept}
+									store={marks}
+									onDone={() => onKeptDone?.()}
+								/>
+							</Suspense>
+						)}
 					{(status === "loading" || waitingForBytes) && (
 						<StateView>
 							<Spinner label={t("Opening PDF")} />
@@ -3725,17 +4210,55 @@ export default function PdfView({
 					{status === "error" && (
 						<StateView
 							icon={<ErrorArt />}
-							title={t("Can't open this PDF")}
-							action={<Button onClick={onClose}>{t("Close")}</Button>}
+							title={unshown.title}
+							action={
+								<div className={s.faultActions}>
+									{fault?.kind === "read" && onRetry && (
+										<Button onClick={onRetry} data-testid="pdf-retry">
+											{t("Try again")}
+										</Button>
+									)}
+									{canOpenWith && (
+										<Button
+											onClick={() =>
+												file &&
+												backend
+													.openWith(file.file)
+													.catch(() =>
+														toast(t("No other app can open this file")),
+													)
+											}
+											data-testid="pdf-open-with"
+										>
+											{t("Open in another app")}
+										</Button>
+									)}
+									<Button
+										variant={
+											canOpenWith || fault?.kind === "read"
+												? "ghost"
+												: "primary"
+										}
+										onClick={onClose}
+									>
+										{t("Close")}
+									</Button>
+								</div>
+							}
 							testId="pdf-error"
 						>
-							{explainFailure(
-								fault,
-								t(
-									"This PDF is damaged or incomplete. Download it again, or ask for a new copy.",
-								),
-							)}
+							{unshown.message}
 						</StateView>
+					)}
+					{status === "ready" && doc && (
+						<CopyAll
+							doc={doc}
+							viewer={viewerEl.current}
+							active={active && !toolOpen}
+							allowed={rights.copy}
+							read={(n) => keptText(docKeyRef.current, n)}
+							onWordless={(pages, nothing) => void sayNotCopied(pages, nothing)}
+						/>
 					)}
 
 					{markingUp && doc && signed !== null && (
@@ -3745,14 +4268,16 @@ export default function PdfView({
 								source={file?.file.reopen}
 								name={name}
 								password={passwordRef.current}
-								store={marks}
+								store={editable}
 								start={markingUp}
 								startPage={page - 1}
 								startSpot={spotNow}
 								signed={signed}
 								protection={protection}
 								onClose={() => setMarkingUp(null)}
-								onSaved={(saved, size) => announce(saved, size)}
+								onSaved={(saved, size) =>
+									markedCopySaved(saved, size, marksRef.current)
+								}
 							/>
 						</Suspense>
 					)}
@@ -3775,21 +4300,26 @@ export default function PdfView({
 							<FillSign
 								doc={doc}
 								localMarksExcluded={
-									marks.list.length > 0 || !!marks.note.trim()
+									marks.list.some((mark) => mark.kind === "blackout")
+										? "boxes"
+										: marks.list.length > 0 || !!marks.note.trim()
 								}
 								source={file?.file.reopen}
+								docKey={
+									markDoc ? (markDoc.persist ? markDoc.key : null) : undefined
+								}
 								fileSize={docSizeRef.current}
 								name={name}
 								password={passwordRef.current}
-								canMark={rights.mark}
 								signed={signed}
 								protection={protection}
 								startPage={fillFrom}
 								signNow={signNow}
 								startAt={fieldStart}
 								onClose={() => setFilling(false)}
-								onSaved={(saved, size, at = { page: 0, top: 0, foot: 0 }) => {
-									signedCopy.current = [saved, size, at];
+								onSaved={(saved, size, at) => {
+									if (at) signedCopy.current = [saved, size, at];
+									else announce(saved, size);
 								}}
 							/>
 						</Suspense>
@@ -3855,13 +4385,23 @@ export default function PdfView({
 						testId="print-range"
 						actions={
 							printAsk !== null ? (
-								<Button
-									variant="ghost"
-									className={s.printCancel}
-									onClick={() => answerPrint(null)}
-								>
-									{t("Cancel")}
-								</Button>
+								<>
+									<Button
+										variant="ghost"
+										className={s.printCancel}
+										onClick={() => answerPrint(null)}
+									>
+										{t("Cancel")}
+									</Button>
+									{pages === 1 && (
+										<Button
+											onClick={() => answerPrint({ from: 1, to: 1 })}
+											data-testid="print-all"
+										>
+											{t("Print")}
+										</Button>
+									)}
+								</>
 							) : undefined
 						}
 					>
@@ -3895,7 +4435,8 @@ export default function PdfView({
 													checked={printMode === "rotated"}
 													onChange={() => setPrintMode("rotated")}
 												/>
-												{t("Without marks")} · {printAsk.turn}°
+												{printAsk.marks > 0 && `${t("Without marks")} · `}
+												{t("Turned as on screen")}
 											</label>
 										)}
 										{printAsk.marks > 0 && (
@@ -3907,119 +4448,194 @@ export default function PdfView({
 													onChange={() => setPrintMode("marked")}
 													data-testid="print-with-marks"
 												/>
-												{t("With marks")} ({printAsk.marks}) · {printAsk.turn}°
+												{t("With marks")} ({printAsk.marks})
+												{printAsk.turn !== 0 &&
+													` · ${t("Turned as on screen")}`}
 											</label>
+										)}
+										{printMode !== "marked" &&
+											marks.list.some((mark) => mark.kind === "blackout") && (
+												<p className={s.printHint}>
+													{t(
+														"The original still shows what is under your black boxes.",
+													)}
+												</p>
+											)}
+										{printAsk.notes && printMode === "marked" && (
+											<p className={s.printHint}>
+												{t("The words of your notes go on a last sheet.")}
+											</p>
 										)}
 									</fieldset>
 								)}
-								<Button
-									onClick={() => answerPrint({ from: 1, to: pages })}
-									data-testid="print-all"
-								>
-									{tn(pages, "All {n} page", "All {n} pages")}
-								</Button>
-								<Button
-									variant="secondary"
-									onClick={() => answerPrint({ from: page, to: page })}
-									data-testid="print-current"
-								>
-									{t("This page")}
-								</Button>
-								<div className={s.range}>
-									<span>{t("Pages")}</span>
-									<input
-										className={shellStyles.input}
-										// A phone's keyboard would cover the choices above.
-										data-no-focus={isDesktop ? undefined : ""}
-										type="number"
-										inputMode="numeric"
-										min={1}
-										max={pages}
-										value={range.from}
-										onChange={(e) =>
-											setRange((r) => ({ ...r, from: e.target.value }))
-										}
-										aria-label={t("First page to print")}
-										data-testid="print-from"
-									/>
-									<span>{t("to")}</span>
-									<input
-										className={shellStyles.input}
-										data-no-focus={isDesktop ? undefined : ""}
-										type="number"
-										inputMode="numeric"
-										min={1}
-										max={pages}
-										value={range.to}
-										onChange={(e) =>
-											setRange((r) => ({ ...r, to: e.target.value }))
-										}
-										aria-label={t("Last page to print")}
-										data-testid="print-to"
-									/>
-								</div>
-								<Button
-									type="submit"
-									variant="secondary"
-									disabled={!typedRange()}
-									data-testid="print-range-go"
-								>
-									{t("Print these")}
-								</Button>
+								{pages > 1 && (
+									<>
+										<Button
+											onClick={() => answerPrint({ from: 1, to: pages })}
+											data-testid="print-all"
+										>
+											{tn(pages, "All {n} page", "All {n} pages")}
+										</Button>
+										<Button
+											variant="secondary"
+											onClick={() => answerPrint({ from: page, to: page })}
+											data-testid="print-current"
+										>
+											{t("This page")}
+										</Button>
+										<div className={s.range}>
+											<span>{t("Pages")}</span>
+											<input
+												className={shellStyles.input}
+												// A phone's keyboard would cover the choices above.
+												data-no-focus={isDesktop ? undefined : ""}
+												type="number"
+												inputMode="numeric"
+												min={1}
+												max={pages}
+												value={range.from}
+												onChange={(e) =>
+													setRange((r) => ({ ...r, from: e.target.value }))
+												}
+												aria-label={t("First page to print")}
+												data-testid="print-from"
+											/>
+											<span>{t("to")}</span>
+											<input
+												className={shellStyles.input}
+												data-no-focus={isDesktop ? undefined : ""}
+												type="number"
+												inputMode="numeric"
+												min={1}
+												max={pages}
+												value={range.to}
+												onChange={(e) =>
+													setRange((r) => ({ ...r, to: e.target.value }))
+												}
+												aria-label={t("Last page to print")}
+												data-testid="print-to"
+											/>
+										</div>
+										<Button
+											type="submit"
+											variant="secondary"
+											disabled={!typedRange()}
+											data-testid="print-range-go"
+										>
+											{t("Print these")}
+										</Button>
+									</>
+								)}
 							</form>
 						)}
 					</Dialog>
 
-					<Dialog
-						open={leaving !== null}
-						title={t("Leave without saving?")}
-						onClose={() => setLeaving(null)}
-						alert
+					<LeaveDialog
+						open={leaving !== null && !askSigned}
 						testId="reader-leave"
+						saveTestId="reader-leave-save"
+						discardTestId="reader-discard"
+						saving={marksSaving || checkingCopy}
+						onKeep={() => setLeaving(null)}
+						onDiscard={() => {
+							leaving?.go();
+							setLeaving(null);
+						}}
+						onSave={
+							unsavedMarks
+								? marks.list.length
+									? askSaveMarks
+									: undefined
+								: saveNoteAndLeave
+						}
+					>
+						{!unsavedMarks && unsavedNote
+							? t(
+									"Your notes about this document are lost unless you save them as a text file.",
+								)
+							: undefined}
+					</LeaveDialog>
+
+					<Dialog
+						open={copyAsk !== null}
+						title={copyAsk?.how === "share" ? t("Share") : t("Save a copy")}
+						onClose={() => setCopyAsk(null)}
+						testId="copy-ask"
 						actions={
-							leaving !== null ? (
-								<>
-									<Button variant="ghost" onClick={() => setLeaving(null)}>
-										{t("Keep editing")}
+							copyAsk !== null ? (
+								<div className={s.copyChoice}>
+									<Button
+										onClick={() => {
+											setCopyAsk(null);
+											void askMarkedCopy(copyAsk.how);
+										}}
+										data-testid="copy-marked"
+									>
+										{t("With my marks")}
 									</Button>
 									<Button
-										variant="danger"
+										variant="secondary"
 										onClick={() => {
-											setLeaving(null);
-											leaving?.go();
+											setCopyAsk(null);
+											copyAsk.original();
 										}}
+										data-testid="copy-original"
 									>
-										{t("Discard")}
+										{t("Original file")}
 									</Button>
-								</>
+								</div>
 							) : undefined
 						}
 					>
-						{leaving !== null &&
-							t("What you added is lost unless you save a copy.")}
+						{copyAsk !== null && (
+							<>
+								{marks.list.some((mark) => mark.kind === "blackout") ? (
+									<>
+										<p>
+											{t(
+												"The original still shows what is under your black boxes.",
+											)}
+										</p>
+										<p>
+											{t(
+												"Pages with a black box become pictures. Attached files, and details such as title and author, are left out.",
+											)}
+										</p>
+									</>
+								) : (
+									<p>{t("The original file doesn't have your marks.")}</p>
+								)}
+								{copyAsk.how === "share" && !canShareBytes() && (
+									<p>
+										{t("The copy with your marks is saved first, then shared.")}
+									</p>
+								)}
+							</>
+						)}
 					</Dialog>
 
 					<Dialog
-						open={askSigned}
-						title={t("Save a copy")}
-						onClose={() => setAskSigned(false)}
+						open={askSigned !== null}
+						title={askSigned === "share" ? t("Share") : t("Save a copy")}
+						onClose={() => !savingMarks.current && setAskSigned(null)}
 						testId="signed-warning"
 						actions={
 							askSigned ? (
 								<>
-									<Button variant="ghost" onClick={() => setAskSigned(false)}>
+									<Button
+										variant="ghost"
+										disabled={marksSaving}
+										onClick={() => setAskSigned(null)}
+									>
 										{t("Cancel")}
 									</Button>
 									<Button
 										disabled={marksSaving}
 										aria-busy={marksSaving}
 										aria-describedby={reviewId}
-										onClick={() => {
-											setAskSigned(false);
-											void saveWithMarks();
-										}}
+										onClick={() => void finishCopy(askSigned)}
 									>
-										{t("Save")}
+										{askSigned === "share" ? t("Share") : t("Save")}
 									</Button>
 								</>
 							) : undefined
@@ -4031,6 +4647,7 @@ export default function PdfView({
 								total={doc.numPages}
 								marks={marks.list.length}
 								annotations
+								blackedOut={marks.list.some((m) => m.kind === "blackout")}
 							>
 								<CopyWarnings
 									signed={signed === true}
@@ -4071,10 +4688,11 @@ export default function PdfView({
 					>
 						{marksOpen && (
 							<MarksPanel
-								store={marks}
+								store={editable}
 								name={name}
 								label={pageName}
 								onShow={showMark}
+								onNoteKept={setNoteKept}
 								onSaveCopy={askSaveMarks}
 								savingCopy={marksSaving}
 								marksVisible={marksVisible}
@@ -4150,7 +4768,7 @@ export default function PdfView({
 							/>
 						)}
 						{extra === "attachments" && (
-							<AttachmentList items={attachments} onOpen={openAttachment} />
+							<AttachmentList items={files} onOpen={openAttachment} />
 						)}
 						{extra === "layers" && (
 							<LayerList items={layers} onToggle={toggleLayer} />
@@ -4196,6 +4814,36 @@ function InFile({
 			<h3 className={s.inFile}>{t("Comments")}</h3>
 			<CommentList items={items} done={done} onPick={onPick} compact />
 		</section>
+	);
+}
+
+/** The way to the comments, grey once the pages were looked through and
+ * have none. `look`: a file read a piece at a time is not read to the
+ * end for this. */
+function CommentsTile({
+	doc,
+	look,
+	own,
+	onClick,
+}: {
+	doc: PDFDocumentProxy;
+	look: boolean;
+	/** The reader has marks, which the list shows the way to. */
+	own: boolean;
+	onClick: () => void;
+}) {
+	const { items, done } = useComments(doc, look);
+	const none = done && !items.length && !own;
+	return (
+		<SheetTile
+			icon={<MessageSquare size={20} />}
+			disabled={none}
+			hint={none ? t("This PDF has no comments") : undefined}
+			onClick={onClick}
+			testId="pdf-comments"
+		>
+			{t("Comments")}
+		</SheetTile>
 	);
 }
 

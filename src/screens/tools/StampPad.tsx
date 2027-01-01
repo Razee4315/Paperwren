@@ -229,7 +229,7 @@ export function StampPad({
 			}
 			if (alive.current) onDone(stamp, keep && !full);
 		} catch {
-			toast(t("Couldn't save a copy. Try another folder, or free some space."));
+			toast(t("Couldn't make this picture. Please try again."));
 		} finally {
 			finishing.current = false;
 			if (alive.current) setBusy(false);

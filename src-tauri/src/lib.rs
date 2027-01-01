@@ -13,12 +13,15 @@
 //! and validate keys and relative paths before building a path.
 //! The desktop hand-off commands (`open.rs`) are the one exception:
 //! they take the absolute path of the user's document, and accept it
-//! only if it is an existing file of a document type the app opens.
+//! only if it is an existing file of a document type the app opens, or
+//! the very file the person chose. A file on a network share is reached
+//! only once the person chose something there (chosen.rs). On a computer
+//! these commands are all the page has: the fs plugin is there on a phone
+//! only, and the system's picker is shown from here (`pick_files`).
 //! The two desktop writes (`save.rs`) are asked for by the reader: a
 //! copy saved where the system's save dialog says, and a rename of the
 //! document on show within its folder. Listing a folder the reader chose
-//! (`folder.rs`) reads names, sizes and dates only, as the fs plugin's
-//! read-dir and stat permissions already allow, in one call instead of
+//! (`folder.rs`) reads names, sizes and dates only, in one call instead of
 //! one per file. Reading a document whole or a piece of it
 //! (`read_document`, `document_info`, `read_file_range`, `file_size`)
 //! and listing the files beside one (`files_beside`) take, on a
@@ -34,6 +37,8 @@
 //! Folder listing and renaming are desktop commands; a phone answers
 //! them with an error, as it does the other hand-offs.
 
+#[cfg_attr(mobile, allow(dead_code))]
+mod chosen;
 mod error;
 // On a phone only part of these is used: the rest are desktop commands.
 #[cfg_attr(mobile, allow(dead_code))]
@@ -398,7 +403,15 @@ async fn store_set(
     let dir = data_dir(&app, "store")?;
     #[cfg(desktop)]
     let changed_key = key.clone();
-    let written = blocking(move || store::set_if(&dir, &key, &value, expected.as_ref())).await?;
+    let written = blocking(move || {
+        let written = store::set_if(&dir, &key, &value, expected.as_ref())?;
+        #[cfg(desktop)]
+        if written && chosen::NAMED_IN.contains(&key.as_str()) {
+            chosen::keep(&dir, false);
+        }
+        Ok(written)
+    })
+    .await?;
     #[cfg(desktop)]
     if written {
         windows::store_written(&app, webview.label(), &changed_key);
@@ -590,7 +603,9 @@ async fn list_folder(
                     "path is not absolute",
                 ));
             }
-            if !open::on_this_computer(&root) {
+            // A folder on a share is reached only where the person picked
+            // it, or something beside it (chosen.rs).
+            if !open::may_reach(&root) {
                 return Err(AppError::new(
                     error::ErrorKind::Path,
                     "not a path on this computer",
@@ -598,7 +613,7 @@ async fn list_folder(
             }
             let real = root.canonicalize()?;
             // A mapped network drive resolves to `\\?\UNC\...` (open.rs).
-            if !open::resolved_on_this_computer(&root, &real) {
+            if !open::may_read(&root, &real) {
                 return Err(AppError::new(
                     error::ErrorKind::Path,
                     "not a path on this computer",
@@ -778,11 +793,9 @@ async fn document_info(app: tauri::AppHandle, path: String) -> AppResult<Documen
 }
 
 /// A file whose size and date may be told: an absolute path to an
-/// existing file on this computer (a mapped network drive too, never a
-/// path given as `\\server\share`), not one of the app's own once links
-/// are resolved. Its type is not asked: a size and a date say nothing a
-/// file's bytes would, and the fs plugin's `stat` already answers the
-/// page for any path outside the app's own folders.
+/// existing file that may be reached (`open::may_reach`), not one of the
+/// app's own once links are resolved. Its type is not asked: a size and a
+/// date say nothing a file's bytes would.
 #[cfg(desktop)]
 fn statable_in(path: &str, private: &Private) -> AppResult<PathBuf> {
     let given = PathBuf::from(path);
@@ -792,14 +805,14 @@ fn statable_in(path: &str, private: &Private) -> AppResult<PathBuf> {
             "path is not absolute",
         ));
     }
-    if !open::on_this_computer(&given) {
+    if !open::may_reach(&given) {
         return Err(AppError::new(
             error::ErrorKind::Path,
             "not a path on this computer",
         ));
     }
     let real = given.canonicalize()?;
-    if !open::resolved_on_this_computer(&given, &real) {
+    if !open::may_read(&given, &real) {
         return Err(AppError::new(
             error::ErrorKind::Path,
             "not a path on this computer",
@@ -828,7 +841,7 @@ fn beside_in(
         return Err(AppError::new(error::ErrorKind::Path, "no folder"));
     };
     let real_dir = dir.canonicalize()?;
-    if !open::resolved_on_this_computer(dir, &real_dir) {
+    if !open::may_read(dir, &real_dir) {
         return Err(AppError::new(
             error::ErrorKind::Path,
             "not a path on this computer",
@@ -868,9 +881,9 @@ async fn files_beside(
 /// last took them: each is handed over once, to one window. Empty on
 /// mobile, where the system delivers files through intents instead.
 ///
-/// `refused` names the files a start asked for that cannot be opened (gone,
-/// a type the app does not open, a `\\server\share` path), each once, so
-/// the page says so instead of opening nothing without a word.
+/// `refused` names the files a start asked for that cannot be opened, each
+/// once and with the reason (gone, a program), so the page says so instead
+/// of opening nothing without a word.
 #[tauri::command]
 fn launch_files(webview: tauri::Webview, waiting: tauri::State<'_, Waiting>) -> Launched {
     Launched {
@@ -883,7 +896,7 @@ fn launch_files(webview: tauri::Webview, waiting: tauri::State<'_, Waiting>) -> 
 #[derive(serde::Serialize)]
 struct Launched {
     files: Vec<String>,
-    refused: Vec<String>,
+    refused: Vec<open::Refused>,
 }
 
 /// Whether `PAPERWREN_TRACE` asks for start-up timings (trace.rs). The web
@@ -935,21 +948,30 @@ fn second_launch(app: &tauri::AppHandle, argv: Vec<String>, cwd: String) {
     hand_over(app, Vec::new());
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        use tauri::Emitter;
-        let launch = open::launch_files_in(argv.into_iter().skip(1), Path::new(&cwd));
-        if !launch.refused.is_empty() {
-            // Said by the window the files would have gone to.
-            let label = windows::target(&app);
-            app.state::<Waiting>().refuse(&label, launch.refused);
-            if launch.files.is_empty() {
-                let target = tauri::EventTarget::webview_window(label.as_str());
-                let _ = app.emit_to(target, OPEN_EVENT, ());
-            }
-        }
-        if !launch.files.is_empty() {
-            hand_over(&app, launch.files);
-        }
+        deliver(
+            &app,
+            open::launch_files_in(argv.into_iter().skip(1), Path::new(&cwd)),
+        );
     });
+}
+
+/// Hand a later start's files to the window focused last, and tell it of
+/// the ones that cannot be opened.
+#[cfg(desktop)]
+fn deliver(app: &tauri::AppHandle, launch: open::Launch) {
+    use tauri::Emitter;
+    if !launch.refused.is_empty() {
+        // Said by the window the files would have gone to.
+        let label = windows::target(app);
+        app.state::<Waiting>().refuse(&label, launch.refused);
+        if launch.files.is_empty() {
+            let target = tauri::EventTarget::webview_window(label.as_str());
+            let _ = app.emit_to(target, OPEN_EVENT, ());
+        }
+    }
+    if !launch.files.is_empty() {
+        hand_over(app, launch.files);
+    }
 }
 
 /// macOS asked the app to open documents. The event comes on the main
@@ -958,12 +980,7 @@ fn second_launch(app: &tauri::AppHandle, argv: Vec<String>, cwd: String) {
 fn opened(app: &tauri::AppHandle, urls: &[tauri::Url]) {
     let urls = urls.to_vec();
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let files = open::opened_files(&urls);
-        if !files.is_empty() {
-            hand_over(&app, files);
-        }
-    });
+    tauri::async_runtime::spawn_blocking(move || deliver(&app, open::opened_files(&urls)));
 }
 
 /// Open a document in the system's default app for its type. The
@@ -986,6 +1003,21 @@ async fn open_external(app: tauri::AppHandle, path: String) -> AppResult<()> {
     {
         let _ = (app, path);
         Err(desktop_only())
+    }
+}
+
+/// Open the Windows page where the person chooses which app opens which
+/// files (Settings, Files). On Windows only: elsewhere a file's own menu
+/// in the file manager is the place.
+#[tauri::command]
+async fn open_default_apps() -> AppResult<()> {
+    #[cfg(windows)]
+    {
+        blocking(|| Ok(open::open_default_apps()?)).await
+    }
+    #[cfg(not(windows))]
+    {
+        Err(AppError::new(error::ErrorKind::Path, "only on Windows"))
     }
 }
 
@@ -1024,6 +1056,10 @@ async fn rename_file(app: tauri::AppHandle, path: String, name: String) -> AppRe
             }
             app.state::<RangeCache>().invalidate_path(&found.real);
             let to = save::rename(&path, &name)?;
+            // A file let in because the person chose it is still that file.
+            if !open::is_document(&to) {
+                chosen::note(&to);
+            }
             to.to_str()
                 .map(str::to_owned)
                 .ok_or_else(|| AppError::new(error::ErrorKind::Path, "path is not text"))
@@ -1054,6 +1090,79 @@ fn percent_decoded(text: &str) -> Option<String> {
         }
     }
     String::from_utf8(out).ok()
+}
+
+/// What the system's picker is to offer (`pick_files`).
+#[derive(serde::Deserialize)]
+#[cfg_attr(mobile, allow(dead_code))]
+struct Pick {
+    title: String,
+    /// Kinds of file, by name and extensions ("*" for any). None: any file.
+    filters: Vec<PickFilter>,
+    multiple: bool,
+    /// Ask for a folder instead.
+    folder: bool,
+}
+
+#[derive(serde::Deserialize)]
+#[cfg_attr(mobile, allow(dead_code))]
+struct PickFilter {
+    name: String,
+    extensions: Vec<String>,
+}
+
+/// Ask for files, or a folder, in the system's picker, and answer their
+/// paths; none when the reader cancels. Shown from here, so that what was
+/// picked is known to be the person's own choice before the page hears of
+/// it (chosen.rs). The dialog plugin's own command would also look at any
+/// folder the page tells it to start in, a server's too. A computer only.
+#[tauri::command]
+async fn pick_files(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+    pick: Pick,
+) -> AppResult<Vec<String>> {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let mut dialog = app
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title(&pick.title);
+        for filter in &pick.filters {
+            let extensions: Vec<&str> = filter.extensions.iter().map(String::as_str).collect();
+            dialog = dialog.add_filter(&filter.name, &extensions);
+        }
+        blocking(move || {
+            let picked = if pick.folder {
+                dialog.blocking_pick_folder().into_iter().collect()
+            } else if pick.multiple {
+                dialog.blocking_pick_files().unwrap_or_default()
+            } else {
+                dialog.blocking_pick_file().into_iter().collect()
+            };
+            picked
+                .into_iter()
+                .map(|file| {
+                    let path = file
+                        .into_path()
+                        .map_err(|e| AppError::new(error::ErrorKind::Path, e.to_string()))?;
+                    let path = open::shell_path(&path);
+                    chosen::note(&path);
+                    path.into_os_string()
+                        .into_string()
+                        .map_err(|_| AppError::new(error::ErrorKind::Path, "path is not text"))
+                })
+                .collect()
+        })
+        .await
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, window, pick);
+        Err(desktop_only())
+    }
 }
 
 /// Save bytes the app made (the body) as a new file where the reader
@@ -1148,6 +1257,9 @@ async fn save_as(
         let owned = bytes.to_vec();
         let write_path = path.clone();
         blocking(move || leases.write(&write_path, &owned, &open, new_file)).await?;
+        // Picked in the save window: the copy may be opened from there, on
+        // a share too.
+        chosen::note(&path);
         Ok(path.to_str().map(str::to_owned))
     }
     #[cfg(not(desktop))]
@@ -1201,8 +1313,11 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_single_instance::init(second_launch));
     let builder = builder
         .plugin(navigation_guard())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init());
+        .plugin(tauri_plugin_dialog::init());
+    // A phone's documents are read through it. On a computer the app's own
+    // commands read every file (chosen.rs says why).
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_fs::init());
     // Updates on a computer only, and only checked when the reader
     // allows it (the web layer asks first). The Microsoft Store updates
     // its own edition.
@@ -1224,6 +1339,14 @@ pub fn run() {
             #[cfg(target_os = "android")]
             if let Ok(dir) = _app.path().app_data_dir() {
                 note_panics(dir.join("files"));
+            }
+            // Before the page can ask for anything, or write the lists this
+            // first reads (chosen.rs).
+            #[cfg(desktop)]
+            if let Ok(store) = data_dir(_app.handle(), "store") {
+                if chosen::load(&store) {
+                    tauri::async_runtime::spawn_blocking(move || chosen::keep(&store, true));
+                }
             }
             #[cfg(desktop)]
             if let Some(window) = _app.get_webview_window(windows::MAIN) {
@@ -1253,8 +1376,10 @@ pub fn run() {
             files_beside,
             launch_files,
             open_external,
+            open_default_apps,
             reveal_in_folder,
             rename_file,
+            pick_files,
             save_as,
             trace_enabled,
             trace_mark,

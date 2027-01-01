@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import { boot, openFixture, pickTool } from "./helpers";
+import { boot, openFixture, pickTool, toolDone } from "./helpers";
 
 const PHONE = { width: 390, height: 844 };
 const DESK = { width: 1280, height: 800 };
@@ -193,6 +193,8 @@ test("ticks, dates, stamps and drawn signatures can be copied", async ({
 
 	await pickTool(page, "check");
 	await tapPage(page, 0.8, 0.5);
+	await toolDone(page);
+	await items.first().click();
 	await copy.click();
 	await copy.click();
 	await expect(items).toHaveCount(3);
@@ -256,6 +258,8 @@ test("a copy made at the edge of the page stays on it", async ({ page }) => {
 	await editor(page);
 	await pickTool(page, "check");
 	await tapPage(page, 0.99, 0.99);
+	await toolDone(page);
+	await page.getByTestId("fill-item").first().click();
 	const copy = page.getByTestId("fill-duplicate");
 	for (let i = 0; i < 4; i++) await copy.click();
 	const all = await spots(page);
@@ -331,12 +335,11 @@ test("a digital signature has no Duplicate", async ({ page }) => {
 	await expect(mark).toHaveCount(1);
 });
 
-test("a PDF its author locked against changes offers no copies", async ({
+test("a PDF its author locked against changes is filled in and signed as any other, and says its copy has no limits", async ({
 	page,
 }) => {
-	const plain = await PDFDocument.load(
-		readFileSync("fixtures/features/form.pdf"),
-	);
+	// It has no form: once, its editor opened with nothing in it.
+	const plain = await PDFDocument.load(readFileSync("fixtures/sample.pdf"));
 	plain.encrypt({
 		ownerPassword: "owner",
 		userPassword: "",
@@ -355,9 +358,19 @@ test("a PDF its author locked against changes offers no copies", async ({
 	await page.getByTestId("pdf-fill-sign").click();
 	const fill = page.getByTestId("fill-sign");
 	await expect(fill.getByTestId("fill-page").first()).toBeVisible();
-	await expect(fill).not.toHaveAttribute("data-can-mark", "true");
-	for (const id of ["fill-undo", "fill-redo", "fill-duplicate"])
-		await expect(page.getByTestId(id)).toHaveCount(0);
+	await typeLine(page, "Agreed");
+	await page.getByTestId("fill-duplicate").click();
+	await expect(fill.getByTestId("fill-item")).toHaveCount(2);
+	await page.getByTestId("fill-save").click();
+	await expect(
+		page.getByTestId("fill-save-ask").getByTestId("copy-note"),
+	).toContainText("The copy will have no limits.");
+	const download = page.waitForEvent("download");
+	await page.getByTestId("fill-save-go").click();
+	const copy = await read(
+		new Uint8Array(readFileSync(await (await download).path())),
+	);
+	expect(copy[0].text.match(/Agreed/g)).toHaveLength(2);
 });
 
 for (const language of ["en", "ru", "ar", "it"])
@@ -369,6 +382,8 @@ for (const language of ["en", "ru", "ar", "it"])
 		});
 		await pickTool(page, "check");
 		await tapPage(page, 0.5, 0.5);
+		await toolDone(page);
+		await page.getByTestId("fill-item").first().click();
 		for (const id of ["fill-duplicate", "fill-item-remove", "fill-item-done"]) {
 			const button = page.getByTestId(id);
 			await expect(button).toBeVisible();

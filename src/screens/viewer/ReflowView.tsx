@@ -218,6 +218,19 @@ export default function ReflowView(props: ViewerProps) {
 			: format === "rtf"
 				? t("Showing the text of this RTF document.")
 				: t("This file's formatting couldn't be read; showing its text.");
+	// And what this very file holds that is not here.
+	const left = doc?.kind === "rich" ? doc.left : undefined;
+	const missing = left?.headers
+		? left.boxes
+			? t("Headers, footers and text boxes are not shown.")
+			: t("Headers and footers are not shown.")
+		: left?.boxes
+			? t("Text boxes are not shown.")
+			: "";
+	const changed =
+		doc && "changed" in doc && doc.changed
+			? t("This document has tracked changes. Its final text is shown.")
+			: "";
 
 	return (
 		<Shell
@@ -238,14 +251,15 @@ export default function ReflowView(props: ViewerProps) {
 			turnPages={!!turnPage}
 			menu={
 				doc
-					? (close) => (
+					? (close, showSide) => (
 							<>
 								{!isDesktop && headings.length > 0 && (
 									<SheetItem
 										icon={<ListTree size={20} />}
 										onClick={() => {
 											close();
-											setOutlineOpen(true);
+											if (showSide) showSide("contents");
+											else setOutlineOpen(true);
 										}}
 										testId="doc-contents"
 									>
@@ -317,7 +331,7 @@ export default function ReflowView(props: ViewerProps) {
 					<div ref={stage} className={`${d.stage} ${d.reflow}`}>
 						<div ref={pages} className={d.pages} style={{ zoom }}>
 							<p className={d.banner} dir={uiDir()}>
-								{note}
+								{[note, missing, changed].filter(Boolean).join(" ")}
 							</p>
 							<div ref={content}>
 								{doc.kind === "rich" ? (

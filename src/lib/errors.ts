@@ -36,6 +36,11 @@ export function classifyError(err: unknown): OpenFailure {
 	const kind = (err as { kind?: unknown } | null)?.kind;
 	if (kind === "not_found") return "not_found";
 	if (kind === "corrupt") return "corrupt";
+	if (kind === "unsupported") return "unsupported";
+	// The shell reads a file with a strange name, or one on a network share,
+	// only once the person chose it (src-tauri/src/chosen.rs): choosing it
+	// again is what helps.
+	if (kind === "path") return "permission";
 	const text = (
 		typeof err === "string"
 			? err
@@ -50,6 +55,11 @@ export function classifyError(err: unknown): OpenFailure {
 		)
 	)
 		return "busy";
+	// Windows: the server, share or drive does not answer. Some of these
+	// say "not found", and the file has not gone anywhere. The same codes
+	// are in src-tauri/src/error.rs.
+	if (/os error (15|21|51|53|55|59|64|67|121|1231|1232)\b/.test(text))
+		return "unreadable";
 	if (
 		/permission|securityexception|eacces|eperm|not allowed|not permitted|denied|os error 5\b/.test(
 			text,
@@ -115,8 +125,11 @@ export function engineFault(
 
 /** What to tell the reader when a viewer could not show a file: the
  * viewer's own words (`damaged`), or, when the phone's web engine is
- * what failed, that it needs updating. */
+ * what failed, that it needs updating. A good file that is only too much
+ * to hold (ZipTooLarge, PictureTooLarge) is not called damaged. */
 export function explainFailure(err: unknown, damaged: string): string {
+	if ((err as { name?: unknown } | null)?.name === "TooLarge")
+		return t("This file is too large for Paperwren to show.");
 	return engineFault(err)
 		? t(
 				"This phone's web engine (Android System WebView) is out of date, so this file couldn't be shown. Update it from your app store (on Huawei phones, update Huawei WebView in AppGallery), then try again.",
@@ -133,6 +146,31 @@ export function unreadNote(err: unknown, name: string): string {
 				"This phone's web engine is out of date. Update Android System WebView (Huawei WebView on Huawei phones), then try again.",
 			)
 		: t("{name} couldn't be read", { name });
+}
+
+/** A file the system asked Paperwren to open, which it cannot. */
+export interface RefusedFile {
+	name: string;
+	failure: OpenFailure;
+}
+
+/** What to say about them, in one message: the next would take the place
+ * of the first. */
+export function refusedNote(files: RefusedFile[]): string {
+	const kind = t("Paperwren can't open this kind of file");
+	const unread = files.filter((file) => file.failure !== "unsupported");
+	if (!unread.length) return kind;
+	const note = t(
+		"“{name}” could not be read. If it is on a USB drive or a network folder, check that it is connected, then try again.",
+		{
+			name:
+				unread
+					.slice(0, 3)
+					.map((file) => file.name)
+					.join(", ") + (unread.length > 3 ? ", …" : ""),
+		},
+	);
+	return unread.length < files.length ? `${note} ${kind}` : note;
 }
 
 export interface FailureCopy {
@@ -245,7 +283,7 @@ export function failureCopy(failure: OpenFailure, name: string): FailureCopy {
 			return {
 				title: t("Paperwren can't open this kind of file"),
 				message: t(
-					"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.",
+					"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, text, email, web page and ZIP files, and pictures. Ask whoever sent this one for a PDF.",
 				),
 				action: null,
 			};

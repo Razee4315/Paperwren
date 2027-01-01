@@ -14,7 +14,9 @@ import type {
 	PDFRef,
 	PDFString,
 } from "@cantoo/pdf-lib";
-import { open, pagePoint, shownBox } from "./pdfTools";
+import type { PageCover } from "./blackout";
+import { blackoutsByPage, isCovered } from "./covered";
+import { open, pagePoint, shownBox, shownSize } from "./pdfTools";
 
 const lib = () => import("@cantoo/pdf-lib");
 
@@ -71,7 +73,9 @@ export type Markup =
 			points: Array<[number, number]>;
 			closed?: boolean;
 			color: string;
-	  };
+	  }
+	/** A black box: what is under it is not in a saved copy at all. */
+	| ({ kind: "blackout"; page: number } & TextBox);
 
 /** See-through felt pen and highlight, as both are drawn on screen. */
 export const MARKER_OPACITY = 0.65;
@@ -145,6 +149,8 @@ async function appearance(
 	rect: Rect,
 	content: string,
 	{ opacity = 1, multiply = false }: { opacity?: number; multiply?: boolean },
+	/** A picture its drawing shows, as /Im. */
+	picture?: PDFRef,
 ): Promise<PDFRef> {
 	const { context } = doc;
 	const stream = context.flateStream(`q\n/G gs\n${content}\nQ\n`, {
@@ -160,6 +166,7 @@ async function appearance(
 					BM: multiply ? "Multiply" : "Normal",
 				},
 			},
+			...(picture && { XObject: { Im: picture } }),
 		},
 	});
 	return context.register(stream);
@@ -318,6 +325,21 @@ export interface TextPicture {
 	png: Uint8Array;
 }
 
+/** The words on a measurement as a PNG, and its size in points. */
+export interface LabelPicture extends TextPicture {
+	width: number;
+	height: number;
+	/** How far its foot is above the middle of what was measured. */
+	lift: number;
+}
+
+/** A picture's unit square, along a box given by its corners as shown:
+ * bottom left, bottom right, top left. */
+const laidOn = ([o, right, up]: Point[]) =>
+	`q\n${n(right[0] - o[0])} ${n(right[1] - o[1])} ${n(up[0] - o[0])} ${n(
+		up[1] - o[1],
+	)} ${n(o[0])} ${n(o[1])} cm\n/Im Do\nQ\n`;
+
 /**
  * A text box as a FreeText annotation. Its words are kept as words, so
  * other apps can list and change them. What is shown is a picture of
@@ -360,37 +382,50 @@ async function addTextBox(
 		return;
 	}
 	const image = await doc.embedPng(picture.png);
-	// The picture's unit square, along the box as it is shown.
-	const [o, right, up] = corners;
 	const ap = doc.context.register(
-		doc.context.flateStream(
-			`q\n${n(right[0] - o[0])} ${n(right[1] - o[1])} ${n(up[0] - o[0])} ${n(
-				up[1] - o[1],
-			)} ${n(o[0])} ${n(o[1])} cm\n/Im Do\nQ\n`,
-			{
-				Type: "XObject",
-				Subtype: "Form",
-				BBox: [...rect],
-				Resources: { XObject: { Im: image.ref } },
-			},
-		),
+		doc.context.flateStream(laidOn(corners), {
+			Type: "XObject",
+			Subtype: "Form",
+			BBox: [...rect],
+			Resources: { XObject: { Im: image.ref } },
+		}),
 	);
 	await attach(doc, page, "FreeText", rect, ap, fields, mark.text, style);
 }
 
 /**
  * A measurement as a Line or a Polygon annotation, with the distance or
- * area it came to as its comment.
+ * area it came to as its comment, and drawn beside it: a picture of the
+ * words, as for a text box.
  */
 async function addMeasure(
 	doc: Doc,
 	page: PDFPage,
 	mark: Extract<Markup, { kind: "measure" }>,
 	label?: string,
+	picture?: LabelPicture,
 ) {
 	const box = shownBox(page);
 	const points = mark.points.map(([u, v]) => pagePoint(box, u, v));
-	const rect = bounds(points, 2);
+	let words: Point[] = [];
+	if (picture) {
+		const [pw, ph] = shownSize(box);
+		const w = picture.width / pw;
+		const h = picture.height / ph;
+		const middle = (axis: 0 | 1) =>
+			mark.points.reduce((sum, p) => sum + p[axis], 0) / mark.points.length;
+		// Beside a line at the page's edge, it stays on the page.
+		const x = Math.max(0, Math.min(middle(0) - w / 2, 1 - w));
+		const top = middle(1) - (picture.height + picture.lift) / ph;
+		const y = Math.max(0, Math.min(top, 1 - h));
+		words = [
+			pagePoint(box, x, y + h),
+			pagePoint(box, x + w, y + h),
+			pagePoint(box, x, y),
+			pagePoint(box, x + w, y),
+		];
+	}
+	const rect = bounds([...points, ...words], 2);
 	const [r, g, b] = rgb(mark.color);
 	const path = points
 		.map(([x, y], i) => `${n(x)} ${n(y)} ${i ? "l" : "m"}`)
@@ -400,8 +435,9 @@ async function addMeasure(
 		rect,
 		`${n(r)} ${n(g)} ${n(b)} RG\n1.2 w\n1 J\n1 j\n${path}${
 			mark.closed ? "\nh" : ""
-		}\nS`,
+		}\nS${words.length ? `\n${laidOn(words)}` : ""}`,
 		{},
+		picture && (await doc.embedPng(picture.png)).ref,
 	);
 	await attach(
 		doc,
@@ -416,7 +452,13 @@ async function addMeasure(
 	);
 }
 
-/** A copy of the PDF with the marks added, on top of any it already has. */
+/**
+ * A copy of the PDF with the marks added, on top of any it already has.
+ * A page with a black box on it is its picture in `covers` instead, with
+ * the marks the box touches drawn in: those are not written again here.
+ * Without that picture there is no copy, rather than one that only looks
+ * blacked out.
+ */
 export async function addMarkup(
 	bytes: Uint8Array,
 	{
@@ -424,6 +466,9 @@ export async function addMarkup(
 		marks,
 		pictures,
 		labels,
+		labelPictures,
+		covers = new Map(),
+		pageName = (page) => String(page + 1),
 	}: {
 		password?: string;
 		marks: Markup[];
@@ -431,20 +476,39 @@ export async function addMarkup(
 		pictures?: Array<TextPicture | undefined>;
 		/** What each measurement came to, in the order of those in `marks`. */
 		labels?: Array<string | undefined>;
+		/** The same, drawn. */
+		labelPictures?: Array<LabelPicture | undefined>;
+		/** Pages with a black box, as pictures, by their index. */
+		covers?: Map<number, PageCover>;
+		/** What to call a page whose bookmark can't keep its title. */
+		pageName?: (page: number) => string;
 	},
 ): Promise<Uint8Array> {
+	const boxes = blackoutsByPage(marks);
+	for (const page of boxes.keys())
+		if (!covers.has(page)) throw new Error("No picture of a blacked-out page");
 	const doc = await open(bytes, password);
+	const finish = boxes.size
+		? (await import("./blackout")).blackOut(await lib(), doc, covers, pageName)
+		: undefined;
 	let box = 0;
 	let measure = 0;
 	for (const mark of marks) {
+		if (mark.kind === "blackout") continue;
+		// Counted whether or not they are written: the lists beside `marks`
+		// have a place for each.
+		const at =
+			mark.kind === "text" ? box++ : mark.kind === "measure" ? measure++ : 0;
+		if (isCovered(mark, boxes.get(mark.page))) continue;
 		const page = doc.getPage(mark.page);
 		if (mark.kind === "ink") await addInk(doc, page, mark);
 		else if (mark.kind === "note") await addNote(doc, page, mark);
 		else if (mark.kind === "text")
-			await addTextBox(doc, page, mark, pictures?.[box++]);
+			await addTextBox(doc, page, mark, pictures?.[at]);
 		else if (mark.kind === "measure")
-			await addMeasure(doc, page, mark, labels?.[measure++]);
+			await addMeasure(doc, page, mark, labels?.[at], labelPictures?.[at]);
 		else await addTextMark(doc, page, mark);
 	}
+	finish?.();
 	return doc.save({ updateFieldAppearances: false });
 }

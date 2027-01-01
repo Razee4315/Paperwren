@@ -11,6 +11,7 @@ import {
 import { setCustomShortcuts } from "@/lib/shortcuts";
 import { storeIsShared } from "@/lib/storeSync";
 import { type StoredValue, createStoredValue } from "@/lib/storedValue";
+import { setTextSize } from "@/lib/textSize";
 import {
 	DEFAULT_SETTINGS,
 	type ResolvedTheme,
@@ -145,6 +146,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 		if (ready) hintTheme(settings.theme);
 	}, [ready, settings.theme]);
 
+	useEffect(() => {
+		if (ready) void setTextSize(settings.textSize);
+	}, [ready, settings.textSize]);
+
 	const theme = resolveTheme(settings.theme, systemDark);
 	const paintedOnce = useRef(false);
 	// Books, Markdown and reading view take the face the reader picked.
@@ -184,18 +189,34 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		if (!ready) return;
 		let alive = true;
-		const lang = resolveLanguage(settings.language);
-		loadLanguage(lang)
-			.then(() => alive && setLanguage(lang))
-			.catch(() => {});
+		const follow = () => {
+			const lang = resolveLanguage(settings.language);
+			loadLanguage(lang)
+				.then(
+					() =>
+						alive &&
+						lang === resolveLanguage(settings.language) &&
+						setLanguage(lang),
+				)
+				.catch(() => {});
+		};
+		follow();
+		// The phone's own language can change while the app is open.
+		window.addEventListener("languagechange", follow);
 		return () => {
 			alive = false;
+			window.removeEventListener("languagechange", follow);
 		};
 	}, [ready, settings.language]);
 
 	const update = useCallback(
 		<K extends keyof Settings>(key: K, value: Settings[K]) =>
-			stores.saved.edit((settings) => ({ ...settings, [key]: value })),
+			stores.saved.edit((settings) => ({
+				...settings,
+				[key]: value,
+				// Wherever it is chosen, and "Original" is a choice too.
+				...(key === "pageColor" ? { darkPagesAsked: true } : {}),
+			})),
 		[stores],
 	);
 

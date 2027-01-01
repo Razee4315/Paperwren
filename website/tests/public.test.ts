@@ -26,8 +26,8 @@ test('deletion instructions distinguish desktop stores, exported files and Andro
   assert.ok(privacy.includes(path + identifier), path);
  }
  assert.match(privacy, /Clear storage/);
- assert.match(privacy, /Back up notes and PDF marks/);
- assert.match(privacy, /excludes original PDFs, bookmarks, recognized text, saved signatures, stamps and settings/);
+ assert.match(privacy, /save your notes and PDF marks to a file/);
+ assert.match(privacy, /excludes original PDFs, recognized text, your recent files and settings/);
  assert.match(privacy, /within an hour can recover the photo/);
  assert.match(privacy, /folder can persist after the app closes/);
  assert.match(privacy, /does not erase exported PDFs/);

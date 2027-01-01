@@ -163,7 +163,12 @@ export default function TextView({
 	onClose,
 	active,
 	passwordProtected,
-}: ViewerProps) {
+	onPage,
+}: ViewerProps & {
+	/** This is the source of a web page: back to the page itself
+	 * (HtmlView.tsx). */
+	onPage?: () => void;
+}) {
 	const wrap = useSetting("wrapText");
 	const update = useUpdateSetting();
 	const scroller = useRef<HTMLDivElement>(null);
@@ -224,8 +229,11 @@ export default function TextView({
 	}, [format, shown, source]);
 	// Source code, with its syntax coloured.
 	const language = useMemo(
-		() => (format === "md" || treeShown ? null : languageOf(name)),
-		[format, name, treeShown],
+		() =>
+			format === "md" || treeShown
+				? null
+				: (languageOf(name) ?? (onPage ? "xml" : null)),
+		[format, name, treeShown, onPage],
 	);
 	const [code, setCode] = useState<string | null>(null);
 	useEffect(() => {
@@ -356,7 +364,7 @@ export default function TextView({
 			onFind={startFind}
 			onStep={turnPage}
 			turnPages={!!turnPage}
-			menu={(close) => (
+			menu={(close, showSide) => (
 				<>
 					<SidewaysItem
 						close={close}
@@ -374,7 +382,8 @@ export default function TextView({
 							icon={<ListTree size={20} />}
 							onClick={() => {
 								close();
-								setOutlineOpen(true);
+								if (showSide) showSide("contents");
+								else setOutlineOpen(true);
 							}}
 							testId="doc-contents"
 						>
@@ -434,13 +443,14 @@ export default function TextView({
 					>
 						{t("Text encoding")}
 					</SheetItem>
-					{format === "md" && (
+					{(format === "md" || onPage) && (
 						<SheetItem
 							icon={<Code size={20} />}
-							checked={source}
+							checked={source || !!onPage}
 							onClick={() => {
 								close();
-								setSource((v) => !v);
+								if (onPage) onPage();
+								else setSource((v) => !v);
 							}}
 							testId="text-source"
 						>

@@ -8,12 +8,20 @@
  * this module's memory, from the moment the password is given until
  * Notes is left, the app is put away or Notes sits idle (the screen
  * calls `lockNotes`). There is no way back from a forgotten password.
+ *
+ * A new password needs every locked note sealed again. Each new copy is
+ * written beside its note (`relock_<id>`) while the old password still
+ * counts. Then one write of this record makes the new password the one
+ * that counts, and the copies take their notes' places. Cut short before
+ * that write, the copies are thrown away; after it, they are moved on
+ * the next visit, which needs no password.
  */
 
 import { useSyncExternalStore } from "react";
 import { backend } from "./backend";
 import {
 	type LockInfo,
+	isSealed,
 	newLock,
 	openLock,
 	sameLock,
@@ -32,9 +40,15 @@ interface LockState {
 	lock: LockInfo | null;
 	/** Notes whose lock is changing: body written, list row maybe not. */
 	changing: string[];
+	/** A new password on its way: the notes with a copy sealed under it,
+	 * and whether it is already the one that counts. */
+	relock?: { ids: string[]; switched: boolean };
 }
 
 const ID = /^[a-z0-9]{1,40}$/;
+const isIds = (raw: unknown): raw is string[] =>
+	Array.isArray(raw) &&
+	raw.every((id) => typeof id === "string" && ID.test(id));
 
 function readState(raw: unknown): LockState {
 	if (raw === null) return { lock: null, changing: [] };
@@ -42,12 +56,14 @@ function readState(raw: unknown): LockState {
 	const lock = validLock(state?.lock);
 	if (
 		!state ||
-		!Array.isArray(state.changing) ||
-		state.changing.some((id) => typeof id !== "string" || !ID.test(id)) ||
-		(state.lock !== null && !lock)
+		!isIds(state.changing) ||
+		(state.lock !== null && !lock) ||
+		(state.relock !== undefined &&
+			(!isIds(state.relock?.ids) || typeof state.relock.switched !== "boolean"))
 	)
 		throw new Error("Invalid Notes lock");
-	return { lock, changing: state.changing };
+	const { relock } = state;
+	return { lock, changing: state.changing, ...(relock ? { relock } : {}) };
 }
 
 let key: CryptoKey | null = null;
@@ -129,11 +145,18 @@ export async function setNotesPassword(password: string): Promise<void> {
 export async function unlockNotes(password: string): Promise<boolean> {
 	const id = ++attempt;
 	if (!visible()) return false;
-	const lock = await notesLock();
+	const { lock, relock } = (await readLockRecord()).value;
+	// Another window's new password, cut short: its notes first.
+	if (relock) await withDocumentWrites(settleRelock);
 	if (!lock) return false;
 	const opened = await openLock(lock, password);
 	if (!opened) return false;
 	return promote(id, lock, opened);
+}
+
+/** Go on with the key of a password just given for something else. */
+export function openSession(lock: LockInfo, opened: CryptoKey) {
+	return promote(++attempt, lock, opened);
 }
 
 /** Close locked notes: the key is dropped at once. */
@@ -183,6 +206,29 @@ export async function adoptLock(
 	await record.replace({ ...record.value, lock });
 	const now = await notesLock();
 	return !!now && sameLock(now, lock);
+}
+
+/** Where a note's copy under a new password waits. */
+export const relockKey = (id: string) => `relock_${id}`;
+
+/** Finish a change of password that was cut short, or take back one that
+ * never came to count. The caller holds the write lock. */
+export async function settleRelock(): Promise<void> {
+	const record = await readLockRecord();
+	const { relock, ...settled } = record.value;
+	if (!relock) return;
+	for (const id of relock.ids) {
+		const copy = await readStoredRecord(relockKey(id), (raw) => raw);
+		// Already in its place, or never written.
+		if (copy.value === null) continue;
+		if (relock.switched) {
+			if (!isSealed(copy.value)) throw new Error("Unreadable note");
+			const note = await readStoredRecord(`note_${id}`, (raw) => raw);
+			await note.replace(copy.value);
+		}
+		await copy.replace(null);
+	}
+	await record.replace(settled);
 }
 
 /** Mark a note's lock as changing (before its body is written), or

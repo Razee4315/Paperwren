@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { type Locator, type Page, expect, test } from "@playwright/test";
-import { boot, openFixture } from "./helpers";
+import { boot, openBytes, openFixture } from "./helpers";
 
 test("vCard contacts open, copy, find and sniff with Unicode names", async ({
 	page,
@@ -43,6 +43,38 @@ test("vCard contacts open, copy, find and sniff with Unicode names", async ({
 				(img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
 			),
 	).toBe(true);
+});
+
+test("on Android a contact can be called or written to, in the phone's own apps", async ({
+	page,
+}) => {
+	await boot(page);
+	// No shell to hand them to: only Copy.
+	await openFixture(page, "contacts-40.vcf");
+	await expect(page.getByTestId("contact-card")).toHaveCount(2);
+	await expect(page.getByTestId("contact-call")).toHaveCount(0);
+	await page.getByTestId("viewer-back").click();
+	await page.evaluate(() => {
+		const asked: string[] = [];
+		(window as unknown as { __asked: string[] }).__asked = asked;
+		window.__paperwrenAndroidExtras = {
+			reach: (kind: string, to: string) => {
+				asked.push(`${kind}:${to}`);
+				return kind === "tel";
+			},
+		} as unknown as typeof window.__paperwrenAndroidExtras;
+	});
+	await openFixture(page, "contacts-40.vcf");
+	await page.getByTestId("contact-call").first().click();
+	await page.getByTestId("contact-email").first().click();
+	await expect(
+		page.getByText("No app on this phone can do that"),
+	).toBeVisible();
+	expect(
+		await page.evaluate(
+			() => (window as unknown as { __asked: string[] }).__asked,
+		),
+	).toEqual(["tel:+923001234567", "mailto:aisha@example.com"]);
 });
 
 /** How many pixels of a canvas differ from its corner: a drawn model
@@ -275,7 +307,7 @@ test("spreadsheet grid shows cells and sheet details", async ({ page }) => {
 
 test("an unsupported file says so", async ({ page }) => {
 	await boot(page);
-	await openFixture(page, "not-a-document.zip");
+	await openBytes(page, Uint8Array.from([0, 1, 2, 3, 250, 0]), "strange.zzz");
 	await expect(page.getByTestId("open-error")).toContainText(
 		"Paperwren can't open this kind of file",
 	);

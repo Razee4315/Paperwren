@@ -1,14 +1,18 @@
 import { LANGUAGES, type LanguageSetting, t } from "@/lib/i18n";
 import { useSetting, useUpdateSetting } from "@/state/settings";
-import { Check } from "lucide-react";
 import s from "./Settings.module.css";
+
+// By their own names, as readers look for them: the Latin alphabet
+// first, then each other script. The order stays put when one is chosen.
+const byName = new Intl.Collator("en").compare;
+const SORTED = [...LANGUAGES].sort(([, a], [, b]) => byName(a, b));
 
 export default function Language() {
 	const language = useSetting("language");
 	const update = useUpdateSetting();
 	const languages: Array<[LanguageSetting, string]> = [
 		["system", t("Same as the device")],
-		...LANGUAGES,
+		...SORTED,
 	];
 	return (
 		<div className={s.card}>
@@ -34,14 +38,14 @@ export default function Language() {
 							role="radio"
 							aria-checked={language === value}
 							className={s.choice}
-							// Each language is written in its own script and direction.
-							lang={value === "system" ? undefined : value}
-							dir="auto"
 							onClick={() => update("language", value)}
 							data-testid={`language-${value}`}
 						>
-							{name}
-							{language === value && <Check size={18} />}
+							<i className={s.radio} />
+							{/* Each language is written in its own script and direction. */}
+							<span lang={value === "system" ? undefined : value} dir="auto">
+								{name}
+							</span>
 						</button>
 					))}
 				</div>

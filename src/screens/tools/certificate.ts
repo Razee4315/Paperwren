@@ -124,6 +124,7 @@ const BLOCKERS: Record<SignBlocker, string> = {
 	constrained: msg(
 		"This signature field has signing rules or locks that Paperwren can't safely follow.",
 	),
+	occupied: msg("This place is already signed"),
 	encrypted: msg(
 		"This PDF is locked with a password. Remove the password first (Remove a password), then sign that copy.",
 	),

@@ -79,19 +79,18 @@ def visible(xml):
     for node in tree.iter("node"):
         if node.get("package") != PACKAGE or node.get("visible-to-user") == "false":
             continue
-        center = None
+        box = None
         if "bounds" in node.attrib:
             match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds"))
             if not match:
                 continue
-            x, y, right, bottom = map(int, match.groups())
+            x, y, right, bottom = box = tuple(map(int, match.groups()))
             if right <= x or bottom <= y:
                 continue
-            center = (x + (right - x) // 2, y + (bottom - y) // 2)
         for key in ("text", "content-desc"):
             value = " ".join(node.get(key, "").split())
             if value:
-                yield value, center
+                yield value, box
 
 
 def contains(xml, pattern, forbidden=None):
@@ -108,10 +107,34 @@ def contains(xml, pattern, forbidden=None):
 
 
 def button_center(xml, pattern):
-    centers = {center for value, center in visible(xml) if center and re.fullmatch(pattern, value)}
+    centers = {(x + (right - x) // 2, y + (bottom - y) // 2)
+               for value, box in visible(xml) if box and re.fullmatch(pattern, value)
+               for x, y, right, bottom in [box]}
     if len(centers) != 1:
         raise ValueError("No unique visible button")
     return centers.pop()
+
+
+def height(xml, pattern):
+    """How tall a line of the page's text is drawn, in pixels."""
+    heights = {box[3] - box[1] for value, box in visible(xml) if box and re.fullmatch(pattern, value)}
+    if not heights:
+        raise ValueError("No such visible text")
+    return min(heights)
+
+
+def recents(tasks):
+    """Whether the newest Paperwren task is "listed" in the phone's recent
+    apps or "hidden" from them (FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)."""
+    for block in re.split(r"(?m)^\s*\* Recent #\d+: ", tasks)[1:]:
+        if not re.match(rf"Task(?:Record)?\{{[^\n]*\bA=(?:\d+:)?{re.escape(PACKAGE)}\b", block):
+            continue
+        intent = re.search(r"(?m)^\s*intent=\{([^\n]*)\}", block)
+        if not intent:
+            raise ValueError("The recent task has no intent")
+        flags = re.search(r"\bflg=0x([0-9a-f]+)", intent[1])
+        return "hidden" if flags and int(flags[1], 16) & 0x00800000 else "listed"
+    raise ValueError("No recent Paperwren task")
 
 
 def renderer(services, owner):
@@ -162,5 +185,9 @@ if __name__ == "__main__":
             sys.exit(1)
     elif action == "center":
         print(*button_center(data, expected))
+    elif action == "height":
+        print(height(data, expected))
+    elif action == "recents":
+        sys.exit(0 if recents(data) == expected else 1)
     else:
         raise ValueError("Unknown emulator check")

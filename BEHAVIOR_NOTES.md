@@ -1740,3 +1740,84 @@ The [checklist](docs/audit-follow-up.md) covers all 87 findings. These checks ta
 - Now the browser's own inflater does it, in pieces, with the same limits, and the page gets a turn every 12 ms. Where the browser has none (Chromium before 103), or it will not read a part, the older code decides as before.
 - Word pictures over 256 KB are shown by address. They are released when the view is drawn again or the document closes. Printing still writes them into the page.
 - On each platform, open a Word, PowerPoint and LibreOffice file with photos. Switch a Word file to Reading view and back, turn comments on, and print it. Every picture should show.
+
+## Product audit, January 2027
+
+Checked in the Vite dev server in headless Edge, and in the files the app saved. Nothing below was run on a phone, a Mac, Linux, a printer or an installed Windows app, unless CI says so. Each line gives what it did before, what it does now, and where to confirm it.
+
+### Saving and leaving
+
+- **Leaving with work open.** Mark up, the PDF reader, Scan, Organize pages and Pictures to PDF now offer Save a copy when the work is ready. Before, the reader had to go back and find Save. On Windows and Android, cancel the picker, simulate a failed write, then retry. Check that the original stays unchanged and only a successful save finishes the exit.
+- **Notes on a protected PDF.** A note about the whole document belongs in a text file. Saving the marked PDF still asks about that note. On Windows, close the tab with both kinds of work, save the PDF and cancel the text save. Confirm the note is still there and closing again asks only about the note. Repeat by closing the window with Mark up open after a first pen stroke. Saving that stroke should satisfy both Mark up and the reader.
+- **Wording.** The French exit buttons now name the action. Clearing recent files in French and Spanish names the list. In Arabic, Urdu and Hindi, Maximise names the window. Check the exit question on a narrow phone and the window controls with a screen reader on Windows.
+
+### Wide touch screens
+
+- A tablet used to show the phone controls at every width. At 960 by 501 CSS pixels or more it offers a side panel, a page field and menus beside their buttons. On Android, open a PDF, enter a page number, type in Highlights, rotate the tablet and return. Check the page, note and active list. Repeat in Arabic and with the keyboard open. A short landscape phone should still use sheets. On a tablet, open the file menu while a bookmark message is showing. Check that its Undo button stays clear of the menu, including in Arabic.
+- On a tablet, open a Word file and a slide deck. Use the panel to move around. Check that a finger resting on the panel does not zoom the document. Check a narrow desktop window still has its panel.
+
+### Forms and signing
+
+- **Yes/No boxes.** Before: two boxes with one name were both ticked, and the copy always said the first. Now the box that is tapped is the one shown and saved. Confirm in Acrobat with a real form.
+- **A form that would not save.** Before: one empty rich-text box stopped the whole copy and the message blamed the folder. Now it is left as it is. The folder advice comes only when writing the file failed (`src/lib/copyFailure.ts`).
+- **Places already signed.** Before: "Sign here" lay over the first person's digital signature. Now such a place is left alone. Confirm with a contract signed in Acrobat.
+- **Restricted PDFs.** Before: an empty editor from the viewer, every tool from Tools. Now filling in and signing are allowed from both, and the save box says the copy has no limits. Highlights while reading keep the older rule.
+- **Totals and required boxes.** The save box warns when a form adds up boxes by itself, and says how many required boxes are empty. Neither stops a save.
+- **Drafts.** Before: an app ended by the phone lost the form. Now it comes back with Start over, for 30 days at most, never for a file with a password, never with a digital ID. Confirm on Android: sign from a photo, end the app behind the picker, open the file again from the chat.
+- **Ticks, every page, leaving.** Ticks are 12 points, keep their last size and stay in hand until Done. Initials, a signature or a stamp can go on every page, with the picture once in the file. "Leave without saving?" has Save a copy first, and then goes on leaving.
+
+### Mark up
+
+- **Black out.** New. In the copy, a page with a box becomes a picture at 250 dpi. Its text, form answers, comments, tags and scripts are dropped, and the file's attachments and details. Every copy goes through `markedCopy.ts`. Sharing or printing the original says that it still shows what is under the boxes. Confirm in any PDF reader: select all on that page finds nothing.
+- **Move** moves notes, text boxes and black boxes. Before it only scrolled.
+- **Measurements** have their number in the copy and on paper.
+- Leaving says once that the marks are kept on the device.
+- Organize pages no longer leaves the text of a removed page inside a tagged file.
+
+### Reading a PDF
+
+- **Share and Save a copy** of a marked PDF ask: with the marks, or the original. Confirm on Android and Windows.
+- **Select all, then Copy** takes the whole document, with progress and Cancel. Before: only the pages drawn. Confirm on a Mac through the Edit menu.
+- **Scans.** Find, Read aloud and Copy say that it is a scan and offer Read text. Find also looks in what has been read.
+- **A password PDF** asks on leaving only for marks made since the last copy.
+- **A drive that drops** says the file couldn't be read, with Try again at the same page. Before: "damaged", and it left Recent files. Confirm with a USB stick.
+- **A page that can't be drawn** says so. A form made only for Adobe Reader says so in both the viewer and Tools. Confirm with a real visa or tax form. A form with ordinary fields as well should still open, even when the instructions on page one mention Adobe and the fields are on page two.
+- **The menu** has names instead of bare icons, and Reading aids in one place. On a computer, Bookmarks and Highlights open the side panel.
+- **Dark pages** are offered once in a dark theme.
+- **Read aloud** marks the sentence on the page and keeps the screen on. Its controls, and those of Scroll by itself, are in the bar and cover no words. Confirm on Android with a real voice.
+- **A changed PDF**: after Reload, the marks of the earlier version can be brought over where their words are found.
+
+### Printing
+
+- PDFs print at 300 dpi up to 40 pages on a computer and 20 on a phone, and never below 150. Jobs of 20 to 60 pages take about twice as long to prepare (`BEST_PAGES` in `pdfPrint.ts`). A wide page is turned. Notes are numbered and listed on a last sheet.
+- A PDF opened with a password is never handed to Android as the locked file. Confirm on a phone.
+- Slides keep gradients, picture fills and arrowheads. Wide sheets run over several pages with their headings.
+
+### Sheets, documents and new kinds of file
+
+- Large Excel files now reach the grid through row arrays. Compare a wide export with Excel on Windows and Android. Check hidden rows, merged cells, formatting, notes, links, formulas and the last row. Check the cut-off notice on an oversized export.
+
+- **CSV sums** follow the decimal comma or point of the file. An unclear column gives "Total unavailable". Confirm with a real German bank export.
+- **Dates** in Excel's own short format follow the region, with four digits for the year. Formats the author chose stay. A Windows set to English (United States) with another region still shows the American order: the page cannot see the region.
+- Text boxes, charts placed by their corners and table colours are drawn. Numbers wider than their column widen it instead of losing their first digits. A formula with no saved result shows "?".
+- **Tracked changes** in Word are said, with Show changes. RTF, `.doc` and `.odt` say so and show the final text. Before, RTF ran old and new words together.
+- Emails, web pages, ZIPs, calendar files and Apple documents have a view of their own. Nothing in them runs and nothing is fetched. Confirm with a real Outlook `.msg` and a real `.pages` file.
+- A locked `.xls` or `.ods`, a large scan and a file that is something else now say what is true instead of "damaged".
+
+### Home, files, notes and settings
+
+- Clear recent files keeps pinned files. Deleting marks, bookmarks, signatures and stamps asks first. Ctrl+Z takes the Undo that is on show, when nothing else owns the key.
+- A moved file found again keeps its pin, bookmarks and place. Search takes words in any order, without accents.
+- A file opened once by another app says so, and can be kept with its page and bookmarks. Confirm with WhatsApp and Gmail.
+- A folder past the limits lists the newest 2,000 documents and says so. Before: a false "could not be read".
+- On a phone with recent files, Home shows three tools, so the files start higher.
+- Locked notes can be deleted, and the Notes password changed or given up. Backup is in Settings too, with bookmarks, and signatures if ticked (version 4, which older versions refuse).
+- The number beside the tabs lists and searches them. Ctrl+Shift+T reopens the one closed last.
+- **Text size** on a computer uses the webview's own zoom, so a document at a set zoom grows too. Confirm on a Mac and Linux.
+
+### Windows and Android
+
+- **Network shares.** Before: with a file open from `\\server\share`, no copy could be saved anywhere. Now it can, and such a file opens once the person chose it. The page has no fs or dialog permission any more on a computer: every read and every picker goes through the app's own commands (`chosen.rs`, `pick_files`). Something missed there fails only in a packaged build: click through the list in `docs/unused-commands.md`.
+- **File types.** Before: setup made Paperwren the default for about two dozen types, and uninstalling gave nothing back. Now it is offered under Open with and in Default apps only, and an update gives back what earlier versions took. `scripts/check-windows-installer.ps1` checks it in CI.
+- **Android** keeps the app open when the text size, display size or language changes. Before, it started again and lost unsaved work. A tool or unsaved work shows the app in the switcher. Confirm on a phone.
+- An empty file left by a failed save is taken away again. After a crash the app says one sentence in the reader's language, with the details behind a button.

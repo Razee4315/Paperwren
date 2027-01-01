@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
-import { boot, longPdf, openFixture, openPageView } from "./helpers";
+import {
+	boot,
+	longPdf,
+	openBytes,
+	openFixture,
+	openPageView,
+	openReadingAids,
+	pdfOf,
+} from "./helpers";
 
 /** These cases reopen the first Recent. Wait for the saved position
  * after closing, including the last change made just before Back. */
@@ -61,6 +69,30 @@ test.describe("page colour", () => {
 		await page.getByTestId("page-color").click();
 		await page.getByTestId("page-color-original").click();
 		await expect(page.locator(".pw-pictures").first()).toBeHidden();
+	});
+
+	test("dark pages are offered once in a dark theme, and taken back in the menu", async ({
+		page,
+	}) => {
+		await boot(page, { settings_v2: { theme: "dark" } });
+		await openFixture(page, "sample.pdf");
+		const main = page.locator("[data-page-color]");
+		const toast = page.getByTestId("toast");
+		await expect(toast).toContainText("Dark pages too?", { timeout: 20_000 });
+		await expect(main).toHaveAttribute("data-page-color", "original");
+		await toast.getByRole("button", { name: "Turn on" }).click();
+		await expect(main).toHaveAttribute("data-page-color", "dark");
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("page-color").click();
+		await page.getByTestId("page-color-original").click();
+		await expect(main).toHaveAttribute("data-page-color", "original");
+		await page.getByTestId("viewer-back").click();
+		await openFixture(page, "sample.docx");
+		await expect(page.locator("[data-page-color]")).toBeVisible({
+			timeout: 20_000,
+		});
+		await page.waitForTimeout(2500);
+		await expect(page.getByText("Dark pages too?")).toHaveCount(0);
 	});
 
 	test("the paper can follow the theme, and the old dark pages switch did", async ({
@@ -583,6 +615,103 @@ test.describe("what a PDF carries besides its pages", () => {
 		await expect(page.getByTestId("recent")).toContainText("extras.pdf");
 	});
 
+	test("a file pinned to a page opens from it, and is listed", async ({
+		page,
+	}) => {
+		const text = (words: string) =>
+			`<< /Length ${words.length} >>\nstream\n${words}\nendstream`;
+		await boot(page);
+		await openBytes(
+			page,
+			Buffer.from(
+				pdfOf([
+					"<< /Type /Catalog /Pages 2 0 R >>",
+					"<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>",
+					"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [5 0 R] >>",
+					"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>",
+					"<< /Type /Annot /Subtype /FileAttachment /Rect [60 740 90 770] /Name /Paperclip /FS 6 0 R >>",
+					"<< /Type /Filespec /F (figures.txt) /UF (figures.txt) /EF << /F 7 0 R >> >>",
+					text("the pinned figures"),
+				]),
+				"latin1",
+			),
+			"pinned.pdf",
+		);
+		const clip = page.getByRole("button", { name: "figures.txt" });
+		await expect(clip).toBeVisible({ timeout: 20_000 });
+		await clip.click();
+		await expect(page.getByTestId("viewer")).toContainText(
+			"the pinned figures",
+		);
+		await page.getByTestId("viewer-back").click();
+		await page.getByTestId("file-more").click();
+		// It has no comments, and the menu says so before it is asked.
+		await expect(page.getByTestId("pdf-comments")).toBeDisabled();
+		await page.getByTestId("pdf-attachments").click();
+		await expect(page.getByTestId("pdf-attachment")).toContainText("Page 1");
+	});
+
+	test("a page that cannot be drawn says so; a form for Adobe alone is named", async ({
+		page,
+	}) => {
+		const words = (text: string) => {
+			const body = `BT /F1 12 Tf 60 760 Td (${text}) Tj ET`;
+			return `<< /Length ${body.length} >>\nstream\n${body}\nendstream`;
+		};
+		const sheet = (body: string) =>
+			`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${body} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`;
+		const font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+		await boot(page);
+		await openBytes(
+			page,
+			Buffer.from(
+				pdfOf([
+					"<< /Type /Catalog /Pages 2 0 R >>",
+					// The second page is not in the file.
+					"<< /Type /Pages /Count 3 /Kids [4 0 R 20 0 R 6 0 R] >>",
+					font,
+					sheet("5"),
+					words("First page"),
+					sheet("7"),
+					words("Last page"),
+				]),
+				"latin1",
+			),
+			"gap.pdf",
+		);
+		await expect(page.getByTestId("pdf-page")).toHaveText(/^1/, {
+			timeout: 20_000,
+		});
+		await page.getByTestId("pdf-scroll").evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+		});
+		await expect(page.getByText("This page couldn't be shown")).toBeVisible();
+		await page.getByTestId("viewer-back").click();
+
+		await openBytes(
+			page,
+			Buffer.from(
+				pdfOf([
+					"<< /Type /Catalog /Pages 2 0 R /NeedsRendering true /AcroForm << /Fields [] /XFA 6 0 R >> >>",
+					"<< /Type /Pages /Count 1 /Kids [4 0 R] >>",
+					font,
+					sheet("5"),
+					words(
+						"Please wait... This form needs the latest version of Adobe Reader.",
+					),
+					"<< /Length 11 >>\nstream\n<xdp></xdp>\nendstream",
+				]),
+				"latin1",
+			),
+			"visa.pdf",
+		);
+		await expect(page.getByTestId("pdf-error")).toContainText(
+			"made only for Adobe Reader",
+			{ timeout: 20_000 },
+		);
+		await expect(page.getByTestId("pdf-sign")).toHaveCount(0);
+	});
+
 	test("a PDF that asks not to be copied says so", async ({ page }) => {
 		await boot(page);
 		await openFixture(page, "features/nocopy.pdf");
@@ -688,6 +817,34 @@ test("crop margins fills the screen with text, cuts nothing and is remembered", 
 		"aria-pressed",
 		"true",
 	);
+});
+
+test("leaving a crop that is not saved offers to save a copy first", async ({
+	page,
+}) => {
+	await boot(page);
+	await openFixture(page, "features/margins.pdf");
+	await expect(page.getByTestId("pdf-page")).toHaveText("1 / 4", {
+		timeout: 20_000,
+	});
+	await openPageView(page);
+	await page.getByTestId("pdf-crop-hand").click();
+	await expect(page.getByTestId("crop-handle-7")).toBeVisible({
+		timeout: 20_000,
+	});
+	await page.getByTestId("crop-reset").click();
+	await page.keyboard.press("Escape");
+	const leave = page.getByTestId("crop-leave");
+	await expect(leave.getByRole("button")).toHaveText([
+		"Save a copy",
+		"Keep editing",
+		"Leave without saving",
+	]);
+	const download = page.waitForEvent("download");
+	await page.getByTestId("crop-leave-save").click();
+	expect((await download).suggestedFilename()).toBe("margins (cropped).pdf");
+	await expect(page.getByTestId("crop-pages")).toHaveCount(0);
+	await expect(page.getByTestId("viewer")).toBeVisible();
 });
 
 test("crop by hand: a box for odd pages, another for even pages, remembered", async ({
@@ -892,6 +1049,10 @@ test.describe("bookmarks", () => {
 		await expect(page.getByTestId("bookmark-list")).toContainText(
 			"No bookmarks yet",
 		);
+		// The empty list fills itself, without another trip to the menu.
+		await page.getByTestId("bookmark-here").click();
+		await expect(marks).toHaveCount(1);
+		await expect(page.getByTestId("bookmark-here")).toHaveCount(0);
 	});
 
 	test("a Word document's bookmark is named after its words", async ({
@@ -973,6 +1134,32 @@ test.describe("bookmarks on a desktop", () => {
 		await page.keyboard.press("Home");
 		await page.getByTestId("bookmark").getByRole("button").first().click();
 		await expect(field).toHaveValue("2");
+	});
+
+	test("the menu opens them, and the highlights, beside the document", async ({
+		page,
+	}) => {
+		await boot(page, {}, "?desktop");
+		await openFixture(page, "sample.pdf");
+		await expect(page.getByTestId("pdf-page-field")).toHaveValue("1", {
+			timeout: 20_000,
+		});
+		for (const [item, tab] of [
+			["bookmarks", "side-tab-bookmarks"],
+			["pdf-highlights", "side-tab-highlights"],
+			["bookmarks", "side-tab-bookmarks"],
+		]) {
+			await page.getByTestId("file-more").click();
+			await page.getByTestId(item).click();
+			await expect(page.getByTestId(tab)).toHaveAttribute(
+				"aria-selected",
+				"true",
+			);
+			await expect(page.getByTestId("bookmark-list")).toHaveCount(0);
+			await expect(page.getByTestId("marks-sheet")).toHaveCount(0);
+		}
+		await page.getByTestId("bookmark-here").click();
+		await expect(page.getByTestId("bookmark")).toHaveText(["Page 1"]);
 	});
 });
 
@@ -1093,36 +1280,43 @@ function fakeSpeech() {
 }
 
 test.describe("read aloud", () => {
-	test("the reading aids reflow and both show a check in More", async ({
+	test("reading aloud and scrolling by itself take turns, and cover no words", async ({
 		page,
 	}) => {
-		await page.setViewportSize({ width: 375, height: 640 });
+		await page.setViewportSize({ width: 360, height: 640 });
 		await page.addInitScript(fakeSpeech);
 		await boot(page);
 		await openFixture(page, "features/book.epub");
-		await expect(page.getByTestId("epub-scroll")).toContainText("Spring", {
-			timeout: 20_000,
-		});
+		const text = page.getByTestId("epub-scroll");
+		await expect(text).toContainText("Spring", { timeout: 20_000 });
 		const more = page.getByTestId("file-more");
+		/** In the bar at the foot, under the text, and all of it there. */
+		const underTheText = async (id: string) => {
+			const bar = page.getByTestId(id);
+			await expect(bar).toBeInViewport({ ratio: 1 });
+			const [a, b] = [await text.boundingBox(), await bar.boundingBox()];
+			if (!a || !b) throw new Error("missing reading controls");
+			expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
+		};
 		await more.click();
 		await page.getByTestId("read-aloud-start").click();
 		await page.getByTestId("read-aloud-pause").click();
-		await more.click();
+		await underTheText("read-aloud");
+		await openReadingAids(page);
 		await page.getByTestId("auto-scroll-start").click();
 		await page.getByTestId("auto-scroll-pause").click();
-		const a = await page.getByTestId("read-aloud").boundingBox();
-		const b = await page.getByTestId("auto-scroll").boundingBox();
-		if (!a || !b) throw new Error("missing reading controls");
-		expect(b.y + b.height).toBeLessThanOrEqual(a.y);
+		await underTheText("auto-scroll");
+		await expect(page.getByTestId("read-aloud")).toHaveCount(0);
 		await more.click();
-		for (const id of ["read-aloud-start", "auto-scroll-start"]) {
-			const tile = page.getByTestId(id);
-			await expect(tile).toHaveAttribute("aria-pressed", "true");
-			await expect(tile.locator("svg.lucide-check")).toBeVisible();
+		for (const id of ["reading-aids", "auto-scroll-start"]) {
+			const item = page.getByTestId(id);
+			await expect(item).toHaveAttribute("aria-pressed", "true");
+			await expect(item.locator("svg.lucide-check")).toBeVisible();
+			if (id === "reading-aids") await item.click();
 		}
 		await page.keyboard.press("Escape");
-		await page.getByTestId("read-aloud-stop").click();
 		await page.getByTestId("auto-scroll-stop").click();
+		await expect(page.getByTestId("auto-scroll")).toHaveCount(0);
 	});
 
 	test("reads a book from the place on show, sentence by sentence", async ({
@@ -1203,6 +1397,47 @@ test.describe("read aloud", () => {
 		await expect(page.getByTestId("pdf-page")).toHaveText("2 / 3");
 		await page.getByTestId("viewer-back").click();
 		await expect(page.getByTestId("read-aloud")).toHaveCount(0);
+	});
+
+	test("reads a PDF from the line on show, and marks it there", async ({
+		page,
+	}) => {
+		await page.addInitScript(fakeSpeech);
+		await boot(page);
+		await openFixture(page, "features/pictures.pdf");
+		const two = page.locator('.page[data-page-number="2"]');
+		await two.evaluate((el) => {
+			const box = el.closest('[data-testid="pdf-scroll"]');
+			if (box) box.scrollTop = (el as HTMLElement).offsetTop + 120;
+		});
+		await expect(page.getByTestId("pdf-page")).toHaveText("2 / 3");
+		await expect(two.locator(".textLayer span").first()).toBeAttached();
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("read-aloud-start").click();
+		await page.getByTestId("read-aloud-pause").click();
+		const [first] = await page.evaluate(
+			() =>
+				(window as unknown as { __spoken: Array<{ text: string }> }).__spoken,
+		);
+		expect(first.text).toContain("Chapter two, line");
+		expect(first.text).not.toContain("line 1:");
+		const marked = two.locator(".pw-spoken > div");
+		await expect(marked.first()).toBeInViewport();
+		// It stays where the words are as the page grows with the screen.
+		const share = () =>
+			marked.first().evaluate((el) => {
+				const page = el.closest(".page")?.getBoundingClientRect();
+				const box = el.getBoundingClientRect();
+				return page ? (box.top - page.top) / page.height : 0;
+			});
+		const before = await share();
+		const width = () => two.evaluate((el) => el.getBoundingClientRect().width);
+		const narrow = await width();
+		await page.setViewportSize({ width: 600, height: 915 });
+		await expect.poll(width).toBeGreaterThan(narrow + 100);
+		await expect.poll(share).toBeCloseTo(before, 2);
+		await page.getByTestId("read-aloud-stop").click();
+		await expect(page.locator(".pw-spoken")).toHaveCount(0);
 	});
 
 	test("is not offered where no voice speaks on the device", async ({
@@ -1745,20 +1980,25 @@ test.describe("reading on a phone", () => {
 		await expect(page.getByTestId("epub-scroll")).toContainText("Spring", {
 			timeout: 20_000,
 		});
-		await page.getByTestId("file-more").click();
+		await openReadingAids(page);
 		await page.getByTestId("dim").click();
 		await page.getByTestId("dim-range").fill("50");
 		await page.keyboard.press("Escape");
 		await expect(page.getByTestId("dim-layer")).toHaveCSS("opacity", "0.35");
 
 		const before = await scrollTop(page, "epub-scroll");
-		await page.getByTestId("file-more").click();
+		await openReadingAids(page);
 		await page.getByTestId("auto-scroll-start").click();
 		await expect
 			.poll(() => scrollTop(page, "epub-scroll"))
 			.toBeGreaterThan(before + 20);
 		await page.getByTestId("auto-scroll-faster").click();
-		await expect(page.getByTestId("auto-scroll-speed")).toHaveText("50");
+		await expect(page.getByTestId("auto-scroll-speed")).toHaveText("Speed 50");
+		// Not while the reader searches; on again after.
+		await page.getByTestId("epub-find").click();
+		await expect(page.getByTestId("auto-scroll-play")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("auto-scroll-pause")).toBeVisible();
 		await page.getByTestId("auto-scroll-pause").click();
 		const paused = await scrollTop(page, "epub-scroll");
 		await page.waitForTimeout(500);
@@ -2181,6 +2421,15 @@ test.describe("pictures and code", () => {
 		await openFixture(page, "features/photo.jpg");
 		await expect.poll(() => natural(page), { timeout: 20_000 }).toBe("320x200");
 		await page.getByTestId("file-more").click();
+		// What is wanted most comes first; turning it is one group below.
+		const order = await page
+			.getByRole("button")
+			.evaluateAll((all) =>
+				all
+					.map((el) => el.getAttribute("data-testid") ?? "")
+					.filter((id) => /^image-(read-text|rotate|flip-x)$/.test(id)),
+			);
+		expect(order).toEqual(["image-read-text", "image-rotate", "image-flip-x"]);
 		await page.getByTestId("image-flip-x").click();
 		await expect(page.getByTestId("image")).toHaveCSS(
 			"transform",
@@ -2423,7 +2672,10 @@ test.describe("tabs on a desktop", () => {
 		await openMore(page, "sample.txt");
 		const tabs = page.getByTestId("tab");
 		await expect(tabs).toHaveText(["sample.pdf", "sample.txt"]);
+		// By the count, and the menu of the tab on show from there.
+		await expect(page.getByTestId("tab-actions")).toContainText("2");
 		await page.getByTestId("tab-actions").click();
+		await page.getByTestId("tab-list-menu").click();
 		await expect(page.getByTestId("tab-move-right")).toBeDisabled();
 		await page.getByTestId("tab-move-left").click();
 		await expect(tabs).toHaveText(["sample.txt", "sample.pdf"]);
@@ -2432,6 +2684,110 @@ test.describe("tabs on a desktop", () => {
 		await expect(page.getByTestId("tab-move-left")).toBeDisabled();
 		await page.getByTestId("tab-move-right").click();
 		await expect(tabs).toHaveText(["sample.pdf", "sample.txt"]);
+	});
+
+	/** `count` text files dropped together, each in a tab of its own. */
+	const dropMany = (page: Page, count: number) =>
+		page.evaluate((count) => {
+			const data = new DataTransfer();
+			for (let i = 1; i <= count; i++)
+				data.items.add(new File([`File ${i}`], `Report ${i}.txt`));
+			for (const type of ["dragenter", "dragover", "drop"])
+				document.body.dispatchEvent(
+					new DragEvent(type, {
+						dataTransfer: data,
+						bubbles: true,
+						cancelable: true,
+					}),
+				);
+		}, count);
+	const shownTab = (page: Page) =>
+		page.getByTestId("tab-strip").locator('[role="tab"][aria-selected="true"]');
+
+	test("open tabs are listed, found and closed by name (#167)", async ({
+		page,
+	}) => {
+		await boot(page, {}, "?desktop&frame");
+		await dropMany(page, 12);
+		const tabs = page.getByTestId("tab");
+		const rows = page.getByTestId("tab-row");
+		await expect(tabs).toHaveCount(12);
+		await page.keyboard.press("Control+Shift+a");
+		await expect(rows).toHaveCount(12);
+		await expect(
+			page.getByTestId("tab-list").locator('[aria-current="true"]'),
+		).toContainText("Report 12.txt");
+		// Letters go to the search; Enter shows the first one found.
+		await expect(page.getByTestId("tab-search")).toBeFocused();
+		await page.keyboard.type("report 3");
+		await expect(rows).toHaveCount(1);
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("tab-list")).toHaveCount(0);
+		await expect(shownTab(page)).toHaveAttribute("aria-label", "Report 3.txt");
+
+		// Down to a tab, Delete closes it, and the list stays for the next.
+		await page.getByTestId("tab-actions").click();
+		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("ArrowDown");
+		await expect(rows.nth(1)).toBeFocused();
+		await page.keyboard.press("Delete");
+		await expect(tabs).toHaveCount(11);
+		await expect(rows.nth(1)).toContainText("Report 3.txt");
+		await expect(rows.nth(1)).toBeFocused();
+		await page.getByTestId("tab-row-close").first().click();
+		await expect(tabs).toHaveCount(10);
+		// The one closed last comes back where it was.
+		await expect(page.getByTestId("tab-list-reopen")).toContainText(
+			"Report 1.txt",
+		);
+		await page.getByTestId("tab-list-reopen").click();
+		await expect(shownTab(page)).toHaveAttribute("aria-label", "Report 1.txt");
+		await expect(tabs.first()).toHaveText("Report 1.txt");
+		await page.keyboard.press("Control+Shift+t");
+		await expect(tabs.nth(1)).toHaveText("Report 2.txt");
+		await expect(tabs).toHaveCount(12);
+	});
+
+	test("a closed document opens again where it was left", async ({ page }) => {
+		await boot(page, {}, "?desktop&frame");
+		await openFixture(page, "sample.pdf");
+		const field = page.getByTestId("pdf-page-field");
+		await expect(field).toHaveValue("1", { timeout: 20_000 });
+		await field.fill("2");
+		await field.press("Enter");
+		await expect(field).toHaveValue("2");
+		await page.waitForTimeout(600);
+		await page.keyboard.press("Control+w");
+		await expect(page.getByTestId("home")).toBeVisible();
+		await page.keyboard.press("Control+Shift+t");
+		await expect(field).toHaveValue("2", { timeout: 20_000 });
+	});
+
+	test("a tab held at the end of the row scrolls it, and lands there", async ({
+		page,
+	}) => {
+		await boot(page, {}, "?desktop&frame");
+		await dropMany(page, 14);
+		const tabs = page.getByTestId("tab");
+		await expect(tabs).toHaveCount(14);
+		const row = page.getByTestId("tab-strip").getByRole("tablist");
+		await expect
+			.poll(() => row.evaluate((el) => el.scrollLeft))
+			.toBeGreaterThan(0);
+		const box = await row.boundingBox();
+		const last = await tabs.last().boundingBox();
+		if (!box || !last) throw new Error("no tabs");
+		const y = last.y + last.height / 2;
+		await page.mouse.move(last.x + last.width / 2, y);
+		await page.mouse.down();
+		await page.mouse.move(last.x, y, { steps: 4 });
+		await page.mouse.move(box.x + 4, y, { steps: 8 });
+		await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBe(0);
+		await page.mouse.up();
+		await expect(tabs.first()).toHaveText("Report 14.txt");
+		// A middle click closes one, also in a row that could scroll.
+		await tabs.nth(2).click({ button: "middle" });
+		await expect(tabs).toHaveCount(13);
 	});
 
 	test("tabs drag into another order, move with keys, and have a menu (#79)", async ({
@@ -2753,6 +3109,42 @@ test.describe("reading font", () => {
 		expect(await face(page, "article p")).toContain("Georgia");
 		expect(await face(page, "article pre code")).not.toContain("Georgia");
 	});
+});
+
+test("the whole document is copied, not the pages that are drawn", async ({
+	page,
+	context,
+}) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await boot(page, {}, "?desktop");
+	await openBytes(page, Buffer.from(longPdf(40), "latin1"), "long.pdf");
+	await expect(
+		page.locator('.page[data-page-number="1"] .textLayer span').first(),
+	).toBeVisible({ timeout: 20_000 });
+	const clipboard = () =>
+		page.evaluate(() => navigator.clipboard.readText().catch(() => ""));
+	const all = Array.from({ length: 40 }, (_, i) => `Long page ${i + 1}`);
+	const lines = async () =>
+		(await clipboard()).split(/\r?\n/).filter((line) => line.trim());
+
+	await page.keyboard.press("Control+a");
+	await page.keyboard.press("Control+c");
+	await expect(page.getByTestId("toast")).toContainText("Copied", {
+		timeout: 20_000,
+	});
+	expect(await lines()).toEqual(all);
+
+	// The right-click menu too, on the same selection.
+	await page.evaluate(() => navigator.clipboard.writeText("before"));
+	await page
+		.locator('.page[data-page-number="1"] .textLayer span')
+		.first()
+		.click({ button: "right" });
+	await page
+		.getByTestId("selection-menu")
+		.getByTestId("selection-copy")
+		.click();
+	await expect.poll(lines, { timeout: 20_000 }).toEqual(all);
 });
 
 test("save a cropped copy matches the screen and leaves the opened file unchanged", async ({

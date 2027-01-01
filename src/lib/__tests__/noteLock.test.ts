@@ -692,7 +692,8 @@ describe("a backup", () => {
 		app.lockNotes();
 
 		// No password is needed to make it.
-		const { bytes, notes, documents } = await app.prepareNotesBackup();
+		const { encode, notes, documents } = await app.prepareNotesBackup();
+		const bytes = encode();
 		expect(notes).toBe(2);
 		expect(documents).toBe(1);
 		const text = new TextDecoder().decode(bytes);
@@ -788,5 +789,148 @@ describe("a backup", () => {
 			left: 1,
 		});
 		expect((await other.loadNotes()).map((n) => n.id)).toEqual([open.id]);
+	});
+});
+
+describe("a new or a forgotten Notes password", () => {
+	/** Two locked notes and a plain one, under "secret one". */
+	async function kept() {
+		const app = await start();
+		const plain = written(app, "Plain", 50);
+		const first = written(app, "First", 100);
+		const second = written(app, "Second", 200);
+		for (const note of [plain, first, second]) await app.saveNote(note);
+		await app.setNotesPassword("secret one");
+		await app.changeNoteLock(first, true);
+		await app.changeNoteLock(second, true);
+		return { app, plain, first, second };
+	}
+	const copies = () =>
+		[...store.keys()].filter((key) => key.startsWith("relock_"));
+
+	it("seals every locked note again and keeps the rest as it is", async () => {
+		const { app, plain, first, second } = await kept();
+		expect(await app.changeNotesPassword("not it", "secret two")).toBe(false);
+		expect(await app.changeNotesPassword("secret one", "secret two")).toBe(
+			true,
+		);
+		expect(copies()).toEqual([]);
+		expect(stored()).not.toContain("First");
+
+		const again = await start();
+		expect(await again.unlockNotes("secret one")).toBe(false);
+		expect(await again.unlockNotes("secret two")).toBe(true);
+		expect(await again.loadNote(first.id)).toEqual({ ...first, locked: true });
+		expect(await again.loadNote(second.id)).toEqual({
+			...second,
+			locked: true,
+		});
+		expect(await again.loadNote(plain.id)).toEqual(plain);
+	});
+
+	it("leaves the old password in force when a copy cannot be written", async () => {
+		const { app, first, second } = await kept();
+		failing.add(`relock_${first.id}`);
+		await expect(
+			app.changeNotesPassword("secret one", "secret two"),
+		).rejects.toThrow();
+		expect(copies()).toEqual([]);
+		const again = await start();
+		await again.recoverLocks();
+		expect(await again.unlockNotes("secret two")).toBe(false);
+		expect(await again.unlockNotes("secret one")).toBe(true);
+		for (const note of [first, second])
+			expect(await again.loadNote(note.id)).toEqual({ ...note, locked: true });
+	});
+
+	it("finishes with the new password what was cut short after it", async () => {
+		const { app, first, second } = await kept();
+		// The new password counts already; one note is still in the old seal.
+		failing.add(`note_${second.id}`);
+		expect(await app.changeNotesPassword("secret one", "secret two")).toBe(
+			true,
+		);
+		expect(copies()).not.toEqual([]);
+		// Another window, or the next start: no list is read first.
+		const again = await start();
+		expect(await again.unlockNotes("secret two")).toBe(true);
+		expect(copies()).toEqual([]);
+		for (const note of [first, second])
+			expect(await again.loadNote(note.id)).toEqual({ ...note, locked: true });
+	});
+
+	it("closes a window that has the notes open with the old one", async () => {
+		const { app, first } = await kept();
+		const other = await start();
+		expect(await other.unlockNotes("secret one")).toBe(true);
+		const open = await other.loadNote(first.id);
+		if (!open) throw new Error("note missing");
+		const key = other.sessionKey();
+		await app.changeNotesPassword("secret one", "secret two");
+		await expect(
+			other.saveNote({ ...open, title: "Stale" }, key, other.noteVersion(open)),
+		).rejects.toThrow(other.LOCKED);
+		expect(other.sessionKey()).toBeNull();
+		expect(await other.unlockNotes("secret two")).toBe(true);
+		expect((await other.loadNote(first.id))?.title).toBe("Diary");
+	});
+
+	it("deletes one locked note without the password", async () => {
+		const { app, plain, first, second } = await kept();
+		app.lockNotes();
+		const list = await app.loadNotes();
+		const row = list.find((one) => one.id === first.id);
+		const open = list.find((one) => one.id === plain.id);
+		if (!row || !open) throw new Error("note missing");
+		// Not one that changed since the reader was asked, nor a plain one.
+		await expect(
+			app.deleteLockedNote({ ...row, updatedAt: 1 }),
+		).rejects.toBeInstanceOf(app.NoteConflict);
+		await expect(app.deleteLockedNote(open)).rejects.toBeInstanceOf(
+			app.NoteConflict,
+		);
+		const left = await app.deleteLockedNote(row);
+		expect(left.map((one) => one.id).sort()).toEqual(
+			[plain.id, second.id].sort(),
+		);
+		expect(store.has(`note_${first.id}`)).toBe(false);
+	});
+
+	it("forgets the password with the locked notes, and nothing else", async () => {
+		const { app, plain, second } = await kept();
+		const locked = (await app.loadNotes()).filter((row) => row.locked);
+		// More are locked than the reader was told: nothing goes.
+		await expect(
+			app.forgetNotesPassword(locked.slice(1)),
+		).rejects.toBeInstanceOf(app.NoteConflict);
+		expect(await app.loadNotes()).toHaveLength(3);
+
+		// Cut short, the rest stays and it can be asked for again.
+		failing.add(`note_${second.id}`);
+		await expect(app.forgetNotesPassword(locked)).rejects.toThrow();
+		const again = await start();
+		await again.recoverLocks();
+		const left = (await again.loadNotes()).filter((row) => row.locked);
+		await again.forgetNotesPassword(left);
+		expect(await again.loadNotes()).toMatchObject([{ id: plain.id }]);
+		expect(await again.loadNote(plain.id)).toEqual(plain);
+		expect(await again.notesLock()).toBeNull();
+		await again.setNotesPassword("secret two");
+		expect(await again.unlockNotes("secret two")).toBe(true);
+	});
+
+	it("still takes a backup made under the old one", async () => {
+		const { app, first } = await kept();
+		const bytes = bytesOf(await app.backupNotes());
+		await app.changeNotesPassword("secret one", "secret two");
+		const row = (await app.loadNotes()).find((one) => one.id === first.id);
+		if (!row) throw new Error("note missing");
+		await app.deleteLockedNote(row);
+		const ask = vi.fn(async () => "secret one");
+		expect(await app.restoreNotes(bytes, ask)).toEqual({ added: 1, left: 0 });
+		expect(ask).toHaveBeenCalledWith("backup", false);
+		app.lockNotes();
+		expect(await app.unlockNotes("secret two")).toBe(true);
+		expect(await app.loadNote(first.id)).toEqual({ ...first, locked: true });
 	});
 });

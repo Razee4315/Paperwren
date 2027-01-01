@@ -139,6 +139,8 @@
 	background: rgba(43, 110, 102, 0.12);
 	background: color-mix(in srgb, var(--accent) 12%, transparent);
 	cursor: pointer;
+	/* Over the words of a page scanned crooked, as they lean. */
+	transform: rotate(var(--lean, 0deg));
 	animation: read-found var(--t-slow) var(--ease) backwards;
 }
 .lineBox[data-lit] {
@@ -148,7 +150,7 @@
 }
 @keyframes read-found {
 	from {
-		transform: scale(1.02);
+		transform: rotate(var(--lean, 0deg)) scale(1.02);
 		opacity: 0;
 	}
 }
@@ -187,6 +189,10 @@
 .chip[data-now] {
 	color: var(--accent);
 	border-color: var(--accent);
+}
+.chip[data-failed] {
+	color: var(--danger);
+	border: 1px dashed var(--danger);
 }
 .chip[aria-current="page"] {
 	box-shadow: 0 0 0 1.5px var(--accent);
@@ -401,6 +407,23 @@
 .doubtful {
 	text-decoration: underline dotted var(--text-3);
 	text-underline-offset: 3px;
+}
+/* The pages that could not be read, over the words of those that were. */
+.failed {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left));
+}
+.failed p {
+	margin: 0;
+	color: var(--danger);
+	font-size: 14px;
+	line-height: 1.4;
+}
+.failed > button {
+	flex-shrink: 0;
 }
 .doubtNote {
 	margin: 0 0 4px;

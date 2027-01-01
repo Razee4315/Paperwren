@@ -1,8 +1,9 @@
 import { t, uiDir } from "@/lib/i18n";
+import { callable, canReach, reach, writable } from "@/lib/reach";
 import { hintFor } from "@/lib/shortcuts";
 import { type ContactValue, parseVCard } from "@/lib/vcard";
-import { IconButton, toast } from "@/ui";
-import { Copy, Search } from "lucide-react";
+import { Button, IconButton, toast } from "@/ui";
+import { Copy, Mail, Phone, Search } from "lucide-react";
 import { useMemo, useRef } from "react";
 import s from "./Contacts.module.css";
 import { FindBar, Shell } from "./Shell";
@@ -75,6 +76,35 @@ function copy(value: string) {
 		.then(() => toast(t("Copied")))
 		.catch(() => toast(t("Couldn't copy. Please try again.")));
 }
+/** Call, or Email, beside a number or an address on a phone. The phone's
+ * own app opens with it filled in, and nothing is called or sent until
+ * the person does it there. */
+function Reach({ field }: { field: ContactValue }) {
+	const kind = field.kind === "TEL" ? "tel" : "mailto";
+	const to =
+		field.kind === "TEL"
+			? callable(field.value, field.types)
+			: field.kind === "EMAIL"
+				? writable(field.value)
+				: null;
+	if (!to) return null;
+	const name = kind === "tel" ? t("Call") : t("Email");
+	return (
+		<Button
+			variant="secondary"
+			className={s.reach}
+			aria-label={`${name} ${to}`}
+			onClick={() => {
+				if (!reach(kind, to)) toast(t("No app on this phone can do that"));
+			}}
+			data-testid={kind === "tel" ? "contact-call" : "contact-email"}
+		>
+			{kind === "tel" ? <Phone size={18} /> : <Mail size={18} />}
+			{name}
+		</Button>
+	);
+}
+
 export default function ContactsView({
 	data,
 	name,
@@ -85,6 +115,7 @@ export default function ContactsView({
 	onPosition,
 }: ViewerProps) {
 	const contacts = useMemo(() => parseVCard(data), [data]);
+	const reachable = canReach();
 	const scroller = useRef<HTMLDivElement>(null);
 	const content = useRef<HTMLDivElement>(null);
 	const find = useDomFind(content, scroller);
@@ -163,33 +194,35 @@ export default function ContactsView({
 								</h2>
 							</div>
 							{contact.values.map((field, i) => (
-								<button
-									type="button"
-									key={i}
-									className={s.field}
-									onClick={() => copy(field.value)}
-									title={t("Copy")}
-								>
-									<span className={s.label}>
-										<span>{label(field.kind)}</span>
-										{typeLabels(field.types) && (
-											<bdi>· {typeLabels(field.types)}</bdi>
-										)}
-									</span>
-									<span
-										className={s.value}
-										dir={
-											field.kind === "TEL" ||
-											field.kind === "EMAIL" ||
-											field.kind === "URL"
-												? "ltr"
-												: "auto"
-										}
+								<div key={i} className={s.row}>
+									<button
+										type="button"
+										className={s.field}
+										onClick={() => copy(field.value)}
+										title={t("Copy")}
 									>
-										{field.value}
-									</span>
-									<Copy size={15} className={s.copy} aria-hidden="true" />
-								</button>
+										<span className={s.label}>
+											<span>{label(field.kind)}</span>
+											{typeLabels(field.types) && (
+												<bdi>· {typeLabels(field.types)}</bdi>
+											)}
+										</span>
+										<span
+											className={s.value}
+											dir={
+												field.kind === "TEL" ||
+												field.kind === "EMAIL" ||
+												field.kind === "URL"
+													? "ltr"
+													: "auto"
+											}
+										>
+											{field.value}
+										</span>
+										<Copy size={15} className={s.copy} aria-hidden="true" />
+									</button>
+									{reachable && <Reach field={field} />}
+								</div>
 							))}
 						</article>
 					))}

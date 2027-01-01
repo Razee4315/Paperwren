@@ -223,8 +223,57 @@
 	background: var(--surface);
 	box-shadow: 0 0 0 1px var(--line-strong);
 }
+/* Text boxes and shapes bring their own ground and line, or none. */
+.shapes {
+	background: none;
+	box-shadow: none;
+}
+.shape {
+	position: absolute;
+	box-sizing: border-box;
+}
+.shape > svg {
+	position: absolute;
+	inset: 0;
+	overflow: visible;
+}
+.shapeText {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	width: 100%;
+	height: 100%;
+	font-family: Calibri, Arial, sans-serif;
+	line-height: 1.2;
+	overflow-wrap: break-word;
+}
+.shapeText p {
+	margin: 0;
+}
+/* A formula whose result the file never kept: a quiet question mark,
+ * instead of a cell that looks empty. */
+.unsaved {
+	margin-inline: auto;
+	padding: 0 5px;
+	border: 1px solid var(--line-strong);
+	border-radius: 999px;
+	color: var(--text-3);
+	font-size: 11px;
+	line-height: 14px;
+}
+/* (As on the grid, a chart is not seen through; a shape may be.) */
+.printObject {
+	z-index: 1;
+	background: #fff;
+}
+.printObject.shapes {
+	background: none;
+}
 .object img,
-.object svg {
+.object svg,
+.printObject img,
+.printObject svg {
 	display: block;
 	width: 100%;
 	height: 100%;
@@ -309,6 +358,53 @@
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
+}
+/* On paper the app's theme has no say. */
+.printTable,
+.printObject {
+	--text-3: #595959;
+	--line-strong: #767676;
+}
+/* A part of a sheet too wide for one page (sheetHelpers.ts, printWide):
+ * the margins above and below are rows of the table, repeated on every
+ * page with its headings. */
+.printWide {
+	padding-inline: 12mm;
+	break-before: page;
+}
+.printWide:first-child {
+	break-before: auto;
+}
+.printTurned {
+	display: none;
+}
+@media print and (orientation: landscape) {
+	.printUpright {
+		display: none;
+	}
+	.printTurned {
+		display: block;
+	}
+	.printUpright + .printTurned {
+		break-before: auto;
+	}
+}
+.printAlone {
+	padding-top: 10mm;
+}
+.printPart tr {
+	break-inside: avoid;
+}
+.printPart td.printMargin {
+	height: 12mm;
+	padding-bottom: 6px;
+	border: none;
+	vertical-align: bottom;
+	font-size: 13px;
+	font-weight: 700;
+}
+.printPart td.printBlank {
+	border: none;
 }
 .printTitle {
 	margin-bottom: 6px;

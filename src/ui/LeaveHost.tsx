@@ -1,15 +1,14 @@
 import { holdWindow } from "@/lib/closeGuard";
-import { t } from "@/lib/i18n";
 import {
 	type Ask,
+	type SaveFirst,
 	askLeave,
 	guardedScopes,
 	onGuardsChange,
 	setDefaultAsk,
 } from "@/state/leave";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Button } from "./Button";
-import { Dialog } from "./Overlay";
+import { LeaveDialog } from "./LeaveDialog";
 
 /**
  * The "Leave without saving?" of a guard with no question of its own
@@ -17,12 +16,32 @@ import { Dialog } from "./Overlay";
  * lost. `show` brings the document a question is about into view.
  */
 export function LeaveHost({ show }: { show?: (scope: string) => void }) {
-	const [asking, setAsking] = useState<{ go: () => void } | null>(null);
+	const [asking, setAsking] = useState<{
+		go: () => void;
+		save?: SaveFirst;
+	} | null>(null);
+	const [saving, setSaving] = useState(false);
+	const savingNow = useRef(false);
 	useEffect(() => {
-		const ask: Ask = (go) => setAsking({ go });
+		const ask: Ask = (go, _cancel, save) => setAsking({ go, save });
 		setDefaultAsk(ask);
 		return () => setDefaultAsk(null);
 	}, []);
+	const saveFirst = async () => {
+		if (!asking?.save || savingNow.current) return;
+		savingNow.current = true;
+		setSaving(true);
+		try {
+			// Kept: on with the leaving. Otherwise the work stays as it was.
+			if (await asking.save()) asking.go();
+		} catch {
+			// Said by whoever could not save it.
+		} finally {
+			savingNow.current = false;
+			setSaving(false);
+			setAsking(null);
+		}
+	};
 
 	const showRef = useRef(show);
 	showRef.current = show;
@@ -38,32 +57,19 @@ export function LeaveHost({ show }: { show?: (scope: string) => void }) {
 	}, [held]);
 
 	return (
-		<Dialog
+		<LeaveDialog
 			open={asking !== null}
-			title={t("Leave without saving?")}
-			onClose={() => setAsking(null)}
-			alert
+			onKeep={() => setAsking(null)}
+			onDiscard={() => {
+				const go = asking?.go;
+				setAsking(null);
+				go?.();
+			}}
+			onSave={asking?.save && (() => void saveFirst())}
+			saving={saving}
 			testId="leave"
-			actions={
-				<>
-					<Button variant="ghost" onClick={() => setAsking(null)}>
-						{t("Keep editing")}
-					</Button>
-					<Button
-						variant="danger"
-						onClick={() => {
-							const go = asking?.go;
-							setAsking(null);
-							go?.();
-						}}
-						data-testid="leave-discard"
-					>
-						{t("Discard")}
-					</Button>
-				</>
-			}
-		>
-			{t("Your changes are lost unless you save a copy.")}
-		</Dialog>
+			saveTestId="leave-save"
+			discardTestId="leave-discard"
+		/>
 	);
 }

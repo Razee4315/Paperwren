@@ -147,6 +147,8 @@ export type SlideElement =
 			/** Picture frame: an ellipse, or a corner radius in px. */
 			round?: "ellipse" | number;
 			shadow?: string;
+			/** The still of a video, or the sign of a sound: neither plays. */
+			media?: "video" | "sound";
 	  })
 	| (Box & {
 			kind: "table";
@@ -1413,6 +1415,16 @@ function readShape(
 		out.push({ kind: "shape", ...ctx.map(textBox), geom: "rect", text });
 }
 
+/** What a picture stands for, where it is not only a picture. */
+function mediaOf(pic: Element): "video" | "sound" | undefined {
+	const names = kids(path(pic, "nvPicPr", "nvPr")).map((c) => c.localName);
+	if (names.some((n) => n === "videoFile" || n === "quickTimeFile"))
+		return "video";
+	return names.some((n) => /^(audioFile|wavAudioFile|audioCd)$/.test(n))
+		? "sound"
+		: undefined;
+}
+
 function readPicture(pic: Element, ctx: Context, out: SlideElement[]) {
 	// One put into a placeholder has no place of its own: the layout, or
 	// the master, says where it goes and what frame it has.
@@ -1449,6 +1461,7 @@ function readPicture(pic: Element, ctx: Context, out: SlideElement[]) {
 				: prst === "roundRect"
 					? Math.min(mapped.w, mapped.h) * 0.1667
 					: undefined,
+		media: mediaOf(pic),
 	});
 }
 

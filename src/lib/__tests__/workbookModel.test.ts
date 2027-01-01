@@ -1,5 +1,7 @@
+import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
+import { readOdsMeta } from "../odsMeta";
 import {
 	MAX_MERGE_EXPANSION,
 	type ParseResult,
@@ -493,4 +495,255 @@ describe("merge ranges (audit XLS-03)", () => {
 		expect(cell(1, 0)?.link).toBeUndefined();
 		expect(cell(1, 0)?.note).toBeUndefined();
 	});
+});
+
+describe("dates as the reader writes them", () => {
+	const MARCH_5 = 46086;
+	const british = { shortDate: 'dd"/"mm"/"yyyy' };
+	/** A real file of the given kind, with one cell for each format. */
+	const file = (
+		bookType: XLSX.BookType,
+		formats: string[],
+		value = MARCH_5 + 0.5,
+	) => {
+		const ws: XLSX.WorkSheet = { "!ref": `A1:A${formats.length}` };
+		formats.forEach((z, i) => {
+			ws[`A${i + 1}`] = { t: "n", v: value, z };
+		});
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(wb, ws, "S");
+		return XLSX.write(wb, { type: "array", bookType }) as ArrayBuffer;
+	};
+	const values = (data: ArrayBuffer | string, options = british) => {
+		const result = parseWorkbook(XLSX, data, null, options);
+		if (!result.ok) throw new Error("parse failed");
+		return result.sheets[0].cells.map(([, , cell]) => cell.value);
+	};
+	const FORMATS = ["m/d/yy", "m/d/yy h:mm", "h:mm", "yyyy-mm-dd", "d-mmm-yy"];
+	const EXPECTED = [
+		"05/03/2026",
+		"05/03/2026 12:00",
+		"12:00",
+		"2026-03-05",
+		"5-Mar-26",
+	];
+
+	for (const kind of ["xlsx", "xlsb", "biff8"] as const)
+		it(`writes Excel's short dates again and no others (${kind})`, () => {
+			expect(values(file(kind, FORMATS))).toEqual(EXPECTED);
+		});
+
+	it("does the same for Excel 2003's XML", () => {
+		const xml = new TextDecoder().decode(file("xlml", FORMATS));
+		expect(values(xml)).toEqual(EXPECTED);
+	});
+
+	it("leaves a date the author wrote the American way", () => {
+		// "m/d/yy" as the file's own format, not Excel's number 14.
+		const own = {
+			...XLSX,
+			read: () => ({
+				SheetNames: ["S"],
+				SSF: { 14: "m/d/yy", 164: "m/d/yy" },
+				Sheets: {
+					S: {
+						"!ref": "A1",
+						A1: { t: "n", v: MARCH_5, w: "3/5/26", z: "m/d/yy" },
+					},
+				},
+			}),
+		} as unknown as typeof XLSX;
+		const result = parseWorkbook(own, new ArrayBuffer(0), null, british);
+		expect(result.ok && result.sheets[0].cells[0][2].value).toBe("3/5/26");
+	});
+
+	it("shows dd.mm.yyyy as a date, not as the day's number", () => {
+		expect(values(file("xlsx", ["dd.mm.yyyy", "dd\\.mm\\.yyyy"]))).toEqual([
+			"05.03.2026",
+			"05.03.2026",
+		]);
+	});
+
+	it("counts from 1904 where the workbook does", () => {
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(
+			wb,
+			{
+				"!ref": "A1:A2",
+				A1: { t: "n", v: MARCH_5 - 1462, z: "m/d/yy" },
+				A2: { t: "n", v: MARCH_5 - 1462, z: "m/d/yy h:mm" },
+			},
+			"S",
+		);
+		wb.Workbook = { WBProps: { date1904: true } };
+		const data = XLSX.write(wb, { type: "array", bookType: "xlsx" });
+		expect(values(data)).toEqual(["05/03/2026", "05/03/2026 0:00"]);
+	});
+
+	it("knows which OpenDocument dates follow the reader", () => {
+		const styles = `<number:date-style style:name="N1" number:automatic-order="true"><number:month number:style="long"/><number:text>/</number:text><number:day number:style="long"/><number:text>/</number:text><number:year/></number:date-style><number:date-style style:name="N2"><number:day number:style="long"/><number:text>.</number:text><number:month number:style="long"/><number:text>.</number:text><number:year number:style="long"/></number:date-style><style:style style:name="c1" style:family="table-cell" style:data-style-name="N1"/><style:style style:name="c2" style:family="table-cell" style:data-style-name="N2"/>`;
+		const date = (style: string, shown: string) =>
+			`<table:table-row><table:table-cell table:style-name="${style}" office:value-type="date" office:date-value="2026-03-05"><text:p>${shown}</text:p></table:table-cell></table:table-row>`;
+		const names =
+			'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"';
+		const book = zipSync({
+			mimetype: strToU8("application/vnd.oasis.opendocument.spreadsheet"),
+			"META-INF/manifest.xml": strToU8("<manifest:manifest/>"),
+			"styles.xml": strToU8(`<office:document-styles ${names}/>`),
+			"settings.xml": strToU8(
+				'<config:config-item config:name="ActiveTable" config:type="string">Two &amp; more</config:config-item>',
+			),
+			"content.xml": strToU8(
+				`<office:document-content ${names}><office:automatic-styles>${styles}</office:automatic-styles><office:body><office:spreadsheet><table:table table:name="One">${date("c2", "05.03.2026")}</table:table><table:table table:name="Two &amp; more">${date("c1", "03/05/26")}${date("c2", "05.03.2026")}</table:table></office:spreadsheet></office:body></office:document-content>`,
+			),
+		});
+		const meta = readOdsMeta(book);
+		if (!meta) throw new Error("no metadata");
+		const result = parseWorkbook(
+			XLSX,
+			book.slice().buffer as ArrayBuffer,
+			null,
+			{ ...british, ...meta },
+		);
+		if (!result.ok) throw new Error("parse failed");
+		expect(result.active).toBe(1);
+		const sheet = result.sheets[1];
+		expect(sheet.name).toBe("Two & more");
+		expect(sheet.cells.map(([, , cell]) => cell.value)).toEqual([
+			"05/03/2026",
+			"05.03.2026",
+		]);
+	});
+
+	it("gives a narrow column the room its numbers need", () => {
+		const wb = XLSX.utils.book_new();
+		const ws = XLSX.utils.aoa_to_sheet([[1234567.89, "a long text", 5]]);
+		ws["!cols"] = [{ wpx: 50 }, { wpx: 50 }, { wpx: 50 }];
+		XLSX.utils.book_append_sheet(wb, ws, "S");
+		const result = parseWorkbookDirect(wb);
+		if (!result.ok) throw new Error("parse failed");
+		const [number, text, small] = result.sheets[0].widths;
+		expect(number).toBeGreaterThan(75);
+		expect([text, small]).toEqual([50, 50]);
+	});
+});
+
+describe("text read as a sheet", () => {
+	it("works out the decimal marks of a CSV, and keeps its text", () => {
+		const result = parseWorkbook(
+			XLSX,
+			"Datum;Betrag;Nr\n05.03.2026;12,50;007\n06.03.2026;1.234,50;=1+1\n",
+		);
+		if (!result.ok) throw new Error("parse failed");
+		const [sheet] = result.sheets;
+		expect(sheet.typed).toBe(false);
+		expect(sheet.decimals).toEqual([",", ",", ","]);
+		expect(sheet.cells.slice(3).map(([, , cell]) => cell.value)).toEqual([
+			"05.03.2026",
+			"12,50",
+			"007",
+			"06.03.2026",
+			"1.234,50",
+			"=1+1",
+		]);
+	});
+
+	it("takes a web page's rows, with the cells it joins", () => {
+		const result = parseWorkbook(XLSX, {
+			rows: [["Title"], ["05/03/2026", "1,234.50"]],
+			merges: [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }],
+		});
+		if (!result.ok) throw new Error("parse failed");
+		const [sheet] = result.sheets;
+		// A date in a page is text: it is not turned round.
+		expect(sheet.cells.map(([, , cell]) => cell.value)).toEqual([
+			"Title",
+			"05/03/2026",
+			"1,234.50",
+		]);
+		expect(sheet.merges).toEqual([{ r0: 0, c0: 0, r1: 0, c1: 1 }]);
+		expect(sheet.decimals?.[1]).toBe(".");
+	});
+});
+
+describe("the sheet a workbook was saved on", () => {
+	const book = (active: number, hidden = -1) => {
+		const wb = XLSX.utils.book_new();
+		for (const name of ["One", "Two", "Three"])
+			XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[name]]), name);
+		wb.Workbook = {
+			Sheets: [0, 1, 2].map((i) => ({
+				name: wb.SheetNames[i],
+				Hidden: i === hidden ? 1 : 0,
+			})),
+			WBView: [{ activeTab: active }],
+		} as XLSX.WBProps & XLSX.WorkBook["Workbook"];
+		return wb;
+	};
+
+	it("is told for an .xlsx, hidden or not", () => {
+		const one = parseWorkbookDirect(book(2));
+		expect(one.ok && one.active).toBe(2);
+		// (The viewer does not open on a hidden one.)
+		const two = parseWorkbookDirect(book(1, 1));
+		expect(two.ok && two.active).toBe(1);
+		expect(two.ok && two.sheets[1].hiddenSheet).toBe(true);
+		const first = parseWorkbookDirect(book(0));
+		expect(first.ok && first.active).toBeUndefined();
+	});
+
+	it("is found in an old .xls too", () => {
+		const bytes = new Uint8Array(
+			XLSX.write(book(0), { type: "array", bookType: "biff8" }),
+		);
+		// The record of the workbook's window: 18 bytes, its tab at the sixth.
+		const at = bytes.findIndex(
+			(_, i) =>
+				bytes[i] === 0x3d &&
+				bytes[i + 1] === 0 &&
+				bytes[i + 2] === 18 &&
+				bytes[i + 3] === 0,
+		);
+		bytes[at + 14] = 1;
+		const result = parseWorkbook(XLSX, bytes.buffer as ArrayBuffer);
+		expect(result.ok && result.active).toBe(1);
+	});
+});
+
+it("says a locked workbook is locked, not damaged", () => {
+	const locked = {
+		...XLSX,
+		read: () => {
+			throw new Error("File is password-protected");
+		},
+	} as unknown as typeof XLSX;
+	expect(parseWorkbook(locked, new ArrayBuffer(0))).toMatchObject({
+		ok: false,
+		reason: "password",
+	});
+	const sealed = zipSync({
+		"META-INF/manifest.xml": strToU8(
+			'<manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data/></manifest:file-entry>',
+		),
+	});
+	expect(readOdsMeta(sealed)?.locked).toBe(true);
+});
+
+it("row arrays keep sparse cells, hidden rows, formulas and merges", () => {
+	const book = XLSX.utils.book_new();
+	const grid = XLSX.utils.aoa_to_sheet([
+		["Item", "Count"],
+		["Hidden", 4],
+		["Kept", 3],
+	]);
+	grid["!rows"] = [{}, { hidden: true }];
+	grid["!merges"] = [XLSX.utils.decode_range("A5:B5")];
+	grid.A5 = { t: "s", v: "Summary" };
+	grid.G190 = { t: "n", v: 6, f: "B3*2" };
+	grid["!ref"] = "A1:G190";
+	XLSX.utils.book_append_sheet(book, grid, "Data");
+	const bytes = XLSX.write(book, { type: "array", bookType: "xlsx" });
+	const ordinary = parseWorkbook(XLSX, bytes);
+	expect(ordinary.ok).toBe(true);
+	expect(parseWorkbook(XLSX, bytes, null, { dense: true })).toEqual(ordinary);
 });

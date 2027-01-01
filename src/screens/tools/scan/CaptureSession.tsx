@@ -21,7 +21,8 @@ export function CaptureSession({
 }: {
 	count: number;
 	thumbnail?: string | null;
-	onPhotos: (photos: Blob[]) => void;
+	/** Resolves once the photos are safe if Android stops the app. */
+	onPhotos: (photos: Blob[]) => void | Promise<void>;
 	onDone: () => void;
 }) {
 	const root = useRef<HTMLDivElement>(null);
@@ -54,7 +55,10 @@ export function CaptureSession({
 		try {
 			const photo = native ? await takeScanPhoto() : await frame(video.current);
 			if (!alive.current || !photo) return;
-			onPhotos([photo]);
+			// The next shot puts the camera app in front again: not before
+			// this one is kept.
+			await onPhotos([photo]);
+			if (!alive.current) return;
 			if (native) setAdvance(true);
 		} catch {
 			if (alive.current) {
@@ -158,7 +162,7 @@ export function CaptureSession({
 				hidden
 				onChange={(event) => {
 					const photo = event.target.files?.[0];
-					if (photo) onPhotos([photo]);
+					if (photo) void onPhotos([photo]);
 					event.target.value = "";
 				}}
 				data-testid="scan-camera-input"

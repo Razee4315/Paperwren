@@ -7,6 +7,7 @@ import { type ReadLine, hasOwnText } from "@/lib/ocr";
 import { drawPage } from "@/lib/pagePicture";
 import { type PageTextItem, textLines } from "@/lib/pageText";
 import type { Protection } from "@/lib/pdfTools";
+import { ANGLE_SIDE, type TextAngle, textAngle } from "@/lib/textAngle";
 import { whole } from "@/screens/viewer/pdfCrop";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 
@@ -15,6 +16,8 @@ export interface PagePicture {
 	bytes: Uint8Array;
 	width: number;
 	height: number;
+	/** How its writing lies, for a page drawn to be read. */
+	angle?: TextAngle | null;
 }
 
 export interface ReadSource {
@@ -57,13 +60,20 @@ export function pdfSource(
 		pdf: () => doc.getData(),
 		picture: async (n, dpi) => {
 			const page = await doc.getPage(n + 1);
+			let angle: TextAngle | null = null;
 			const { bytes, width, height } = await drawPage(page, {
 				dpi,
 				type: "image/jpeg",
 				// The whole page, whatever the reader has cropped on screen.
 				viewportOf: (params) => whole(page, () => page.getViewport(params)),
+				after:
+					dpi === READING_DPI
+						? ({ canvas }) => {
+								angle = angleOf(canvas, canvas.width, canvas.height);
+							}
+						: undefined,
 			});
-			return { bytes, width, height };
+			return { bytes, width, height, angle };
 		},
 		ownLines: async (n) => {
 			const page = await doc.getPage(n + 1);
@@ -102,66 +112,55 @@ export function pdfSource(
 	};
 }
 
-/** Look for rows of dark strokes in a thumbnail. A rotation that puts
- * many strokes on the same rows makes the sum of squared row counts
- * peak. Ignore weak peaks and broad dark areas such as the desk. */
-function textAngle(
-	image: HTMLImageElement | ImageBitmap,
-	wide: number,
-	tall: number,
-) {
-	const scale = Math.min(1, 560 / Math.max(wide, tall));
+/** How the writing of a picture lies, seen small. */
+function angleOf(image: CanvasImageSource, wide: number, tall: number) {
+	const scale = Math.min(1, ANGLE_SIDE / Math.max(wide, tall));
 	const canvas = document.createElement("canvas");
 	canvas.width = Math.max(1, Math.round(wide * scale));
 	canvas.height = Math.max(1, Math.round(tall * scale));
 	const { width, height } = canvas;
 	const ctx = canvas.getContext("2d");
-	if (!ctx) return 0;
+	if (!ctx) return null;
 	ctx.fillStyle = "white";
 	ctx.fillRect(0, 0, width, height);
 	ctx.drawImage(image, 0, 0, width, height);
 	const { data } = ctx.getImageData(0, 0, width, height);
-	const strokes: number[] = [];
-	for (let y = 3; y < height - 3; y++) {
-		for (let x = 3; x < width - 3; x++) {
-			const i = (y * width + x) * 4 + 1;
-			if (data[i] >= 165) continue;
-			const pale = data[i] + 55;
-			if (
-				(data[i - 12] > pale && data[i + 12] > pale) ||
-				(data[i - 12 * width] > pale && data[i + 12 * width] > pale)
-			)
-				strokes.push(x, y);
-		}
+	canvas.width = canvas.height = 0;
+	return textAngle(data, width, height);
+}
+
+/** A page turned by `turn` degrees (clockwise, about its middle, at the
+ * same scale) on white paper large enough for all of it. */
+export async function turnedPage(
+	page: Blob,
+	turn: number,
+): Promise<Pick<PagePicture, "bytes" | "width" | "height">> {
+	const bitmap = await createImageBitmap(page);
+	const canvas = document.createElement("canvas");
+	try {
+		const angle = (turn * Math.PI) / 180;
+		const cos = Math.abs(Math.cos(angle));
+		const sin = Math.abs(Math.sin(angle));
+		const width = Math.round(bitmap.width * cos + bitmap.height * sin);
+		const height = Math.round(bitmap.height * cos + bitmap.width * sin);
+		canvas.width = width;
+		canvas.height = height;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) throw new Error("no canvas");
+		ctx.fillStyle = "#fff";
+		ctx.fillRect(0, 0, width, height);
+		ctx.translate(width / 2, height / 2);
+		ctx.rotate(angle);
+		ctx.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
+		const blob = await new Promise<Blob | null>((done) =>
+			canvas.toBlob(done, "image/jpeg", 0.92),
+		);
+		if (!blob) throw new Error("no picture");
+		return { bytes: new Uint8Array(await blob.arrayBuffer()), width, height };
+	} finally {
+		bitmap.close();
+		canvas.width = canvas.height = 0;
 	}
-	if (strokes.length < 400) return 0;
-	const radius = Math.ceil(Math.hypot(width, height));
-	const rows = new Uint32Array(2 * radius + 1);
-	const score = (angle: number) => {
-		rows.fill(0);
-		const sin = Math.sin(angle);
-		const cos = Math.cos(angle);
-		let total = 0;
-		for (let i = 0; i < strokes.length; i += 2) {
-			const row = radius + Math.round(strokes[i] * sin + strokes[i + 1] * cos);
-			total += 2 * rows[row] + 1;
-			rows[row]++;
-		}
-		return total;
-	};
-	let best = score(0) * 2.4;
-	let rotation = 0;
-	for (const axis of [0, 90]) {
-		for (let degree = axis - 15; degree <= axis + 15; degree++) {
-			const angle = (degree * Math.PI) / 180;
-			const strength = score(angle);
-			if (strength > best) {
-				best = strength;
-				rotation = degree;
-			}
-		}
-	}
-	return rotation;
 }
 
 /** One picture, as a page. `image` is what is shown of it already, so
@@ -178,7 +177,8 @@ export async function pictureSource(
 	// Small screenshots often have strokes only a pixel wide. Give the
 	// recognizer room to separate them before it removes noise.
 	const longest = Math.max(wide, tall);
-	const rotation = textAngle(image, wide, tall);
+	const lies = angleOf(image, wide, tall);
+	const rotation = lies?.plain || lies?.tilt || 0;
 	const angle = (rotation * Math.PI) / 180;
 	const cos = Math.abs(Math.cos(angle));
 	const sin = Math.abs(Math.sin(angle));

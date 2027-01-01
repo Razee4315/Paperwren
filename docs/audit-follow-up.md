@@ -72,7 +72,7 @@ The second source review covered PW-01 through PW-87. See the [additional platfo
 | Finding | Change | Check before release |
 | --- | --- | --- |
 | PW-49 | Whole-file provider reads enforce the size limit during transfer. | Use misleading sizes, a slow provider and a range-readable PDF. |
-| PW-50 | Picker recovery records interrupted work. Camera originals can survive for one hour. | Kill the process during each operation. A full scan session is not restored. |
+| PW-50 | Picker recovery records interrupted work. Camera originals and the unsaved pages of a scan can survive for one hour. | Kill the process during each operation. The scan is offered back, and goes on save, on discard and after an hour. |
 | PW-51 | Removing unsaved camera pages asks for confirmation. | Cancel removal of the only page. |
 | PW-52 | Inaccessible folders retain a recovery path. Permission release can retry. | Revoke access, refresh and remove the folder. |
 | PW-53 | Sharing crash details shows a preview and has a separate Copy action. | Cancel sharing and check the clipboard. |

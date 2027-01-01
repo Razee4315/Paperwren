@@ -11,12 +11,14 @@ import { isDesktop } from "@/lib/env";
 import { type FolderNode, folderAt, folderTree } from "@/lib/folderTree";
 import { formatFromName, kindOf } from "@/lib/formats";
 import { compareNames, formatDate, isolate, language, t, tn } from "@/lib/i18n";
+import { findByName } from "@/lib/nameSearch";
 import { forgetPictures, rememberPictures } from "@/lib/siblings";
 import type { OpenRequest } from "@/lib/types";
 import { useDelayed } from "@/lib/useDelayed";
 import { FileDetails, HandOffItems } from "@/screens/files/FileActions";
 import { regrantFolder } from "@/state/folders";
 import { useBackClose, useIsHomeTop } from "@/state/navigation";
+import { useSort } from "@/state/sorting";
 import { Button, FileBadge, IconButton, Sheet, SheetItem, Spinner } from "@/ui";
 import {
 	ChevronRight,
@@ -41,6 +43,7 @@ import s from "./Home.module.css";
 import {
 	type KindFilter,
 	SearchField,
+	SortButton,
 	TypeChips,
 	countKinds,
 	filterInForce,
@@ -84,16 +87,19 @@ function storedView(): View {
 
 type Listing =
 	| (FolderListing & { stale?: boolean })
-	| { status: "loading"; files: FolderFile[] };
+	| { status: "loading"; files: FolderFile[]; limited?: false };
 
-/** The documents inside a folder the user chose: newest first, with
- * the same search and type filters as recents. */
+/** The documents inside a folder the user chose, with the same search,
+ * order and type filters as recents. */
 export function FolderList({
 	folder,
+	find = "",
 	onOpen,
 	onRemove,
 }: {
 	folder: Folder;
+	/** What to look for in it as it opens. */
+	find?: string;
 	onOpen: (request: OpenRequest) => void;
 	onRemove: () => void;
 }) {
@@ -105,7 +111,7 @@ export function FolderList({
 	const lastGood = useRef<FolderFile[]>([]);
 	const version = useRef(0);
 	const pending = useRef(false);
-	const [query, setQuery] = useState("");
+	const [query, setQuery] = useState(find);
 	const [filter, setFilter] = useState<KindFilter>("all");
 	const [shownRows, setShownRows] = useState(FIRST);
 	const [menuFor, setMenuFor] = useState<FolderFile | null>(null);
@@ -136,22 +142,20 @@ export function FolderList({
 				if (grant && !(await regrantFolder(folder.id))) return;
 				if (version.current !== request) return;
 				setListing({ status: "loading", files: [] });
-				const { status, files } = await backend.listFolder(folder);
+				const found: FolderListing = await backend.listFolder(folder);
+				const { status, files, limited } = found;
 				if (version.current !== request) return;
 				forgetPictures(folder.id);
 				if (
 					status === "unavailable" ||
 					status === "revoked" ||
-					(status === "partial" && !files.length)
+					(status === "partial" && !limited && !files.length)
 				) {
 					setListing({ status, files: lastGood.current, stale: true });
 					return;
 				}
-				files.sort(
-					(a, b) => b.modified - a.modified || compareNames(a.name, b.name),
-				);
-				if (status !== "partial") lastGood.current = files;
-				setListing({ status, files });
+				if (limited || status !== "partial") lastGood.current = files;
+				setListing({ status, files, limited });
 			} catch {
 				if (version.current !== request) return;
 				forgetPictures(folder.id);
@@ -182,8 +186,20 @@ export function FolderList({
 		return () => cancelAnimationFrame(frame);
 	}, [ready, shownRows]);
 
-	const files = listing.files;
+	const sort = useSort("folder");
 	const lang = language();
+	const files = useMemo(() => {
+		// Names are ordered as the interface's language orders them.
+		void lang;
+		return [...listing.files].sort(
+			(a, b) =>
+				(sort === "newest"
+					? b.modified - a.modified
+					: sort === "size"
+						? b.size - a.size
+						: 0) || compareNames(a.name, b.name),
+		);
+	}, [listing.files, sort, lang]);
 	const formattedDates = useMemo(() => {
 		// Reformat if the interface language changes.
 		void lang;
@@ -213,8 +229,18 @@ export function FolderList({
 		[scope],
 	);
 	const shown = filterInForce(filter, counts);
-	const q = query.trim().toLowerCase();
+	const q = query.trim();
 	const grouped = browsing && !q && shown === "all";
+	const visible = useMemo(
+		() =>
+			findByName(
+				shown === "all"
+					? scope
+					: scope.filter((f) => kindOf(formatFromName(f.name)) === shown),
+				q,
+			),
+		[scope, shown, q],
+	);
 	const up = () => goTo(node.path.split("/").slice(0, -1).join("/"));
 	// Back goes up a folder before it leaves the list: only while the list
 	// is on show, not under a document opened from it.
@@ -239,9 +265,21 @@ export function FolderList({
 				)}
 			</div>
 		);
+	// Said quietly, with nothing to try again. Fewer than the most it lists
+	// means folders were left out, and nobody knows what is newest in them.
+	const limit =
+		listing.limited &&
+		(files.length >= FOLDER_LIMITS.files
+			? t(
+					"Showing the newest {n} documents. Choose a smaller folder to see the rest.",
+					{ n: files.length },
+				)
+			: t(
+					"This folder is too big to show all of it. Choose a smaller folder to see the rest.",
+				));
 	const revoked = listing.status === "revoked";
 	const stale = !!listing.stale || revoked || listing.status === "unavailable";
-	const warning = (stale || listing.status === "partial") && (
+	const warning = (stale || (listing.status === "partial" && !limit)) && (
 		<div className={s.noMatch} data-testid="folder-failed">
 			<output>
 				{revoked
@@ -267,11 +305,6 @@ export function FolderList({
 	);
 	if (warning && !files.length) return warning;
 
-	const visible = scope.filter(
-		(f) =>
-			(shown === "all" || kindOf(formatFromName(f.name)) === shown) &&
-			(!q || f.name.toLowerCase().includes(q)),
-	);
 	// In a folder: its own folders first, then its documents.
 	const rows: Array<FolderNode<FolderFile> | FolderFile> = grouped
 		? [...node.folders, ...node.files]
@@ -342,7 +375,12 @@ export function FolderList({
 				)}{" "}
 				<span className={s.bubble}>{browsing ? node.total : files.length}</span>
 				<span className={s.sectionActions}>
-					{tree.folders.length > 0 && (
+					{files.length > 1 && (
+						<SortButton list="folder" newest={t("Newest first")} />
+					)}
+					{/* Inside it, the row is the way back up: what is about the whole
+					    folder waits at its top. */}
+					{tree.folders.length > 0 && !deeper && (
 						<IconButton
 							label={
 								view === "folders" ? t("Show all files") : t("Show folders")
@@ -360,23 +398,30 @@ export function FolderList({
 					<IconButton label={t("Look again")} onClick={() => void load()}>
 						<RefreshCw size={18} />
 					</IconButton>
-					<IconButton
-						label={t("Remove this folder from Paperwren")}
-						onClick={onRemove}
-						data-testid="folder-remove"
-					>
-						<FolderX size={18} />
-					</IconButton>
+					{!deeper && (
+						<IconButton
+							label={t("Remove this folder from Paperwren")}
+							onClick={onRemove}
+							data-testid="folder-remove"
+						>
+							<FolderX size={18} />
+						</IconButton>
+					)}
 				</span>
 			</div>
 
+			{limit && files.length > 0 && (
+				<p className={s.limit} data-testid="folder-limited">
+					{limit}
+				</p>
+			)}
 			{rows.length === 0 ? (
 				<div className={s.noMatch} data-testid="folder-empty">
 					<SearchX size={36} strokeWidth={1.5} />
 					{files.length === 0
-						? t("No documents in this folder.")
+						? limit || t("No documents in this folder.")
 						: q
-							? t("Nothing matches “{query}”.", { query: query.trim() })
+							? t("Nothing matches “{query}”.", { query: q })
 							: t("No files of this type here.")}
 				</div>
 			) : (
@@ -470,13 +515,6 @@ export function FolderList({
 						})}
 					</Button>
 				</div>
-			)}
-			{files.length >= FOLDER_LIMITS.files && (
-				<p className={s.limit}>
-					{t("Showing the first {n} documents.", {
-						n: FOLDER_LIMITS.files,
-					})}
-				</p>
 			)}
 
 			<Sheet

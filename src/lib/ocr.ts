@@ -45,6 +45,8 @@ export interface ReadLine {
 	h: number;
 	/** It starts a paragraph. */
 	opens: boolean;
+	/** How far it leans, as a word's (ReadWord). */
+	angle?: number;
 }
 
 /** The box around some words. */
@@ -115,6 +117,45 @@ export function linesOfTable(
 	}
 	end();
 	return lines;
+}
+
+interface Sheet {
+	width: number;
+	height: number;
+}
+
+/**
+ * Lines read off a page that was turned by `turn` degrees (clockwise,
+ * about its middle, at the same scale) to make them level, put back where
+ * they are on the page as it is: each box keeps its size and leans the
+ * other way.
+ */
+export function leaningLines(
+	lines: ReadLine[],
+	turn: number,
+	read: Sheet,
+	page: Sheet,
+): ReadLine[] {
+	if (!turn) return lines;
+	const cos = Math.cos((-turn * Math.PI) / 180);
+	const sin = Math.sin((-turn * Math.PI) / 180);
+	const back = <T extends { x: number; y: number; w: number; h: number }>(
+		box: T,
+	) => {
+		const dx = (box.x + box.w / 2 - 0.5) * read.width;
+		const dy = (box.y + box.h / 2 - 0.5) * read.height;
+		const w = (box.w * read.width) / page.width;
+		const h = (box.h * read.height) / page.height;
+		return {
+			...box,
+			x: 0.5 + (dx * cos - dy * sin) / page.width - w / 2,
+			y: 0.5 + (dx * sin + dy * cos) / page.height - h / 2,
+			w,
+			h,
+			angle: -turn,
+		};
+	};
+	return lines.map((line) => ({ ...back(line), words: line.words.map(back) }));
 }
 
 /** Lines as plain text, a blank line between paragraphs. */

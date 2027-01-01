@@ -1,15 +1,16 @@
 name: Android emulator
 
 # Installs an optimized x86_64 build on an Android emulator and walks
-# through it: first start, a PDF from another app, rotation, Back and a
-# page whose renderer dies. Screenshots and the log are kept. It never
-# publishes anything. A real phone is still needed for touch feel, a
-# stylus and slow hardware.
+# through it: first start, a PDF from another app, recent apps, rotation,
+# a new text size, Back and a page whose renderer dies. Screenshots and
+# the log are kept. It never publishes anything. A real phone is still
+# needed for touch feel, a stylus and slow hardware.
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - "src-tauri/android/**"
+      - "src/screens/CrashDetails.tsx"
       - "scripts/install-android.mjs"
       - "scripts/android-emulator-check.sh"
       - "scripts/emulator_state.py"

@@ -160,7 +160,7 @@ ROWS = [
     ("Recents cleared and turned off", "حالیہ فہرست صاف کر کے بند کر دی گئی", "مُسحت الأخيرة وأُوقفت", "已清除并关闭最近记录", "हाल की सूची साफ़ करके बंद कर दी गई", "Recientes borrados y desactivados", "Récents effacés et désactivés", "Недавние очищены и отключены", "Recentes limpos e desativados"),
     ("Keep up to", "زیادہ سے زیادہ رکھیں", "الاحتفاظ بما يصل إلى", "最多保留", "अधिकतम इतनी रखें", "Conservar hasta", "Conserver jusqu'à", "Хранить до", "Manter até"),
     ("Recents cleared", "حالیہ فہرست صاف ہو گئی", "مُسحت الأخيرة", "已清除最近记录", "हाल की सूची साफ़ हो गई", "Recientes borrados", "Récents effacés", "Недавние очищены", "Recentes limpos"),
-    ("Clear recent files", "حالیہ فائلیں صاف کریں", "مسح الملفات الأخيرة", "清除最近文件", "हाल की फ़ाइलें साफ़ करें", "Borrar archivos recientes", "Effacer les fichiers récents", "Очистить недавние файлы", "Limpar arquivos recentes"),
+    ("Clear recent files", "حالیہ فائلیں صاف کریں", "مسح الملفات الأخيرة", "清除最近文件", "हाल की फ़ाइलें साफ़ करें", "Vaciar la lista de archivos recientes", "Vider la liste des fichiers récents", "Очистить недавние файлы", "Limpar arquivos recentes"),
     ("{n} on this device. Your files are not touched.", "اس آلے پر {n}۔ آپ کی فائلوں کو نہیں چھیڑا جاتا۔", "{n} على هذا الجهاز. ملفاتك لا تُمس.", "此设备上有 {n} 条。你的文件不会被改动。", "इस डिवाइस पर {n}। आपकी फ़ाइलों को छुआ नहीं जाता।", "{n} en este dispositivo. Tus archivos no se tocan.", "{n} sur cet appareil. Vos fichiers ne sont pas modifiés.", "{n} на этом устройстве. Ваши файлы не затрагиваются.", "{n} neste dispositivo. Seus arquivos não são alterados."),
     ("Delete stored copies", "محفوظ نقلیں حذف کریں", "حذف النسخ المخزّنة", "删除已存储的副本", "सहेजी गई प्रतियाँ हटाएँ", "Eliminar las copias guardadas", "Supprimer les copies enregistrées", "Удалить сохранённые копии", "Excluir as cópias armazenadas"),
     ("Copies of files you opened", "آپ کی کھولی ہوئی فائلوں کی نقلیں", "نسخ من الملفات التي فتحتها", "你打开过的文件的副本", "आपकी खोली हुई फ़ाइलों की प्रतियाँ", "Copias de los archivos que has abierto", "Copies des fichiers que vous avez ouverts", "Копии открытых вами файлов", "Cópias dos arquivos que você abriu"),
@@ -325,7 +325,7 @@ ROWS = [
     ("Show {n} more", "مزید {n} دکھائیں", "عرض {n} أخرى", "再显示 {n} 个", "{n} और दिखाएँ", "Mostrar {n} más", "Afficher {n} de plus", "Показать ещё {n}", "Mostrar mais {n}"),
     # ---- desktop: window, side panel, menus ----
     ("Minimise", "چھوٹا کریں", "تصغير", "最小化", "छोटा करें", "Minimizar", "Réduire", "Свернуть", "Minimizar"),
-    ("Maximise", "بڑا کریں", "تكبير", "最大化", "बड़ा करें", "Maximizar", "Agrandir", "Развернуть", "Maximizar"),
+    ("Maximise", "ونڈو بڑی کریں", "تكبير النافذة", "最大化", "विंडो बड़ी करें", "Maximizar", "Agrandir", "Развернуть", "Maximizar"),
     ("Restore", "بحال کریں", "استعادة", "还原", "पहले जैसा करें", "Restaurar", "Restaurer", "Восстановить", "Restaurar"),
     ("Close window", "ونڈو بند کریں", "إغلاق النافذة", "关闭窗口", "विंडो बंद करें", "Cerrar ventana", "Fermer la fenêtre", "Закрыть окно", "Fechar janela"),
     ("Show side panel", "سائیڈ پینل دکھائیں", "إظهار اللوحة الجانبية", "显示侧边栏", "साइड पैनल दिखाएँ", "Mostrar el panel lateral", "Afficher le panneau latéral", "Показать боковую панель", "Mostrar o painel lateral"),
@@ -537,7 +537,7 @@ ROWS = [
     ("Forget this signature", "یہ دستخط بھول جائیں", "انسَ هذا التوقيع", "删除此签名", "यह हस्ताक्षर भूल जाएँ", "Olvidar esta firma", "Oublier cette signature", "Забыть эту подпись", "Esquecer esta assinatura"),
     ("Initials", "مخففات", "الأحرف الأولى", "姓名缩写", "आद्याक्षर", "Iniciales", "Initiales", "Инициалы", "Iniciais"),
     ("Its author doesn't allow changes", "اس کا مصنف تبدیلیوں کی اجازت نہیں دیتا", "لا يسمح مؤلفه بإجراء تغييرات", "作者不允许更改", "इसके लेखक बदलाव की अनुमति नहीं देते", "Su autor no permite cambios", "Son auteur n'autorise pas les modifications", "Автор не разрешает вносить изменения", "O autor não permite alterações"),
-    ("Keep editing", "ترمیم جاری رکھیں", "متابعة التعديل", "继续编辑", "बदलाव जारी रखें", "Seguir editando", "Continuer", "Продолжить редактирование", "Continuar editando"),
+    ("Keep editing", "ترمیم جاری رکھیں", "متابعة التعديل", "继续编辑", "बदलाव जारी रखें", "Seguir editando", "Continuer à modifier", "Продолжить редактирование", "Continuar editando"),
     ("Keep it on this device for next time", "اگلی بار کے لیے اسے اس آلے پر رکھیں", "احتفظ به على هذا الجهاز للمرة القادمة", "保存在此设备上以便下次使用", "अगली बार के लिए इसे इस डिवाइस पर रखें", "Guardarla en este dispositivo para la próxima vez", "La garder sur cet appareil pour la prochaine fois", "Оставить на этом устройстве на следующий раз", "Manter neste dispositivo para a próxima vez"),
     ("Leave without saving?", "محفوظ کیے بغیر چھوڑیں؟", "المغادرة دون حفظ؟", "不保存就离开？", "सहेजे बिना छोड़ें?", "¿Salir sin guardar?", "Quitter sans enregistrer ?", "Выйти без сохранения?", "Sair sem salvar?"),
     ("Make the form's answers part of the page, so they can't be changed", "فارم کے جوابات کو صفحے کا حصہ بنا دیں تاکہ وہ بدلے نہ جا سکیں", "اجعل إجابات النموذج جزءًا من الصفحة كي لا يمكن تغييرها", "将表单答案并入页面，使其无法更改", "फ़ॉर्म के जवाब पृष्ठ का हिस्सा बना दें ताकि वे बदले न जा सकें", "Integrar las respuestas en la página para que no puedan cambiarse", "Intégrer les réponses à la page pour qu'elles ne puissent plus être modifiées", "Сделать ответы формы частью страницы, чтобы их нельзя было изменить", "Tornar as respostas do formulário parte da página, para que não possam ser alteradas"),
@@ -987,3 +987,6 @@ ROWS += EXPORT_REVIEW_ROWS
 
 from duplicate_marks import ROWS as DUPLICATE_ROWS
 ROWS += DUPLICATE_ROWS
+
+from document_tools import RETIRED as DOCUMENT_RETIRED, ROWS as DOCUMENT_ROWS
+ROWS = [row for row in ROWS if row[0] not in DOCUMENT_RETIRED] + DOCUMENT_ROWS

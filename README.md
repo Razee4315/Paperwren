@@ -35,9 +35,9 @@ Grab the file for your device from the [latest release](https://github.com/Razee
 
 | Device | File | Good to know |
 |---|---|---|
-| Windows 10 and 11 | `Paperwren_<version>_x64-setup.exe` or `.msi` | Double-click a document and it just opens |
+| Windows 10 and 11 | `Paperwren_<version>_x64-setup.exe` or `.msi` | The installer isn't signed yet, so Windows may say it protected your PC: press More info, then Run anyway |
 | Mac, Apple silicon or Intel | `Paperwren_<version>_universal.dmg` | Apple hasn't notarized it, so the first time, go to System Settings, Privacy & Security, and press Open Anyway |
-| Linux, x86-64 | AppImage, `.deb` or `.rpm` | Use the package for your distribution or choose the standalone AppImage |
+| Linux, x86-64 | AppImage, `.deb` or `.rpm` | Use the package for your distribution. Before its first start, the AppImage has to be allowed to run as a program, in its file properties |
 | Android 8 and later | `Paperwren-v<version>-android.apk`, or the smaller `-android-arm64.apk` for 64-bit ARM phones, which is most of them | Use "Open with" from any app, or share a file into it |
 
 ## It opens the stuff people send you
@@ -139,7 +139,7 @@ Pick Paper, Sand or Ink for a textured background, or Light or Dark for a plain 
 - No analytics, no account, no ads.
 - The Android app has no network access and asks for zero permissions. The release build fails if one sneaks in.
 - On Windows, macOS and Linux, the first window checks GitHub at startup only if you agree. GitHub sees your IP address. No document details are sent. Turn checks off or check manually under Updates in Settings.
-- Before uninstalling, use **Back up notes and PDF marks** in Notes. Keep the original PDFs separately. Uninstalling can leave desktop data behind. The [privacy policy](https://razee4315.github.io/Paperwren/privacy/#delete-data) explains where to find it.
+- Before uninstalling, use **Back up** in Notes or in Settings, Files. Keep the original PDFs separately. Uninstalling can leave desktop data behind. The [privacy policy](https://razee4315.github.io/Paperwren/privacy/#delete-data) explains where to find it.
 - It never changes a file you open. The one exception is Rename, when you ask for it.
 
 <br clear="right" />

@@ -84,7 +84,116 @@ const table = (blocks: RichBlock[]) => {
 	return found;
 };
 
+/** A small Word 97 file made here: a body, and beside it what such a file
+ * keeps after the body. The body's marks (U+0002) call the notes in turn. */
+function madeDoc({
+	body,
+	feet = [],
+	heads = [],
+	box = "",
+}: { body: string; feet?: string[]; heads?: string[]; box?: string }) {
+	const u32s = (...list: number[]) =>
+		new Uint8Array(Uint32Array.from(list).buffer);
+	const u16s = (...list: number[]) =>
+		new Uint8Array(Uint16Array.from(list).buffer);
+	const ends = (list: string[]) => {
+		const out = [0];
+		for (const text of list) out.push(out[out.length - 1] + text.length);
+		return out;
+	};
+	const all = `${body}${feet.join("")}${heads.join("")}${box}\r`;
+	const word = new Uint8Array(0x600 + all.length * 2);
+	word.set(u16s(...Array.from(all, (c) => c.charCodeAt(0))), 0x600);
+	const table = new Uint8Array(1024);
+	let end = 8;
+	const fib = (at: number, value: number) => word.set(u32s(value), at);
+	const part = (index: number, ...pieces: Uint8Array[]) => {
+		fib(0x9a + index * 8, end);
+		for (const piece of pieces) {
+			table.set(piece, end);
+			end += piece.length;
+		}
+		fib(
+			0x9e + index * 8,
+			pieces.reduce((n, p) => n + p.length, 0),
+		);
+	};
+	word.set(u16s(0xa5ec, 0xc1), 0);
+	word.set(u16s(0x0200), 0x0a);
+	word.set(u16s(0x5d), 0x98);
+	fib(0x4c, body.length);
+	fib(0x50, feet.join("").length);
+	fib(0x54, heads.join("").length);
+	fib(0x64, box.length);
+	if (feet.length) {
+		const calls = [...body].flatMap((c, i) => (c === "\u0002" ? [i] : []));
+		part(2, u32s(...calls, body.length), u16s(...feet.map(() => 1)));
+		part(3, u32s(...ends(feet)));
+	}
+	if (heads.length) part(11, u32s(...ends(heads)));
+	part(
+		33,
+		new Uint8Array([2]),
+		u32s(16, 0, all.length),
+		u16s(0),
+		u32s(0x600),
+		u16s(0),
+	);
+	return (name: string) =>
+		name === "WordDocument" ? word : name === "1Table" ? table : null;
+}
+/** What divides the notes from the text comes before the headers. */
+const DIVIDERS = ["\u0003\r", "\u0004\r", "\r", "\r", "\r", "\r"];
+
 describe("legacy Word (.doc) as a rich document", () => {
+	it("numbers footnotes in the text and shows them after it", () => {
+		const doc = parseDoc(
+			madeDoc({
+				body: "The rent is 900\u0002.\rThe deposit\u0002.\r",
+				feet: ["\u0002 Paid monthly.\r", "\u0002 Held.\rFor a year.\r"],
+			}),
+		);
+		const blocks = paras(doc.blocks);
+		expect(blocks.map(textOf)).toEqual([
+			"The rent is 9001.",
+			"The deposit2.",
+			" Paid monthly.",
+			" Held.",
+			"For a year.",
+		]);
+		expect(blocks[0].runs[1]).toMatchObject({ text: "1", script: "super" });
+		expect(blocks.map((p) => p.list?.marker)).toEqual([
+			undefined,
+			undefined,
+			"1",
+			"2",
+			undefined,
+		]);
+		expect(doc.left).toBeUndefined();
+	});
+
+	it("says which parts of the file are not shown, only where it has them", () => {
+		const left = (made: Parameters<typeof madeDoc>[0]) =>
+			parseDoc(madeDoc(made)).left;
+		const body = "Text.\r";
+		expect(left({ body })).toBeUndefined();
+		// Word keeps empty headers, and the lines that divide the notes.
+		expect(left({ body, heads: [...DIVIDERS, "\r", "\r"] })).toBeUndefined();
+		expect(left({ body, heads: [...DIVIDERS, "Draft 3\r"] })).toEqual({
+			headers: true,
+			boxes: false,
+		});
+		expect(left({ body, box: "Pay by Friday\r" })).toEqual({
+			headers: false,
+			boxes: true,
+		});
+		expect(parseDoc(lookup("legacy/stanford-biosketch.doc")).left).toEqual({
+			headers: true,
+			boxes: false,
+		});
+		expect(parseDoc(lookup("sample.doc")).left).toBeUndefined();
+	});
+
 	it("applies the style sheet: headings look like headings", () => {
 		const [heading, body] = paras(parseDoc(lookup("sample.doc")).blocks);
 		expect(heading.heading).toBe(1);

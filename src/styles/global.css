@@ -640,6 +640,57 @@ html.touch ::-webkit-scrollbar {
 	#pw-print .pw-keep {
 		break-inside: avoid;
 	}
+	/* The words of the notes on a PDF, after its last page (printNotes.ts).
+	 * The margins are on every sheet they run to. */
+	#pw-print .pw-notes {
+		padding: 10mm 15mm;
+		-webkit-box-decoration-break: clone;
+		box-decoration-break: clone;
+		font-size: 11pt;
+		line-height: 1.45;
+	}
+	#pw-print .pw-notes h1 {
+		margin-bottom: 4mm;
+		font-size: 16pt;
+	}
+	#pw-print .pw-note {
+		display: flex;
+		gap: 4mm;
+		/* Padding, which a sheet keeps at its top: a margin it would drop.
+		 * The line ties words set from the other side to their number. */
+		padding-block: 4mm;
+		border-top: 1px solid #ccc;
+		break-inside: avoid;
+	}
+	#pw-print .pw-note > div {
+		flex: 1;
+		min-width: 0;
+	}
+	#pw-print .pw-note p {
+		min-height: 1.45em;
+		overflow-wrap: anywhere;
+	}
+	#pw-print .pw-note-number {
+		flex: none;
+		min-width: 7mm;
+		height: 7mm;
+		padding: 0 1mm;
+		border: 1px solid #735c0d;
+		border-radius: 1mm;
+		background: #ffd93b;
+		font-weight: 700;
+		line-height: 7mm;
+		text-align: center;
+	}
+	#pw-print .pw-note-page {
+		font-size: 9pt;
+		font-weight: 700;
+	}
+	#pw-print .pw-note-quote {
+		padding-inline-start: 3mm;
+		border-inline-start: 2px solid #999;
+		color: #444;
+	}
 }
 
 /* ---------- Page colour ----------
@@ -733,6 +784,30 @@ html.touch ::-webkit-scrollbar {
 [data-marks-hidden] .pw-marks-over {
 	display: none;
 }
+/* Matches in the words read from a scan, as Find marks its own. */
+.pw-scan-hits {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	overflow: hidden;
+	pointer-events: none;
+}
+.pw-scan-hits > div {
+	position: absolute;
+	border-radius: 2px;
+	background: var(--highlight);
+}
+.pw-scan-hits > [data-current] {
+	background: var(--highlight-active);
+}
+@media (forced-colors: active) {
+	.pw-scan-hits > div {
+		border: 1px solid Highlight;
+	}
+	.pw-scan-hits > [data-current] {
+		border-width: 3px;
+	}
+}
 .pw-marks-under {
 	mix-blend-mode: multiply;
 	opacity: 0.65;
@@ -766,6 +841,27 @@ html.touch ::-webkit-scrollbar {
 ::highlight(pw-speech) {
 	background-color: rgba(43, 110, 102, 0.24);
 	background-color: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+/* The same on a PDF's page, which is a picture: boxes over it, placed in
+ * shares of the page (spokenPages.ts). */
+.pw-spoken {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	overflow: hidden;
+	pointer-events: none;
+}
+.pw-spoken > div {
+	position: absolute;
+	border-radius: 2px;
+	background: rgba(43, 110, 102, 0.24);
+	background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+@media (forced-colors: active) {
+	.pw-spoken > div {
+		border: 2px solid Highlight;
+	}
 }
 
 /* Reading font (Settings): books, Markdown and reading view in the face

@@ -9,7 +9,12 @@ export interface Block {
 }
 
 export type Extracted =
-	| { kind: "document"; blocks: Block[] }
+	| {
+			kind: "document";
+			blocks: Block[];
+			/** Changes were tracked in it; the finished text is shown. */
+			changed?: boolean;
+	  }
 	| { kind: "slides"; slides: Block[][] }
 	| RichDoc;
 
@@ -94,6 +99,10 @@ export interface RichDoc {
 	kind: "rich";
 	blocks: RichBlock[];
 	media: RichMedia[];
+	/** What the file holds and is not shown, to be said. */
+	left?: { headers?: boolean; boxes?: boolean };
+	/** Changes were tracked in it; the finished text is shown. */
+	changed?: boolean;
 }
 
 /** Image type from magic bytes; null for formats a browser cannot

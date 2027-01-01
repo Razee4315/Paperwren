@@ -75,6 +75,11 @@
 .pager[data-tool] .zoom {
 	display: none;
 }
+/* What the zoom is for ("Text size") goes with it. A rule of its own: a
+ * WebView that does not know :has() drops it whole. */
+.pager[data-tool] .meta:has(+ .zoom) {
+	display: none;
+}
 @media (max-width: 1000px) {
 	.tools[data-tool] .zoom {
 		display: none;
@@ -101,6 +106,11 @@
 	font-weight: 750;
 	text-align: center;
 	outline: none;
+}
+:global(html:not(.desktop)) .pageField input {
+	min-width: 44px;
+	height: 44px;
+	font-size: 16px;
 }
 /* Text fields: the border and a 1px shadow make a 2px ring. The border
  * change alone is too faint to see (1.4 to 1.7:1). */
@@ -281,6 +291,104 @@
 	}
 }
 .sideEmpty {
+	padding: 16px 8px;
+	font-size: 13px;
+	color: var(--text-3);
+	text-align: center;
+}
+/* ---------- The panel on a tablet ----------
+ * The same panel where a touch screen has the room (lib/sideRoom.ts), at
+ * a finger's sizes. Six lists and Close stand side by side in its head (a
+ * PDF's five, and what a search found); more of them take a second row. */
+:global(html:not(.desktop)) .side {
+	width: calc(316px + var(--safe-left));
+	padding-inline-start: var(--safe-left);
+	/* Two fingers on a list do not zoom the app. */
+	touch-action: pan-y;
+}
+:global(html[dir="rtl"]:not(.desktop)) .side {
+	width: calc(316px + var(--safe-right));
+	padding-inline-start: var(--safe-right);
+}
+/* The panel clears the edge of the screen now: the page beside it does
+ * not do it again. */
+:global(html:not(.desktop)) .side ~ .main {
+	--safe-left: 0px;
+}
+:global(html[dir="rtl"]:not(.desktop)) .side ~ .main {
+	--safe-left: inherit;
+	--safe-right: 0px;
+}
+:global(html:not(.desktop)) .sideHead {
+	gap: 0;
+	height: auto;
+	min-height: 52px;
+	padding-block: 3px;
+	padding-inline: 2px;
+}
+:global(html:not(.desktop)) .sideHead > button {
+	align-self: flex-start;
+	width: 44px;
+	height: 44px;
+}
+:global(html:not(.desktop)) .sideTabs {
+	flex-wrap: wrap;
+	gap: 0;
+}
+:global(html:not(.desktop)) .sideTab {
+	height: 44px;
+	font-size: 14px;
+}
+:global(html:not(.desktop)) .sideIcon {
+	width: 44px;
+}
+:global(html:not(.desktop)) .sideHead svg {
+	width: 20px;
+	height: 20px;
+}
+:global(html:not(.desktop)) .sideBody {
+	--side-foot: var(--safe-bottom);
+	padding-bottom: calc(8px + var(--side-foot));
+	scroll-padding-bottom: var(--side-foot);
+}
+/* There is no pointer to rest on a long name to read the rest of it: it
+ * takes the lines it needs. */
+:global(html:not(.desktop)) .sideItem {
+	min-height: 44px;
+	padding-block: 10px;
+	font-size: 14px;
+	line-height: 1.35;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+/* Bars that go while reading lie over the panel as they do over the page.
+ * Its head comes down with the top bar and goes up with it, by transform,
+ * so its list keeps its place; the end of the list clears the bar at the
+ * foot. With the bars gone it clears the system's own. */
+:global(html:not(.desktop)) .shell[data-floating] .side,
+:global(html:not(.desktop)) .hiddenTop ~ .body .side {
+	padding-top: var(--safe-top);
+}
+.shell[data-floating] .side > * {
+	transition: transform var(--t-med) var(--ease);
+}
+.shell[data-floating] > .top:not([inert]) ~ .body .side > * {
+	transform: translateY(calc(var(--bars-top) - var(--safe-top)));
+}
+:global(html:not(.desktop)) .shell[data-floating] .sideBody {
+	--side-foot: calc(
+		max(var(--bars-bottom), var(--safe-bottom)) +
+		var(--bars-top) -
+		var(--safe-top)
+	);
+}
+
+/* An empty list of bookmarks, and the button that fills it. */
+.noMarks {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
 	padding: 16px 8px;
 	font-size: 13px;
 	color: var(--text-3);
@@ -508,6 +616,12 @@
 		font-size: 12px;
 		line-height: 1.2;
 	}
+	:global(html:not(.desktop)) .bottom .speech {
+		flex-direction: column;
+	}
+	:global(html:not(.desktop)) .bottom .pager[data-tool] {
+		flex-wrap: nowrap;
+	}
 	:global(html:not(.desktop)) .bottom .meta {
 		flex-shrink: 0;
 		width: 44px;
@@ -628,6 +742,29 @@ button.findCount {
 	}
 }
 
+/* What a search could not look at (a scan), and the way to it. Empty it
+ * takes no room. */
+.findNote {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	padding: 0 calc(12px + var(--safe-right)) 6px calc(12px + var(--safe-left));
+	font-size: 13px;
+	color: var(--text-2);
+}
+.findNote:empty {
+	display: none;
+}
+.findNote > span {
+	flex: 1 1 140px;
+	min-width: 0;
+}
+:global(html.desktop) .findNote > span {
+	flex: 0 1 auto;
+}
+
 /* ---------- Desktop ---------- */
 /* Find is a strip under the bar, at its end. It takes its own room:
  * over the document it hid the first line, a sheet's headers and what
@@ -700,7 +837,7 @@ button.findCount {
 	transform: none;
 	transition: none;
 }
-:global(html[data-fullscreen="page"]) .bottom {
+:global(html[data-fullscreen="page"]) .bottom:not([data-running]) {
 	display: none;
 }
 /* Going into full screen or out (lib/fullscreen.ts): the document fades
@@ -1017,33 +1154,31 @@ button.findCount {
 	min-width: 0;
 }
 
-/* Read aloud: a small bar over the foot of the document while it reads. */
-.readingControls {
-	position: absolute;
-	bottom: calc(16px + var(--bars-bottom, 0px));
-	left: calc(6px + var(--safe-left));
-	right: calc(6px + var(--safe-right));
-	z-index: 6;
-	display: flex;
+/* Read aloud and Scroll by itself: their buttons are in the viewer's
+ * bar, beside the page counter and in place of the zoom where there is no
+ * room for both, so they never lie over the words. */
+.controls {
+	flex: none;
+}
+.pager > .controls {
+	margin-inline-start: auto;
+}
+.pager > .controls:only-child {
+	margin-inline-end: auto;
+}
+/* A reading pen out as well takes the row: these go under it. */
+.pager[data-tool] {
 	flex-wrap: wrap;
-	justify-content: center;
-	max-height: calc(100% - var(--bars-bottom, 0px) - 20px);
-	overflow: auto;
-	gap: 6px;
-	pointer-events: none;
+	height: auto;
+	min-height: 52px;
+}
+:global(html.desktop) .pager[data-tool] {
+	min-height: 40px;
 }
 .speech {
-	pointer-events: auto;
 	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
 	align-items: center;
 	gap: 2px;
-	padding: 4px;
-	border-radius: 28px;
-	border: 1px solid var(--line-control);
-	background: var(--surface);
-	animation: pw-fade-in var(--t-med) var(--ease);
 }
 .speechRate {
 	min-width: 48px;
@@ -1053,6 +1188,27 @@ button.findCount {
 	font-weight: 800;
 	font-variant-numeric: tabular-nums;
 	color: var(--text-2);
+}
+/* How fast it scrolls: what the number is, over the number. */
+.pace {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-width: 48px;
+	padding: 0 2px;
+	font-size: 14px;
+	font-weight: 800;
+	line-height: 1.15;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-2);
+}
+.pace > span {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--text-3);
+}
+:global(html:not(.desktop)) .speechRate {
+	height: 44px;
 }
 @media (hover: hover) {
 	.speechRate:hover {

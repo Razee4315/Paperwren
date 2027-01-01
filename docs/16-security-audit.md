@@ -115,7 +115,9 @@ gain *read*, which is exactly why the sanitizer above is kept current.
 One correction: the grant is `fs:default` with a `**` scope, and
 `fs:default` includes `mkdir`, so a compromised page could also
 create folders. Replacing it with explicit read permissions is a
-follow-up.
+follow-up. *January 2027: no longer so. The page has no fs plugin command on a
+computer, and a strange file or a network share is read only once the person
+chose it (`src-tauri/src/chosen.rs`).*
 
 **`rename_file` is reachable for any document.** From a compromised
 page it can rename any file of a document type, anywhere, to another
@@ -213,7 +215,9 @@ each is a follow-up rather than part of it.
   timeout.
 - **Archives outside the guard**: DOCX through JSZip, XLSX/ODS and OLE
   through SheetJS.
-- **Windows network paths** are accepted by the path commands.
+- **Windows network paths** are accepted by the path commands. *Closed: they
+  were refused in October 2026, except through the fs plugin. Since January 2027
+  a share is reached only after the person chose something on it.*
 
 ## Re-running this audit
 

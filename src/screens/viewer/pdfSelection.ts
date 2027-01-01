@@ -5,6 +5,7 @@
  * what was selected, in any script and either direction.
  */
 
+import { plainLetters } from "@/lib/copyText";
 import type { TextBox } from "@/lib/pdfMarkup";
 import { type PageMap, toShown } from "./pdfMarks";
 
@@ -110,7 +111,7 @@ export function pickRange(
 				rects.push(shownBox(rect, frame, spot.map));
 		}
 		const boxes = mergeBoxes(rects);
-		const clean = text.replace(/\s+/g, " ").trim();
+		const clean = plainLetters(text).replace(/\s+/g, " ").trim();
 		if (boxes.length && clean)
 			picked.push({ page: pageNumber - 1, boxes, text: clean });
 	}

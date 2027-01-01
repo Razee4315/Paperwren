@@ -1,4 +1,9 @@
-import { type FileRef, backend, formatBytes } from "@/lib/backend";
+import {
+	type FileRef,
+	type SavedFile,
+	backend,
+	formatBytes,
+} from "@/lib/backend";
 import { isTauri } from "@/lib/env";
 import {
 	extensionOf,
@@ -11,7 +16,7 @@ import {
 import { t } from "@/lib/i18n";
 import { holdSources } from "@/lib/openFiles";
 import { withFeedback } from "@/lib/taskFeedback";
-import type { OpenRequest } from "@/lib/types";
+import type { OpenRequest, Reopen } from "@/lib/types";
 import { announceSaved } from "@/screens/tools/saved";
 import { Button, Dialog, SheetItem, SheetTile, toast } from "@/ui";
 import { AppWindow, Download, EyeOff, FolderOpen, Share2 } from "lucide-react";
@@ -181,9 +186,28 @@ export function FileDetails({
 	);
 }
 
+type CopyHeard = (of: Reopen, saved: SavedFile, size: number) => void;
+const copyWatchers = new Set<CopyHeard>();
+/** Hear of each copy saved of a file as it is. Returns a stop. */
+export function watchCopies(heard: CopyHeard): () => void {
+	copyWatchers.add(heard);
+	return () => {
+		copyWatchers.delete(heard);
+	};
+}
+
+/** Save a copy of a file from a message or a menu row: the same job as
+ * the menus' own. */
+export const saveCopy = (file: FileRef) =>
+	withFeedback(`handoff-${JSON.stringify(file.reopen)}`, () =>
+		saveCopyOf(file),
+	).catch(() =>
+		toast(t("Couldn't save a copy. Try another folder, or free some space.")),
+	);
+
 /** A copy of the file as it is, saved as a new file where the reader
  * picks (the file itself is never touched). */
-async function saveCopyOf(
+export async function saveCopyOf(
 	file: FileRef,
 	onOpen?: (request: OpenRequest) => void,
 ) {
@@ -196,11 +220,19 @@ async function saveCopyOf(
 			mimeOf(file.format, file.name),
 			[file.reopen],
 		);
-		if (saved) announceSaved(saved, onOpen, bytes.length);
+		if (!saved) return;
+		announceSaved(saved, onOpen, bytes.length);
+		for (const heard of [...copyWatchers])
+			heard(file.reopen, saved, bytes.length);
 	} finally {
 		release();
 	}
 }
+
+/** Asked in place of sharing a file or saving a copy of it, where the
+ * reader may want another version of it than the file itself. `original`
+ * goes on as if nothing had been asked. */
+export type HandOff = (how: "share" | "save", original: () => void) => void;
 
 type ItemProps = {
 	icon: ReactNode;
@@ -220,6 +252,7 @@ export function HandOffItems({
 	file,
 	onDone,
 	onOpen,
+	onHandOff,
 	testPrefix,
 	tiles = false,
 }: {
@@ -228,6 +261,8 @@ export function HandOffItems({
 	onDone: () => void;
 	/** Open the saved copy when the reader taps Open in the toast. */
 	onOpen?: (request: OpenRequest) => void;
+	/** Asked first, before Share and Save a copy. */
+	onHandOff?: HandOff;
 	testPrefix: string;
 	/** As tiles (inside `SheetTiles`) rather than rows. */
 	tiles?: boolean;
@@ -239,6 +274,11 @@ export function HandOffItems({
 			toast(failure),
 		);
 	};
+	const handOff = (how: "share" | "save", original: () => void) => {
+		if (!onHandOff) return original();
+		onDone();
+		onHandOff(how, original);
+	};
 	const Item = tiles ? TileItem : RowItem;
 	return (
 		<>
@@ -248,9 +288,13 @@ export function HandOffItems({
 						can.shareIsDownload ? <Download size={20} /> : <Share2 size={20} />
 					}
 					onClick={() =>
-						run(
-							() => backend.share(file),
-							t("Couldn't share this file. Save a copy and send that instead."),
+						handOff(can.shareIsDownload ? "save" : "share", () =>
+							run(
+								() => backend.share(file),
+								t(
+									"Couldn't share this file. Save a copy and send that instead.",
+								),
+							),
 						)
 					}
 					testId={`${testPrefix}-share`}
@@ -262,10 +306,12 @@ export function HandOffItems({
 				<Item
 					icon={<Download size={20} />}
 					onClick={() =>
-						run(
-							() => saveCopyOf(file, onOpen),
-							t(
-								"Couldn't save a copy. Try another folder, or free some space.",
+						handOff("save", () =>
+							run(
+								() => saveCopyOf(file, onOpen),
+								t(
+									"Couldn't save a copy. Try another folder, or free some space.",
+								),
 							),
 						)
 					}

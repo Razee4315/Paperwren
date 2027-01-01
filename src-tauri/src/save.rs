@@ -4,8 +4,8 @@
 //! - **Save a copy** of something the app made (a filled-in form, pages
 //!   put together). The reader picks the place in the system's save
 //!   dialog, opened from here; the web layer never names a path to
-//!   write to, so the fs plugin stays read-only. It names the files the
-//!   reader has open, and a copy never goes over one of them.
+//!   write to. It names the files the reader has open, and a copy never
+//!   goes over one of them.
 //! - **Rename** the document on show, in its own folder. The new name
 //!   must be a plain file name of a document type the app opens, and
 //!   another file of that name is never replaced, nor a link of that
@@ -89,7 +89,9 @@ pub fn rename(path: &str, new_name: &str) -> AppResult<PathBuf> {
         .parent()
         .ok_or_else(|| AppError::new(ErrorKind::Path, "no folder"))?;
     let to = folder.join(&name);
-    if !open::is_document(&to) {
+    // A file with a strange ending, which the person chose themselves
+    // (chosen.rs), may keep it.
+    if !open::is_document(&to) && open::extension(&to) != open::extension(&from) {
         return Err(AppError::new(
             ErrorKind::InvalidName,
             "the name must keep a document's extension",
@@ -228,6 +230,10 @@ pub fn is_open(path: &Path, open: &[String]) -> bool {
             return true;
         }
         let Some(real) = &real else { return false };
+        #[cfg(windows)]
+        if open::share_of(source).is_some() {
+            return is_share_file(path, real, source);
+        }
         if real == source || source.canonicalize().as_ref().ok() == Some(real) {
             return true;
         }
@@ -251,6 +257,30 @@ pub fn is_open(path: &Path, open: &[String]) -> bool {
             false
         }
     })
+}
+
+/// `is_open` for a file open from a share (`\\server\share\...`). Told
+/// from the names alone, so that a server that no longer answers does not
+/// hold up every save: a mapped drive, and every way to write a share,
+/// resolve to the same one (`real`).
+///
+/// A server can go by two names (its address, `\\localhost\C$`). So where
+/// the file's own name is the same, the two are compared as files too,
+/// and only on a share the person chose (`open::may_reach`).
+#[cfg(windows)]
+fn is_share_file(path: &Path, real: &Path, source: &Path) -> bool {
+    let lower = |p: &Path| p.to_str().map(|t| t.replace('/', "\\").to_lowercase());
+    if lower(&open::shell_path(real)) == lower(&open::shell_path(source)) {
+        return true;
+    }
+    let name = |p: &Path| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .map(str::to_lowercase)
+    };
+    name(real) == name(source)
+        && open::may_reach(source)
+        && same_file::is_same_file(path, source).unwrap_or(false)
 }
 
 fn invalid_paths() -> AppError {
@@ -501,7 +531,9 @@ fn write_beside(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
 }
 
 /// A source can contain newlines on Unix. Reject malformed input as a
-/// whole so a broken header cannot silently turn protection off.
+/// whole so a broken header cannot silently turn protection off. A file on
+/// a share is taken as it is written: the list is only ever compared, and
+/// resolving it would reach a server on the page's word, and wait for it.
 pub fn open_paths(bytes: &[u8]) -> AppResult<Vec<String>> {
     Ok(resolved_paths(bytes)?.0)
 }
@@ -511,8 +543,15 @@ fn resolved_paths(bytes: &[u8]) -> AppResult<(Vec<String>, usize)> {
     let reported = paths.len();
     for i in 0..reported {
         let source = Path::new(&paths[i]);
-        if paths[i].contains('\0') || !source.is_absolute() || !open::on_this_computer(source) {
+        let share = open::share_of(source).is_some();
+        if paths[i].contains('\0')
+            || !source.is_absolute()
+            || !(share || open::on_this_computer(source))
+        {
             return Err(invalid_paths());
+        }
+        if share {
+            continue;
         }
         if let Ok(real) = source.canonicalize() {
             if real != source {
@@ -824,6 +863,73 @@ mod tests {
         fs::write(&a, b"%PDF-1.4 a").unwrap();
         let open = vec![a.to_string_lossy().replace('\\', "/").to_uppercase()];
         assert!(is_open(&dir.join("open file.PDF"), &open));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// P9: one document open from a share made every save fail, in every
+    /// window. None of these servers exists: nothing here may ask them.
+    #[cfg(windows)]
+    #[test]
+    fn a_document_open_from_a_share_does_not_block_saving() {
+        let dir = scratch("share");
+        let report = r"\\paperwren-test-save\team\Reports\report.pdf";
+        let open = open_paths(&serde_json::to_vec(&[report]).unwrap()).unwrap();
+        assert_eq!(open, vec![report.to_owned()]);
+        // A device is still not a file.
+        assert!(open_paths(br#"["\\\\.\\pipe\\report.pdf"]"#).is_err());
+
+        let leases = Leases::default();
+        leases.watch("main");
+        leases
+            .publish("main", &serde_json::to_vec(&[report]).unwrap())
+            .unwrap();
+        let copy = dir.join("report.pdf");
+        for bytes in [b"first".as_slice(), b"again"] {
+            leases.write(&copy, bytes, &open, false).unwrap();
+            assert_eq!(fs::read(&copy).unwrap(), bytes);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_on_a_share_is_known_by_its_names() {
+        let source = Path::new(r"\\paperwren-test-save\team\Reports\report.pdf");
+        // As a mapped drive, or the share itself, resolves.
+        let real = Path::new(r"\\?\UNC\Paperwren-Test-Save\Team\reports\Report.PDF");
+        for given in [
+            r"Z:\Reports\report.pdf",
+            r"//paperwren-test-save/team/Reports/report.pdf",
+        ] {
+            assert!(is_share_file(Path::new(given), real, source), "{given}");
+        }
+        // Another file there, and one of the same name on this computer.
+        for other in [
+            r"\\?\UNC\paperwren-test-save\team\Reports\other.pdf",
+            r"\\?\UNC\paperwren-test-save\private\Reports\report.pdf",
+            r"\\?\C:\Reports\report.pdf",
+        ] {
+            assert!(
+                !is_share_file(Path::new(other), Path::new(other), source),
+                "{other}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_strange_ending_may_be_kept_but_not_changed() {
+        let dir = scratch("strange");
+        let odd = dir.join("letter.dat");
+        fs::write(&odd, b"hello").unwrap();
+        // Nobody chose it: not the page's to rename.
+        assert!(rename(odd.to_str().unwrap(), "note.dat").is_err());
+        crate::chosen::note(&odd);
+        for other in ["note.exe", "note.bat", "note"] {
+            let err = rename(odd.to_str().unwrap(), other).unwrap_err();
+            assert_eq!(err.kind, ErrorKind::InvalidName, "{other}");
+        }
+        let to = rename(odd.to_str().unwrap(), "note.dat").unwrap();
+        assert_eq!(fs::read(to).unwrap(), b"hello");
         let _ = fs::remove_dir_all(&dir);
     }
 

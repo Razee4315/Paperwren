@@ -267,6 +267,11 @@ pub fn watch<R: Runtime>(window: &WebviewWindow<R>) {
                     windows.focus(&label);
                 }
             }
+            // The person's own choice of files (chosen.rs). Noted here,
+            // before the page has heard of the drop and can ask for them.
+            tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                paths.iter().for_each(|path| crate::chosen::note(path));
+            }
             tauri::WindowEvent::Destroyed => {
                 app.state::<crate::save::Leases>().forget(&label);
                 if let Some(waiting) = app.try_state::<crate::waiting::Waiting>() {

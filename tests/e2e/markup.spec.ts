@@ -120,6 +120,110 @@ test.describe("mark up", () => {
 		await expect(page.locator(".pw-marks-over path")).toHaveCount(1);
 	});
 
+	test("leaving with new marks says once that they are kept", async ({
+		page,
+	}) => {
+		const sheet = await openMarkUp(page);
+		const box = await sheet.boundingBox();
+		if (!box) throw new Error("no page");
+		const said = page.getByText("Your marks are kept with this PDF");
+		const draw = async (y: number) => {
+			await page.mouse.move(box.x + 100, box.y + y);
+			await page.mouse.down();
+			await page.mouse.move(box.x + 250, box.y + y, { steps: 4 });
+			await page.mouse.up();
+		};
+		await draw(200);
+		await page.getByTestId("mark-close").click();
+		await expect(said).toBeVisible();
+		await expect(said).toHaveCount(0, { timeout: 15_000 });
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("pdf-mark-up").click();
+		await expect(page.getByTestId("mark-up")).toBeVisible();
+		await page.getByTestId("mark-close").click();
+		await expect(page.getByTestId("mark-up")).toHaveCount(0);
+		await expect(said).toHaveCount(0);
+	});
+
+	test("what is under a black box is not in the saved copy", async ({
+		page,
+	}) => {
+		const sheet = await openMarkUp(page);
+		const box = await sheet.boundingBox();
+		if (!box) throw new Error("no page");
+		const at = (u: number, v: number) =>
+			[box.x + u * box.width, box.y + v * box.height] as const;
+		await pickMark(page, "blackout");
+		await expect(page.getByTestId("mark-hint")).toContainText("gone for good");
+		await expect(page.getByTestId("mark-box-remove")).toBeDisabled();
+		const black = page.getByTestId("mark-black");
+		await page.mouse.move(...at(0.1, 0.1));
+		await page.mouse.down();
+		await page.mouse.move(...at(0.6, 0.16), { steps: 5 });
+		await page.mouse.up();
+		await expect(black).toHaveCount(1);
+		await expect(black).toHaveAttribute("aria-pressed", "true");
+		await page.getByTestId("mark-box-remove").click();
+		await expect(black).toHaveCount(0);
+		await page.getByTestId("mark-undo").click();
+		await expect(black).toHaveCount(1);
+
+		const download = page.waitForEvent("download");
+		await page.getByTestId("mark-save").click();
+		const doc = await PDFDocument.load(
+			readFileSync(await (await download).path()),
+		);
+		expect(doc.getPageCount()).toBe(3);
+		// The first page is one picture. The others are as they were.
+		const pictures = (n: number) =>
+			doc
+				.getPage(n)
+				.node.Resources()
+				?.lookupMaybe(PDFName.of("XObject"), PDFDict)
+				?.keys().length ?? 0;
+		const fonts = (n: number) =>
+			doc
+				.getPage(n)
+				.node.Resources()
+				?.lookupMaybe(PDFName.of("Font"), PDFDict)
+				?.keys().length ?? 0;
+		expect([pictures(0), fonts(0)]).toEqual([1, 0]);
+		expect(fonts(1)).toBeGreaterThan(0);
+	});
+
+	test("a note and a text box are moved by drag and by the arrows", async ({
+		page,
+	}) => {
+		const sheet = await openMarkUp(page);
+		const box = await sheet.boundingBox();
+		if (!box) throw new Error("no page");
+		await page.getByTestId("mark-tool-text").click();
+		await page.mouse.click(box.x + 60, box.y + 300);
+		await page.getByTestId("mark-note-text").fill("Checked");
+		await page.getByTestId("mark-note-keep").click();
+		const text = page.getByTestId("mark-text");
+		const place = async () => {
+			const r = await text.locator("rect").first().boundingBox();
+			return [Math.round(r?.x ?? 0), Math.round(r?.y ?? 0)];
+		};
+		const [x, y] = await place();
+		await page.mouse.move(x + 20, y + 5);
+		await page.mouse.down();
+		await page.mouse.move(x + 80, y + 65, { steps: 5 });
+		await page.mouse.up();
+		await expect.poll(place).toEqual([x + 60, y + 60]);
+		// The drag does not open it. A click does.
+		await expect(page.getByTestId("mark-note")).toHaveCount(0);
+		await page.getByTestId("mark-undo").click();
+		await expect.poll(place).toEqual([x, y]);
+
+		await text.focus();
+		await page.keyboard.press("Shift+ArrowRight");
+		await expect.poll(async () => (await place())[0]).toBeGreaterThan(x + 10);
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("mark-note-text")).toHaveValue("Checked");
+	});
+
 	test("edits during PDF generation keep the editor open", async ({ page }) => {
 		const sheet = await openMarkUp(page);
 		const box = await sheet.boundingBox();
@@ -248,6 +352,77 @@ test.describe("mark up", () => {
 				.poll(async () => (await sheet.boundingBox())?.width ?? 0)
 				.toBeGreaterThan(box.width * 1.5);
 			await expect(page.getByTestId("mark-note-text")).toHaveCount(0);
+		});
+
+		test("one finger moves a note, and beside it the page", async ({
+			page,
+		}) => {
+			const sheet = await openMarkUp(page);
+			await page.getByTestId("mark-tool-note").click();
+			const box = await sheet.boundingBox();
+			if (!box) throw new Error("no page");
+			const [x, y] = [box.x + 200, box.y + 300];
+			await page.touchscreen.tap(x, y);
+			await page.getByTestId("mark-note-text").fill("Here");
+			await page.getByTestId("mark-note-keep").click();
+			const cdp = await page.context().newCDPSession(page);
+			const swipe = async (x: number, y: number, by: number) => {
+				const touch = (type: string, points: Array<{ x: number; y: number }>) =>
+					cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+				await touch("touchStart", [{ x, y }]);
+				for (let i = 1; i <= 6; i++)
+					await touch("touchMove", [{ x, y: y + (by * i) / 6 }]);
+				await touch("touchEnd", []);
+			};
+			const pin = page.getByTestId("mark-note-pin").locator("rect");
+			const top = async () => (await pin.boundingBox())?.y ?? 0;
+			const pages = page.getByTestId("mark-pages");
+			const scrolled = () => pages.evaluate((el) => el.scrollTop);
+			const before = await top();
+			await swipe(x, y, 60);
+			await expect.poll(top).toBeGreaterThan(before + 50);
+			expect(await scrolled()).toBe(0);
+			await expect(page.getByTestId("mark-note")).toHaveCount(0);
+			await swipe(x - 120, y + 150, -140);
+			await expect.poll(scrolled).toBeGreaterThan(20);
+		});
+
+		test("a finger pulls a black box by its corner", async ({ page }) => {
+			const sheet = await openMarkUp(page);
+			await pickMark(page, "blackout");
+			const box = await sheet.boundingBox();
+			if (!box) throw new Error("no page");
+			const cdp = await page.context().newCDPSession(page);
+			const drag = async (x: number, y: number, dx: number, dy: number) => {
+				const touch = (type: string, points: Array<{ x: number; y: number }>) =>
+					cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+				await touch("touchStart", [{ x, y }]);
+				for (let i = 1; i <= 6; i++)
+					await touch("touchMove", [
+						{ x: x + (dx * i) / 6, y: y + (dy * i) / 6 },
+					]);
+				await touch("touchEnd", []);
+			};
+			await drag(box.x + 60, box.y + 200, 100, 40);
+			const black = page.getByTestId("mark-black").locator('[fill="#000"]');
+			await expect(black).toHaveCount(1);
+			const size = async () => {
+				const r = await black.boundingBox();
+				return [Math.round(r?.x ?? 0), Math.round(r?.width ?? 0)];
+			};
+			const [x, width] = await size();
+			const corner = await page.getByTestId("mark-black-size").boundingBox();
+			if (!corner) throw new Error("no corner");
+			await drag(
+				corner.x + corner.width / 2,
+				corner.y + corner.height / 2,
+				60,
+				20,
+			);
+			await expect
+				.poll(async () => (await size())[1])
+				.toBeGreaterThan(width + 50);
+			expect((await size())[0]).toBe(x);
 		});
 
 		test("one finger writes, two fingers move the page", async ({ page }) => {
@@ -641,7 +816,7 @@ test.describe("notes", () => {
 		await refuseNextNoteWrite(page);
 		await choose();
 		await expect(page.getByTestId("notes-restore-ask")).toContainText(
-			"Couldn't bring back all notes",
+			"Couldn't bring everything back",
 		);
 		await expect(page.getByTestId("notes-restore-go")).toHaveText("Try again");
 		await expect(
@@ -764,7 +939,7 @@ test.describe("notes", () => {
 		await page.getByTestId("notes-more").click();
 		await page.getByTestId("notes-backup").click();
 		await expect(page.getByTestId("toast")).toContainText(
-			"No notes or PDF marks",
+			"nothing to back up yet",
 		);
 		await expect(page.getByTestId("notes-backup-review")).toHaveCount(0);
 	});
@@ -1005,6 +1180,161 @@ test.describe("notes", () => {
 		await page.getByTestId("note-delete").click();
 		await page.getByTestId("note-delete-go").click();
 		await expect(page.getByTestId("notes-empty")).toBeVisible();
+	});
+
+	test("a forgotten password is not a dead end", async ({ page }) => {
+		await boot(page);
+		await page.getByTestId("home-notes").click();
+		const row = page.getByTestId("note-row");
+		const wait = { timeout: 20_000 };
+		for (const words of ["Open words", "First secret", "Second secret"]) {
+			await page.getByTestId("note-new").click();
+			await page.getByTestId("note-text").fill(words);
+			if (words === "First secret") await requestFirstLock(page);
+			else if (words === "Second secret") {
+				await page.getByTestId("note-more").click();
+				await page.getByTestId("note-lock").click();
+			}
+			if (words !== "Open words")
+				await expect(page.getByTestId("note-locked")).toBeVisible(wait);
+			await page.getByTestId("note-back").click();
+		}
+		await page.reload();
+		await page.getByTestId("home-notes").click();
+		await expect(row).toHaveCount(3);
+
+		// One of them, from the list, after a question.
+		await page.getByTestId("note-locked-delete").first().click();
+		await page.getByTestId("note-locked-ask").getByText("Cancel").click();
+		await expect(row).toHaveCount(3);
+		await page.getByTestId("note-locked-delete").first().click();
+		await page.getByTestId("note-locked-delete-go").click();
+		await expect(row).toHaveCount(2);
+
+		// The rest with the password, and the open note stays.
+		await row.filter({ hasText: "Locked note" }).click();
+		await page.getByTestId("notes-forgot").click();
+		await expect(page.getByTestId("notes-forgot-ask")).toContainText(
+			"deleted for good",
+		);
+		await page.getByTestId("notes-forgot-go").click();
+		await expect(row).toHaveCount(1);
+		await expect(row).toContainText("Open words");
+		expect(
+			await page.evaluate(
+				() => JSON.parse(localStorage["paperwren.notes_lock_v1"]).lock,
+			),
+		).toBeNull();
+		// A new one can be set.
+		await row.click();
+		await requestFirstLock(page);
+		await expect(page.getByTestId("note-locked")).toBeVisible(wait);
+	});
+
+	test("the Notes password can be changed", async ({ page }) => {
+		await boot(page);
+		await page.getByTestId("home-notes").click();
+		await page.getByTestId("note-new").click();
+		await page.getByTestId("note-text").fill("Kept words");
+		await requestFirstLock(page);
+		const wait = { timeout: 20_000 };
+		await expect(page.getByTestId("note-locked")).toBeVisible(wait);
+		await page.getByTestId("note-back").click();
+		await page.getByTestId("notes-more").click();
+		await page.getByTestId("notes-change-password").click();
+		await page.getByTestId("notes-old-password").fill("not-the-one");
+		await page.getByTestId("notes-new-password").fill("another-secret");
+		await page.getByTestId("notes-new-password-again").fill("another-secret");
+		await page.getByTestId("notes-set-password-go").click();
+		await expect(page.getByTestId("notes-set-password")).toContainText(
+			"That password didn't work",
+			wait,
+		);
+		await page.getByTestId("notes-old-password").fill("wren-secret");
+		await page.getByTestId("notes-set-password-go").click();
+		await expect(page.getByTestId("notes-set-password")).toHaveCount(0, wait);
+
+		await page.reload();
+		await page.getByTestId("home-notes").click();
+		await page.getByTestId("note-row").click();
+		await page.getByTestId("notes-password").fill("wren-secret");
+		await page.getByTestId("notes-password-go").click();
+		await expect(page.getByTestId("notes-unlock")).toContainText(
+			"That password didn't work",
+			wait,
+		);
+		await page.getByTestId("notes-password").fill("another-secret");
+		await page.getByTestId("notes-password-go").click();
+		await expect(page.getByTestId("note-text")).toHaveValue("Kept words", wait);
+	});
+
+	test("search finds a word at the end of a long note", async ({ page }) => {
+		await boot(page);
+		await page.getByTestId("home-notes").click();
+		await page.getByTestId("note-new").click();
+		await page.getByTestId("note-title").fill("Long");
+		await page
+			.getByTestId("note-text")
+			.fill(`${"start ".repeat(1000)}the hidden wren`);
+		await page.getByTestId("note-back").click();
+		await expect(page.getByTestId("note-row")).toHaveCount(1);
+		await page.getByTestId("notes-search").fill("hidden wren");
+		await expect(page.getByTestId("note-row")).toContainText("Long");
+		await page.getByTestId("notes-search").fill("hidden robin");
+		await expect(page.getByTestId("note-row")).toHaveCount(0);
+	});
+
+	test("a backup from Settings moves to another device", async ({ page }) => {
+		const png =
+			"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+		const place = {
+			kind: "pdf",
+			page: 2,
+			top: 700,
+			left: 0,
+			scale: "auto",
+			rotation: 0,
+		};
+		await boot(page, {
+			bookmarks_v1: { gone: [{ id: "b", label: "Page 2", position: place }] },
+			signatures_v2: [{ id: "s", w: 20, h: 8, created: 1 }],
+			sig_s: png,
+		});
+		await page.getByTestId("open-settings").click();
+		await page.getByTestId("section-files").click();
+		await page.getByTestId("settings-backup").click();
+		await expect(page.getByTestId("backup-bookmarks-count")).toHaveText("1");
+		// Signatures only when asked for.
+		await expect(page.getByTestId("backup-signatures")).not.toBeChecked();
+		const save = async () => {
+			const download = page.waitForEvent("download");
+			await page.getByTestId("notes-backup-save").click();
+			return readFileSync(await (await download).path(), "utf8");
+		};
+		expect(await save()).not.toContain("iVBORw0KGgo");
+		await page.getByTestId("settings-backup").click();
+		await page.getByTestId("backup-signatures").check();
+		const file = await save();
+		expect(JSON.parse(file).signatures).toMatchObject([{ id: "s", src: png }]);
+
+		// There, by opening the file itself.
+		await page.getByTestId("settings-back").click();
+		await page.evaluate((file) => {
+			for (const key of ["signatures_v2", "sig_s"])
+				localStorage.removeItem(`paperwren.${key}`);
+			window.__paperwrenTestFile = new File([file], "backup.json");
+		}, file);
+		await page.getByTestId("open-file").first().click();
+		await expect(page.getByTestId("notes-restore-ask")).toContainText(
+			"is a Paperwren backup",
+		);
+		await page.getByTestId("notes-restore-go").click();
+		await expect(page.getByTestId("toast")).toContainText(
+			"1 signature or stamp brought back",
+		);
+		expect(
+			await page.evaluate(() => localStorage["paperwren.sig_s"]),
+		).toContain("iVBORw0KGgo");
 	});
 
 	test("a locked note keeps its words out of the list and the store", async ({

@@ -28,7 +28,8 @@ export const isTouch: boolean = (() => {
 })();
 
 /** The desktop app: one bar that holds the page and zoom controls,
- * menus that open at the pointer, a side panel. The ?desktop override
+ * menus that open at the pointer, a side panel. (A touch screen with the
+ * room has those last two as well: lib/sideRoom.ts.) The ?desktop override
  * shows that layout in the dev server and the browser tests. */
 export const isDesktop: boolean =
 	typeof window !== "undefined" &&

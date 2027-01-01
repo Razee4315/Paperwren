@@ -3,6 +3,7 @@ import {
 	guessLang,
 	pickVoice,
 	pieces,
+	runningLines,
 	runningText,
 	sentences,
 } from "../speech";
@@ -37,6 +38,22 @@ describe("runningText", () => {
 		expect(
 			runningText(["The exam-", "ple goes", "on here.", "", "New para."]),
 		).toBe("The example goes on here.\n\nNew para.");
+	});
+
+	it("knows which line each stretch of it is on", () => {
+		const lines = ["", "  The exam-", "ple goes", "", "New para. ", ""];
+		const { text, from } = runningLines(lines);
+		expect(text).toBe("The example goes\n\nNew para.");
+		expect(
+			from.map((stretch) => [
+				text.slice(stretch.at, stretch.at + stretch.length),
+				lines[stretch.line].slice(stretch.from, stretch.from + stretch.length),
+			]),
+		).toEqual([
+			["The exam", "The exam"],
+			["ple goes", "ple goes"],
+			["New para.", "New para."],
+		]);
 	});
 });
 

@@ -821,6 +821,50 @@ describe("marks in order", () => {
 		);
 	});
 
+	it("does not quote words under a black box, and keeps what was written about them", () => {
+		const text = marksToMarkdown(
+			"Report.pdf",
+			{
+				note: "",
+				marks: [
+					{ ...highlight("hidden"), note: "Ask the bank" } as DocMark,
+					highlight("same spot, next page", 1),
+					{
+						id: "box",
+						createdAt: 2,
+						kind: "blackout",
+						page: 0,
+						x: 0.3,
+						y: 0.09,
+						w: 0.2,
+						h: 0.04,
+					},
+					{
+						id: "under",
+						createdAt: 3,
+						kind: "note",
+						page: 0,
+						x: 0.4,
+						y: 0.1,
+						text: "A thought",
+					},
+				],
+			},
+			(page) => `p. ${page + 1}`,
+		);
+		expect(text).toBe(
+			"# Report\n\n> \u2588\u2588\u2588\u2588\u2588 (p. 1)\n\nAsk the bank\n\n> words same spot, next page (p. 2)\n",
+		);
+	});
+
+	it("reads back a black box, and nothing that is not one", () => {
+		const box = { id: "b", createdAt: 1, kind: "blackout", page: 0 };
+		expect(
+			validMark({ ...box, x: 0.1, y: 0.2, w: 0.3, h: 0.4, extra: 1 }),
+		).toEqual({ ...box, x: 0.1, y: 0.2, w: 0.3, h: 0.4 });
+		expect(validMark({ ...box, x: 0.1, y: 0.2, w: 0.3 })).toBeNull();
+	});
+
 	it("leaves out what is only drawn", () => {
 		const text = marksToMarkdown(
 			"Report.pdf",

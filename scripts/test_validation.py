@@ -117,6 +117,21 @@ class Emulator(unittest.TestCase):
                 else:
                     self.assertFalse(report.exists())
 
+    def test_the_app_switcher_lists_or_hides_the_newest_task(self):
+        def task(package, flags, number=0):
+            return (f"  * Recent #{number}: Task{{3a2b #1{number} type=standard A=10167:{package} U=0 visible=true}}\n"
+                    f"    userId=0 effectiveUid=u0a167\n"
+                    f"    intent={{act=android.intent.action.VIEW typ=text/plain{flags} cmp={package}/.MainActivity}}\n")
+        hidden, listed = " flg=0x10800000", " flg=0x10000000"
+        self.assertEqual(emulator.recents(task(emulator.PACKAGE, hidden)), "hidden")
+        self.assertEqual(emulator.recents(task(emulator.PACKAGE, listed)), "listed")
+        self.assertEqual(emulator.recents(task(emulator.PACKAGE, "")), "listed")
+        # Another app's task, or an older one of ours, does not answer.
+        self.assertEqual(emulator.recents(task("com.android.settings", hidden) + task(emulator.PACKAGE, listed, 1) +
+                                          task(emulator.PACKAGE, hidden, 2)), "listed")
+        with self.assertRaises(ValueError):
+            emulator.recents(task("com.android.settings", hidden))
+
     def test_visible_words_can_wrap_or_span_adjacent_nodes(self):
         def node(value):
             return f'<node package="{emulator.PACKAGE}" text="{value}"/>'
@@ -189,6 +204,11 @@ class Emulator(unittest.TestCase):
         self.assertEqual(emulator.button_center(node, "Skip"), (30, 50))
         self.assertFalse(emulator.contains(node.replace("50,80", "10,20"), "Skip"))
         self.assertFalse(emulator.contains(node.replace("<node", '<node visible-to-user="false"'), "Skip"))
+        # A larger system text size makes the same words taller.
+        self.assertEqual(emulator.height(node, "Skip"), 60)
+        self.assertEqual(emulator.height(f"<hierarchy>{node}{node.replace('80]', '95]')}</hierarchy>", "Skip"), 60)
+        with self.assertRaises(ValueError):
+            emulator.height(node, "Ski")
         preview = node.replace("Skip", "IllegalStateException")
         self.assertTrue(emulator.contains(preview, "IllegalStateException", "Private"))
         self.assertFalse(emulator.contains(preview.replace("Exception", "Exception: /Private"),

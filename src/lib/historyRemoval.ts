@@ -76,8 +76,13 @@ export async function stageHistoryDisposal(
 }
 
 /** Read the current list inside the lock. A failed conditional write
- * leaves the old entries authoritative, including their access grants. */
-export function changeHistory(change: string | null | RecentEntry[]) {
+ * leaves the old entries authoritative, including their access grants.
+ * `change` is the one to remove, null for all of them (or all but the
+ * pinned ones), or the ones to put back. */
+export function changeHistory(
+	change: string | null | RecentEntry[],
+	keepPinned = false,
+) {
 	return withDocumentWrites(async () => {
 		const record = await historyRecord();
 		const current = record.value;
@@ -90,9 +95,11 @@ export function changeHistory(change: string | null | RecentEntry[]) {
 			await record.replace(next);
 			return { next, removed: [] };
 		}
-		const removed = current.filter((e) => change === null || e.id === change);
+		const removed = current.filter((e) =>
+			change === null ? !(keepPinned && e.pinned) : e.id === change,
+		);
 		if (!removed.length) return { next: current, removed };
-		const next = change === null ? [] : current.filter((e) => e.id !== change);
+		const next = current.filter((e) => !removed.includes(e));
 		await stageHistoryDisposal(current, next);
 		await record.replace(next);
 		return { next, removed };

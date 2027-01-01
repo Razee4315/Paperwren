@@ -1,12 +1,13 @@
 {
 	"$schema": "../gen/schemas/desktop-schema.json",
 	"identifier": "desktop-capability",
-	"description": "Desktop document viewer. Only the IPC commands used by the web layer are allowed. File reads keep the existing broad scope for picked files, drag-and-drop, adjacent pictures and recents from previous sessions; WebView data and the app's private store ($APPDATA/store/**) remain denied. Folder metadata uses stat and read-dir. Rust handles window restoration, native save dialogs and validated save/rename commands without frontend plugin permissions. Window controls, fullscreen, theme background, macOS menus/printing and desktop update/restart retain their required commands. Windows opened with New window are labelled doc-<n> and get the same permissions as the first.",
+	"description": "Desktop document viewer. Only the IPC commands used by the web layer are allowed. The page has no fs or dialog plugin command: every read goes through the app's own commands, which check the path first (open.rs, chosen.rs), so the page cannot name a network server or read a file of any type by itself. Rust handles window restoration, native open and save dialogs and validated save/rename commands without frontend plugin permissions. Window controls, fullscreen, theme background, macOS menus/printing and desktop update/restart retain their required commands. Windows opened with New window are labelled doc-<n> and get the same permissions as the first.",
 	"platforms": ["windows", "macOS", "linux"],
 	"windows": ["main", "doc-*"],
 	"permissions": [
 		"core:event:allow-listen",
 		"core:event:allow-unlisten",
+		"core:webview:allow-set-webview-zoom",
 		"core:window:allow-inner-size",
 		"core:window:allow-outer-position",
 		"core:window:allow-is-fullscreen",
@@ -27,56 +28,9 @@
 		"core:window:allow-set-fullscreen",
 		"core:window:allow-set-background-color",
 		"core:webview:allow-print",
-		"dialog:allow-open",
 		"updater:allow-check",
 		"updater:allow-download",
 		"updater:allow-install",
-		"process:allow-restart",
-		"fs:deny-webview-data-linux",
-		"fs:deny-webview-data-windows",
-		{
-			"identifier": "fs:scope",
-			"deny": [
-				{
-					"path": "$APPDATA/store"
-				},
-				{
-					"path": "$APPDATA/store/**"
-				}
-			]
-		},
-		{
-			"identifier": "fs:allow-read-file",
-			"allow": [
-				{
-					"path": "**"
-				},
-				{
-					"path": "**/*"
-				}
-			]
-		},
-		{
-			"identifier": "fs:allow-stat",
-			"allow": [
-				{
-					"path": "**"
-				},
-				{
-					"path": "**/*"
-				}
-			]
-		},
-		{
-			"identifier": "fs:allow-read-dir",
-			"allow": [
-				{
-					"path": "**"
-				},
-				{
-					"path": "**/*"
-				}
-			]
-		}
+		"process:allow-restart"
 	]
 }

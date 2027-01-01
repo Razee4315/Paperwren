@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PDFDict, PDFDocument, PDFName } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
-import { boot, longPdf, openFixture, pickTool } from "./helpers";
+import { boot, longPdf, openBytes, openFixture, pickTool } from "./helpers";
 
 async function openReader(page: Page) {
 	await openFixture(page, "sample.pdf");
@@ -106,6 +106,45 @@ test.describe("marking while reading", () => {
 		await expect(page.getByTestId("print-original")).toBeChecked();
 		await expect(page.getByTestId("print-with-marks")).not.toBeChecked();
 		await page.keyboard.press("Escape");
+	});
+
+	test("one page with a note asks only how, and prints its words", async ({
+		page,
+	}) => {
+		await page.addInitScript(() => {
+			window.print = () => {
+				document.body.dataset.printed = "yes";
+			};
+		});
+		await boot(page, {}, "?desktop");
+		const one = await PDFDocument.load(readFileSync("fixtures/sample.pdf"));
+		one.removePage(2);
+		one.removePage(1);
+		await openBytes(page, await one.save(), "one.pdf");
+		await expect(
+			page.locator('.page[data-page-number="1"] .textLayer span').first(),
+		).toBeVisible({ timeout: 20_000 });
+		await selectLine(page);
+		await page.getByTestId("selection-note").click();
+		await page.getByTestId("reader-note-text").fill("Ask about this");
+		await page.getByTestId("reader-note-keep").click();
+		await page.keyboard.press("Control+p");
+		const ask = page.getByTestId("print-range");
+		await expect(ask.getByTestId("print-with-marks")).toBeChecked();
+		// Nothing was turned, and there is no range of one page.
+		await expect(ask).not.toContainText("°");
+		await expect(ask.getByTestId("print-current")).toHaveCount(0);
+		await expect(ask.getByTestId("print-from")).toHaveCount(0);
+		await ask.getByTestId("print-all").click();
+		await expect(page.locator("body")).toHaveAttribute("data-printed", "yes", {
+			timeout: 20_000,
+		});
+		const paper = page.locator("#pw-print");
+		await expect(paper.locator("img.pw-page")).toHaveCount(1);
+		const notes = paper.locator(".pw-notes");
+		await expect(notes).toContainText("Page 1");
+		await expect(notes).toContainText("Paperwren test page 1 of 3");
+		await expect(notes).toContainText("Ask about this");
 	});
 
 	test("a failed first read keeps the highlight and merges a new note on Retry", async ({
@@ -277,17 +316,33 @@ test.describe("marking while reading", () => {
 		await expect(page.getByTestId("mark-card")).toHaveCount(2);
 	});
 
-	test("a saved copy carries them; the file is left alone", async ({
+	test("a saved copy carries them, or not, as asked; the file is left alone", async ({
 		page,
 	}) => {
+		// Use the browser's download fallback rather than the system share sheet.
+		await page.addInitScript(() => {
+			Object.defineProperty(navigator, "canShare", { value: undefined });
+			Object.defineProperty(navigator, "share", { value: undefined });
+		});
 		await boot(page, {}, "?desktop");
 		await openReader(page);
+		const original = readFileSync("fixtures/sample.pdf");
+		const copy = async (choice?: string) => {
+			await page.getByTestId("file-more").click();
+			const saved = page.waitForEvent("download");
+			await page.getByTestId("file-share").click();
+			if (choice) await page.getByTestId(choice).click();
+			return saved;
+		};
+		// Nothing marked: nothing to ask.
+		expect(readFileSync(await (await copy()).path())).toEqual(original);
 		await selectLine(page);
 		await page.getByTestId("selection-color").first().click();
-		await page.getByTestId("file-more").click();
-		const saved = page.waitForEvent("download");
-		await page.getByTestId("pdf-save-marks").click();
-		const file = await saved;
+		expect(readFileSync(await (await copy("copy-original")).path())).toEqual(
+			original,
+		);
+		const file = await copy("copy-marked");
+		expect(file.suggestedFilename()).toBe("sample (marked up).pdf");
 		const doc = await PDFDocument.load(readFileSync(await file.path()));
 		const list = doc.getPage(0).node.Annots();
 		expect(list?.size()).toBe(1);
@@ -297,6 +352,116 @@ test.describe("marking while reading", () => {
 				.get(PDFName.of("Subtype"))
 				?.toString(),
 		).toBe("/Highlight");
+	});
+
+	test("a PDF with a password asks on leaving only for what no copy has", async ({
+		page,
+	}) => {
+		const locked = await PDFDocument.load(readFileSync("fixtures/sample.pdf"));
+		locked.encrypt({
+			userPassword: "wren",
+			ownerPassword: "owner",
+			permissions: { modifying: true, annotating: true },
+		});
+		await page.addInitScript(() => {
+			Object.defineProperty(navigator, "canShare", { value: undefined });
+			Object.defineProperty(navigator, "share", { value: undefined });
+		});
+		await boot(page, {}, "?desktop");
+		await openBytes(page, await locked.save(), "locked.pdf");
+		await page.getByTestId("pdf-password").fill("wren");
+		await page.getByTestId("pdf-password").press("Enter");
+		await expect(
+			page.locator('.page[data-page-number="1"] .textLayer span').first(),
+		).toBeVisible({ timeout: 20_000 });
+		await selectLine(page);
+		await page.getByTestId("selection-color").first().click();
+		const ask = page.getByTestId("reader-leave");
+		await page.keyboard.press("Control+w");
+		await expect(ask).toBeVisible();
+		await ask.getByRole("button", { name: "Keep editing" }).click();
+
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("file-share").click();
+		await page.getByTestId("copy-marked").click();
+		const warning = page.getByTestId("signed-warning");
+		await expect(warning).toContainText("without a password");
+		const saved = page.waitForEvent("download");
+		await warning.getByRole("button", { name: "Save", exact: true }).click();
+		await saved;
+		await expect(warning).toHaveCount(0);
+		await page.keyboard.press("Control+w");
+		await expect(page.getByTestId("home")).toBeVisible();
+		await expect(ask).toHaveCount(0);
+	});
+
+	test("saving a protected PDF on exit still offers to keep its document note", async ({
+		page,
+	}) => {
+		const original = await PDFDocument.load(
+			readFileSync("fixtures/sample.pdf"),
+		);
+		original.encrypt({
+			userPassword: "wren",
+			ownerPassword: "owner",
+			permissions: { modifying: true, annotating: true },
+		});
+		await boot(page, {}, "?desktop");
+		await openBytes(page, await original.save(), "meeting.pdf");
+		await page.getByTestId("pdf-password").fill("wren");
+		await page.getByTestId("pdf-password").press("Enter");
+		await expect(page.locator(".page .textLayer span").first()).toBeVisible({
+			timeout: 20000,
+		});
+		await selectLine(page);
+		await page.getByTestId("selection-color").first().click();
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("pdf-highlights").click();
+		await page.getByTestId("doc-note").fill("Ask about the invoice");
+		await page.keyboard.press("Control+w");
+		const keep = page.getByTestId("reader-leave-save");
+		await keep.click();
+		const copy = page.waitForEvent("download");
+		await page
+			.getByTestId("signed-warning")
+			.getByRole("button", { name: "Save", exact: true })
+			.click();
+		expect((await copy).suggestedFilename()).toMatch(/\.pdf$/);
+		await expect(page.getByTestId("reader-leave")).toContainText("text file");
+		const notes = page.waitForEvent("download");
+		await keep.click();
+		expect(readFileSync(await (await notes).path(), "utf8")).toContain(
+			"Ask about the invoice",
+		);
+		await expect(page.getByTestId("viewer")).toHaveCount(0);
+	});
+
+	test("a mark made while they are hidden shows them again", async ({
+		page,
+	}) => {
+		await boot(page, {}, "?desktop");
+		await openReader(page);
+		await selectLine(page);
+		await page.getByTestId("selection-color").first().click();
+		await page.getByTestId("file-more").click();
+		await page.getByTestId("pdf-highlights").click();
+		const pages = page.getByTestId("pdf-scroll");
+		const hide = page.getByTestId("marks-visibility-toggle");
+		await hide.click();
+		await expect(pages).toHaveAttribute("data-marks-hidden", "");
+		await selectLine(page, 1);
+		await page.getByTestId("selection-color").first().click();
+		await expect(pages).not.toHaveAttribute("data-marks-hidden");
+		await expect(page.locator(".pw-marks-under rect").first()).toBeVisible();
+		// Picked from the list, a mark is there to be seen as well.
+		await hide.click();
+		await page
+			.getByTestId("mark-card")
+			.first()
+			.getByRole("button")
+			.first()
+			.click();
+		await expect(pages).not.toHaveAttribute("data-marks-hidden");
 	});
 
 	test("search lists its pages", async ({ page }) => {

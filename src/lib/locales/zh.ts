@@ -43,8 +43,6 @@ export const zh: Table = {
 	"Couldn't read the file": "无法读取文件",
 	"Empty file": "空文件",
 	"File is damaged": "文件已损坏",
-	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
-		"Paperwren 可打开 PDF、Word、Excel、PowerPoint、OpenDocument、RTF、EPUB、CSV、Markdown、文本文件、漫画、图片和源代码。",
 	"Can't unlock this file": "无法解锁此文件",
 	"Couldn't show this file": "无法显示此文件",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
@@ -95,7 +93,6 @@ export const zh: Table = {
 	"Remove this folder from Paperwren": "从 Paperwren 中移除此文件夹",
 	"No documents in this folder.": "此文件夹中没有文档。",
 	"No files of this type here.": "这里没有这种类型的文件。",
-	"Showing the first {n} documents.": "显示前 {n} 个文档。",
 	"Meet Paperwren": "认识 Paperwren",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF、Word、Excel、PowerPoint、OpenDocument、EPUB 电子书、漫画、图片和文本。连旧的 .doc 和 .ppt 文件也可以。",
@@ -296,8 +293,6 @@ export const zh: Table = {
 	"The start and the end of the document": "文档的开头和结尾",
 	"Start a slide show": "开始幻灯片放映",
 	"The previous and the next sheet": "上一个和下一个工作表",
-	"To open documents with Paperwren by a double-click, choose it in Windows Settings, under Apps, Default apps.":
-		"要通过双击用 Paperwren 打开文档，请在 Windows 设置的“应用”>“默认应用”中选择它。",
 	"To open documents with Paperwren by a double-click, select one in Finder, choose File, then Get Info, and pick Paperwren under Open with.":
 		"要通过双击用 Paperwren 打开文档，请在“访达”中选中一个文档，选取“文件”>“显示简介”，然后在“打开方式”下选择 Paperwren。",
 	File: "文件",
@@ -476,12 +471,9 @@ export const zh: Table = {
 		"需要此 PDF 的密码才能保存副本",
 	Tick: "勾号",
 	"Type here": "在此输入",
-	"Type into the form's fields": "在表单字段中输入",
 	"Type into the form's fields, or add to the page from the tools":
 		"在表单字段中输入，或用工具在页面上添加内容",
 	"Use it": "使用",
-	"What you added is lost unless you save a copy.":
-		"除非保存副本，否则你添加的内容将丢失。",
 	"Your initials": "你的姓名缩写",
 	"Your name": "你的名字",
 	"Your signature": "你的签名",
@@ -567,7 +559,6 @@ export const zh: Table = {
 	Bookmarks: "书签",
 	"Remove bookmark": "移除书签",
 	"Bookmark added": "已添加书签",
-	"No bookmarks yet. Add one from the menu.": "还没有书签。可从菜单添加。",
 	"{n}% through": "已读 {n}%",
 	"Bookmark this place": "为此处添加书签",
 	"Bookmarks deleted": "书签已删除",
@@ -661,8 +652,6 @@ export const zh: Table = {
 	"Add the finishing touches": "添加最后的细节",
 	"Choose your PDF, add your details and signature, then save a copy.":
 		"选择 PDF，添加信息和签名，然后保存副本。",
-	"Add at least two PDFs. Arrange them from top to bottom, then save them as one file.":
-		"添加至少两个 PDF，从上到下排序，然后保存为一个文件。",
 	"Choose a PDF, select the pages you want to change, then save a copy.":
 		"选择 PDF，选中要更改的页面，然后保存副本。",
 	"Choose a PDF and enter the page numbers you want to keep.":
@@ -681,7 +670,6 @@ export const zh: Table = {
 		"选择受保护的 PDF，输入当前密码，然后保存无需密码的副本。",
 	"How it works": "操作步骤",
 	"Add text, dates or your signature": "添加文字、日期或签名",
-	"Add at least two PDFs to continue.": "请添加至少两个 PDF 以继续。",
 	"Selected files": "已选文件",
 	"Remove {name}": "移除 {name}",
 	"Start with your PDF": "从您的 PDF 开始",
@@ -869,7 +857,6 @@ export const zh: Table = {
 	"p. {n}": "第 {n} 页",
 	"Everything you marked, in one list": "你标记的所有内容，集中在一个列表中",
 	"Highlights and notes": "高亮和注释",
-	"A new PDF other apps can show them in": "一份新的 PDF，其他应用也能显示它们",
 	"Save a copy with my marks": "连同我的标记保存副本",
 	"All results": "全部结果",
 	Highlights: "高亮",
@@ -962,7 +949,6 @@ export const zh: Table = {
 	Loading: "正在加载",
 	"Big files take a little longer": "大文件需要稍长一点的时间",
 	Top: "顶部",
-	Foot: "底部",
 	Align: "对齐",
 	Left: "靠左",
 	Middle: "居中",
@@ -1028,7 +1014,6 @@ export const zh: Table = {
 	"Show side by side": "并排显示",
 	"Move the tab back or on": "将标签页前移或后移",
 	"Add pictures": "添加图片",
-	"Add PDFs": "添加 PDF",
 	"Choose pictures": "选择图片",
 	"Choose documents": "选择文档",
 	"Adding {n} of {total}…": "正在添加第 {n} 个，共 {total} 个…",
@@ -1201,8 +1186,6 @@ export const zh: Table = {
 		"“{name}”似乎已损坏或不完整。请尝试重新下载。",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"此文件似乎已损坏或不完整。请尝试重新下载。",
-	"No bookmarks yet. Add one from the menu, or with {key}.":
-		"还没有书签。可从菜单或按 {key} 添加。",
 	"Show bars": "显示工具栏",
 	"Side panel": "侧边栏",
 	"Something went wrong": "出错了",
@@ -1510,10 +1493,6 @@ export const zh: Table = {
 		"先在上方选择要添加的内容，再轻点页面上的位置。",
 	"Choose what to add above, then click the page where it goes.":
 		"先在上方选择要添加的内容，再点击页面上的位置。",
-	"Choose a tool, or tap a note to change it.":
-		"选择工具，或轻点注释进行修改。",
-	"Choose a tool, or click a note to change it.":
-		"选择工具，或点击注释进行修改。",
 	"One finger draws, two fingers zoom.": "单指绘画，双指缩放。",
 	"Draw on the page with the mouse.": "用鼠标在页面上绘画。",
 	"Colour over anything on the page.": "可在页面上的任何内容上涂色。",
@@ -1556,23 +1535,15 @@ export const zh: Table = {
 		"你的修改还在。保存副本以保留修改，或放弃修改并返回“笔记”。",
 	"Your edits are still here. Save a locked copy to keep them, or discard them to return to Notes.":
 		"你的修改还在。保存锁定的副本以保留修改，或放弃修改并返回“笔记”。",
-	"Couldn't bring back all notes. Some may already be in Notes.":
-		"未能还原所有笔记。部分笔记可能已在“笔记”中。",
 	"Couldn't load your notes": "无法加载你的笔记",
 	"Couldn't load your marks": "无法加载你的标注",
-	"Back up notes and PDF marks": "备份笔记和 PDF 标注",
-	"Locked notes stay locked. PDF files are left out.":
-		"已锁定的笔记会保持锁定。备份不含 PDF 文件。",
 	"PDFs with marks": "有标注的 PDF",
-	"No notes or PDF marks to back up yet.": "还没有可备份的笔记或 PDF 标注。",
 	"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.":
 		"无法准备备份。请确认笔记和 PDF 标注已保存，然后重试。",
 	"Keep editing or save a copy as a backup file. You can restore it from Notes.":
 		"继续编辑，或将副本保存为备份文件。你可以在“笔记”中还原它。",
 	"Keep editing or save a locked copy as a backup file. You can restore it with your Notes password.":
 		"继续编辑，或将锁定的副本保存为备份文件。你可以用笔记密码还原它。",
-	"The backup adds notes and PDF marks. Newer changes on this device are kept.":
-		"将添加备份中的笔记和 PDF 标注。本设备上较新的修改会保留。",
 	"Marks restored for {n} PDFs": "已还原 {n} 个 PDF 的标注",
 	"Download started": "已开始下载",
 	"Download started. Check the file before discarding your edits.":
@@ -1680,4 +1651,283 @@ export const zh: Table = {
 	"Other PDF readers may let people edit these marks.":
 		"其他 PDF 阅读器可能允许编辑这些标记。",
 	Duplicate: "创建副本",
+	"Add a bookmark here": "在此添加书签",
+	"Add at least two files to continue.": "请添加至少两个文件以继续。",
+	"Add files": "添加文件",
+	"Add two or more PDFs or pictures. Arrange them from top to bottom, then save them as one file.":
+		"添加至少两个 PDF 或图片，从上到下排好顺序，然后保存为一个文件。",
+	Added: "插入",
+	"Also put on {n} other pages": "也已添加到另外 {n} 页",
+	"Anyone who gets the file can use them.":
+		"拿到备份文件的任何人都能使用这些签名和印章。",
+	"Back up": "备份",
+	"Backups you made before still ask for the old password.":
+		"先前的备份仍需使用旧密码。",
+	"Black box": "黑色遮挡框",
+	"Black out": "涂黑",
+	Bottom: "底部",
+	"Bring back": "还原",
+	"Bring them": "复制到此版本",
+	"Bring your highlights and notes from the previous version?":
+		"要将上一版本的高亮和注释复制到此版本吗？",
+	"Brought {n} marks": "已复制 {n} 处标记",
+	"Brought {n} of {total}. The others don't fit this version, and stay with the old one.":
+		"共 {total} 处标记，已复制 {n} 处。其余标记不适用于此版本，仍保留在旧版本中。",
+	Call: "拨打电话",
+	Cancelled: "已取消",
+	"Carry on with your scan": "继续扫描",
+	Cc: "抄送",
+	"Change Notes password": "更改笔记密码",
+	"Choose a PDF, drag a box over what to hide, then save a copy.":
+		"选择 PDF，拖动框选要隐藏的内容，然后保存副本。",
+	"Click each corner, then choose Finish shape.":
+		"依次点击每个角，然后选择“完成图形”。",
+	"Click or drag over a mark to remove it.": "点击或拖过标记即可将其移除。",
+	"Close the other Paperwren windows first, then try again.":
+		"请先关闭其他 Paperwren 窗口，然后重试。",
+	"Copied. Pages that are scans were left out.": "已复制，扫描页已跳过。",
+	"Couldn't bring everything back. Some of it may already be here. Trying again adds only what is missing.":
+		"未能还原全部内容。部分内容可能已还原。重试时只会添加缺少的内容。",
+	"Couldn't change the password. Your locked notes still open with the old one.":
+		"无法更改密码。你仍可用旧密码打开已锁定的笔记。",
+	"Couldn't delete the locked notes. Please try again.":
+		"无法删除已锁定的笔记。请重试。",
+	"Couldn't make the copy": "无法生成副本",
+	"Couldn't make this picture. Please try again.": "无法生成这张图片。请重试。",
+	"Couldn't open it. In Windows Settings, choose Apps, then Default apps.":
+		"无法打开。请在 Windows 设置中选择“应用”，再选择“默认应用”。",
+	"Couldn't read pages {pages}": "无法读取第 {pages} 页",
+	"Couldn't read your saved signatures. Untick them to back up the rest.":
+		"无法读取已保存的签名。请取消勾选签名，再备份其余内容。",
+	"Dark pages too?": "页面也要用深色吗？",
+	"Delete the highlights and notes in {n} documents?":
+		"要删除 {n} 个文档中的高亮和注释吗？",
+	"Delete this locked note?": "要删除这条已锁定的笔记吗？",
+	"Delete unfinished forms": "删除未填完的表单",
+	"Delete {n} bookmarks?": "要删除 {n} 个书签吗？",
+	"Delete {n} locked notes": "删除 {n} 条已锁定的笔记",
+	"Delete {n} signatures and initials?":
+		"要删除签名和姓名缩写（共 {n} 个）吗？",
+	"Delete {n} stamps?": "要删除 {n} 个印章吗？",
+	"Drag a box over what to hide.": "拖动框选要隐藏的内容。",
+	"Drag a note, text or black box to move it. Click a note to change it.":
+		"拖动注释、文字或黑色遮挡框即可移动。点击注释即可修改。",
+	"Drag a note, text or black box to move it. Tap a note to change it.":
+		"拖动注释、文字或黑色遮挡框即可移动。轻点注释即可修改。",
+	"Event without a name": "未命名日程",
+	"Every page": "每页",
+	"Everything in this backup is already here.":
+		"此备份中的所有内容都已在这里。",
+	"Forgot the password?": "忘记密码了？",
+	"Forgot your Notes password?": "忘记笔记密码了？",
+	From: "发件人",
+	"Headers and footers are not shown.": "不显示页眉和页脚。",
+	"Headers, footers and text boxes are not shown.":
+		"不显示页眉、页脚和文本框。",
+	"Hide changes": "隐藏修订",
+	"Hide something for good in a copy": "在副本中永久隐藏内容",
+	"In the copy you save, the page becomes a picture and what is under the box is gone for good. The file you opened still has it.":
+		"在保存的副本中，此页会变成图片，框下的内容会被永久移除。原文件仍保留这些内容。",
+	"In your time: {when}": "你的本地时间：{when}",
+	"It was last changed {when}. What it says can't be shown without your Notes password. A deleted note can't be brought back.":
+		"上次修改时间为 {when}。没有笔记密码就无法查看内容。笔记删除后无法恢复。",
+	"Keep this file": "保留此文件",
+	Larger: "更大",
+	"Locked notes deleted. You can set a new password.":
+		"已删除所有锁定的笔记。你可以设置新密码。",
+	"Locked notes stay locked. Your files, the recent and pinned lists and your settings are not in it.":
+		"已锁定的笔记会保持锁定。备份不含你的文件、最近文件列表、置顶列表和设置。",
+	"Look in {name}": "在“{name}”中查找",
+	"Made in Apple's {app} app, which alone can open it. Ask whoever sent it for a PDF.":
+		"此文件由 Apple 的 {app} 创建，只能用该应用打开。请向发送者索要一份 PDF。",
+	"Made in Apple's {app} app. All its pages are in it as a PDF.":
+		"此文件由 Apple 的 {app} 创建，内含所有页面的 PDF 版本。",
+	"Made in Apple's {app} app. This is only a preview: ask for a PDF to see the whole document.":
+		"此文件由 Apple 的 {app} 创建。这里只显示预览。要查看完整文档，请向发送者索要一份 PDF。",
+	"Makes words and buttons larger, and a document too where it does not fill the width.":
+		"放大文字和按钮。如果文档未占满屏幕宽度，也会随之放大。",
+	"Move it with the arrow keys, or press Enter to change it.":
+		"用方向键移动，或按 Enter 修改。",
+	"Move to page": "移至指定页",
+	"New password": "新密码",
+	"New versions": "新版本",
+	"Newest first": "最新修改的在前",
+	"No app on this phone can do that": "此手机上没有可执行此操作的应用",
+	"No bookmarks yet": "还没有书签",
+	"No events found": "未找到日程",
+	"No file names and no words from your documents are in here. Nothing is sent unless you share it.":
+		"此报告不含文件名或文档中的任何文字。除非你选择分享，否则不会发送任何内容。",
+	"No note is locked now, so nothing is lost. Your notes stay.":
+		"目前没有锁定的笔记，不会丢失任何内容。你的笔记都会保留。",
+	"No subject": "无主题",
+	"Notes password changed": "笔记密码已更改",
+	"Only part of your scan could be brought back.": "只能恢复部分扫描页。",
+	"Only the last photo could be brought back.": "只能恢复最后一张照片。",
+	"Open PDFs with Paperwren": "用 Paperwren 打开 PDF",
+	"Open tabs": "已打开的标签页",
+	"Open the PDF": "打开 PDF",
+	"Opened once. Save a copy to find it here again.":
+		"此文件只能打开这一次。请保存副本，以后就能在这里找到它。",
+	Organiser: "组织者",
+	"Original file": "原文件",
+	"PDF, Word, Excel, PowerPoint, pictures and more.":
+		"PDF、Word、Excel、PowerPoint、图片等。",
+	"Pages with a black box become pictures. Attached files, and details such as title and author, are left out.":
+		"带黑色遮挡框的页面会变成图片。副本不含附件，也不含标题和作者等信息。",
+	"Paperwren closed unexpectedly": "Paperwren 意外关闭",
+	"Paperwren does not go online, so it can't tell you about new versions. If it did not come from an app store, look here now and then:":
+		"Paperwren 不联网，无法通知你有新版本。如果你并非从应用商店安装，请偶尔到这里查看更新：",
+	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, text, email, web page and ZIP files, and pictures. Ask whoever sent this one for a PDF.":
+		"Paperwren 可打开 PDF、Word、Excel、PowerPoint、OpenDocument、EPUB、文本文件、电子邮件、网页、ZIP 文件和图片。请向发送者索要一份 PDF。",
+	"Part of this document can't be shown.": "此文档的部分内容无法显示。",
+	"Password removed. You can set a new one.": "密码已移除。你可以设置新密码。",
+	"Pinned files stay in the list.": "已置顶的文件仍会保留在列表中。",
+	"Preview of {name}": "“{name}”的预览",
+	"Put my {n} saved signatures and stamps in it too":
+		"同时备份已保存的签名和印章（共 {n} 个）",
+	"Put on every page": "添加到每一页",
+	"Reading aids": "阅读辅助",
+	"Remove the password": "移除密码",
+	Removed: "删除",
+	"Reopen closed tab": "重新打开已关闭的标签页",
+	Repeats: "重复日程",
+	"Rotate and mirror": "旋转和翻转",
+	"Scan discarded": "已放弃扫描",
+	"Search open tabs": "搜索已打开的标签页",
+	"Searching…": "正在搜索…",
+	"Show changes": "显示修订",
+	"Show details": "显示详细信息",
+	"Showing the newest {n} documents. Choose a smaller folder to see the rest.":
+		"正在显示最近修改的 {n} 个文档。请选择较小的文件夹查看其余文档。",
+	"Shows the Windows page where you choose the app that opens your files.":
+		"打开 Windows 设置页面，在那里可以选择用哪个应用打开文件。",
+	"Some apps let Paperwren open a file only once. Save a copy to find it here.":
+		"有些应用只允许 Paperwren 打开文件一次。请保存副本，以后就能在这里找到它。",
+	"Some pages are scans, so Find can't see their words.":
+		"有些页面是扫描件，无法用“查找”搜索其中的文字。",
+	"Some pages are scans, so they are not read aloud.":
+		"有些页面是扫描件，朗读时会跳过这些页。",
+	"Some pictures are not shown: they are not in this file, and Paperwren does not go online.":
+		"有些图片未包含在此文件中。由于 Paperwren 不联网，无法显示这些图片。",
+	"Sound, not played here": "音频，此处不播放",
+	Speed: "速度",
+	"Start over": "重新填写",
+	"Started over": "已清空表单，可重新填写",
+	"Stored only on this device. Turning it off removes pinned files too.":
+		"仅存储在此设备上。关闭后，置顶的文件也会从列表中移除。",
+	"Text boxes are not shown.": "不显示文本框。",
+	"The backup adds what is in it. Newer changes on this device are kept.":
+		"将添加备份中的内容。本设备上较新的修改会保留。",
+	"The copy is ready to share": "副本已准备好，可以分享",
+	"The copy was cut short, so that file is incomplete. Save it again.":
+		"保存中断，副本不完整。请重新保存。",
+	"The copy with your marks is saved first, then shared.":
+		"会先保存带有你标记的副本，然后再分享。",
+	"The original file doesn't have your marks.": "原文件不含你的标记。",
+	"The original still shows what is under your black boxes.":
+		"原文件中仍能看到黑色遮挡框下的内容。",
+	"The password you have now": "当前密码",
+	"The words of your notes go on a last sheet.":
+		"注释内容会另印在最后一张纸上。",
+	"There is no other copy. Your files are not touched.":
+		"没有其他副本。你的文件不会被改动。",
+	"There is nothing to back up yet.": "还没有可备份的内容。",
+	"This PDF is damaged, so it can't be copied as it is.":
+		"此 PDF 已损坏，无法按原样复制。",
+	"This ZIP has a password, so Paperwren can't open the files in it. Unpack it with another app first.":
+		"此 ZIP 文件受密码保护，Paperwren 无法打开其中的文件。请先用其他应用解压。",
+	"This ZIP is empty.": "此 ZIP 文件为空。",
+	"This backup was made by a newer Paperwren. Update this one, then try again.":
+		"此备份由较新版本的 Paperwren 创建。请更新 Paperwren 后重试。",
+	"This document has tracked changes": "此文档含有修订记录",
+	"This document has tracked changes. Its final text is shown.":
+		"此文档含有修订记录。当前显示的是接受所有修订后的文本。",
+	"This download has not finished. Wait for it to end, or download the file again.":
+		"此文件尚未下载完成。请等待下载结束，或重新下载文件。",
+	"This email has no text.": "此邮件没有正文。",
+	"This email is encrypted. Only the app it was sent to can show what it says.":
+		"此邮件已加密。只有接收邮件的应用才能显示正文。",
+	"This file holds data for another app, not pages to read.":
+		"此文件存放的是其他应用的数据，没有可阅读的页面。",
+	"This file is a Paperwren backup. Bringing it back adds what is in it. Newer changes on this device are kept.":
+		"这是 Paperwren 备份文件。还原时将添加备份中的内容。本设备上较新的修改会保留。",
+	"This file is too large for Paperwren to show.":
+		"此文件太大，Paperwren 无法显示。",
+	"This folder is too big to show all of it. Choose a smaller folder to see the rest.":
+		"此文件夹太大，无法显示全部内容。请选择较小的文件夹查看其余内容。",
+	"This form adds up some boxes by itself, and Paperwren can't. Check the totals.":
+		"此表单会自动计算部分字段的总和，Paperwren 无法自动计算。请核对合计数。",
+	"This form was made only for Adobe Reader and can't be shown here. Open it in Adobe Reader on a computer, or ask for an ordinary PDF.":
+		"此表单仅适用于 Adobe Reader，无法在这里显示。请在电脑上用 Adobe Reader 打开，或向发送者索要一份普通 PDF。",
+	"This is a CAD drawing or a 3D model. Ask whoever sent it for a PDF.":
+		"这是 CAD 图纸或 3D 模型。请向发送者索要一份 PDF。",
+	"This is a design file, from Photoshop or an app like it. Ask whoever sent it for a PDF or a picture.":
+		"这是用 Photoshop 等应用制作的设计文件。请向发送者索要一份 PDF 或图片。",
+	"This is a disk image, not a document.": "这是磁盘映像，不是文档。",
+	"This is a document only the app it was made with can read. Ask whoever sent it for a PDF.":
+		"此文档只能用创建它的应用打开。请向发送者索要一份 PDF。",
+	"This is a font, not a document.": "这是字体文件，不是文档。",
+	"This is a packed archive of a kind Paperwren can't look into. Unpack it with another app, or ask for a ZIP.":
+		"Paperwren 无法查看这种格式的压缩包。请用其他应用解压，或向发送者索要一份 ZIP 文件。",
+	"This is a picture of a kind Paperwren can't show. Ask whoever sent it for a JPG.":
+		"Paperwren 无法显示这种格式的图片。请向发送者索要一张 JPG 图片。",
+	"This is a program or an installer, not a document. Paperwren never runs programs. If you did not expect it, delete it.":
+		"这是程序或安装包，不是文档。Paperwren 从不运行程序。如果你没想到会收到这个文件，请将它删除。",
+	"This is a scan, so Find can't see its words.":
+		"这是扫描件，无法用“查找”搜索其中的文字。",
+	"This is a scan, so there are no words to copy.":
+		"这是扫描件，没有可复制的文字。",
+	"This is a scan, so there are no words to read aloud.":
+		"这是扫描件，没有可朗读的文字。",
+	"This is a sound file. Open it in an app that plays music.":
+		"这是音频文件。请用音乐播放器打开。",
+	"This is a video. Open it in an app that plays videos.":
+		"这是视频。请用视频播放器打开。",
+	"This is a web page, not a PDF. The download probably needed you to sign in.":
+		"这是网页，不是 PDF。下载前可能需要先登录。",
+	"This is a web page, not a {type} file. The download probably needed you to sign in.":
+		"这是网页，不是 {type} 文件。下载前可能需要先登录。",
+	"This is an e-book of a kind Paperwren can't read. Look for it as EPUB or PDF.":
+		"Paperwren 无法阅读这种格式的电子书。请查找 EPUB 或 PDF 版本。",
+	"This page couldn't be shown": "无法显示此页",
+	"This place is already signed": "此处已有签名",
+	"This spreadsheet is locked with a password and can't be opened.":
+		"此电子表格已用密码锁定，无法打开。",
+	"This version is from {date}": "版本日期：{date}",
+	To: "收件人",
+	"To open documents with Paperwren by a double-click, right-click one in your file manager, choose Open with, and make Paperwren the default.":
+		"要通过双击用 Paperwren 打开文档，请在文件管理器中右键点击一个文档，选择“打开方式”，然后将 Paperwren 设为默认应用。",
+	"Turn on": "开启",
+	"Turned as on screen": "按屏幕上的方向旋转",
+	"Unfinished forms deleted": "已删除未填完的表单",
+	"Use this look for every page": "所有页面都用此效果",
+	"Video, not played here": "视频，此处不播放",
+	"What you marked in the previous version isn't in this one.":
+		"此版本中没有你在上一版本标记的内容。",
+	When: "时间",
+	"With my marks": "带上我的标记",
+	"Without it nobody can read your {n} locked notes, not even Paperwren. To start again with a new password, those notes are deleted for good. Your other notes stay.":
+		"没有笔记密码，任何人都无法读取你锁定的 {n} 条笔记，Paperwren 也不例外。要重新设置密码，必须永久删除这些笔记。其他笔记会保留。",
+	"Your black boxes won’t be in this copy either: what is under them can be read.":
+		"此副本也不会包含黑色遮挡框，框下的内容仍可阅读。",
+	"Your folders": "你的文件夹",
+	"Your marks are kept with this PDF on this device. To send them, save a copy.":
+		"你的标记和这份 PDF 一起保存在此设备上。要发送标记，请保存副本。",
+	"Your notes about this document are lost unless you save them as a text file.":
+		"如果不另存为文本文件，你对这份文档的注释将会丢失。",
+	"Your notes, PDF marks and bookmarks in one file":
+		"将笔记、PDF 标注和书签备份到一个文件中",
+	"Your unsaved work is back, without some pictures. Add those again.":
+		"已恢复未保存的内容，但缺少部分图片。请重新添加这些图片。",
+	"Your unsaved work is back.": "已恢复未保存的内容。",
+	"hide redact black out cover censor number private":
+		"隐藏 遮挡 涂黑 打码 脱敏 遮盖 账号 号码 隐私",
+	"{n} bookmarks brought back, for when you open their files":
+		"已还原 {n} 个书签，打开相应文件即可使用",
+	"{n} events": "{n} 项日程",
+	"{n} required boxes are empty.": "还有 {n} 个必填字段未填写。",
+	"{n} signatures and stamps brought back": "已还原签名和印章，共 {n} 个",
+	"{n} signatures or stamps were left out: {max} of each is the most.":
+		"有 {n} 个签名或印章未还原，每类最多保留 {max} 个。",
+	"Leave without saving": "不保存并退出",
 };

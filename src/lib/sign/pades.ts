@@ -31,7 +31,8 @@ export type SignBlocker =
 	| "certified"
 	| "damaged"
 	| "constrained"
-	| "certified-visible";
+	| "certified-visible"
+	| "occupied";
 export class PdfSignError extends Error {
 	constructor(readonly reason: SignBlocker) {
 		super(reason);
@@ -279,10 +280,11 @@ export async function signWithId(
 			options.field &&
 			(!existing ||
 				existing.getInheritableAttribute(PDFName.of("FT")) !==
-					PDFName.of("Sig") ||
-				(existing.V() && existing.V() !== PDFNull))
+					PDFName.of("Sig"))
 		)
 			throw new PdfSignError("damaged");
+		if (existing?.V() && existing.V() !== PDFNull)
+			throw new PdfSignError("occupied");
 		let widget = existing?.dict;
 		let widgetRef = existing?.ref;
 		const kids = existing?.Kids();

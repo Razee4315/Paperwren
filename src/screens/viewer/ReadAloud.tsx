@@ -1,9 +1,11 @@
 import { language, t, uiDir } from "@/lib/i18n";
 import { SPEECH_RATES, Stopped, guessLang, speaker } from "@/lib/speech";
+import { holdScreen } from "@/lib/wake";
 import { useSetting, useUpdateSetting } from "@/state/settings";
 import { IconButton, toast } from "@/ui";
 import { Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import s from "./Shell.module.css";
 import { type SpeechPiece, type SpeechSource, unmark } from "./speechSources";
 
@@ -11,17 +13,19 @@ import { type SpeechPiece, type SpeechSource, unmark } from "./speechSources";
 const BEHIND = 50;
 
 /**
- * Read aloud: a small bar over the document while it reads, from the
- * place on show, sentence by sentence (each marked and kept in view).
- * Pause, the previous and the next sentence, the pace, and away. It
- * stops when the document is left or another one is shown over it.
+ * Read aloud, from the place on show, sentence by sentence (each marked
+ * and kept in view), with its buttons in the viewer's bar (`bar`): pause,
+ * the previous and the next sentence, the pace, and away. It stops when
+ * the document is left or another one is shown over it.
  */
 export function ReadAloud({
 	source,
+	bar,
 	active,
 	onClose,
 }: {
 	source: SpeechSource;
+	bar: HTMLElement | null;
 	active: boolean;
 	onClose: () => void;
 }) {
@@ -154,6 +158,12 @@ export function ReadAloud({
 		if (!active) finish();
 	}, [active, finish]);
 
+	// Nobody touches the screen while listening, and a phone that locks
+	// itself ends the reading.
+	useEffect(() => {
+		if (playing) return holdScreen();
+	}, [playing]);
+
 	const pause = () => {
 		run.current++;
 		voice?.stop();
@@ -188,7 +198,8 @@ export function ReadAloud({
 		if (playing) read(now.current);
 	};
 
-	return (
+	if (!bar) return null;
+	return createPortal(
 		<div
 			className={s.speech}
 			dir={uiDir()}
@@ -226,6 +237,7 @@ export function ReadAloud({
 			<button
 				type="button"
 				className={s.speechRate}
+				dir="ltr"
 				onClick={faster}
 				aria-label={t("Reading speed {n}×", { n: speechRate })}
 				title={t("Reading speed")}
@@ -240,6 +252,7 @@ export function ReadAloud({
 			>
 				<X size={18} />
 			</IconButton>
-		</div>
+		</div>,
+		bar,
 	);
 }

@@ -48,6 +48,8 @@ export interface EditResult extends PageSetup {
 	job: ScanJob;
 	/** A small picture of the page as it will look. */
 	thumb: Blob | null;
+	/** Every other page of the scan is to look like this one. */
+	every: boolean;
 }
 
 type Phase = "opening" | "finding" | "edges" | "looking" | "look" | "failed";
@@ -98,6 +100,8 @@ function thumbOf(bitmap: ImageBitmap, quarters: number): Promise<Blob | null> {
 export function ScanEditor({
 	source,
 	initial,
+	startLook = "clean",
+	others = false,
 	page,
 	editing,
 	onCancel,
@@ -105,6 +109,10 @@ export function ScanEditor({
 }: {
 	source: Blob;
 	initial?: PageSetup;
+	/** The look a new page starts with. */
+	startLook?: Look;
+	/** The scan has other pages, which can take this one's look. */
+	others?: boolean;
 	/** Which page of the scan this is, counting from 1. */
 	page: number;
 	/** True when an existing page is being changed. */
@@ -119,7 +127,8 @@ export function ScanEditor({
 	const [quad, setQuad] = useState<Quad | null>(null);
 	const [found, setFound] = useState(true);
 	const [quarters, setQuarters] = useState(initial?.quarters ?? 0);
-	const [look, setLook] = useState<Look>(initial?.look ?? "clean");
+	const [look, setLook] = useState<Look>(initial?.look ?? startLook);
+	const [every, setEvery] = useState(false);
 	const [looks, setLooks] = useState<Record<Look, ImageBitmap> | null>(null);
 	const looksFor = useRef<Quad | null>(null);
 	const job = useRef<ScanJob | null>(null);
@@ -342,6 +351,7 @@ export function ScanEditor({
 			quad: scaleQuad(outline, scale.view),
 			quarters,
 			look,
+			every,
 			job: job.current,
 			thumb,
 		});
@@ -503,6 +513,18 @@ export function ScanEditor({
 						/>
 					))}
 				</div>
+			)}
+			{!onEdges && phase !== "failed" && others && (
+				<label className={s.every}>
+					<input
+						type="checkbox"
+						checked={every}
+						onChange={(e) => setEvery(e.target.checked)}
+						disabled={phase !== "look" || finishing}
+						data-testid="scan-every"
+					/>
+					{t("Use this look for every page")}
+				</label>
 			)}
 			{phase !== "failed" && (
 				<footer className={s.footer}>

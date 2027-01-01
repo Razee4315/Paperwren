@@ -3,10 +3,25 @@ import { splitName } from "@/lib/fileName";
 import { formatFromName } from "@/lib/formats";
 import { t, uiDir } from "@/lib/i18n";
 import { afterQuiet } from "@/lib/settle";
+import {
+	OPEN_TABS_KEYS,
+	REOPEN_TAB_KEYS,
+	comboOf,
+	shortcutLabel,
+	whoHas,
+} from "@/lib/shortcuts";
+import { tabPath } from "@/lib/tabNames";
 import { tabStep } from "@/lib/tabOrder";
 import type { OpenRequest } from "@/lib/types";
 import { windowFileOf } from "@/lib/windows";
-import { Sheet, SheetDivider, SheetItem, formatColor, toast } from "@/ui";
+import {
+	Sheet,
+	SheetDivider,
+	SheetItem,
+	formatColor,
+	ownsKeys,
+	toast,
+} from "@/ui";
 import {
 	ArrowLeft,
 	ArrowRight,
@@ -14,6 +29,7 @@ import {
 	Columns2,
 	ExternalLink,
 	FolderOpen,
+	ListRestart,
 	Plus,
 	X,
 } from "lucide-react";
@@ -24,6 +40,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { TabList } from "./TabList";
 import s from "./TabStrip.module.css";
 import { docPanelId, docTabId } from "./viewer/pane";
 
@@ -61,6 +78,8 @@ interface Press {
 	from: number;
 	pointer: number;
 	x: number;
+	/** How far the row was scrolled then; it scrolls on under a drag. */
+	scroll: number;
 	mids: number[];
 	/** How far its neighbours step aside: its width and the gap. */
 	step: number;
@@ -72,6 +91,19 @@ interface Press {
 
 /** Pixels the pointer moves before a press becomes a drag. */
 const DRAG_AFTER = 5;
+/** A tab dragged this near an end of the row scrolls it, */
+const EDGE = 40;
+/** by at most this many pixels a frame, right at the end. */
+const FASTEST = 14;
+
+/** How far a drag at `x` scrolls a row from `left` to `right`, a frame:
+ * faster the nearer the end, nothing in between. */
+export function edgeScroll(x: number, left: number, right: number): number {
+	const near = Math.min(EDGE, (right - left) / 4);
+	const past = (by: number) =>
+		Math.ceil((Math.min(near, Math.max(0, by)) / near) * FASTEST);
+	return past(x - (right - near)) - past(left + near - x);
+}
 
 /**
  * The documents open in a desktop window, one tab each: the window's
@@ -80,7 +112,7 @@ const DRAG_AFTER = 5;
  * the plus goes back to Home to open another. A tab drags to another
  * place in the row, and a right click offers to close the others, to
  * show it side by side, to move it to a window of its own, or to show
- * it in its folder.
+ * it in its folder. The count beside them lists them all by name.
  */
 export function TabStrip({
 	tabs,
@@ -94,6 +126,8 @@ export function TabStrip({
 	onCloseAfter,
 	onBeside,
 	onNewWindow,
+	lastClosed,
+	onReopen,
 }: {
 	tabs: Tab[];
 	current: number | null;
@@ -111,6 +145,9 @@ export function TabStrip({
 	/** Move the tab to a window of its own (a computer; a document opened
 	 * from where it is, which the new window can open again). */
 	onNewWindow?: (tab: Tab) => void;
+	/** The name of the tab `onReopen` brings back, or null. */
+	lastClosed: () => string | null;
+	onReopen: () => void;
 }) {
 	const rtl = uiDir() === "rtl";
 	const row = useRef<HTMLDivElement>(null);
@@ -177,6 +214,24 @@ export function TabStrip({
 		step: number;
 	} | null>(null);
 	const [menuFor, setMenuFor] = useState<Tab | null>(null);
+	const [listing, setListing] = useState(false);
+	const counter = useRef<HTMLButtonElement>(null);
+	const many = tabs.length > 1;
+	useEffect(() => {
+		if (!many) return;
+		const onKey = (e: globalThis.KeyboardEvent) => {
+			if (e.defaultPrevented || !ownsKeys()) return;
+			if (comboOf(e) !== OPEN_TABS_KEYS || whoHas(OPEN_TABS_KEYS)) return;
+			if ((e.target as Element | null)?.closest?.("[data-records-keys]"))
+				return;
+			e.preventDefault();
+			// The list hangs from it, as it does for a click.
+			counter.current?.focus();
+			setListing(true);
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [many]);
 	const moved = useRef<{ key: number; to: number } | null>(null);
 	useLayoutEffect(() => {
 		const next = moved.current;
@@ -208,6 +263,7 @@ export function TabStrip({
 			from,
 			pointer: e.pointerId,
 			x: e.clientX,
+			scroll: row.current?.scrollLeft ?? 0,
 			mids: boxes.map((b) => (b.left + b.right) / 2),
 			step: box.width + gap,
 			least: Math.min(...boxes.map((b) => b.left)) - box.left,
@@ -215,6 +271,41 @@ export function TabStrip({
 			dragging: false,
 		};
 	};
+	/** Where the pointer is, and the frame that scrolls the row for it. */
+	const pointerX = useRef(0);
+	const frame = useRef(0);
+	/** How far the tab has come in the row: with the pointer, and with the
+	 * row scrolling under it. */
+	const travelled = (p: Press) =>
+		pointerX.current - p.x + (row.current?.scrollLeft ?? 0) - p.scroll;
+	const place = () => {
+		const p = press.current;
+		if (!p?.dragging) return;
+		const dx = travelled(p);
+		setDrag({
+			key: p.key,
+			from: p.from,
+			// Clamp the visual offset only. A wide tab must still be able to
+			// cross the middle of a narrower one at either end.
+			to: dropIndex(p.mids, p.from, p.mids[p.from] + dx, rtl),
+			dx: Math.max(p.least, Math.min(p.most, dx)),
+			step: p.step,
+		});
+	};
+	/** At an end of the row, scroll towards what is out of sight, frame by
+	 * frame for as long as the pointer stays there. */
+	const scrollOn = () => {
+		window.cancelAnimationFrame(frame.current);
+		const el = row.current;
+		if (!el || !press.current?.dragging) return;
+		const box = el.getBoundingClientRect();
+		const by = edgeScroll(pointerX.current, box.left, box.right);
+		const before = el.scrollLeft;
+		if (by) el.scrollLeft += by;
+		if (el.scrollLeft !== before)
+			frame.current = window.requestAnimationFrame(scrollOn);
+	};
+	useEffect(() => () => window.cancelAnimationFrame(frame.current), []);
 	const move = (e: PointerEvent<HTMLDivElement>) => {
 		const p = press.current;
 		if (!p || e.pointerId !== p.pointer) return;
@@ -229,24 +320,19 @@ export function TabStrip({
 			p.owner.setPointerCapture(p.pointer);
 			p.dragging = true;
 		}
-		const kept = Math.max(p.least, Math.min(p.most, dx));
-		setDrag({
-			key: p.key,
-			from: p.from,
-			// Clamp the visual offset only. A wide tab must still be able to
-			// cross the middle of a narrower one at either end.
-			to: dropIndex(p.mids, p.from, p.mids[p.from] + dx, rtl),
-			dx: kept,
-			step: p.step,
-		});
+		pointerX.current = e.clientX;
+		place();
+		scrollOn();
 	};
 	const up = (e: PointerEvent<HTMLDivElement>) => {
 		const p = press.current;
 		if (!p || e.pointerId !== p.pointer) return;
 		press.current = null;
 		if (!p.dragging) return;
+		window.cancelAnimationFrame(frame.current);
+		pointerX.current = e.clientX;
 		const tab = tabs[p.from];
-		const to = dropIndex(p.mids, p.from, p.mids[p.from] + e.clientX - p.x, rtl);
+		const to = dropIndex(p.mids, p.from, p.mids[p.from] + travelled(p), rtl);
 		setDrag(null);
 		if (tab?.key !== p.key) return;
 		if (to !== p.from) onMove(tab, to);
@@ -255,6 +341,7 @@ export function TabStrip({
 	};
 	const cancel = (e: PointerEvent<HTMLDivElement>) => {
 		if (press.current?.pointer !== e.pointerId) return;
+		window.cancelAnimationFrame(frame.current);
 		press.current = null;
 		setDrag(null);
 	};
@@ -300,6 +387,8 @@ export function TabStrip({
 				aria-label={t("Open documents")}
 				data-roving-tabs
 				data-tauri-drag-region="deep"
+				// The wheel scrolls it under a tab held still, too.
+				onScroll={place}
 			>
 				{tabs.map((tab, i) => {
 					const on = tab.key === current;
@@ -315,6 +404,11 @@ export function TabStrip({
 							role="presentation"
 							style={by ? { transform: `translateX(${by}px)` } : undefined}
 							onPointerDown={(e) => down(e, tab, i)}
+							// Else the middle button starts scrolling a full row, and
+							// the tab is not closed.
+							onMouseDown={(e) => {
+								if (e.button === 1) e.preventDefault();
+							}}
 							onPointerMove={move}
 							onPointerUp={up}
 							onPointerCancel={cancel}
@@ -373,7 +467,7 @@ export function TabStrip({
 									}
 								}}
 								className={s.main}
-								title={tab.request.name}
+								title={tabPath(tab.request) ?? tab.request.name}
 								onClick={() => onShow(tab)}
 							>
 								<span
@@ -408,18 +502,24 @@ export function TabStrip({
 					);
 				})}
 			</div>
-			{currentTab && tabs.length > 1 && (
+			{many && (
 				<button
+					ref={counter}
 					type="button"
-					className={s.home}
+					className={`${s.home} ${s.count}`}
 					data-tauri-drag-region="false"
-					aria-label={t("Tab menu")}
-					title={t("Tab menu")}
+					title={
+						whoHas(OPEN_TABS_KEYS)
+							? t("Open tabs")
+							: `${t("Open tabs")} (${shortcutLabel(OPEN_TABS_KEYS)})`
+					}
 					aria-haspopup="dialog"
-					onClick={() => setMenuFor(currentTab)}
+					onClick={() => setListing(true)}
 					data-testid="tab-actions"
 				>
-					<ChevronDown size={18} />
+					<span className="visually-hidden">{t("Open tabs")}</span>
+					{tabs.length}
+					<ChevronDown size={14} aria-hidden="true" />
 				</button>
 			)}
 			<button
@@ -433,6 +533,36 @@ export function TabStrip({
 			>
 				<Plus size={18} />
 			</button>
+			<Sheet
+				open={listing && many}
+				title={t("Open tabs")}
+				onClose={() => setListing(false)}
+				testId="tab-list"
+			>
+				{listing && (
+					<TabList
+						tabs={tabs}
+						current={current}
+						closed={lastClosed()}
+						onShow={(tab) => {
+							setListing(false);
+							onShow(tab);
+						}}
+						onClose={onClose}
+						onReopen={() => {
+							setListing(false);
+							onReopen();
+						}}
+						onMenu={
+							currentTab &&
+							(() => {
+								setListing(false);
+								setMenuFor(currentTab);
+							})
+						}
+					/>
+				)}
+			</Sheet>
 			<Sheet
 				open={menuFor !== null}
 				title={menuFor?.request.name ?? ""}
@@ -501,6 +631,19 @@ export function TabStrip({
 								testId="tab-menu-close-after"
 							>
 								{t("Close tabs after this one")}
+							</SheetItem>
+						)}
+						{lastClosed() && (
+							<SheetItem
+								icon={<ListRestart size={20} />}
+								shortcut={REOPEN_TAB_KEYS}
+								onClick={() => {
+									setMenuFor(null);
+									onReopen();
+								}}
+								testId="tab-menu-reopen"
+							>
+								{t("Reopen closed tab")}
 							</SheetItem>
 						)}
 						{((onBeside && menuFor.key !== current) || movable || reveal) && (

@@ -15,6 +15,10 @@ interface WakeLockApi {
 	request(type: "screen"): Promise<Sentinel>;
 }
 
+/** The shell has one flag for the whole app. Two can hold the screen at
+ * once (the setting, and reading aloud): it is let go with the last. */
+let bridgeHolds = 0;
+
 /** Hold the screen awake until the returned function is called. */
 export function holdScreen(): () => void {
 	const api = (navigator as { wakeLock?: WakeLockApi }).wakeLock;
@@ -26,6 +30,7 @@ export function holdScreen(): () => void {
 	const viaBridge = () => {
 		if (!held || bridged || !bridge) return;
 		bridged = true;
+		bridgeHolds++;
 		bridge.keepAwake(true);
 	};
 	const acquire = () => {
@@ -52,10 +57,11 @@ export function holdScreen(): () => void {
 	acquire();
 
 	return () => {
+		if (!held) return;
 		held = false;
 		document.removeEventListener("visibilitychange", onVisible);
 		sentinel?.release().catch(() => {});
 		sentinel = null;
-		if (bridged) bridge?.keepAwake(false);
+		if (bridged && --bridgeHolds === 0) bridge?.keepAwake(false);
 	};
 }

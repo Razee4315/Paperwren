@@ -314,6 +314,28 @@ export function renameRecent(
 	};
 }
 
+/** A recent whose file went away, found again at another place: as a
+ * rename. The file may be in the list from there already; the two are
+ * then one, pinned if either was, at the place read last. */
+export function relocateRecent(
+	list: RecentEntry[],
+	id: string,
+	name: string,
+	reopen: Reopen,
+): RecentEntry[] {
+	const lost = list.find((e) => e.id === id);
+	const moved = renameRecent(list, id, name, reopen);
+	const there = list.find((e) => e.id === moved.id && e.id !== id);
+	if (!lost || !there) return lost ? moved.list : list;
+	const [last, first] =
+		there.openedAt > lost.openedAt ? [there, lost] : [lost, there];
+	return updateEntry(moved.list, moved.id, {
+		pinned: lost.pinned || there.pinned,
+		openedAt: last.openedAt,
+		position: last.position ?? first.position,
+	});
+}
+
 /** Things kept by a file's id (its bookmarks), moved to its new id;
  * whatever was already under the new id gives way. The same object
  * when there is nothing to move. */

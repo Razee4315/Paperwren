@@ -27,7 +27,7 @@
 		calc(16px + var(--safe-left) + var(--bar-lights));
 	min-height: calc(52px + var(--safe-top));
 }
-/* "Open file" in the bar (desktop). */
+/* "Open file" in the bar (desktop), once there are files. */
 .open {
 	display: inline-flex;
 	align-items: center;
@@ -234,6 +234,12 @@
 	.toolIcon svg {
 		width: 19px;
 		height: 19px;
+	}
+	/* One row once there are files: what signs a paper, what makes one,
+	 * and Notes, which is no tool and so not under All tools. The others
+	 * are, and Mark up is in every open document. */
+	.tools[data-short] .toolShortcut[data-more] {
+		display: none;
 	}
 	.searchArea {
 		margin-bottom: 6px;
@@ -499,10 +505,9 @@
 	}
 }
 .limit {
-	margin: 12px 4px 0;
+	margin: 0 4px 10px;
 	font-size: 13px;
 	color: var(--text-3);
-	text-align: center;
 }
 .browse {
 	display: inline-flex;
@@ -689,6 +694,7 @@
 	letter-spacing: 0;
 }
 .crumb {
+	flex-shrink: 9999;
 	min-width: 0;
 	max-width: 14em;
 	padding: 6px;
@@ -708,9 +714,9 @@
 		background: var(--surface-2);
 	}
 }
-/* The folder on show: named, not a link; never the one cut short. */
+/* The folder on show: named, not a link; the last one cut short. */
 .crumb[aria-current] {
-	flex-shrink: 0;
+	flex-shrink: 1;
 	color: var(--text);
 	cursor: default;
 }
@@ -835,37 +841,9 @@
 .emptyBody {
 	font-size: 1rem;
 	color: var(--text-2);
-	max-width: 320px;
-}
-.formats {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 6px;
-	max-width: 330px;
-	margin-top: 4px;
-}
-/* The family colour is the dot, as on the filter chips; the letters
- * are body text, so they read at 4.5:1 in every theme. */
-.fmt {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	padding: 3px 9px;
-	border-radius: 6px;
-	font-size: 12px;
-	font-weight: 800;
-	letter-spacing: 0.03em;
-	color: var(--text-2);
-	background: var(--surface);
-	border: 1px solid var(--line);
-}
-.fmt::before {
-	content: "";
-	width: 6px;
-	height: 6px;
-	border-radius: 2px;
-	background: var(--c);
+	max-width: 360px;
+	/* Two even lines, not one and a word. */
+	text-wrap: balance;
 }
 .privacy {
 	display: flex;
@@ -882,6 +860,13 @@
 }
 .privacy svg {
 	color: var(--success);
+}
+/* A folder's name can be long: it wraps in its button. */
+.lookIn {
+	max-width: 100%;
+	padding-block: 6px;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 .noMatch {
 	display: flex;
@@ -1084,6 +1069,10 @@
 :global(html.desktop) .browse {
 	height: 34px;
 	font-size: 13px;
+}
+:global(html.desktop) .openWide {
+	min-height: 42px;
+	font-size: 14.5px;
 }
 
 .chip[aria-pressed="true"] .count {

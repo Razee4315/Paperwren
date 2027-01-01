@@ -49,6 +49,14 @@ export async function openBytes(page: Page, bytes: Uint8Array, name: string) {
 	await page.getByTestId("open-file").first().click();
 }
 
+/** Open what a menu keeps under Reading aids: the reading pen, scrolling
+ * by itself and dimming. */
+export async function openReadingAids(page: Page) {
+	await page.getByTestId("file-more").click();
+	await page.getByTestId("reading-aids").click();
+	await expect(page.getByTestId("reading-aids-menu")).toBeVisible();
+}
+
 /** Open what a PDF's menu keeps under Page view: two pages, crop, side
  * lock, and on a phone the two fits. */
 export async function openPageView(page: Page) {
@@ -57,11 +65,19 @@ export async function openPageView(page: Page) {
 	await expect(page.getByTestId("page-view-menu")).toBeVisible();
 }
 
+/** Put down the tool in hand: a tick or a cross stays there, for the next
+ * box, until Done. */
+export async function toolDone(page: Page) {
+	await page.getByTestId("fill-tool-done").click();
+}
+
 /** A Fill & sign tool, from the bar or, where a phone keeps the rarer
- * ones, from More. A mark still picked there has the bar: it is let go
- * of first. */
+ * ones, from More. A tool in hand or a mark still picked has the bar
+ * there: it is let go of first. */
 export async function pickTool(page: Page, kind: string) {
 	await page.getByTestId("fill-sign").waitFor({ state: "visible" });
+	const inHand = page.getByTestId("fill-tool-done");
+	if (await inHand.isVisible()) await inHand.click();
 	const done = page.getByTestId("fill-item-done");
 	if (await done.isVisible()) await done.click();
 	const more = page.getByTestId("fill-tool-more");
@@ -133,6 +149,11 @@ export function longPdf(count: number, words = "Long page"): string {
 			`<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
 		);
 	}
+	return pdfOf(objects);
+}
+
+/** A PDF of these objects, numbered from 1; the first is its catalog. */
+export function pdfOf(objects: string[]): string {
 	let out = "%PDF-1.4\n";
 	const offsets = objects.map((body, i) => {
 		const at = out.length;

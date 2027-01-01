@@ -6,12 +6,21 @@
  */
 
 import type { PackedCells } from "./cellPack";
+import type { OdsMeta } from "./odsMeta";
 import type { Extracted } from "./office/model";
 import type { RawDeck } from "./office/ppt";
-import type { GridSheet, ParseResult } from "./workbookModel";
+import type { GridSheet, ParseResult, TextTable } from "./workbookModel";
 
 export type WorkerRequest =
-	| { type: "workbook"; buffer: ArrayBuffer | string }
+	| {
+			type: "workbook";
+			/** The file's bytes, or its text where it is a text file. */
+			buffer: ArrayBuffer | string;
+			/** A web page's tables, read where there is a DOM, in place of it. */
+			table?: TextTable;
+			/** How the reader writes a date (sheetDates.ts). */
+			shortDate?: string;
+	  }
 	| { type: "doc" | "ppt" | "rtf"; buffer: ArrayBuffer }
 	| { type: "decrypt"; buffer: ArrayBuffer; password: string };
 
@@ -260,9 +269,13 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 				typeof msg.buffer === "string" ? null : new Uint8Array(msg.buffer);
 			// SheetJS unzips every part itself, with no limit of its own:
 			// refuse a bomb before it starts. Legacy binary .xls uses CFB.
+			let ods: OdsMeta | null = null;
 			if (bytes && isZip(bytes)) {
 				const { validateZipAsync } = await import("./safeZip");
 				await validateZipAsync(bytes);
+				ods = (await import("./odsMeta")).readOdsMeta(bytes);
+				// Its parts are enciphered: read on, they would look damaged.
+				if (ods?.locked) throw new Error("password");
 			} else if (bytes && isOle(bytes)) {
 				validateCfb(bytes);
 			}
@@ -274,7 +287,12 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 					loadXlsx(),
 				]);
 			const styles = bytes ? readXlsxStyles(bytes) : null;
-			const result = parseWorkbook(XLSX, msg.buffer, styles);
+			const result = parseWorkbook(XLSX, msg.table ?? msg.buffer, styles, {
+				dense: !!bytes && isZip(bytes) && !ods,
+				shortDate: msg.shortDate,
+				systemDates: ods?.systemDates,
+				activeSheet: ods?.activeSheet,
+			});
 			if (!result.ok) {
 				self.postMessage(result satisfies PackedParseResult);
 				return;

@@ -289,3 +289,52 @@ describe("kept signatures", () => {
 		]);
 	});
 });
+
+describe("kept signatures in a backup", () => {
+	beforeEach(() => {
+		store.clear();
+		refuse.clear();
+		writes.length = 0;
+	});
+
+	it("go to another device after the ones it has, each once", async () => {
+		const here = await fresh();
+		await here.keepSignature(sig("a", false, "Mine"));
+		await here.keepStamp(sig("t"));
+		const carried = await here.carryKept();
+		expect(carried.signatures).toMatchObject([
+			{ id: "a", name: "Mine", src: `${png}a` },
+		]);
+		expect(carried.stamps).toMatchObject([{ id: "t", src: `${png}t` }]);
+
+		store.clear();
+		const there = await fresh();
+		await there.keepSignature(sig("b"));
+		expect(await there.bringKept(carried)).toEqual({ added: 2, full: 0 });
+		expect((await there.loadSignatures()).map((s) => s.id)).toEqual(["b", "a"]);
+		expect(await there.loadSignaturePicture("a")).toBe(`${png}a`);
+		expect(await there.bringKept(carried)).toEqual({ added: 0, full: 0 });
+	});
+
+	it("say how many did not fit, and take nothing that is no picture", async () => {
+		const { bringKept, MAX_KEPT, loadSignatures } = await fresh();
+		seed(MAX_KEPT);
+		const carried = {
+			signatures: [
+				{ ...sig("new"), created: 1 },
+				{ ...sig("odd", true), src: "https://example.org/x.png" },
+				"not one",
+			],
+			stamps: undefined,
+		};
+		expect(await bringKept(carried)).toEqual({ added: 0, full: 1 });
+		expect(await loadSignatures()).toHaveLength(MAX_KEPT);
+	});
+
+	it("leave none out in silence", async () => {
+		seed(2);
+		store.delete("sig_s1");
+		const { carryKept } = await fresh();
+		await expect(carryKept()).rejects.toThrow();
+	});
+});

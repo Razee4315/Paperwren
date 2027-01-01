@@ -24,11 +24,12 @@ import {
 	normalizeRecents,
 	originsChanged,
 	recordOpen,
+	relocateRecent,
 	sameReopen,
 	sharedNames,
 	strayGrants,
 } from "../recents";
-import type { RecentEntry, Reopen } from "../types";
+import type { Position, RecentEntry, Reopen } from "../types";
 
 const uri = (n: number): Reopen => ({
 	kind: "uri",
@@ -180,6 +181,59 @@ describe("recordOpen", () => {
 		const { list, evicted } = recordOpen(start, entry(4), 1000, 2);
 		expect(list.map((e) => e.name)).toEqual(["f1.pdf", "f4.pdf", "f3.pdf"]);
 		expect(evicted.map((e) => e.name)).toEqual(["f2.pdf"]);
+	});
+});
+
+describe("a missing file found again", () => {
+	const at = (page: number): Position => ({
+		kind: "pdf",
+		page,
+		scale: "auto",
+		top: 0,
+		left: 0,
+		rotation: 0,
+	});
+
+	it("keeps its pin, its place and its position in the list", () => {
+		const lost = entry(1, {
+			pinned: true,
+			unavailable: true,
+			position: at(12),
+		});
+		const list = relocateRecent([lost, entry(2)], lost.id, "Moved.pdf", uri(9));
+		expect(list).toHaveLength(2);
+		expect(list[0]).toMatchObject({
+			id: idForReopen(uri(9)),
+			name: "Moved.pdf",
+			reopen: uri(9),
+			pinned: true,
+			openedAt: 1,
+			position: at(12),
+		});
+		expect(list[0].unavailable).toBeUndefined();
+	});
+
+	it("becomes one with the entry it already has there", () => {
+		const lost = entry(1, { pinned: true, position: at(12) });
+		const there = entry(9, { position: at(3) });
+		const list = relocateRecent([lost, there], lost.id, there.name, uri(9));
+		expect(list).toHaveLength(1);
+		// The one read last says where the reader is.
+		expect(list[0]).toMatchObject({
+			id: there.id,
+			pinned: true,
+			openedAt: 9,
+			position: at(3),
+		});
+		const unread = entry(9);
+		expect(
+			relocateRecent([lost, unread], lost.id, "f9.pdf", uri(9))[0].position,
+		).toEqual(at(12));
+	});
+
+	it("changes nothing for an entry that has gone", () => {
+		const list = [entry(2)];
+		expect(relocateRecent(list, entry(1).id, "f9.pdf", uri(9))).toBe(list);
 	});
 });
 

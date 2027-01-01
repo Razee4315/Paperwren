@@ -11,6 +11,8 @@
  */
 
 import { backend } from "./backend";
+import { plainLetters } from "./copyText";
+import { blackoutsByPage, isCovered } from "./covered";
 import { clearDocuments, recoverClear } from "./documentClear";
 import { PEN_INKS } from "./inks";
 import { sha512 } from "./office/sha";
@@ -166,6 +168,11 @@ export function validMark(raw: unknown): DocMark | null {
 			y: m.y as number,
 			text: m.text,
 		};
+	}
+	if (m.kind === "blackout") {
+		if (!isBox(m)) return null;
+		const { x, y, w, h } = m as Record<"x" | "y" | "w" | "h", number>;
+		return { ...base, kind: "blackout", x, y, w, h };
 	}
 	const color = m.color;
 	if (typeof color !== "string") return null;
@@ -389,6 +396,16 @@ const announce = (key: string, from?: unknown) => {
 	for (const heard of watchers.get(key) ?? []) heard(from);
 };
 
+const savers = new Set<() => void>();
+/** Hear when marks are kept for any document in this window. Returns a
+ * stop. */
+export function onMarksSaved(heard: () => void): () => void {
+	savers.add(heard);
+	return () => {
+		savers.delete(heard);
+	};
+}
+
 function announceClear() {
 	observedClears++;
 	for (const key of watchers.keys()) announce(key);
@@ -437,6 +454,7 @@ export async function saveMarks(
 		if (current !== (await recoverClear("marks"))) throw new MarksCleared();
 		await commit();
 		announce(doc.key, from);
+		if (next) for (const heard of [...savers]) heard();
 	});
 }
 
@@ -694,6 +712,7 @@ function topOf(mark: DocMark): number {
 		}
 		case "note":
 		case "text":
+		case "blackout":
 			return mark.y;
 		default:
 			return mark.boxes[0]?.y ?? 0;
@@ -709,17 +728,21 @@ export function sortMarks(marks: DocMark[]): DocMark[] {
 }
 
 /** Marks that hold words: the rest are only drawn. */
-export const hasWords = (mark: DocMark) =>
-	mark.kind !== "ink" && mark.kind !== "measure";
+export const hasWords = (
+	mark: DocMark,
+): mark is Extract<DocMark, { text: string }> => "text" in mark;
 
 /** The words a mark holds, or the words of the note on it. */
 export function markText(mark: DocMark): string {
-	if (mark.kind === "ink" || mark.kind === "measure") return "";
-	return mark.text;
+	return hasWords(mark) ? mark.text : "";
 }
 
+/** In place of words under a black box. */
+const HIDDEN = "\u2588".repeat(5);
+
 /** The document's note and marks as Markdown, in reading order.
- * `label` names a page as the document numbers it. */
+ * `label` names a page as the document numbers it. Words under a black
+ * box are not quoted: what the reader wrote about them is their own. */
 export function marksToMarkdown(
 	name: string,
 	doc: Pick<DocMarks, "note" | "marks">,
@@ -728,12 +751,19 @@ export function marksToMarkdown(
 	const title = name.replace(/\.pdf$/i, "");
 	const lines = [`# ${title}`, ""];
 	if (doc.note.trim()) lines.push(doc.note.trim(), "");
+	const boxes = blackoutsByPage(doc.marks);
 	for (const mark of sortMarks(doc.marks)) {
 		const page = label(mark.page);
+		const covered = isCovered(mark, boxes.get(mark.page));
 		if (mark.kind === "note" || mark.kind === "text") {
-			lines.push(`- ${mark.text.replace(/\n+/g, " ")} (${page})`, "");
-		} else if (mark.kind !== "ink" && mark.kind !== "measure") {
-			lines.push(`> ${mark.text.replace(/\n+/g, " ")} (${page})`, "");
+			if (!covered)
+				lines.push(`- ${mark.text.replace(/\n+/g, " ")} (${page})`, "");
+		} else if ("boxes" in mark) {
+			// A highlight made before its letters were split still has them joined.
+			const words = covered
+				? HIDDEN
+				: plainLetters(mark.text).replace(/\n+/g, " ");
+			lines.push(`> ${words} (${page})`, "");
 			if (mark.note) lines.push(mark.note, "");
 		}
 	}

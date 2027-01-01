@@ -197,11 +197,14 @@ src/
 src-tauri/
   src/            Rust core: store.rs (atomic JSON store), imports.rs (managed copies),
                   open.rs (desktop hand-offs, the files Finder asks for),
+                  chosen.rs (what the person picked, so the page may read it),
                   save.rs (saving a copy, renaming), trace.rs (PAPERWREN_TRACE
                   start-up timings), error.rs
   tauri.windows.conf.json   Windows only: no native frame, and the webview's
                   pinch reaches the app (the Android window is in tauri.android.conf.json)
   tauri.macos.conf.json     macOS only: the system's window buttons over the app's bar
+  windows/        file types in the setup .exe and the .msi: offered, never taken over
+                  (a new type goes in both, and in tauri.conf.json)
   android/        MainActivity.kt: Open with / Share ingestion, Back bridge, picker bridge,
                   share, print and folder hand-offs, the system bars (slide show, theme)
 scripts/          install-android.mjs (applies the activity + manifest), icon/signing helpers, fixtures
@@ -221,6 +224,10 @@ For an installable test build, open [Actions → Test builds](https://github.com
 Test builds keep the current version and never publish a release or upload to Google Play. The same workflow also runs on pull requests. From the CLI: `gh workflow run validate.yml --ref main`.
 
 ### Publish a version
+
+Write the new version's part of `CHANGELOG.md` first, with the day it comes
+out on the line under its heading: `<!-- released: 2026-12-31 -->`. Settings,
+About shows that day. Without the line it shows the version alone.
 
 1. Configure the protected `release` environment. Desktop signing requires
    `TAURI_SIGNING_PRIVATE_KEY` and its password if set, in `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.

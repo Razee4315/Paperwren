@@ -4,11 +4,16 @@
  * and kept in view while it is said).
  */
 
+import { hasRtl } from "@/lib/bidi";
 import { markRanges, unmarkRanges } from "@/lib/markRanges";
-import { pieces, runningText } from "@/lib/speech";
+import type { TextBox } from "@/lib/pdfMarkup";
+import { pieces, runningText, sentences } from "@/lib/speech";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { RefObject } from "react";
+import { clearView } from "./clearView";
+import type { PageWords, WordsLine } from "./pageWords";
 import { isPaged, reveal } from "./paged";
+import type { SpokenPages } from "./spokenPages";
 
 export interface SpeechPiece {
 	text: string;
@@ -23,24 +28,29 @@ export type SpeechSource = () => AsyncGenerator<SpeechPiece>;
 
 // ---------- the marked sentence ----------
 
+/** The pages of the PDF being read, which hold their own mark. */
+let spoken: SpokenPages | null = null;
+
 export function unmark() {
 	unmarkRanges("pw-speech");
+	spoken?.clear();
+	spoken = null;
 }
 
 function mark(range: Range, scroller: HTMLElement | null) {
 	markRanges("pw-speech", [range], scroller);
 	if (!scroller) return;
 	const rect = range.getBoundingClientRect();
-	const view = scroller.getBoundingClientRect();
+	const view = clearView(scroller);
 	if (isPaged(scroller)) {
 		if (rect.height) reveal(scroller, rect);
 		return;
 	}
 	if (
 		rect.height &&
-		(rect.top < view.top + 24 || rect.bottom > view.bottom - 64)
+		(rect.top < view.top + 24 || rect.bottom > view.bottom - 24)
 	)
-		scroller.scrollTop += rect.top - view.top - view.height / 3;
+		scroller.scrollTop += rect.top - view.top - (view.bottom - view.top) / 3;
 }
 
 // ---------- documents drawn in the page ----------
@@ -164,15 +174,69 @@ export function domSpeech(
 
 // ---------- PDF ----------
 
-/** A PDF, page by page from the one on show, which the reading follows. */
+/** What a PDF's reading does about pages with no words of their own. */
+export interface WordlessPages {
+	/** What Read text has read of such a page, or "". */
+	read: (n: number) => Promise<string>;
+	/** Pages passed over in silence. `nothing`: there was nothing else to
+	 * read. Said once a reading, as it goes past the first of them. */
+	passed: (pages: number[], nothing: boolean) => void;
+}
+
+/** Lines already gone off the top that a sentence may begin with and
+ * still be read from its start. */
+const LINES_BACK = 2;
+
+/** Where in a page's text to begin: at the first sentence on show, and in
+ * a long one at the first of its lines. One with only its last line on
+ * show was read already, unless it is the last there is. */
+export function firstOnShow(words: PageWords, seen: TextBox): number {
+	const onShow = (line: WordsLine) =>
+		line.boxes.some(
+			(box) =>
+				box.y + box.h / 2 >= seen.y &&
+				box.y + box.h / 2 <= seen.y + seen.h &&
+				box.x < seen.x + seen.w &&
+				box.x + box.w > seen.x,
+		);
+	let below = -1;
+	let end = 0;
+	for (const [from, to] of sentences(words.text)) {
+		const lines = words.lines(from, to);
+		const first = lines.findIndex(onShow);
+		if (first >= 0) {
+			end = first > LINES_BACK ? lines[first].at : from;
+			if (!first || lines.slice(first + 1).some(onShow)) return end;
+		}
+		if (below < 0 && lines[0]?.boxes[0].y > seen.y) below = from;
+	}
+	return below < 0 ? end : below;
+}
+
+/** A PDF, page by page from the one on show, which the reading follows.
+ * `pages` is where the sentence is marked as it is read; without it only
+ * the page is turned to. */
 export function pdfSpeech(
 	doc: PDFDocumentProxy,
 	page: () => number,
 	goTo: (n: number) => void,
+	wordless?: WordlessPages,
+	pages?: SpokenPages,
 ): SpeechSource {
 	return async function* () {
-		for (let n = Math.max(1, page()); n <= doc.numPages; n++) {
-			const content = await (await doc.getPage(n)).getTextContent();
+		spoken = pages ?? null;
+		const first = Math.max(1, page());
+		let silent: number[] = [];
+		let spoke = false;
+		let told = false;
+		const tell = () => {
+			if (!silent.length || told) return;
+			told = true;
+			wordless?.passed(silent, !spoke);
+		};
+		for (let n = first; n <= doc.numPages; n++) {
+			const proxy = await doc.getPage(n);
+			const content = await proxy.getTextContent();
 			const lines: string[] = [];
 			let line = "";
 			for (const item of content.items) {
@@ -184,18 +248,37 @@ export function pdfSpeech(
 				}
 			}
 			if (line) lines.push(line);
-			const text = runningText(lines);
-			let first = true;
-			for (const [a, b] of pieces(text)) {
-				const showPage = first;
-				first = false;
+			const own = runningText(lines);
+			// The same text, with where its words are on the page.
+			const words = own ? pages?.words(proxy, content.items) : undefined;
+			const text =
+				own || runningText(((await wordless?.read(n)) ?? "").split("\n"));
+			if (!text) {
+				silent.push(n);
+				continue;
+			}
+			spoke = true;
+			tell();
+			silent = [];
+			const seen = n === first ? pages?.seen(n) : null;
+			const start = words && seen ? firstOnShow(words, seen) : 0;
+			const rtl = hasRtl(text);
+			let turn = true;
+			for (const [a, b] of pieces(text.slice(start))) {
+				const [from, to] = [start + a, start + b];
+				const showPage = turn;
+				turn = false;
 				yield {
-					text: text.slice(a, b),
+					text: text.slice(from, to),
 					show: () => {
-						if (showPage && page() !== n) goTo(n);
+						const boxes =
+							words?.lines(from, to).flatMap((line) => line.boxes) ?? [];
+						if (boxes.length) pages?.show(n, boxes, rtl);
+						else if (showPage && page() !== n) goTo(n);
 					},
 				};
 			}
 		}
+		tell();
 	};
 }

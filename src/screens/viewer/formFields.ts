@@ -6,6 +6,7 @@
 
 /** pdf.js's annotations, as far as they are read here. */
 export interface PageNote {
+	subtype?: string;
 	fieldType?: string;
 	fieldName?: string;
 	rect: number[];

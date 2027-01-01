@@ -1,0 +1,263 @@
+/* A web page or an email on its sheet of paper (FlowView.tsx). Paper is
+ * white in every theme, as it is for Word files (Doc.module.css, .paper),
+ * so the colours here are ink on white: 4.5 to 1 or more. */
+.page {
+	overflow-wrap: break-word;
+}
+@media screen and (max-width: 600px) {
+	.page {
+		padding: 22px 18px 36px;
+	}
+}
+.page p {
+	white-space: normal;
+	min-height: 0;
+}
+.page a[href] {
+	color: #1a5fb4;
+}
+.page :is(h1, h2, h3, h4, h5, h6) {
+	text-wrap: balance;
+}
+
+/* ---------- what came in the file ----------
+ * Only known elements, with a style written by lib/webPage.ts: nothing in
+ * here can be placed over the app. Kept in a box of its own all the same. */
+.body {
+	contain: style;
+	isolation: isolate;
+	line-height: 1.55;
+}
+.body :is(h4, h5, h6) {
+	font-size: 1em;
+	line-height: 1.3;
+	margin: 1em 0 0.4em;
+}
+.body :is(ol, ul) {
+	margin: 0.6em 0;
+	padding-inline-start: 1.6em;
+}
+.body li {
+	unicode-bidi: plaintext;
+}
+.body dd {
+	margin-inline-start: 1.6em;
+}
+.body figure {
+	margin: 1em 0;
+}
+.body figcaption,
+.body caption {
+	font-size: 0.875em;
+	color: #595959;
+}
+.body blockquote {
+	margin: 0.8em 0;
+	padding-inline-start: 1em;
+	border-inline-start: 3px solid #d0d0d0;
+}
+.body :is(pre, code, kbd, samp, tt) {
+	font-family: var(--mono);
+	font-size: 0.9em;
+}
+.body pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	margin: 0.8em 0;
+}
+.body img {
+	max-width: 100%;
+	height: auto;
+	vertical-align: middle;
+}
+.body hr {
+	border: none;
+	border-top: 1px solid #c9c9c9;
+	margin: 1.2em 0;
+}
+.body table {
+	max-width: 100%;
+	border-collapse: collapse;
+	font-size: inherit;
+}
+.body :is(td, th) {
+	padding: 0;
+	vertical-align: top;
+	text-align: start;
+}
+/* A table of something, not one that only lays the page out. */
+.body [data-pw-table="box"] {
+	overflow-x: auto;
+	margin: 0.4em 0;
+}
+.body :is([data-pw-table="data"], [data-pw-table="lines"]) {
+	max-width: none;
+}
+.body
+	:is([data-pw-table="data"], [data-pw-table="lines"])
+	> :is(thead, tbody, tfoot)
+	> tr
+	> :is(td, th) {
+	padding: 4px 8px;
+}
+.body [data-pw-table="data"] > :is(thead, tbody, tfoot) > tr > :first-child {
+	padding-inline-start: 0;
+}
+.body [data-pw-table="data"] > :is(thead, tbody, tfoot) > tr > :last-child {
+	padding-inline-end: 0;
+}
+.body [data-pw-table="lines"] > :is(thead, tbody, tfoot) > tr > :is(td, th) {
+	border: 1px solid #c9c9c9;
+}
+.body th {
+	font-weight: 700;
+}
+
+/* ---------- the top of an email ---------- */
+.head {
+	margin-bottom: 16px;
+	padding-bottom: 14px;
+	border-bottom: 1px solid #d8d8d8;
+}
+.page .head h1 {
+	margin: 0 0 12px;
+	font-size: 1.45em;
+	overflow-wrap: anywhere;
+}
+.head dl {
+	margin: 0;
+	font-size: 14px;
+	line-height: 1.5;
+}
+.head dl > div {
+	display: flex;
+	gap: 10px;
+	padding: 2px 0;
+}
+.head dt {
+	flex: none;
+	min-width: 3.2em;
+	color: #595959;
+}
+.head dd {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.person {
+	display: block;
+}
+.person[hidden] {
+	display: none;
+}
+.address {
+	color: #595959;
+}
+.rest {
+	min-height: 32px;
+	padding: 4px 0;
+	color: #1a5fb4;
+	font-weight: 600;
+}
+:global(html:not(.desktop)) .rest {
+	min-height: 44px;
+}
+
+/* ---------- its files ---------- */
+.files {
+	margin-bottom: 20px;
+}
+.page .files h2 {
+	margin: 0 0 6px;
+	font-size: 14px;
+	font-weight: 600;
+	color: #595959;
+}
+.files ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.files li {
+	max-width: 100%;
+}
+.files button {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	max-width: 100%;
+	min-height: 48px;
+	padding-block: 6px;
+	padding-inline: 10px 14px;
+	border: 1px solid #757575;
+	border-radius: var(--r-m);
+	text-align: start;
+	/* The file icons are drawn for the app's own theme: on paper they take
+	 * the colours of a light one. */
+	--fmt-pdf: #ca4d37;
+	--fmt-doc: #3c6db4;
+	--fmt-sheet: #2b8657;
+	--fmt-slides: #af6400;
+	--fmt-text: #7d65b0;
+	--fmt-image: #b3567f;
+	--on-format: #fff;
+}
+.files button > span {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+.files small {
+	font-size: 12px;
+	font-weight: 400;
+	color: #595959;
+}
+@media (hover: hover) {
+	.files button:hover {
+		background: #f1f1f1;
+	}
+}
+
+/* ---------- words alone ---------- */
+.words {
+	margin: 0;
+	font: inherit;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	unicode-bidi: plaintext;
+}
+.page .aside {
+	color: #595959;
+}
+.nothing {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	padding: 24px 0;
+	text-align: center;
+}
+
+@media print {
+	/* On paper there is nothing to press: everyone is there. */
+	.person[hidden] {
+		display: block;
+	}
+	.rest {
+		display: none;
+	}
+	.files button {
+		border-color: #c9c9c9;
+	}
+	.body [data-pw-table="box"] {
+		overflow: visible;
+	}
+}

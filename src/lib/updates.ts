@@ -1,7 +1,8 @@
 import type { Update } from "@tauri-apps/plugin-updater";
 import { useSyncExternalStore } from "react";
 import { isDesktop, isTauri } from "./env";
-import { flushAllStores } from "./storedValue";
+import { storeIsShared } from "./storeSync";
+import { createStoredValue, flushAllStores } from "./storedValue";
 import { windowCount } from "./windows";
 
 /** The Microsoft Store edition (PAPERWREN_STORE=1, with the cargo
@@ -26,7 +27,15 @@ export type UpdateState =
 	| { phase: "latest" }
 	/** Asked for, and the feed could not be reached or read. */
 	| { phase: "failed" }
-	| { phase: "available"; version: string; notes: string }
+	| {
+			phase: "available";
+			version: string;
+			notes: string;
+			/** The reader asked for the check: answered where they are. */
+			asked?: true;
+			/** They said "Not now" to this version: only Settings says it. */
+			later?: true;
+	  }
 	/** Downloading; percent is null while the size is unknown. */
 	| {
 			phase: "installing";
@@ -68,6 +77,14 @@ export function useUpdateState(): UpdateState {
 	return useSyncExternalStore(subscribeUpdates, getUpdateState);
 }
 
+/** The version the reader said "Not now" to. */
+const putOff = createStoredValue<string>({
+	key: "update_later_v1",
+	initial: "",
+	normalize: (stored) => (typeof stored === "string" ? stored : ""),
+	shared: storeIsShared,
+});
+
 type Check = () => Promise<Update | null>;
 const feed: Check = async () =>
 	(await import("@tauri-apps/plugin-updater")).check({ timeout: 30_000 });
@@ -85,11 +102,17 @@ export async function checkForUpdate(
 	set({ phase: "checking" });
 	try {
 		found = await check();
+		if (found && quiet) await putOff.load();
 		if (found)
 			set({
 				phase: "available",
 				version: found.version,
 				notes: found.body?.trim() ?? "",
+				...(!quiet
+					? { asked: true }
+					: found.version === putOff.value.get()
+						? { later: true }
+						: {}),
 			});
 		else set(quiet ? { phase: "idle" } : { phase: "latest" });
 	} catch {
@@ -174,7 +197,17 @@ export async function installUpdate(
 	}
 }
 
-/** "Later": the version found waits for the next check. */
+/** "Not now": this version is not offered again, only the next one. It
+ * stays to be had in Settings. */
+export function putOffUpdate() {
+	if (state.phase !== "available") return dismissUpdate();
+	const { version, notes } = state;
+	void putOff.load();
+	putOff.edit(() => version);
+	set({ phase: "available", version, notes, later: true });
+}
+
+/** The version found is let go of; the next check finds it again. */
 export function dismissUpdate() {
 	if (state.phase === "installing") return;
 	releaseUpdate();

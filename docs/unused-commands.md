@@ -19,9 +19,9 @@ only `main` on Android and iOS.
 ## Desktop permission mapping
 
 Prefixes in the table are literal permission prefixes; each comma-separated
-suffix is a separate permission with that prefix. Explicit file scopes stay
-`**` and `**/*`, supporting previous-session recents, file drops and adjacent
-pictures. No command or path access is added.
+suffix is a separate permission with that prefix. No command or path access is
+added. The `fs:` and `dialog:` rows are history: a computer has none of them any
+more, see "No fs or dialog plugin on a computer".
 
 | Before in `capabilities/desktop.json` | After | Use (file:line) |
 | --- | --- | --- |
@@ -43,6 +43,7 @@ pictures. No command or path access is added.
 | `core:window:allow-maximize`, `core:window:allow-set-size`, `core:window:allow-set-position` | removed | Restoration now directly calls Rust window methods in `src-tauri/src/placement.rs:131`. No frontend maximize/unmaximize/setSize/setPosition calls remain. Native menu Zoom is a predefined native action, not window IPC. |
 | `core:window:allow-set-fullscreen` | unchanged | `src/lib/fullscreen.ts:61,64`, reading and slideshow fullscreen. |
 | `core:window:allow-set-background-color` | unchanged | `src/lib/windowBackground.ts:67`, Windows theme changes. |
+| none | `core:webview:allow-set-webview-zoom` | `src/lib/webviewZoom.ts`, `change`: Settings, Appearance, Text size. Without it the choice does nothing, and only in a packaged build. |
 | `core:webview:allow-print` | unchanged | `src/lib/print.ts:231`, `window.print()`; Tauri's macOS `src/webview/scripts/print.js:6` invokes the command. |
 | `dialog:allow-open` | unchanged | `src/lib/backend.ts:1265,1280,1368`, document/picture/multiple-file/folder picker. |
 | `updater:default` | `updater:allow-check`, `updater:allow-download`, `updater:allow-install` | `src/lib/updates.ts` checks pending writes again between download and installation. |
@@ -112,6 +113,8 @@ keeps all app handlers when no app manifest exists. No build.rs change is needed
 | `read_document`, `document_info`, `files_beside` | `src/lib/backend.ts:1171,1162,1473` (desktop only; #107) |
 | `launch_files` | `src/lib/backend.ts:1420` (answers `{ files, refused }`) |
 | `open_external`, `reveal_in_folder` | `src/lib/backend.ts:1553,1556` |
+| `pick_files` | `src/lib/backend.ts`, `pickPaths`: every picker on a computer. |
+| `open_default_apps` | `src/lib/backend.ts`, `openDefaultApps` (Windows only). It opens a fixed `ms-settings:` page and takes nothing from the page. |
 | `rename_file`, `save_as` | `src/lib/backend.ts` uses `x-new-file` to refuse existing backup names. `x-lease-only` updates each window's open files without writing. Saves send a JSON list in `x-open` and recheck all windows before replacing a file. |
 | `trace_enabled`, `trace_mark` | `src/lib/trace.ts:22,40` |
 | `new_window`, `window_count` | `src/lib/windows.ts` can reserve a single desktop window while installing. |
@@ -142,8 +145,7 @@ no capability entry (see above). `read_document` and `files_beside` check the pa
 absolute path to an existing file of a document type the app opens, on this
 computer (a mapped network drive too), not one of the app's own files once
 links are resolved. `document_info` takes a file of any type (`statable_in`):
-a size and a date say nothing the bytes would, and the fs plugin's `stat`
-already answers for `**`. The folder names on the way do not matter.
+a size and a date say nothing the bytes would. The folder names on the way do not matter.
 
 | App command | Frontend call | Replaces on a computer |
 | --- | --- | --- |
@@ -151,18 +153,53 @@ already answers for `**`. The folder names on the way do not matter.
 | `document_info` (size, modified) | `src/lib/backend.ts:1162` | `fs:allow-stat` at `:1158` |
 | `files_beside` (one folder, no deeper, the types asked for) | `src/lib/backend.ts:1473` | `fs:allow-read-dir` at `:1479` |
 
-Where a command refuses a path by its own rules (`kind: "path"`: a type the app
-does not open, or on Windows a path given as `\\server\share`, which `open.rs`
-does not reach; a mapped drive such as `Z:\` it does), the page asks the fs
-plugin as before (`src/lib/shellFiles.ts`). The fs grants
-therefore stay, with the same scope. `requireLiteralLeadingDot` stays at its
-default: turning it off would let the page read `~/.ssh` and `~/.gnupg`.
-Android is unchanged: it still reads `content://` documents and managed copies
-through `fs:allow-read-file` (`src/lib/backend.ts:1712`).
+Where a command refuses a path by its own rules (`kind: "path"`), the page used
+to ask the fs plugin instead. It no longer does: see the next section. Android
+is unchanged: it still reads `content://` documents and managed copies through
+`fs:allow-read-file`.
 
 Check in a CI build on Linux: open a PDF under 8 MiB, a DOCX and a picture from
 `~/.cache/x/`, step to the next picture, reopen them from Recent files after a
 restart, and change one on disk to see the changed-file notice.
+
+## No fs or dialog plugin on a computer
+
+`capabilities/desktop.json` grants the page no `fs:` and no `dialog:`
+permission. Until 1.15.0 it had `fs:allow-read-file`, `fs:allow-stat` and
+`fs:allow-read-dir` for `**`, as a way round whatever the app's own commands
+refused, and `dialog:allow-open` for the picker.
+
+Both undid the refusal of network paths. On Windows, touching
+`\\server\share\x.pdf` makes Windows connect to that server and offer it the
+person's login. The fs plugin resolves any path the page names before it checks
+its scope, so a deny rule comes too late. The dialog plugin looks at the
+`defaultPath` the page gives it before it shows anything.
+
+The app's commands now do both jobs:
+
+| Was | Now |
+| --- | --- |
+| `readFile` after `read_document` refused; the digital ID | `read_document` |
+| `stat` after `document_info` refused; the digital ID | `document_info` |
+| `readDir` after `files_beside` refused | `files_beside` |
+| the dialog plugin's `open`, for files and folders | `pick_files` |
+
+They take what the fallback was for: a file of any type the person chose (picked,
+dropped, or named at a start), and a file on a share the person chose something
+on. `src-tauri/src/chosen.rs` keeps that list. It hears of picked files in
+`pick_files` and `save_as` (`src-tauri/src/lib.rs`), of dropped ones in
+`src-tauri/src/windows.rs`, and of files named at a start in
+`src-tauri/src/open.rs`. The page cannot write it.
+
+The dialog plugin stays registered: both commands use it from Rust. The fs
+plugin is registered on a phone only. `mobile.json` is unchanged.
+
+Check in a CI build on Windows, macOS and Linux, and watch for "not allowed"
+errors: open one file, several, a picture and a folder with the picker; open a
+file with a strange ending through "All files", by dropping it and with "Open
+with"; restart and open each from Recent files; pick a digital ID; step through
+the pictures of a folder. On Windows do the same with a file on
+`\\server\share`, and with a folder picked there for Home.
 
 ## Closing range reads
 
@@ -236,13 +273,12 @@ pruned CI build and check for denied-command errors:
 
 ## Digital ID picker (#28)
 
-Signing with a digital ID (Fill & sign) adds two frontend calls. Both use
-permissions both capability files already grant, so no capability changes.
+Signing with a digital ID (Fill & sign) adds two frontend calls.
 
 | Permission | Call (file:line) | Scope it relies on |
 | --- | --- | --- |
-| `dialog:allow-open` | `src/lib/backend.ts:1293`, `pickDigitalId`: the system picker for a `.pfx` or `.p12` file. | None (the dialog has no scope). |
-| `fs:allow-read-file` | `src/lib/backend.ts:1312`, `pickDigitalId`: reads the picked ID into memory once. It is not copied to imports and not added to Recent files. | Desktop: the existing `**` allow paths. Android: `content://**`, which the picker returns. |
+| `dialog:allow-open` | `pickDigitalId` on a phone: the system picker. A computer uses `pick_files`. | None (the dialog has no scope). |
+| `fs:allow-read-file` | `pickDigitalId` on a phone without the newer bridge. It is read into memory once, not copied to imports and not added to Recent files. A computer reads it with `read_document`. | Android: `content://**`, which the picker returns. |
 
 A picked ID outside those scopes fails only in a packaged build. Check on a
 CI build: on Windows, macOS and Linux pick an ID from Documents and from a

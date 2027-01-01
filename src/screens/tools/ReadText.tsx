@@ -1,4 +1,5 @@
 import { type SavedFile, backend } from "@/lib/backend";
+import { copyFailure } from "@/lib/copyFailure";
 import { copyName, splitName } from "@/lib/fileName";
 import { LANGUAGES, language, t, tn } from "@/lib/i18n";
 import { scrollBehavior } from "@/lib/motion";
@@ -9,7 +10,6 @@ import {
 	type OcrLanguage,
 	OcrReader,
 	type ReadLine,
-	linesOfTable,
 	textOfLines,
 } from "@/lib/ocr";
 import { onReadsCleared, readSnapshot, saveRead } from "@/lib/ocrStore";
@@ -42,17 +42,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CopyWarnings } from "./CopyWarnings";
-import { ExportSummary } from "./ExportSummary";
+import { ExportSummary, pageOrder } from "./ExportSummary";
 import s from "./ReadText.module.css";
+import { type PageRead, readPage } from "./readPage";
 import { readsInScope, switchReadLanguage } from "./readScope";
-import { LOOKING_DPI, READING_DPI, type ReadSource } from "./readSource";
-
-interface PageRead {
-	reversed?: boolean;
-	lines: ReadLine[];
-	/** The page had these words of its own: nothing was worked out. */
-	own: boolean;
-}
+import { LOOKING_DPI, type ReadSource } from "./readSource";
 
 type Phase = "ready" | "reading" | "done";
 
@@ -62,11 +56,9 @@ const LAYOUT_SHARE = 0.3;
 /** Words lit one after another, and how long the last may wait. */
 const WORD_STEP_MS = 5;
 const WORDS_MAX_MS = 900;
-
-const confidentWords = (lines: ReadLine[]) =>
-	lines
-		.flatMap((line) => line.words)
-		.filter((word) => (word.sure ?? 0) >= DOUBTFUL).length;
+/** This many pages in a row that fail, and it is not the pages: the rest
+ * are left for another try. */
+const GIVE_UP = 3;
 
 const wordCount = (reads: Record<number, PageRead>) =>
 	Object.values(reads).reduce(
@@ -146,6 +138,8 @@ export function ReadText({
 	const languages = useRef(new Map<OcrLanguage, Record<number, PageRead>>());
 	const readsRef = useRef(cache);
 	readsRef.current = cache;
+	/** Pages the last reading could not read. */
+	const [failed, setFailed] = useState<number[]>([]);
 	const [shown, setShown] = useState(start);
 	const [working, setWorking] = useState<number | null>(null);
 	const [share, setShare] = useState(0);
@@ -190,7 +184,8 @@ export function ReadText({
 	useBackClose("read-text", true, close);
 	useModalFocus(screen, close);
 
-	// Keep pages with words. Older versions also saved empty reads.
+	// Older versions also saved empty reads: a page known to have no words
+	// is in `blank`.
 	useEffect(() => {
 		if (!docKey) return;
 		let live = true;
@@ -211,6 +206,7 @@ export function ReadText({
 					languages.current.clear();
 					readsRef.current = {};
 					setReads({});
+					setFailed([]);
 					setLit(null);
 					setPhase("ready");
 				}
@@ -226,6 +222,8 @@ export function ReadText({
 					if (lines.length)
 						pages[Number(page)] = { lines, own: false, reversed };
 				if (!Object.keys(pages).length) return;
+				for (const page of kept.blank ?? [])
+					pages[page] ??= { lines: [], own: false, reversed };
 				setLang(kept.language);
 				readIn.current = kept.language;
 				readsRef.current = pages;
@@ -298,27 +296,38 @@ export function ReadText({
 		() => readsInScope(cache, pagesWanted, sameLanguage),
 		[cache, pagesWanted, sameLanguage],
 	);
-	const missing = pagesWanted.filter((page) => !reads[page]?.lines.length);
+	// A page read and found to have no words is read: the back of a sheet
+	// is not offered again for ever.
+	const unread = pagesWanted.filter((page) => !reads[page]);
+	const notRead = unread.filter((page) => failed.includes(page));
+	const missing = unread.filter((page) => !failed.includes(page));
 
 	const keep = (next: Record<number, PageRead>, language: OcrLanguage) => {
 		if (!docKey) return;
 		const pages: Record<string, ReadLine[]> = {};
-		for (const [page, read] of Object.entries(next))
-			if (!read.own && read.lines.length) pages[page] = read.lines;
+		const blank: number[] = [];
+		for (const [page, read] of Object.entries(next)) {
+			if (read.own) continue;
+			if (read.lines.length) pages[page] = read.lines;
+			else blank.push(Number(page));
+		}
 		const rotation = (source.rotation ?? 0) - (next[0]?.reversed ? 180 : 0);
 		const expected = generation.current;
 		if (expected === null) return;
 		const save = () => {
 			void saveRead(
 				docKey,
-				Object.keys(pages).length ? { language, pages, rotation } : null,
+				Object.keys(pages).length
+					? { language, pages, rotation, ...(blank.length ? { blank } : {}) }
+					: null,
 				expected,
 			).catch(() => storeFailed(save));
 		};
 		save();
 	};
 
-	const run = async () => {
+	/** Read what has not been read; with `again`, just those pages. */
+	const run = async (again?: number[]) => {
 		if (runningRef.current) return;
 		runningRef.current = true;
 		started.current = true;
@@ -337,63 +346,75 @@ export function ReadText({
 			readIn.current = lang;
 			dirty = pagesWanted.some((page) => kept[page] && !kept[page].own);
 		}
-		const todo = pagesWanted.filter(
-			(page) => !readsRef.current[page]?.lines.length,
+		// Nothing at all was found: every page is tried again.
+		const nothing = !wordCount(
+			readsInScope(readsRef.current, pagesWanted, true),
 		);
+		const todo =
+			again ?? pagesWanted.filter((page) => nothing || !readsRef.current[page]);
 		if (!todo.length) {
 			if (dirty) keep(readsRef.current, lang);
 			runningRef.current = false;
 			setPhase("done");
 			return;
 		}
-		const job = new OcrReader(lang);
+		// What is read again is not read yet.
+		const before = { ...readsRef.current };
+		for (const page of todo) delete before[page];
+		readsRef.current = before;
+		setReads(before);
+		const bad = failed.filter((page) => !todo.includes(page));
+		setFailed([...bad]);
+		let job = new OcrReader(lang);
 		reader.current = job;
+		const live = () => alive.current && reader.current === job;
 		const release = holdScreen();
 		setPhase("reading");
 		followText.current = true;
 		let unsavedPages = 0;
 		let lastSavedAt = Date.now();
+		let inARow = 0;
 		try {
 			for (const page of todo) {
-				if (!alive.current || reader.current !== job) return;
+				if (!live()) return;
 				setWorking(page);
 				setShown(page);
 				setShare(0);
-				const own = await source.ownLines(page);
-				if (!alive.current || reader.current !== job) return;
-				let read: PageRead;
-				if (own) read = { lines: own, own: true };
-				else {
-					const { bytes, width, height } = await source.picture(
-						page,
-						READING_DPI,
-					);
-					if (!alive.current || reader.current !== job) return;
-					showPicture(page, bytes, width / height);
-					setLoading(true);
-					const progress = (now: number, pass = 0) => {
-						if (!alive.current || reader.current !== job) return;
-						setLoading(false);
-						const words = Math.max(
-							0,
-							(now - LAYOUT_SHARE) / (1 - LAYOUT_SHARE),
-						);
-						setShare(source.reversed ? (pass + words) / 2 : words);
-					};
-					const table = await job.read(bytes, progress);
-					if (!alive.current || reader.current !== job) return;
+				let read: PageRead | null;
+				try {
+					read = await readPage(source, page, job, {
+						live,
+						onPicture: (bytes, ratio) => {
+							showPicture(page, bytes, ratio);
+							setLoading(true);
+						},
+						onProgress: (now, pass, passes) => {
+							if (!live()) return;
+							setLoading(false);
+							const words = Math.max(
+								0,
+								(now - LAYOUT_SHARE) / (1 - LAYOUT_SHARE),
+							);
+							setShare((pass + words) / passes);
+						},
+					});
+				} catch {
+					// Stopped, which keeps what was read. Anything else is this
+					// page's own trouble: it is marked, and the rest are read.
+					if (!live()) return;
+					bad.push(page);
+					setFailed([...bad]);
 					setLoading(false);
-					read = { lines: linesOfTable(table, width, height), own: false };
-					if (source.reversed) {
-						const bytes = new Uint8Array(await source.reversed.arrayBuffer());
-						if (!alive.current || reader.current !== job) return;
-						const other = await job.read(bytes, (now) => progress(now, 1));
-						if (!alive.current || reader.current !== job) return;
-						const flipped = linesOfTable(other, width, height);
-						if (confidentWords(flipped) > confidentWords(read.lines))
-							read = { lines: flipped, own: false, reversed: true };
-					}
+					if (++inARow === GIVE_UP) break;
+					// The engine may have gone down with it: a new one goes on.
+					job.stop();
+					job = new OcrReader(lang);
+					reader.current = job;
+					continue;
 				}
+				if (!read || !live()) return;
+				inARow = 0;
+				setLoading(false);
 				const next = { ...readsRef.current, [page]: read };
 				readsRef.current = next;
 				setReads(next);
@@ -407,10 +428,6 @@ export function ReadText({
 					lastSavedAt = now;
 				}
 			}
-		} catch {
-			// Stopped, which keeps what was read: anything else says so.
-			if (alive.current && reader.current === job)
-				toast(t("Couldn't read this page"));
 		} finally {
 			// A clear from Settings cancels this generation and may already
 			// have loaded different results. A normal Stop keeps partial text.
@@ -489,11 +506,8 @@ export function ReadText({
 				[original],
 			);
 			if (saved && alive.current) onSaved?.(saved, data.byteLength);
-		} catch {
-			if (alive.current)
-				toast(
-					t("Couldn't save a copy. Try another folder, or free some space."),
-				);
+		} catch (err) {
+			if (alive.current) toast(copyFailure(err, true));
 		} finally {
 			savingTextRef.current = false;
 			if (alive.current) setSavingText(false);
@@ -512,13 +526,7 @@ export function ReadText({
 		];
 		await saveNote(made)
 			.then(() => alive.current && toast(t("Added to Notes")))
-			.catch(
-				() =>
-					alive.current &&
-					toast(
-						t("Couldn't save a copy. Try another folder, or free some space."),
-					),
-			)
+			.catch(() => alive.current && toast(t("Couldn't save this note")))
 			.finally(() => {
 				addingNote.current = false;
 				if (alive.current) setNoteBusy(false);
@@ -538,6 +546,7 @@ export function ReadText({
 		if (!source.pdf || !scanned.length || savingPdfRef.current) return;
 		savingPdfRef.current = true;
 		setSaving(true);
+		let writing = false;
 		try {
 			const { addTextLayer, digitallySignedSliced } = await import(
 				"@/lib/pdfTools"
@@ -559,6 +568,7 @@ export function ReadText({
 				{ password: source.password },
 			);
 			if (!alive.current || latest.current !== reads) return;
+			writing = true;
 			const saved = await backend.saveFile(
 				copyName(source.name, t("searchable")),
 				bytes,
@@ -566,11 +576,8 @@ export function ReadText({
 				[original],
 			);
 			if (saved && alive.current) onSaved?.(saved, bytes.byteLength);
-		} catch {
-			if (alive.current)
-				toast(
-					t("Couldn't save a copy. Try another folder, or free some space."),
-				);
+		} catch (err) {
+			if (alive.current) toast(copyFailure(err, writing));
 		} finally {
 			savingPdfRef.current = false;
 			if (alive.current) setSaving(false);
@@ -588,6 +595,7 @@ export function ReadText({
 	const onShown = reads[shown];
 	const total = pagesWanted.length;
 	const doneCount = total - missing.length;
+	const allFailed = !!notRead.length && notRead.length === total;
 	const overall = total ? (doneCount + share) / total : 0;
 	const sweep = working === shown && !onShown?.lines.length;
 
@@ -602,7 +610,9 @@ export function ReadText({
 			: phase === "done"
 				? words
 					? tn(words, "{n} word found", "{n} words found")
-					: t("No words were found")
+					: allFailed
+						? ""
+						: t("No words were found")
 				: "";
 
 	const exporting = saving || savingText || noteBusy;
@@ -724,16 +734,19 @@ export function ReadText({
 										data-lit={
 											(lit?.page === shown && lit.line === index) || undefined
 										}
-										style={{
-											left: `${line.x * 100}%`,
-											top: `${line.y * 100}%`,
-											width: `${line.w * 100}%`,
-											height: `${line.h * 100}%`,
-											animationDelay: `${Math.min(
-												WORDS_MAX_MS,
-												index * WORD_STEP_MS * 8,
-											)}ms`,
-										}}
+										style={
+											{
+												left: `${line.x * 100}%`,
+												top: `${line.y * 100}%`,
+												width: `${line.w * 100}%`,
+												height: `${line.h * 100}%`,
+												"--lean": `${line.angle ?? 0}deg`,
+												animationDelay: `${Math.min(
+													WORDS_MAX_MS,
+													index * WORD_STEP_MS * 8,
+												)}ms`,
+											} as React.CSSProperties
+										}
 										onClick={() => fromPicture(shown, index)}
 									/>
 								))}
@@ -753,9 +766,12 @@ export function ReadText({
 									aria-label={
 										reads[page]
 											? t("Page {n}, read", { n: page + 1 })
-											: t("Page {n}", { n: page + 1 })
+											: notRead.includes(page)
+												? `${t("Page {n}", { n: page + 1 })}, ${t("Couldn't read this page")}`
+												: t("Page {n}", { n: page + 1 })
 									}
-									data-done={reads[page]?.lines.length ? "" : undefined}
+									data-done={reads[page] ? "" : undefined}
+									data-failed={notRead.includes(page) ? "" : undefined}
 									data-now={working === page ? "" : undefined}
 									disabled={working !== null}
 									onClick={() => setShown(page)}
@@ -763,7 +779,7 @@ export function ReadText({
 									{/* The number stays, so a read page can still be found;
 									 * the fill and a small tick say it is read. */}
 									{page + 1}
-									{!!reads[page]?.lines.length && (
+									{!!reads[page] && (
 										<span className={s.chipDone} aria-hidden="true">
 											<Check size={9} strokeWidth={3.5} />
 										</span>
@@ -788,7 +804,7 @@ export function ReadText({
 							</p>
 							{languagePicker}
 							{scopePicker}
-							<Button block onClick={run} data-testid="read-start">
+							<Button block onClick={() => run()} data-testid="read-start">
 								<Play size={18} /> {t("Start reading")}
 							</Button>
 							<p className={s.fine}>
@@ -809,6 +825,30 @@ export function ReadText({
 							{phase === "reading" && (
 								<div className={s.track} aria-hidden="true">
 									<div style={{ transform: `scaleX(${overall})` }} />
+								</div>
+							)}
+							{phase === "done" && notRead.length > 0 && (
+								<div className={s.failed} data-testid="read-failed">
+									<p role="alert">
+										{source.pages === 1
+											? t("Couldn't read this page")
+											: tn(
+													notRead.length,
+													"Couldn't read page {pages}",
+													"Couldn't read pages {pages}",
+													{ pages: pageOrder(notRead) },
+												)}
+									</p>
+									{words > 0 && (
+										<Button
+											variant="secondary"
+											disabled={exporting}
+											onClick={() => run(notRead)}
+											data-testid="read-again"
+										>
+											{t("Try again")}
+										</Button>
+									)}
 								</div>
 							)}
 							<div
@@ -927,7 +967,11 @@ export function ReadText({
 						</p>
 					)}
 					{missing.length > 0 && (
-						<Button onClick={run} disabled={exporting} data-testid="read-more">
+						<Button
+							onClick={() => run()}
+							disabled={exporting}
+							data-testid="read-more"
+						>
 							<Play size={16} />
 							{tn(missing.length, "Read {n} more page", "Read {n} more pages")}
 						</Button>
@@ -1013,7 +1057,7 @@ export function ReadText({
 			</Dialog>
 			{phase === "done" && !words && (
 				<footer className={s.actions}>
-					<Button onClick={run} data-testid="read-more">
+					<Button onClick={() => run()} data-testid="read-more">
 						<Play size={16} />
 						{t("Try again")}
 					</Button>

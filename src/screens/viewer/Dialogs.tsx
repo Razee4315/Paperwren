@@ -1,6 +1,6 @@
 import { pageNumberIn } from "@/lib/digits";
-import { isDesktop } from "@/lib/env";
 import { msg, t } from "@/lib/i18n";
+import { useSidePanel } from "@/lib/sideRoom";
 import { Button, Dialog, IconButton } from "@/ui";
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useId, useState } from "react";
@@ -37,7 +37,7 @@ const WORDS = {
 	},
 } as const;
 
-/** The desktop form: the page number is a field in the bar. Type a
+/** On a wide screen the page number is a field in the bar. Type a
  * number, press Enter. */
 function PageField({
 	page,
@@ -142,7 +142,9 @@ export function PageJump(props: PageJumpProps) {
 	const [value, setValue] = useState("");
 	const [invalid, setInvalid] = useState(false);
 	const errorId = useId();
-	if (isDesktop) return <PageField {...props} />;
+	// A turn while entering a number must not dismiss the phone dialog.
+	const beside = useSidePanel();
+	if (beside && !open) return <PageField {...props} />;
 	const go = () => {
 		const n = pageFor ? pageFor(value) : pageNumberIn(value, pages);
 		if (n === null) {

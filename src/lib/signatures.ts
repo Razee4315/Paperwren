@@ -454,6 +454,55 @@ export const restoreStamps = (previous: KeptEntry[], at?: number) =>
 export const releaseStamps = (gone: KeptEntry[]) => release("stamps", gone);
 export const forgetAllStamps = () => forgetAll("stamps");
 
+/** A kept picture as a backup carries it. */
+type Carried = Signature & { created: number };
+
+/** Every kept signature and stamp, with its picture, for a backup. One
+ * that cannot be read rejects: none is left out without a word. */
+export function carryKept(): Promise<Record<ListName, Carried[]>> {
+	return withDocumentWrites(async () => {
+		const out: Record<ListName, Carried[]> = { signatures: [], stamps: [] };
+		for (const name of Object.keys(SPECS) as ListName[]) {
+			const spec = SPECS[name];
+			for (const entry of (await readIndex(spec)).value) {
+				const { value: src } = await pictureRecord(spec.prefix + entry.id);
+				if (!src) throw new Error("Missing picture");
+				out[name].push({ ...entry, src });
+			}
+		}
+		return out;
+	});
+}
+
+/** Put a backup's signatures and stamps after the ones here. Those kept
+ * here already stay as they are, and a kind that is full takes no more. */
+export async function bringKept(
+	carried: Partial<Record<ListName, unknown>>,
+): Promise<{ added: number; full: number }> {
+	let added = 0;
+	let full = 0;
+	for (const name of Object.keys(SPECS) as ListName[]) {
+		const raw = carried[name];
+		const { value: here } = await withDocumentWrites(() =>
+			readIndex(SPECS[name]),
+		);
+		const known = new Set(here.map((entry) => entry.id));
+		for (const one of Array.isArray(raw) ? raw : []) {
+			const [entry] = normalizeIndex([one]);
+			if (!entry || known.has(entry.id) || !validPicture(one.src)) continue;
+			try {
+				await add(name, [entry], () => one.src, -1);
+				known.add(entry.id);
+				added++;
+			} catch (error) {
+				if (!(error instanceof KeptFullError)) throw error;
+				full++;
+			}
+		}
+	}
+	return { added, full };
+}
+
 /** The smallest box around what is drawn (alpha above a trace), with
  * a little room, or null when nothing is. */
 export function inkBounds(

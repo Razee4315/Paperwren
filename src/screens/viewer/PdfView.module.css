@@ -19,6 +19,11 @@
 	overflow-x: hidden;
 	touch-action: pan-y;
 }
+/* What went wrong stands in place of the pages, which are still laid out
+ * when a drive is pulled out part way through. */
+.container[data-unshown] {
+	visibility: hidden;
+}
 /* Touch screens show Scrubber on the edge; hide the native scrollbar so
  * two scrollbars never appear side by side. */
 @media (hover: none) and (pointer: coarse) {
@@ -119,6 +124,53 @@
 .container[data-flow="one"] :global(.pdfViewer.removePageBorders > *) {
 	flex: none;
 	margin: auto;
+}
+/* A page that cannot be drawn says so, on its own sheet of paper. */
+.notShown {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	display: grid;
+	place-items: center;
+	padding: 16px;
+	color: var(--text-2);
+	background: var(--surface-2);
+	font-size: 14px;
+	text-align: center;
+}
+/* With my marks, or the original: the first is at the end of a row, and on
+ * top where a phone has room for one to a line. */
+.copyChoice {
+	display: flex;
+	flex-flow: row-reverse wrap;
+	gap: 8px;
+	width: 100%;
+}
+:global(html:not(.desktop)) .copyChoice > button {
+	flex: 1 1 auto;
+}
+/* The ways on from a document that is not shown. */
+.faultActions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+}
+/* A paperclip on a page opens its file; on a phone a finger's width
+ * around it does too. */
+.container :global(.fileAttachmentAnnotation) {
+	cursor: pointer;
+}
+:global(html:not(.desktop))
+	.container
+	:global(.fileAttachmentAnnotation)::after {
+	content: "";
+	position: absolute;
+	inset: -17px;
+}
+.container :global(.fileAttachmentAnnotation:focus-visible) {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
 }
 /* "Back to page 3", after a link was followed. */
 .trail {
@@ -353,6 +405,7 @@
  * held upright each choice has a row of its own, as wide as the dialog. */
 .printMode {
 	grid-column: 1 / -1;
+	text-align: start;
 	border: none;
 	padding: 0;
 	margin: 0;
@@ -367,6 +420,12 @@
 	align-items: center;
 	gap: 8px;
 	min-height: 44px;
+}
+.printHint {
+	/* Under the words of its choice, past the button. */
+	padding-inline-start: 24px;
+	font-size: 13px;
+	color: var(--text-3);
 }
 .printMode input:focus-visible {
 	outline: 2px solid currentColor;
@@ -475,10 +534,11 @@ button.extra[aria-pressed="false"] {
 	user-select: none;
 	-webkit-user-select: none;
 }
-/* On a phone it sits above the page counter, in reach of a thumb. */
+/* On a phone it sits above the page counter, in reach of a thumb. A
+ * tablet's side panel keeps its room (Shell.tsx). */
 .floatBar[data-docked] {
-	left: 0;
-	right: 0;
+	inset-inline: var(--side-width, 0px) 0;
+	max-width: calc(100vw - 16px - var(--side-width, 0px));
 	margin-inline: auto;
 	width: fit-content;
 	bottom: calc(var(--safe-bottom) + 68px);
@@ -516,6 +576,10 @@ button.extra[aria-pressed="false"] {
 		flex-wrap: wrap;
 		justify-content: space-between;
 		max-width: 256px;
+	}
+	/* Room for the names beside the pictures. */
+	.floatBar:has(.named) {
+		max-width: min(344px, calc(100vw - 12px));
 	}
 	.floatBar .barSwatches {
 		flex: 1 0 100%;
@@ -564,6 +628,26 @@ button.extra[aria-pressed="false"] {
 	margin: 0 4px;
 	flex: none;
 	background: var(--line-strong);
+}
+/* Two of a phone's buttons have names (Marking.tsx, NamedAction). */
+.floatBar > .named {
+	min-height: 44px;
+	padding: 0 8px;
+	gap: 6px;
+	border-radius: var(--r-m);
+	font-size: 13.5px;
+	color: var(--text);
+}
+.named[data-long] > svg {
+	display: none;
+}
+@media (max-width: 359px) {
+	.floatBar > .named[data-long] {
+		padding: 0 4px;
+	}
+	.floatBar:has(.named) .barLine {
+		display: none;
+	}
 }
 /* A desktop's bar is a small floating toolbar: lifted off the page so
  * it never reads as part of the document. */

@@ -3,7 +3,7 @@ import { msg, t } from "@/lib/i18n";
 import {
 	FIXED,
 	type FixedId,
-	NEW_WINDOW_KEYS,
+	LATER_KEYS,
 	SHORTCUTS,
 	type ShortcutId,
 	changeShortcut,
@@ -33,6 +33,8 @@ const GROUPS: Array<[title: string, rows: Row[]]> = [
 			"close",
 			{ fixed: "tabs" },
 			{ fixed: "moveTab" },
+			{ fixed: "openTabs" },
+			{ fixed: "reopenTab" },
 			"print",
 			"fullscreen",
 			"keys",
@@ -183,15 +185,15 @@ export function ShortcutList({ editable = false }: { editable?: boolean }) {
 					<h3 className={s.keyGroup}>{t(title)}</h3>
 					<dl className={s.keys}>
 						{rows.map((row) => {
-							if (typeof row !== "string")
+							if (typeof row !== "string") {
+								const later = LATER_KEYS[row.fixed];
 								return (
 									<div key={row.fixed}>
 										<dt>{t(FIXED[row.fixed].what)}</dt>
 										<dd>
 											<span className={s.caps} dir="ltr">
 												<kbd className={s.fixedCaps}>
-													{row.fixed === "newWindow" &&
-													whoHas(NEW_WINDOW_KEYS, custom)
+													{later && whoHas(later, custom)
 														? t("No keys")
 														: fixedLabel(row.fixed)}
 												</kbd>
@@ -199,6 +201,7 @@ export function ShortcutList({ editable = false }: { editable?: boolean }) {
 										</dd>
 									</div>
 								);
+							}
 							const id = row;
 							const what = t(SHORTCUTS[id].what);
 							const list = keysFor(id, custom);

@@ -73,7 +73,8 @@ export function sheetScale(
 		: String(Math.min(limit, PRINT_WIDTH / w, PRINT_HEIGHT / h));
 }
 
-const knowsSheet = () =>
+/** Whether the stylesheet can know the paper chosen in the dialog. */
+export const knowsSheet = () =>
 	/Chrome\//.test(navigator.userAgent) &&
 	CSS.supports("transform", "scale(min(1, tan(atan2(100vh, 1px))))");
 
@@ -126,6 +127,22 @@ export async function fitPages(
 	} finally {
 		root.style.cssText = "";
 	}
+}
+
+/** Give a copy of what is on screen ids of its own. What it was copied
+ * from comes first in the page and is not drawn on paper, and a gradient,
+ * a picture fill, an arrowhead or a clip taken from there paints nothing:
+ * the boxes printed empty. */
+export function ownIds(copy: Element) {
+	const own = "print-";
+	for (const el of copy.querySelectorAll("[id]")) el.id = own + el.id;
+	for (const el of copy.querySelectorAll("svg, svg *"))
+		for (const { name, value } of Array.from(el.attributes))
+			if (value.includes("url("))
+				el.setAttribute(
+					name,
+					value.replace(/url\((["']?)#/g, (start) => start + own),
+				);
 }
 
 /** A sheet of flowing content with normal paper margins. */

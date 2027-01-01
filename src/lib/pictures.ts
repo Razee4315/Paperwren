@@ -8,7 +8,12 @@
 import type { FileFormat } from "./formats";
 import { type ZipEntryIndex, extractZipEntryAsync, indexZip } from "./safeZip";
 import { COMIC_PAGE, isJunk, sniffImageType } from "./sniff";
-import type { TiffWorkerRequest, TiffWorkerResponse } from "./tiffWorker";
+import { PictureTooLarge, type Utif, drawTiff, shrinkFor } from "./tiffPixels";
+import type {
+	PageSize,
+	TiffWorkerRequest,
+	TiffWorkerResponse,
+} from "./tiffWorker";
 
 export interface Pictures {
 	count: number;
@@ -16,6 +21,9 @@ export interface Pictures {
 	type: string;
 	/** Picture `i` as something an <img> shows. */
 	page(i: number): Promise<Blob>;
+	/** Its own size in pixels, where `page` drew it smaller to fit in
+	 * memory. Known once it is drawn. */
+	full?(i: number): PageSize | undefined;
 }
 
 const byName = new Intl.Collator(undefined, {
@@ -75,23 +83,12 @@ function comic(bytes: Uint8Array): Pictures {
 	};
 }
 
-interface Ifd {
-	width: number;
-	height: number;
-	[tag: string]: unknown;
-}
-interface Utif {
-	decode(buffer: ArrayBuffer): Ifd[];
-	decodeImage(buffer: ArrayBuffer, ifd: Ifd, ifds?: Ifd[]): void;
-	toRGBA8(ifd: Ifd): Uint8Array;
-}
-
 /** How many drawn TIFF pages are kept at once. */
 const TIFF_KEPT = 8;
 const MAX_TIFF_IFDS = 512;
-const MAX_TIFF_PIXELS = 32_000_000;
-const MAX_TIFF_DIM = 16_384;
-const TIFF_WORKER_TIMEOUT_MS = 30_000;
+/** A colour page at 600 dpi takes a slow phone most of this. One that takes
+ * longer is too much for the device, not damaged. */
+const TIFF_WORKER_TIMEOUT_MS = 60_000;
 
 /** Pre-walk a TIFF's IFD chain to reject cycles, out-of-bounds offsets,
  * and excessive IFD counts before UTIF.decode() runs. */
@@ -121,26 +118,11 @@ export function validateTiffIfds(buffer: ArrayBuffer): void {
 	}
 }
 
-function checkTiffDimensions(width: number, height: number): void {
-	if (
-		!Number.isFinite(width) ||
-		!Number.isFinite(height) ||
-		width <= 0 ||
-		height <= 0 ||
-		width > MAX_TIFF_DIM ||
-		height > MAX_TIFF_DIM ||
-		width * height > MAX_TIFF_PIXELS
-	) {
-		throw new Error("TIFF image exceeds pixel budget");
-	}
-}
-
 async function rgbaToPngBlob(
 	rgba: Uint8Array,
 	width: number,
 	height: number,
 ): Promise<Blob> {
-	checkTiffDimensions(width, height);
 	const canvas = document.createElement("canvas");
 	try {
 		canvas.width = width;
@@ -219,8 +201,9 @@ function callTiffWorker(
 		const timer = setTimeout(() => {
 			if (!tiffWaiting.has(id)) return;
 			tiffWaiting.delete(id);
-			stopTiffWorker(new Error("TIFF worker timed out"));
-			reject(new Error("TIFF worker timed out"));
+			const late = new PictureTooLarge("TIFF worker timed out");
+			stopTiffWorker(late);
+			reject(late);
 		}, TIFF_WORKER_TIMEOUT_MS);
 		tiffWaiting.set(id, { resolve, reject, timer });
 		try {
@@ -249,9 +232,11 @@ async function tiff(buffer: ArrayBuffer): Promise<Pictures> {
 			if (!res.ok) throw new Error(res.error);
 			if ("count" in res) {
 				const drawn = new Map<number, Promise<Blob>>();
+				const sizes = new Map<number, PageSize>();
 				return {
 					count: res.count,
 					type: "image/tiff",
+					full: (i) => sizes.get(i),
 					page: (i) => {
 						let blob = drawn.get(i);
 						if (blob) {
@@ -264,7 +249,12 @@ async function tiff(buffer: ArrayBuffer): Promise<Pictures> {
 									buffer,
 									index: i,
 								});
-								if (!pageRes.ok) throw new Error(pageRes.error);
+								if (!pageRes.ok)
+									throw pageRes.large
+										? new PictureTooLarge(pageRes.error)
+										: new Error(pageRes.error);
+								if ("full" in pageRes && pageRes.full)
+									sizes.set(i, pageRes.full);
 								if ("blob" in pageRes) return pageRes.blob;
 								if ("rgba" in pageRes) {
 									return rgbaToPngBlob(
@@ -290,10 +280,7 @@ async function tiff(buffer: ArrayBuffer): Promise<Pictures> {
 			}
 		} catch (err) {
 			// Validation / corrupt-file errors must propagate rather than falling back.
-			if (
-				err instanceof Error &&
-				/corrupt:|pixel budget|timed out/i.test(err.message)
-			) {
+			if (err instanceof Error && /corrupt:|timed out/i.test(err.message)) {
 				throw err;
 			}
 		}
@@ -312,9 +299,11 @@ async function tiff(buffer: ArrayBuffer): Promise<Pictures> {
 	// The last few pages drawn, kept to turn back to: a long scan is
 	// not held as hundreds of PNGs.
 	const drawn = new Map<number, Promise<Blob>>();
+	const sizes = new Map<number, PageSize>();
 	return {
 		count: pages.length,
 		type: "image/tiff",
+		full: (i) => sizes.get(i),
 		page: (i) => {
 			let blob = drawn.get(i);
 			if (blob) {
@@ -325,15 +314,26 @@ async function tiff(buffer: ArrayBuffer): Promise<Pictures> {
 				blob = (async () => {
 					const ifd = pages[i];
 					if (!ifd) throw new Error("TIFF page out of range");
-					const tagW = (ifd.t256 as number[] | undefined)?.[0] ?? 0;
-					const tagH = (ifd.t257 as number[] | undefined)?.[0] ?? 0;
-					checkTiffDimensions(tagW, tagH);
+					const shrink = shrinkFor(ifd);
 					UTIF.decodeImage(buffer, ifd, ifds);
-					checkTiffDimensions(ifd.width, ifd.height);
-					const rgba = UTIF.toRGBA8(ifd);
+					if (shrink > 1) sizes.set(i, { w: ifd.width, h: ifd.height });
+					let rgba = new Uint8Array(0);
+					let w = 0;
+					let h = 0;
+					drawTiff(
+						UTIF,
+						ifd,
+						shrink,
+						(width, height) => {
+							w = width;
+							h = height;
+							rgba = new Uint8Array(w * h * 4);
+						},
+						(band, top) => rgba.set(band, top * w * 4),
+					);
 					// The decoded pixels are the heavy part: let them go.
-					(ifd as { data?: unknown }).data = undefined;
-					return rgbaToPngBlob(rgba, ifd.width, ifd.height);
+					ifd.data = undefined;
+					return rgbaToPngBlob(rgba, w, h);
 				})();
 				blob.catch(() => {
 					if (drawn.get(i) === blob) drawn.delete(i);

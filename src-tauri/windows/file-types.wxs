@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  File types in the .msi, which installs for everyone on the PC (bundle > windows > wix in
+  tauri.windows.conf.json). The same offer as installer.nsh makes: "Open with" and Settings >
+  Default apps, and no default taken. Windows Installer takes each value out on an uninstall.
+
+  Tauri's own way (an advertised Extension for each of `fileAssociations`) writes the ending's
+  default app for the whole PC over the one there was, and has nothing to put back afterwards.
+
+  Up to 1.15.0 the .msi used the same class names (Paperwren.docx), so a choice made with one of
+  those still leads here. A unit test compares the endings with tauri.conf.json.
+  The program is named by its folder, not as [#Path]: that file is in another feature, which the
+  check of the finished .msi (ICE69) refuses.
+-->
+<?define Types = "pdf;docx;docm;dotx;dotm;doc;dot;xlsx;xlsm;xlsb;xltx;xltm;xls;xlt;csv;tsv;pptx;pptm;ppsx;ppsm;potx;potm;ppt;pps;pot;odt;ott;ods;ots;odp;otp;rtf;epub;cbz;md;markdown;vcf;glb;eml;msg;ics;pages;numbers;key" ?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <?foreach EXT in $(var.Types) ?>
+      <Component Id="Type_$(var.EXT)" Guid="*">
+        <RegistryValue Root="HKLM" Key="Software\Classes\Paperwren.$(var.EXT)" Type="string" Value="Document (.$(var.EXT))" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Paperwren.$(var.EXT)\DefaultIcon" Type="string" Value="&quot;[INSTALLDIR]paperwren.exe&quot;,0" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Paperwren.$(var.EXT)\shell\open\command" Type="string" Value="&quot;[INSTALLDIR]paperwren.exe&quot; &quot;%1&quot;" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.$(var.EXT)\OpenWithProgids" Name="Paperwren.$(var.EXT)" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Paperwren\Capabilities\FileAssociations" Name=".$(var.EXT)" Type="string" Value="Paperwren.$(var.EXT)" />
+      </Component>
+      <?endforeach ?>
+      <Component Id="DefaultApps" Guid="*">
+        <RegistryValue Root="HKLM" Key="Software\RegisteredApplications" Name="Paperwren" Type="string" Value="Software\Paperwren\Capabilities" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="Software\Paperwren\Capabilities" Name="ApplicationName" Type="string" Value="Paperwren" />
+        <RegistryValue Root="HKLM" Key="Software\Paperwren\Capabilities" Name="ApplicationDescription" Type="string" Value="Open, mark and sign documents, offline." />
+        <RegistryValue Root="HKLM" Key="Software\Paperwren\Capabilities" Name="ApplicationIcon" Type="string" Value="&quot;[INSTALLDIR]paperwren.exe&quot;,0" />
+      </Component>
+    </DirectoryRef>
+    <ComponentGroup Id="FileTypes">
+      <?foreach EXT in $(var.Types) ?>
+      <ComponentRef Id="Type_$(var.EXT)" />
+      <?endforeach ?>
+      <ComponentRef Id="DefaultApps" />
+    </ComponentGroup>
+  </Fragment>
+</Wix>

@@ -29,4 +29,5 @@ export { FileIcon } from "./FileIcon";
 export { LinkGuard } from "./LinkGuard";
 export { NoteField, NoteQuote } from "./NoteField";
 export { ThemePicker } from "./Pickers";
+export { LeaveDialog } from "./LeaveDialog";
 export { LeaveHost } from "./LeaveHost";

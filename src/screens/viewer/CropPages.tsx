@@ -8,6 +8,7 @@
  */
 
 import { type SavedFile, backend } from "@/lib/backend";
+import { copyFailure } from "@/lib/copyFailure";
 import {
 	type CropChoice,
 	type CropScope,
@@ -25,7 +26,15 @@ import { PAGE_CANVAS } from "@/lib/pageCanvas";
 import { type Protection, cropCopy } from "@/lib/pdfTools";
 import type { Reopen } from "@/lib/types";
 import { useLeaveGuard } from "@/state/leave";
-import { Button, Dialog, IconButton, Spinner, Switch, toast } from "@/ui";
+import {
+	Button,
+	Dialog,
+	IconButton,
+	LeaveDialog,
+	Spinner,
+	Switch,
+	toast,
+} from "@/ui";
 import { ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import {
@@ -223,6 +232,8 @@ export function CropPages({
 	const [askSigned, setAskSigned] = useState(false);
 	const reviewId = useId();
 	const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
+	/** Where to go once the copy is saved, when it is saved on the way out. */
+	const onward = useRef<(() => void) | null>(null);
 	const total = doc.numPages;
 	const [n, setN] = useState(() => clamp(page, 1, total));
 	const [initial] = useState<CropChoice>(() => choice ?? { auto: true });
@@ -318,6 +329,7 @@ export function CropPages({
 		if (savingRef.current || drag.current) return;
 		savingRef.current = true;
 		setSaving(true);
+		let writing = false;
 		try {
 			let auto = autos.current.get(!!draft.bare);
 			if (usesAuto(draft) && !auto) {
@@ -340,6 +352,7 @@ export function CropPages({
 			if (!alive.current) return;
 			const bytes = await cropCopy(await doc.getData(), boxes, { password });
 			if (!alive.current) return;
+			writing = true;
 			const saved = await backend.saveFile(
 				copyName(name, t("cropped")),
 				bytes,
@@ -348,18 +361,27 @@ export function CropPages({
 			);
 			if (!alive.current) return;
 			if (saved) {
+				// The leaving goes on before its question closes (LeaveDialog).
+				if (onward.current !== onClose) onward.current?.();
 				onClose();
 				onSaved(saved);
 			}
-		} catch {
-			if (alive.current)
-				toast(
-					t("Couldn't save a copy. Try another folder, or free some space."),
-				);
+		} catch (err) {
+			if (alive.current) toast(copyFailure(err, writing));
 		} finally {
 			savingRef.current = false;
-			if (alive.current) setSaving(false);
+			onward.current = null;
+			if (alive.current) {
+				setSaving(false);
+				setAskSigned(false);
+				setLeaving(null);
+			}
 		}
+	};
+	const cancelAsk = () => {
+		if (savingRef.current) return;
+		onward.current = null;
+		setAskSigned(false);
 	};
 
 	const width = drawn?.image.width ?? 0;
@@ -553,21 +575,20 @@ export function CropPages({
 			<Dialog
 				open={askSigned}
 				title={t("Save a copy")}
-				onClose={() => setAskSigned(false)}
+				onClose={cancelAsk}
 				testId="crop-signed-warning"
 				actions={
 					<>
-						<Button variant="ghost" onClick={() => setAskSigned(false)}>
+						<Button variant="ghost" disabled={saving} onClick={cancelAsk}>
 							{t("Cancel")}
 						</Button>
 						<Button
 							aria-describedby={reviewId}
-							onClick={() => {
-								setAskSigned(false);
-								void save();
-							}}
+							disabled={saving}
+							aria-busy={saving || undefined}
+							onClick={() => void save()}
 						>
-							{t("Save")}
+							{saving ? t("Saving…") : t("Save")}
 						</Button>
 					</>
 				}
@@ -576,33 +597,27 @@ export function CropPages({
 					<CopyWarnings signed={signed} protection={protection} />
 				</ExportSummary>
 			</Dialog>
-			<Dialog
+			<LeaveDialog
 				open={leaving !== null}
-				title={t("Leave without saving?")}
-				onClose={() => setLeaving(null)}
-				alert
+				onKeep={() => setLeaving(null)}
+				onDiscard={() => {
+					const go = leaving?.go;
+					setLeaving(null);
+					go?.();
+				}}
+				onSave={() => {
+					onward.current = leaving?.go ?? null;
+					if (!signed && !protection) return void save();
+					// What a copy won't keep is said first, in its place.
+					setLeaving(null);
+					setAskSigned(true);
+				}}
+				saving={saving}
+				waiting={!ready || active !== null}
 				testId="crop-leave"
-				actions={
-					<>
-						<Button variant="ghost" onClick={() => setLeaving(null)}>
-							{t("Keep editing")}
-						</Button>
-						<Button
-							variant="danger"
-							onClick={() => {
-								const go = leaving?.go;
-								setLeaving(null);
-								go?.();
-							}}
-							data-testid="crop-leave-discard"
-						>
-							{t("Discard")}
-						</Button>
-					</>
-				}
-			>
-				{t("What you added is lost unless you save a copy.")}
-			</Dialog>
+				saveTestId="crop-leave-save"
+				discardTestId="crop-leave-discard"
+			/>
 		</>
 	);
 }

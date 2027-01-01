@@ -3,6 +3,7 @@ import {
 	type Bookmark,
 	addBookmark,
 	bookmarkChange,
+	joinBookmarks,
 	migrateBookmarkKeys,
 	normalizeBookmarks,
 	recoverBookmarks,
@@ -73,6 +74,23 @@ describe("bookmarks", () => {
 		expect(next.current).toEqual([...current, older[1]]);
 		expect(next.older).toEqual([older[0], older[2]]);
 		expect(recoverBookmarks(next, "current", "older")).toBe(next);
+	});
+	it("joins the bookmarks of one file under its new address, each place once", () => {
+		const other = [mark("x", pdf(1))];
+		const all = {
+			old: [mark("a", pdf(2)), mark("b", pdf(9))],
+			now: [mark("c", pdf(5)), mark("d", pdf(9), "Mine")],
+			other,
+		};
+		const joined = joinBookmarks(all, "old", "now");
+		expect(joined).not.toHaveProperty("old");
+		expect(joined.now.map((b) => b.id)).toEqual(["a", "c", "d"]);
+		expect(joined.other).toBe(other);
+		expect(joinBookmarks({ old: other }, "old", "now")).toEqual({
+			now: other,
+		});
+		// Nothing to move, and run again on what it gave: the same.
+		expect(joinBookmarks(joined, "old", "now")).toBe(joined);
 	});
 	it("keeps them in reading order", () => {
 		let list: Bookmark[] = [];

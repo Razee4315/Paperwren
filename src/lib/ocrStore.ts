@@ -15,6 +15,9 @@ export interface KeptRead {
 	rotation?: number;
 	/** The lines of each page read, by its index. */
 	pages: Record<string, ReadLine[]>;
+	/** Pages read that have no words, by index. Kept apart: an older
+	 * version left empty pages in `pages` that were never read well. */
+	blank?: number[];
 }
 
 const storeKey = (key: string) => `read_${key}`;
@@ -49,6 +52,9 @@ export function validRead(raw: unknown): KeptRead | null {
 		language: read.language as OcrLanguage,
 		pages,
 		rotation: Number.isFinite(read.rotation) ? read.rotation : undefined,
+		blank: Array.isArray(read.blank)
+			? read.blank.filter((page) => Number.isInteger(page) && page >= 0)
+			: undefined,
 	};
 }
 

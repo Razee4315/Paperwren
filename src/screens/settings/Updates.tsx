@@ -37,7 +37,11 @@ export default function Updates() {
 									? t(
 											"Couldn't check for updates. See that you're online, then try again.",
 										)
-									: `v${VERSION}`}
+									: updateStatus.phase === "available"
+										? t("Paperwren {version} is available", {
+												version: updateStatus.version,
+											})
+										: `v${VERSION}`}
 					</span>
 				</span>
 			</button>

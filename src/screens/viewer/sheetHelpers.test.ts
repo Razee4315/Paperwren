@@ -12,6 +12,8 @@ import {
 	key,
 	mixHex,
 	parseCellAddress,
+	printColumns,
+	printSheet,
 	rangeLabel,
 	rangeOf,
 	rangeStats,
@@ -21,7 +23,6 @@ import {
 	stepCell,
 	styleCss,
 	textWidth,
-	toNumber,
 } from "./sheetHelpers";
 
 function sheetOf(rows: string[][]): Sheet {
@@ -173,15 +174,33 @@ describe("spreadsheet ranges", () => {
 		);
 	});
 
-	it("reads displayed numbers the way a person would", () => {
-		expect(toNumber("1,234.5")).toBe(1234.5);
-		expect(toNumber("$1.50")).toBe(1.5);
-		expect(toNumber("(4.25)")).toBe(-4.25);
-		expect(toNumber("-3")).toBe(-3);
-		expect(toNumber("50%")).toBe(0.5);
-		expect(toNumber("n/a")).toBeNull();
-		expect(toNumber("1.2.3")).toBeNull();
-		expect(toNumber("")).toBeNull();
+	it("adds up a European file by its own decimal mark", () => {
+		const bank: Sheet = {
+			...sheetOf([["Betrag"], ["12,50"], ["1.234,50"], ["7,50"], ["1.000"]]),
+			decimals: [","],
+		};
+		const column = { r0: 1, c0: 0, r1: 3, c1: 0 };
+		expect(rangeStats(bank, column)).toEqual({ count: 3, sum: 1254.5 });
+		// A selection read the long way (over 20,000 cells) agrees.
+		expect(rangeStats(bank, { r0: 1, c0: 0, r1: 30_000, c1: 0 })).toEqual({
+			count: 4,
+			sum: 2254.5,
+		});
+		// So does the order the rows are sorted in.
+		const sorted = arrange(bank, { sort: { col: 0, dir: 1 } });
+		expect(sorted.rowOrigins).toEqual([0, 3, 1, 4, 2]);
+	});
+
+	it("gives no total when a number can be read two ways", () => {
+		const unclear = sheetOf([["Amount"], ["1,234"], ["999"], ["12,345"]]);
+		expect(
+			rangeStats(unclear, { r0: 1, c0: 0, r1: 3, c1: 0 })?.unavailable,
+		).toBe(true);
+		expect(rangeStats(unclear, { r0: 2, c0: 0, r1: 2, c1: 0 })?.sum).toBe(999);
+		// The heading is still one, and the rows sort as thousands.
+		expect(headerRows(unclear)).toBe(1);
+		const sorted = arrange(unclear, { sort: { col: 0, dir: 1 } });
+		expect(sorted.rowOrigins).toEqual([0, 2, 1, 3]);
 	});
 
 	it("sums and counts only the numbers in a range", () => {
@@ -326,6 +345,101 @@ describe("arrange", () => {
 		expect(none.rows).toBe(1);
 		expect(none.cells.size).toBe(0);
 		expect(arrange(people, { filter: { col: 0, text: "  " } })).toBe(people);
+	});
+});
+
+describe("a table's stripes", () => {
+	it("stay where they are when the rows are sorted", () => {
+		const table: Sheet = {
+			...sheetOf([["Name"], ["c"], ["a"], ["b"]]),
+			cells: new Map<number, GridCell>([
+				[key(0, 0), { value: "Name", style: 0 }],
+				[key(1, 0), { value: "c", style: 1 }],
+				[key(2, 0), { value: "a", style: 2 }],
+				[key(3, 0), { value: "b", style: 1 }],
+			]),
+			bands: [[1, 2]],
+		};
+		const sorted = arrange(table, { sort: { col: 0, dir: 1 } });
+		const look = (r: number) => sorted.cells.get(key(r, 0));
+		expect([0, 1, 2, 3].map((r) => look(r)?.value)).toEqual([
+			"Name",
+			"a",
+			"b",
+			"c",
+		]);
+		expect([0, 1, 2, 3].map((r) => look(r)?.style)).toEqual([0, 1, 2, 1]);
+	});
+});
+
+describe("printing a sheet", () => {
+	it("fills each page with the columns that fit, after the repeated ones", () => {
+		const widths = Array(10).fill(100);
+		expect(printColumns(widths, 1, 450)).toEqual([
+			[0, 1, 2, 3],
+			[0, 4, 5, 6],
+			[0, 7, 8, 9],
+		]);
+		expect(printColumns(widths, 0, 450)[1]).toEqual([4, 5, 6, 7]);
+		// A column wider than the page still gets one.
+		expect(printColumns([100, 900, 100], 1, 450)).toEqual([
+			[0],
+			[0, 1],
+			[0, 2],
+		]);
+		// A chart over the third and fourth columns is not cut in two.
+		expect(printColumns(widths, 1, 450, [{ x: 320, w: 200 }])[0]).toEqual([
+			0, 1, 2,
+		]);
+	});
+
+	const wide = (cols: number, rows: number): Sheet =>
+		sheetOf(
+			Array.from({ length: rows }, (_, r) =>
+				Array.from({ length: cols }, (_, c) => (r ? `${r}-${c}` : `H${c}`)),
+			),
+		);
+
+	it("keeps a sheet that fits on one page's width as one table", () => {
+		const root = document.createElement("div");
+		const sheet = wide(6, 4);
+		printSheet(root, sheet, sheet.widths, []);
+		expect(root.querySelectorAll("table")).toHaveLength(1);
+		expect(root.querySelectorAll("tr")).toHaveLength(4);
+		expect(root.querySelector("thead")).toBeNull();
+	});
+
+	it("runs a wide sheet on over more pages, headings on each", () => {
+		const root = document.createElement("div");
+		const sheet = wide(40, 3);
+		printSheet(root, sheet, sheet.widths, []);
+		const tables = [...root.querySelectorAll("table")];
+		expect(tables.length).toBeGreaterThan(2);
+		const seen = new Set<string>();
+		for (const table of tables) {
+			const rows = [...table.querySelectorAll("tbody tr")];
+			expect(rows).toHaveLength(2);
+			// The first column names the rows, the first row the columns.
+			expect(rows[0].firstElementChild?.textContent).toBe("1-0");
+			expect(table.querySelector("thead")?.textContent).toContain("H0");
+			for (const td of rows[0].children) seen.add(td.textContent ?? "");
+		}
+		expect(seen.size).toBe(40);
+		// Never smaller than can be read.
+		for (const page of root.children)
+			expect(
+				Number((page as HTMLElement).style.zoom) || 1,
+			).toBeGreaterThanOrEqual(0.66);
+	});
+
+	it("marks a formula whose result was never saved", () => {
+		const root = document.createElement("div");
+		const sheet = wide(2, 2);
+		sheet.cells = new Map<number, GridCell>([
+			[key(0, 0), { value: "", noCachedResult: true, formula: "=1+1" }],
+		]);
+		printSheet(root, sheet, sheet.widths, []);
+		expect(root.querySelector("td")?.textContent).toBe("?");
 	});
 });
 

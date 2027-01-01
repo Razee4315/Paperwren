@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { boot, longPdf, openFixture } from "./helpers";
+import { boot, longPdf, openFixture, openReadingAids } from "./helpers";
 
 /** The buttons of the viewer's bars that are not whole on the screen, or
  * lie under the window's own buttons. */
@@ -182,7 +182,7 @@ for (const [query, size] of [
 		await expect(page.locator(".pdfViewer canvas").first()).toBeVisible({
 			timeout: 20_000,
 		});
-		await page.getByTestId("file-more").click();
+		await openReadingAids(page);
 		await page.getByTestId("pdf-reading-pen").click();
 		const bar = await boxOf(page, "reading-pen-bar");
 		const pages = await boxOf(page, "pdf-scroll");

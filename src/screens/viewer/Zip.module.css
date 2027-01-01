@@ -1,0 +1,112 @@
+.scroll {
+	position: absolute;
+	inset: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding-inline: 12px;
+	padding-block: calc(var(--bars-top, 0px) + 12px)
+		calc(var(--bars-bottom, 0px) + var(--safe-bottom) + 20px);
+	scroll-padding-block: var(--bars-top, 0px) var(--bars-bottom, 0px);
+}
+.list {
+	max-width: var(--content-max);
+	margin-inline: auto;
+}
+.note {
+	display: flex;
+	gap: 10px;
+	margin: 0 0 12px;
+	padding: 10px 14px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-m);
+	background: var(--surface);
+	font-size: 14px;
+	color: var(--text-2);
+}
+.note > svg {
+	flex: none;
+	margin-top: 2px;
+}
+.search {
+	margin-bottom: 12px;
+}
+.part {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 60px;
+}
+.folder {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	padding: 18px 8px 6px;
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--text-2);
+	overflow-wrap: anywhere;
+}
+.part:first-child .folder {
+	padding-top: 6px;
+}
+.folder > svg {
+	flex: none;
+	color: var(--accent);
+}
+.folder > bdi {
+	min-width: 0;
+}
+.row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 60px;
+	padding: 8px;
+	border-radius: var(--r-m);
+	text-align: start;
+	transition: background-color var(--t-fast) var(--ease);
+}
+:global(html.desktop) .row {
+	min-height: 50px;
+	padding-block: 5px;
+}
+.row:not(:disabled):active {
+	background: var(--surface-2);
+}
+@media (hover: hover) {
+	.row:not(:disabled):hover {
+		background: var(--surface-2);
+	}
+}
+/* Inside the row: what is off the screen is cut at its edges. */
+.row:focus-visible {
+	outline-offset: -2px;
+}
+.row[aria-busy="true"] {
+	background: var(--surface-2);
+}
+.text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.name {
+	font-weight: 600;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+.size {
+	font-size: 13px;
+	color: var(--text-3);
+}
+.more {
+	display: flex;
+	justify-content: center;
+	padding: 12px;
+}
+.none {
+	padding: 32px 8px;
+	text-align: center;
+	color: var(--text-3);
+}

@@ -6,6 +6,7 @@
  */
 
 import { hasRtl } from "./bidi";
+import { plainLetters } from "./copyText";
 import type { TextBox } from "./pdfMarkup";
 
 /** A run of text on one line, as fractions of the page as shown. */
@@ -35,7 +36,7 @@ export interface PageView {
 	transform: number[];
 }
 
-const times = (m: number[], n: number[]) => [
+export const times = (m: number[], n: number[]) => [
 	m[0] * n[0] + m[2] * n[1],
 	m[1] * n[0] + m[3] * n[1],
 	m[0] * n[2] + m[2] * n[3],
@@ -154,7 +155,7 @@ let measurer: CanvasRenderingContext2D | null | undefined;
 /** Where each letter of a run begins, as shares of its width, and 1. The
  * file's own face is not at hand: a common one is nearer than taking an
  * "i" to be as wide as an "m". */
-function letterEdges(text: string): number[] {
+export function letterEdges(text: string): number[] {
 	const count = text.length;
 	if (measurer === undefined) {
 		measurer =
@@ -245,5 +246,5 @@ export function textBetween(
 		boxes.push({ x: x0, y: line.top, w: x1 - x0, h: line.bottom - line.top });
 		words.push(text.trim());
 	}
-	return boxes.length ? { boxes, text: words.join(" ") } : null;
+	return boxes.length ? { boxes, text: plainLetters(words.join(" ")) } : null;
 }

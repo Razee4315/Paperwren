@@ -12,9 +12,11 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-type ByWindow = Mutex<HashMap<String, Vec<String>>>;
+use crate::open::Refused;
 
-pub struct Waiting(ByWindow, ByWindow);
+type ByWindow<T> = Mutex<HashMap<String, Vec<T>>>;
+
+pub struct Waiting(ByWindow<String>, ByWindow<Refused>);
 
 impl Waiting {
     /// The documents on this start's command line, kept for `first`.
@@ -44,7 +46,7 @@ impl Waiting {
     }
 
     /// The refused files kept for `label`, once.
-    pub fn take_refused(&self, label: &str) -> Vec<String> {
+    pub fn take_refused(&self, label: &str) -> Vec<Refused> {
         take_from(&self.1, label)
     }
 
@@ -56,7 +58,7 @@ impl Waiting {
 
     /// Keep files that cannot be opened for `label` to say so.
     #[cfg_attr(mobile, allow(dead_code))]
-    pub fn refuse(&self, label: &str, files: Vec<String>) {
+    pub fn refuse(&self, label: &str, files: Vec<Refused>) {
         add_to(&self.1, label, files);
     }
 
@@ -68,14 +70,14 @@ impl Waiting {
     }
 }
 
-fn take_from(map: &ByWindow, label: &str) -> Vec<String> {
+fn take_from<T>(map: &ByWindow<T>, label: &str) -> Vec<T> {
     map.lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(label)
         .unwrap_or_default()
 }
 
-fn add_to(map: &ByWindow, label: &str, files: Vec<String>) {
+fn add_to<T>(map: &ByWindow<T>, label: &str, files: Vec<T>) {
     if files.is_empty() {
         return;
     }
@@ -88,10 +90,18 @@ fn add_to(map: &ByWindow, label: &str, files: Vec<String>) {
 
 #[cfg(test)]
 mod tests {
-    use super::Waiting;
+    use super::{Refused, Waiting};
+    use crate::error::ErrorKind;
 
     fn files(names: &[&str]) -> Vec<String> {
         names.iter().map(|n| (*n).to_owned()).collect()
+    }
+
+    fn refused(name: &str, kind: ErrorKind) -> Vec<Refused> {
+        vec![Refused {
+            path: name.to_owned(),
+            kind,
+        }]
     }
 
     #[test]
@@ -121,11 +131,12 @@ mod tests {
     #[test]
     fn refused_files_go_to_their_window_once() {
         let waiting = Waiting::new("main", files(&["/a.pdf"]));
-        waiting.refuse("doc-1", files(&["/gone.pdf"]));
+        let gone = || refused("/gone.pdf", ErrorKind::NotFound);
+        waiting.refuse("doc-1", gone());
         assert!(waiting.take_refused("main").is_empty());
-        assert_eq!(waiting.take_refused("doc-1"), files(&["/gone.pdf"]));
+        assert_eq!(waiting.take_refused("doc-1"), gone());
         assert!(waiting.take_refused("doc-1").is_empty());
-        waiting.refuse("doc-2", files(&["/x.exe"]));
+        waiting.refuse("doc-2", refused("/x.exe", ErrorKind::Unsupported));
         waiting.forget("doc-2");
         assert!(waiting.1.lock().unwrap().is_empty());
         assert_eq!(waiting.take("main"), files(&["/a.pdf"]));

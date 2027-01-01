@@ -5,16 +5,17 @@
  * (or transfers raw RGBA bytes back to the main thread).
  */
 
-interface Ifd {
-	width: number;
-	height: number;
-	[tag: string]: unknown;
-}
-interface Utif {
-	decode(buffer: ArrayBuffer): Ifd[];
-	decodeImage(buffer: ArrayBuffer, ifd: Ifd, ifds?: Ifd[]): void;
-	toRGBA8(ifd: Ifd): Uint8Array;
-}
+import {
+	type Ifd,
+	PictureTooLarge,
+	type Utif,
+	drawTiff,
+	shrinkFor,
+} from "./tiffPixels";
+
+// The library looks on `window` for a colour table of its own as it reads
+// a CMYK page, and a worker has none: every such page failed.
+(self as unknown as { window: unknown }).window ??= self;
 
 export type TiffWorkerRequest =
 	| { id: number; op: "count"; buffer: ArrayBuffer }
@@ -22,19 +23,24 @@ export type TiffWorkerRequest =
 
 export type TiffWorkerResponse =
 	| { id: number; ok: true; count: number }
-	| { id: number; ok: true; blob: Blob }
+	/** `full`: the page's own size, where it is drawn smaller. */
+	| { id: number; ok: true; blob: Blob; full?: PageSize }
 	| {
 			id: number;
 			ok: true;
 			rgba: ArrayBuffer;
 			width: number;
 			height: number;
+			full?: PageSize;
 	  }
-	| { id: number; ok: false; error: string };
+	| { id: number; ok: false; error: string; large?: boolean };
+
+export interface PageSize {
+	w: number;
+	h: number;
+}
 
 const MAX_TIFF_IFDS = 512;
-const MAX_TIFF_PIXELS = 32_000_000;
-const MAX_TIFF_DIM = 16_384;
 
 function validateTiffIfds(buffer: ArrayBuffer): void {
 	if (buffer.byteLength < 8) throw new Error("corrupt: truncated TIFF");
@@ -59,20 +65,6 @@ function validateTiffIfds(buffer: ArrayBuffer): void {
 		if (nextPos + 4 > buffer.byteLength)
 			throw new Error("corrupt: TIFF IFD truncated");
 		offset = view.getUint32(nextPos, little);
-	}
-}
-
-function checkDimensions(width: number, height: number): void {
-	if (
-		!Number.isFinite(width) ||
-		!Number.isFinite(height) ||
-		width <= 0 ||
-		height <= 0 ||
-		width > MAX_TIFF_DIM ||
-		height > MAX_TIFF_DIM ||
-		width * height > MAX_TIFF_PIXELS
-	) {
-		throw new Error("TIFF image exceeds pixel budget");
 	}
 }
 
@@ -111,30 +103,45 @@ self.onmessage = async (event: MessageEvent<TiffWorkerRequest>) => {
 		}
 		const ifd = pages[req.index];
 		if (!ifd) throw new Error("TIFF page out of range");
-		const tagW = (ifd.t256 as number[] | undefined)?.[0] ?? 0;
-		const tagH = (ifd.t257 as number[] | undefined)?.[0] ?? 0;
-		checkDimensions(tagW, tagH);
+		const shrink = shrinkFor(ifd);
 		UTIF.decodeImage(req.buffer, ifd, ifds);
-		checkDimensions(ifd.width, ifd.height);
-		const rgba = UTIF.toRGBA8(ifd);
-		(ifd as { data?: unknown }).data = undefined;
+		const full = shrink > 1 ? { w: ifd.width, h: ifd.height } : undefined;
 
 		if (typeof OffscreenCanvas !== "undefined") {
-			const canvas = new OffscreenCanvas(ifd.width, ifd.height);
+			const canvas = new OffscreenCanvas(1, 1);
 			try {
 				const ctx = canvas.getContext("2d");
 				if (!ctx) throw new Error("no canvas");
-				const pixels = new Uint8ClampedArray(
-					rgba.buffer as ArrayBuffer,
-					rgba.byteOffset,
-					rgba.byteLength,
+				drawTiff(
+					UTIF,
+					ifd,
+					shrink,
+					(width, height) => {
+						canvas.width = width;
+						canvas.height = height;
+					},
+					(rgba, top, rows) =>
+						ctx.putImageData(
+							new ImageData(
+								new Uint8ClampedArray(
+									rgba.buffer as ArrayBuffer,
+									rgba.byteOffset,
+									rgba.byteLength,
+								),
+								canvas.width,
+								rows,
+							),
+							0,
+							top,
+						),
 				);
-				ctx.putImageData(new ImageData(pixels, ifd.width, ifd.height), 0, 0);
+				ifd.data = undefined;
 				const blob = await canvas.convertToBlob({ type: "image/png" });
 				self.postMessage({
 					id: req.id,
 					ok: true,
 					blob,
+					full,
 				} satisfies TiffWorkerResponse);
 				return;
 			} finally {
@@ -142,23 +149,35 @@ self.onmessage = async (event: MessageEvent<TiffWorkerRequest>) => {
 			}
 		}
 
-		const copy = new Uint8Array(rgba.byteLength);
-		copy.set(rgba);
+		let drawn = new Uint8Array(0);
+		const size = { width: 0, height: 0 };
+		drawTiff(
+			UTIF,
+			ifd,
+			shrink,
+			(width, height) => {
+				Object.assign(size, { width, height });
+				drawn = new Uint8Array(width * height * 4);
+			},
+			(rgba, top) => drawn.set(rgba, top * size.width * 4),
+		);
+		ifd.data = undefined;
 		(self as unknown as Worker).postMessage(
 			{
 				id: req.id,
 				ok: true,
-				rgba: copy.buffer,
-				width: ifd.width,
-				height: ifd.height,
+				rgba: drawn.buffer,
+				...size,
+				full,
 			} satisfies TiffWorkerResponse,
-			[copy.buffer],
+			[drawn.buffer],
 		);
 	} catch (err) {
 		self.postMessage({
 			id: req.id,
 			ok: false,
 			error: err instanceof Error ? err.message : String(err),
+			large: err instanceof PictureTooLarge,
 		} satisfies TiffWorkerResponse);
 	}
 };

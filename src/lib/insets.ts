@@ -38,6 +38,13 @@ export function applyInsets(insets: Insets, root = document.documentElement) {
 		root.style.setProperty(`--native-inset-${side}`, `${insets[side]}px`);
 }
 
+/** What the shell last reported at one edge, for what a script places. */
+export const insetAt = (
+	side: keyof Insets,
+	root = document.documentElement,
+): number =>
+	Number.parseFloat(root.style.getPropertyValue(`--native-inset-${side}`)) || 0;
+
 /** On Android, follow the shell's insets from now on. */
 export function followNativeInsets() {
 	const extras = window.__paperwrenAndroidExtras;

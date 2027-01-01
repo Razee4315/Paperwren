@@ -180,6 +180,19 @@ export function recoverBookmarks(
 	return next;
 }
 
+/** Two addresses turned out to be one file: its bookmarks go together
+ * under `to`, each place once. */
+export function joinBookmarks(
+	all: Bookmarks,
+	from: string,
+	to: string,
+): Bookmarks {
+	if (from === to || !all[from]) return all;
+	const next = { ...recoverBookmarks(all, to, from) };
+	delete next[from];
+	return next;
+}
+
 export function removeBookmark(list: Bookmark[], id: string): Bookmark[] {
 	return list.filter((b) => b.id !== id);
 }

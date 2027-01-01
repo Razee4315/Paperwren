@@ -90,6 +90,17 @@ const WHEEL_CAP = 16;
 
 type GestureKind = "pinch" | "wheel" | "magnify" | "glide";
 
+/** The fingers on the document in `box`. The hand that holds a tablet
+ * rests its thumb on the panel beside it: that is no part of a pinch or
+ * a swipe on the page. (A finger whose spot was drawn again under it has
+ * lost its element, and still counts.) */
+export function fingersOn(box: HTMLElement, e: TouchEvent): Touch[] {
+	return Array.from(e.touches).filter(({ target }) => {
+		const at = target as Node | null;
+		return !at?.isConnected || box.contains(at);
+	});
+}
+
 /** WebKit's GestureEvent, which the DOM typings do not carry. */
 interface MagnifyEvent extends UIEvent {
 	scale: number;
@@ -342,11 +353,11 @@ export function useZoom(options: ZoomOptions): ZoomApi {
 		};
 
 		// --- touch: pinch, tap, double tap ---
-		const mid = (t: TouchList): [number, number] => [
+		const mid = (t: Touch[]): [number, number] => [
 			(t[0].clientX + t[1].clientX) / 2,
 			(t[0].clientY + t[1].clientY) / 2,
 		];
-		const spread = (t: TouchList) =>
+		const spread = (t: Touch[]) =>
 			Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 		let spread0 = 1;
 		let tap: { x: number; y: number; t: number; moved: boolean } | null = null;
@@ -356,44 +367,42 @@ export function useZoom(options: ZoomOptions): ZoomApi {
 		let tapTimer = 0;
 
 		const onStart = (e: TouchEvent) => {
-			if (e.touches.length === 2) {
+			const on = fingersOn(box, e);
+			if (on.length === 2) {
 				e.preventDefault();
 				tap = null;
 				window.clearTimeout(tapTimer);
-				begin("pinch", ...mid(e.touches));
-				spread0 = spread(e.touches) || 1;
-			} else if (e.touches.length === 1) {
+				begin("pinch", ...mid(on));
+				spread0 = spread(on) || 1;
+			} else if (on.length === 1) {
 				tap = {
-					x: e.touches[0].clientX,
-					y: e.touches[0].clientY,
+					x: on[0].clientX,
+					y: on[0].clientY,
 					t: e.timeStamp,
 					moved: false,
 				};
 			}
 		};
 		const onMove = (e: TouchEvent) => {
-			if (tap && e.touches.length === 1) {
-				const dx = e.touches[0].clientX - tap.x;
-				const dy = e.touches[0].clientY - tap.y;
+			const on = fingersOn(box, e);
+			if (tap && on.length === 1) {
+				const dx = on[0].clientX - tap.x;
+				const dy = on[0].clientY - tap.y;
 				if (Math.hypot(dx, dy) > 10) tap.moved = true;
 			}
-			if (g?.kind !== "pinch" || e.touches.length !== 2) return;
+			if (g?.kind !== "pinch" || on.length !== 2) return;
 			e.preventDefault();
-			update(spread(e.touches) / spread0, ...mid(e.touches));
+			update(spread(on) / spread0, ...mid(on));
 		};
 		const onEnd = (e: TouchEvent) => {
+			const on = fingersOn(box, e);
 			if (g?.kind === "pinch") {
-				if (e.touches.length < 2) finish();
+				if (on.length < 2) finish();
 				return;
 			}
 			const done = tap;
 			tap = null;
-			if (
-				!done ||
-				done.moved ||
-				e.touches.length > 0 ||
-				e.timeStamp - done.t > 300
-			)
+			if (!done || done.moved || on.length > 0 || e.timeStamp - done.t > 300)
 				return;
 			const target = e.target as HTMLElement;
 			if (target.closest("a, button, input, .annotationLayer section")) return;

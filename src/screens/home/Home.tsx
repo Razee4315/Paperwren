@@ -6,8 +6,9 @@ import {
 	requestForBytes,
 } from "@/lib/backend";
 import { isDesktop } from "@/lib/env";
-import { type FormatKind, kindOf } from "@/lib/formats";
-import { compareNames, isolate, language, locale, msg, t } from "@/lib/i18n";
+import { kindOf } from "@/lib/formats";
+import { compareNames, isolate, language, locale, t } from "@/lib/i18n";
+import { findByName } from "@/lib/nameSearch";
 import { folderOf, sharedNames } from "@/lib/recents";
 import { samplePdf } from "@/lib/sample";
 import { NEW_WINDOW_KEYS, hintFor, whoHas } from "@/lib/shortcuts";
@@ -28,22 +29,21 @@ import type { Findable, ToolId } from "@/screens/tools/toolList";
 import { MAX_FOLDERS, useFolders } from "@/state/folders";
 import { pickedAlias, useRecents } from "@/state/recents";
 import { useSetting } from "@/state/settings";
+import { useSort } from "@/state/sorting";
 import {
+	Button,
 	EmptyScene,
 	FileBadge,
 	IconButton,
 	Sheet,
 	SheetItem,
 	Wren,
-	kindColor,
 	toast,
 } from "@/ui";
 import {
 	AppWindow,
 	ArrowRight,
-	ArrowUpDown,
 	BookOpen,
-	Check,
 	Combine,
 	FileDown,
 	Folder as FolderIcon,
@@ -64,7 +64,6 @@ import {
 	Trash2,
 } from "lucide-react";
 import {
-	type CSSProperties,
 	Suspense,
 	lazy,
 	memo,
@@ -77,6 +76,7 @@ import s from "./Home.module.css";
 import {
 	type KindFilter,
 	SearchField,
+	SortButton,
 	TypeChips,
 	countKinds,
 	filterInForce,
@@ -105,33 +105,8 @@ const MOST_FOUND = 3;
  * never over them. */
 const OPEN_IN_BAR = "(min-width: 600px), (max-height: 480px)";
 
-/** The formats listed on the empty state, each in its family colour. */
-const SUPPORTED: Array<[string, FormatKind]> = [
-	["PDF", "pdf"],
-	["DOCX", "doc"],
-	["DOC", "doc"],
-	["XLSX", "sheet"],
-	["XLS", "sheet"],
-	["CSV", "sheet"],
-	["PPTX", "slides"],
-	["PPT", "slides"],
-	["ODT", "doc"],
-	["ODS", "sheet"],
-	["ODP", "slides"],
-	["RTF", "doc"],
-	["MD", "text"],
-	["TXT", "text"],
-	["JPG", "image"],
-	["PNG", "image"],
-];
-
-/** How the recents are ordered (pinned files always come first). */
-const SORTS = [
-	["opened", msg("Last opened")],
-	["name", msg("Name")],
-	["size", msg("Size")],
-] as const;
-type Sort = (typeof SORTS)[number][0];
+/** The folders offered when no recent file has the name looked for. */
+const LOOK_IN = 3;
 
 function greeting(hour = new Date().getHours()): string {
 	if (hour < 5) return t("Up late");
@@ -368,8 +343,8 @@ export function Home({
 	> | null>(null);
 	const wide = useMediaQuery(OPEN_IN_BAR);
 	const openInBar = isDesktop || wide;
-	const [sort, setSort] = useState<Sort>("opened");
-	const [sortOpen, setSortOpen] = useState(false);
+	// Pinned files always come first, whatever the order.
+	const sort = useSort("recent");
 	const [menuFor, setMenuFor] = useState<RecentEntry | null>(null);
 	const [detailsFor, setDetailsFor] = useState<RecentEntry | null>(null);
 	const [cleanFor, setCleanFor] = useState<RecentEntry | null>(null);
@@ -388,10 +363,13 @@ export function Home({
 		if (!away && hasFolders) void loadFolderList().catch(() => {});
 	}, [away, hasFolders]);
 	const [place, setPlace] = useState<string | null>(null);
+	/** What the folder on show opens looking for. */
+	const [find, setFind] = useState("");
 	const [foldersOpen, setFoldersOpen] = useState(false);
 	const scroll = useRef<HTMLElement>(null);
-	const showPlace = (id: string | null) => {
+	const showPlace = (id: string | null, looking = "") => {
 		setFoldersOpen(false);
+		setFind(looking);
 		setPlace(id);
 		scroll.current?.scrollTo(0, 0);
 	};
@@ -510,7 +488,7 @@ export function Home({
 	const shown = choices ? filterInForce(filter, counts) : "all";
 	// A saved folder has its own search. Keep the Home query for the
 	// return to Recents, without changing the folder layout or results.
-	const q = !activeFolder && hasAny ? query.trim().toLowerCase() : "";
+	const q = !activeFolder && hasAny ? query.trim() : "";
 	// Keep searches when a viewer covers Home. Once controls disappear,
 	// don't reapply a stale filter when a new document arrives.
 	useEffect(() => {
@@ -520,23 +498,20 @@ export function Home({
 	}, [ready, hasAny, filter, shown]);
 	const { visible, pinned, recent } = useMemo(() => {
 		const list = entries.filter(
-			(e) =>
-				(shown === "all" || kindOf(e.format) === shown) &&
-				(!q || e.name.toLowerCase().includes(q)),
+			(e) => shown === "all" || kindOf(e.format) === shown,
 		);
 		// The list arrives newest first; the other orders are made here.
-		const ordered =
-			sort === "opened"
-				? list
-				: [...list].sort(
-						sort === "name"
-							? (a, b) => compareNames(a.name, b.name)
-							: (a, b) => b.size - a.size,
-					);
+		if (sort !== "newest")
+			list.sort(
+				sort === "name"
+					? (a, b) => compareNames(a.name, b.name)
+					: (a, b) => b.size - a.size,
+			);
+		const visible = findByName(list, q);
 		return {
-			visible: list,
-			pinned: ordered.filter((e) => e.pinned),
-			recent: ordered.filter((e) => !e.pinned),
+			visible,
+			pinned: visible.filter((e) => e.pinned),
+			recent: visible.filter((e) => !e.pinned),
 		};
 	}, [entries, shown, q, sort]);
 	const seeking = !!q;
@@ -583,14 +558,7 @@ export function Home({
 					<span>{t("Add folder")}</span>
 				</button>
 			)}
-			<IconButton
-				label={t("Sort")}
-				active={sort !== "opened"}
-				onClick={() => setSortOpen(true)}
-				data-testid="sort"
-			>
-				<ArrowUpDown size={18} />
-			</IconButton>
+			<SortButton list="recent" newest={t("Last opened")} />
 		</span>
 	);
 
@@ -616,6 +584,20 @@ export function Home({
 	// of them fitted.
 	const actionsBelow = !chips || !isDesktop;
 	const emptyHome = !activeFolder && ready && !hasAny;
+	// A file another app lent for one visit never comes here. Once one was
+	// read, an empty Home says so, and how to keep the next.
+	const [hasLent, setHasLent] = useState(false);
+	useEffect(() => {
+		if (isDesktop || away || !emptyHome) return;
+		let live = true;
+		import("@/state/places")
+			.then((m) => m.hasPlaces())
+			.then((any) => live && setHasLent(any))
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [away, emptyHome]);
 	const openKeys = isDesktop ? hintFor("open") : undefined;
 	const openButton = (className: string, size: number) => (
 		<button
@@ -648,7 +630,7 @@ export function Home({
 						Paper<span className="brand-accent">wren</span>
 					</h1>
 				</div>
-				{openInBar && openButton(s.open, isDesktop ? 16 : 20)}
+				{openInBar && !emptyHome && openButton(s.open, isDesktop ? 16 : 20)}
 				{onNewWindow && (
 					<IconButton
 						label={t("New window")}
@@ -689,7 +671,7 @@ export function Home({
 								data-testid="show-folders"
 							>
 								<FolderIcon size={16} />
-								{t("Show folders")}
+								{t("Your folders")}
 							</button>
 							<div className={s.placeTabs}>
 								<button
@@ -761,7 +743,14 @@ export function Home({
 						</section>
 					)}
 					{!activeFolder && !seeking && (
-						<section className={s.tools} aria-labelledby="home-tools-title">
+						<section
+							className={s.tools}
+							// A phone with files keeps one row of tools (Home.module.css).
+							// So it does until the list is read, so that the row does not
+							// shrink under the reader at every start.
+							data-short={!ready || hasAny || undefined}
+							aria-labelledby="home-tools-title"
+						>
 							<div className={s.toolsHeading}>
 								<h2 id="home-tools-title">{t("Tools")}</h2>
 								<button
@@ -787,6 +776,7 @@ export function Home({
 										key={id}
 										type="button"
 										className={s.toolShortcut}
+										data-more={(id !== "sign" && id !== "scan") || undefined}
 										onClick={() => onTools(id)}
 										data-testid={`home-tool-${id}`}
 									>
@@ -815,6 +805,7 @@ export function Home({
 							<FolderList
 								key={activeFolder.id}
 								folder={activeFolder}
+								find={find}
 								onOpen={openFolderFile}
 								onRemove={() => forget(activeFolder)}
 							/>
@@ -826,13 +817,11 @@ export function Home({
 							<EmptyScene />
 							<h2 className={s.emptyTitle}>{t("Open any document")}</h2>
 							<p className={s.emptyBody}>
-								{keepRecents
-									? t("Your recent files will appear here.")
-									: t("Recent file history is off.")}
+								{t("PDF, Word, Excel, PowerPoint, pictures and more.")}
 							</p>
-							{/* With nothing to scroll past, a phone's button sits with
-							    the words it answers, not on top of them. */}
-							{!openInBar && openButton(s.openWide, 22)}
+							{/* With nothing to scroll past, the button sits with the
+							    words it answers, and is the only one. */}
+							{openButton(s.openWide, isDesktop ? 18 : 22)}
 							<button
 								type="button"
 								className={s.sample}
@@ -843,17 +832,15 @@ export function Home({
 							>
 								<BookOpen size={16} /> {t("Try a sample document")}
 							</button>
-							<div className={s.formats}>
-								{SUPPORTED.map(([label, kind]) => (
-									<span
-										key={label}
-										className={s.fmt}
-										style={{ "--c": kindColor(kind) } as CSSProperties}
-									>
-										{label}
-									</span>
-								))}
-							</div>
+							<p className={s.emptyBody} data-testid="empty-recents">
+								{!keepRecents
+									? t("Recent file history is off.")
+									: hasLent
+										? t(
+												"Some apps let Paperwren open a file only once. Save a copy to find it here.",
+											)
+										: t("Your recent files will appear here.")}
+							</p>
 							{isDesktop && (
 								<p className={s.emptyBody} data-testid="drop-tip">
 									{openKeys
@@ -903,8 +890,32 @@ export function Home({
 								<div className={s.noMatch} data-testid="no-match">
 									<SearchX size={36} strokeWidth={1.5} />
 									{q
-										? t("Nothing matches “{query}”.", { query: query.trim() })
+										? t("Nothing matches “{query}”.", { query: q })
 										: t("No files of this type yet.")}
+									{q && (
+										<div className={s.placeActions}>
+											{folders.slice(0, LOOK_IN).map((f) => (
+												<Button
+													key={f.id}
+													variant="secondary"
+													className={s.lookIn}
+													onClick={() => showPlace(f.id, q)}
+													data-testid="look-in-folder"
+												>
+													{t("Look in {name}", { name: f.name })}
+												</Button>
+											))}
+											{/* A phone has the button right under this. */}
+											{openInBar && (
+												<Button
+													onClick={onOpenFile}
+													data-testid="no-match-open"
+												>
+													{t("Open file")}
+												</Button>
+											)}
+										</div>
+									)}
 								</div>
 							)}
 							{pinned.length > 0 && (
@@ -976,7 +987,7 @@ export function Home({
 			<Sheet
 				open={foldersOpen && hasFolders}
 				wide
-				title={t("Show folders")}
+				title={t("Your folders")}
 				onClose={() => setFoldersOpen(false)}
 				testId="folder-manager"
 			>
@@ -1012,33 +1023,6 @@ export function Home({
 				>
 					{t("Add folder")}
 				</SheetItem>
-			</Sheet>
-			<Sheet
-				open={sortOpen}
-				title={t("Sort by")}
-				onClose={() => setSortOpen(false)}
-				testId="sort-menu"
-			>
-				{sortOpen &&
-					SORTS.map(([value, label]) => (
-						<SheetItem
-							key={value}
-							checked={sort === value}
-							icon={
-								<Check
-									size={20}
-									style={{ visibility: sort === value ? "visible" : "hidden" }}
-								/>
-							}
-							onClick={() => {
-								setSort(value);
-								setSortOpen(false);
-							}}
-							testId={`sort-${value}`}
-						>
-							{t(label)}
-						</SheetItem>
-					))}
 			</Sheet>
 			<Sheet
 				open={menuFor !== null}

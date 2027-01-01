@@ -34,7 +34,10 @@
 import { Inflate, type UnzipFileInfo, type Unzipped, unzipSync } from "fflate";
 
 /** Raised when an archive is refused, before or after inflating. */
-export class ZipTooLarge extends Error {}
+export class ZipTooLarge extends Error {
+	/** What `explainFailure` knows it by (lib/errors.ts). */
+	override name = "TooLarge";
+}
 
 export interface ZipLimits {
 	/** Most entries an archive may hold. */

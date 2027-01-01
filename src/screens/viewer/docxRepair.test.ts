@@ -31,7 +31,13 @@ async function render(
 	body: string,
 	parts: Array<[string, string, string, string]> = [],
 	paper = true,
-): Promise<{ root: HTMLElement; charts: number; css: string }> {
+	renderChanges = false,
+): Promise<{
+	root: HTMLElement;
+	charts: number;
+	css: string;
+	tracked: boolean;
+}> {
 	const zip = zipSync({
 		"[Content_Types].xml": strToU8(
 			'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
@@ -53,10 +59,15 @@ async function render(
 		),
 	});
 	const root = document.createElement("div");
-	const charts = await renderDocx(
+	const { charts, tracked } = await renderDocx(
 		zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength),
 		root,
-		{ breakPages: true, renderFootnotes: true, renderEndnotes: true },
+		{
+			breakPages: true,
+			renderFootnotes: true,
+			renderEndnotes: true,
+			renderChanges,
+		},
 		paper,
 	);
 	if (paper) await printWordCharts(charts);
@@ -65,7 +76,7 @@ async function render(
 		css += style.textContent;
 		style.remove();
 	}
-	return { root, charts: charts.length, css };
+	return { root, charts: charts.length, css, tracked };
 }
 
 const said = (root: HTMLElement) =>
@@ -351,5 +362,85 @@ describe("lists as Word has them", () => {
 			),
 		);
 		expect(said(root)).toBe("☑✓α≥✓");
+	});
+});
+
+describe("tracked changes", () => {
+	const who = (name: string, date = "2026-03-04T09:30:00Z") =>
+		`w:id="1" w:author="${name}" w:date="${date}"`;
+	const gone = (text: string) =>
+		`<w:del ${who("Anna")}><w:r><w:delText xml:space="preserve">${text}</w:delText></w:r></w:del>`;
+	const added = (text: string) => `<w:ins ${who("Omar")}>${run(text)}</w:ins>`;
+	const cell = (...inside: string[]) => `<w:tc>${para(...inside)}</w:tc>`;
+	const body = [
+		para(run("The fee is "), gone("500"), added("900"), run(".")),
+		para(
+			`<w:pPr><w:rPr><w:del ${who("Anna")}/></w:rPr></w:pPr>`,
+			run("Joined"),
+		),
+		para(`<w:moveFrom ${who("Anna")}>${run("moved")}</w:moveFrom>`),
+		para(`<w:moveTo ${who("Anna")}>${run("moved")}</w:moveTo>`),
+		`<w:tbl><w:tr>${cell(run("kept"))}</w:tr><w:tr><w:trPr><w:del ${who("Anna")}/></w:trPr>${cell(gone("row"))}</w:tr></w:tbl>`,
+		para(
+			`<w:hyperlink w:anchor="a">${run("see ")}${added("this")}${gone("that")}</w:hyperlink>`,
+		),
+	].join("");
+
+	it("reads as the finished text, and the file is said to have some", async () => {
+		const { root, tracked } = await render(body);
+		expect(tracked).toBe(true);
+		expect(root.querySelector("ins, del")).toBeNull();
+		expect(said(root)).toBe("The fee is 900.Joinedmovedkeptsee this");
+		expect(root.querySelectorAll("tr")).toHaveLength(1);
+	});
+
+	it("draws what went and what came, with who and when", async () => {
+		const { root } = await render(body, [], true, true);
+		const marks = (name: string) =>
+			[...root.querySelectorAll<HTMLElement>(name)].map((el) => el.textContent);
+		expect(marks("del")).toEqual(["500", "¶", "moved", "row", "that"]);
+		expect(marks("ins")).toEqual(["900", "moved", "this"]);
+		// Word writes the author's own clock: it is not moved to another zone.
+		const first = root.querySelector<HTMLElement>("del");
+		expect(first?.title).toMatch(/^Removed · Anna · .*2026.*9:30/);
+		expect(first?.hasAttribute("datetime")).toBe(false);
+		expect(root.querySelector<HTMLElement>("ins")?.title).toContain("Omar");
+		const rows = root.querySelectorAll<HTMLElement>("tr");
+		expect(rows).toHaveLength(2);
+		expect(rows[0].title).toBe("");
+		expect(rows[1].className).toContain("pw-row-del");
+		expect(rows[1].title).toContain("Removed · Anna");
+		// What changed in a link is still in one.
+		expect(root.querySelector("ins a")?.textContent).toBe("this");
+		expect(root.querySelector("del a")?.textContent).toBe("that");
+	});
+
+	it("says nothing of a change of looks alone", async () => {
+		const { tracked } = await render(
+			para(
+				run("bold", `<w:b/><w:rPrChange ${who("Anna")}><w:rPr/></w:rPrChange>`),
+			),
+		);
+		expect(tracked).toBe(false);
+	});
+});
+
+describe("a page put into the file whole", () => {
+	const chunk = (name: string, content: string) =>
+		render('<w:altChunk r:id="rId9"/>', [[name, "rId9", "aFChunk", content]]);
+
+	it("is read as the document's own words", async () => {
+		const { root } = await chunk(
+			"page.html",
+			'<html><head><script>window.ran = true</script></head><body onload="x()"><h1>Offer letter</h1><p>Dear <b>Sam</b></p><img src="http://example.com/a.png" alt="Logo"></body></html>',
+		);
+		expect(said(root)).toBe("Offer letterDear SamLogo");
+		expect(root.querySelector("script, iframe, img, [onload]")).toBeNull();
+		expect(root.querySelector("p")?.className).toContain("docx_heading1");
+	});
+
+	it("says so where it cannot be read", async () => {
+		const { root } = await chunk("inner.docx", "PK");
+		expect(said(root)).toBe("Part of this document can't be shown.");
 	});
 });

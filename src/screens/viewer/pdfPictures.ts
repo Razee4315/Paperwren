@@ -145,6 +145,16 @@ export async function findPictures(
 	return picturesIn(list.fnArray, list.argsArray, ops, page.view as Box);
 }
 
+/** Whether a page just drawn has a picture that could not be read. pdf.js
+ * leaves it out, and says so to no one. */
+export function lostPicture(page: PDFPageProxy | undefined): boolean {
+	const objects = page?.objs as Iterable<[string, unknown]> | undefined;
+	if (!objects?.[Symbol.iterator]) return false;
+	for (const [id, data] of objects)
+		if (id.startsWith("img_") && data === null) return true;
+	return false;
+}
+
 /** The longest side of a picture cut from a page. */
 const MOST_PIXELS = 2600;
 

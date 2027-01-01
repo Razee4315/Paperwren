@@ -1,8 +1,10 @@
 import { backend, formatBytes } from "@/lib/backend";
 import { clearAllMarks, markCount, restoreMarks } from "@/lib/docMarks";
+import { isDesktop } from "@/lib/env";
 import { t, tn } from "@/lib/i18n";
 import { clearReads, readCount, restoreReads } from "@/lib/ocrStore";
 import { openBrowserKeys, openManagedPaths } from "@/lib/openFiles";
+import { ORIGINS_KEPT } from "@/lib/recents";
 import {
 	forgetAllSignatures,
 	forgetAllStamps,
@@ -27,8 +29,19 @@ import { createStore } from "@/state/store";
 import { Button, Dialog, Switch, toast } from "@/ui";
 import { HardDrive } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { BackupCard } from "./BackupCard";
 import { Group, Segmented } from "./Controls";
+import { DefaultApp } from "./DefaultApp";
 import s from "./Settings.module.css";
+import { UnfinishedForms } from "./UnfinishedForms";
+
+/** What is deleted only once the reader has said so again. */
+type Asked = "bookmarks" | "marks" | "signatures" | "stamps";
+/** How long the list may be. Android lets an app keep access to so many
+ * files only (ORIGINS_KEPT), so a phone is not offered more. */
+const LIMITS = [20, 50, 100, 500]
+	.filter((n) => isDesktop || n <= ORIGINS_KEPT)
+	.map((n): [number, string] => [n, `${n}`]);
 
 // Undo and Try again can outlive the Files panel. Guard each action
 // synchronously across mounts and refresh the visible counts on completion.
@@ -43,6 +56,7 @@ export default function Files() {
 		null,
 	);
 	const [confirmCopies, setConfirmCopies] = useState(false);
+	const [asked, setAsked] = useState<Asked | null>(null);
 	const bookmarkCount = useBookmarkCount();
 	const [signatureCount, setSignatureCount] = useState(0);
 	const [markedCount, setMarkedCount] = useState<number | null>(null);
@@ -112,7 +126,8 @@ export default function Files() {
 	};
 	const clearHistory = (disable: boolean) =>
 		savedAction(async () => {
-			const previous = await clear();
+			// Pinned files were put there to stay, unless no list is kept.
+			const previous = await clear(!disable);
 			let places: Awaited<ReturnType<typeof clearPlaces>> | undefined;
 			const recover = async () => {
 				if (disable) await setHistory(true);
@@ -164,12 +179,92 @@ export default function Files() {
 			if (alive.current) setStored({ bytes: 0, files: 0 });
 			toast(t("Stored copies deleted"));
 		});
+	/** Each, once the reader has said Delete. */
+	const deleting: Record<Asked, () => Promise<void>> = {
+		async bookmarks() {
+			const previous = await clearBookmarks();
+			toast(t("Bookmarks deleted"), {
+				label: t("Undo"),
+				run: () =>
+					savedAction(async () => {
+						await restoreBookmarks(previous);
+					}),
+			});
+		},
+		async marks() {
+			const previous = await clearAllMarks();
+			if (alive.current) setMarkedCount(0);
+			toast(t("Highlights deleted"), {
+				label: t("Undo"),
+				run: () =>
+					savedAction(async () => {
+						await restoreMarks(previous, "undo");
+						const count = await markCount();
+						if (alive.current) setMarkedCount(count);
+					}),
+			});
+		},
+		async signatures() {
+			const kept = await forgetAllSignatures();
+			if (alive.current) setSignatureCount(0);
+			toast(t("Signatures deleted"), {
+				label: t("Undo"),
+				run: () =>
+					savedAction(async () => {
+						await restoreSignatures(kept);
+						if (alive.current) setSignatureCount(kept.length);
+					}),
+				// Undo holds only an in-memory copy.
+				onExpire: () => void releaseSignatures(kept),
+			});
+		},
+		async stamps() {
+			const kept = await forgetAllStamps();
+			if (alive.current) setStampCount(0);
+			toast(t("Stamps deleted"), {
+				label: t("Undo"),
+				run: () =>
+					savedAction(async () => {
+						await restoreStamps(kept);
+						if (alive.current) setStampCount(kept.length);
+					}),
+				onExpire: () => void releaseStamps(kept),
+			});
+		},
+	};
+	const question: Record<Asked, () => string> = {
+		bookmarks: () =>
+			tn(bookmarkCount, "Delete {n} bookmark?", "Delete {n} bookmarks?"),
+		marks: () =>
+			tn(
+				markedCount ?? 0,
+				"Delete the highlights and notes in {n} document?",
+				"Delete the highlights and notes in {n} documents?",
+			),
+		signatures: () =>
+			tn(
+				signatureCount,
+				"Delete {n} signature or initials?",
+				"Delete {n} signatures and initials?",
+			),
+		stamps: () => tn(stampCount, "Delete {n} stamp?", "Delete {n} stamps?"),
+	};
+	// Pinned files stay in the list when it is cleared, but go with it when
+	// no list is kept.
+	const pinned = entries.filter((e) => e.pinned).length;
+	const clearable = entries.length - pinned;
 	return (
 		<>
 			<div className={s.card}>
 				<Switch
 					label={t("Keep a list of recent files")}
-					hint={t("Stored only on this device")}
+					hint={
+						settings.keepRecents && pinned > 0
+							? t(
+									"Stored only on this device. Turning it off removes pinned files too.",
+								)
+							: t("Stored only on this device")
+					}
 					checked={settings.keepRecents}
 					disabled={clearBusy}
 					onChange={(v) =>
@@ -182,38 +277,41 @@ export default function Files() {
 				{settings.keepRecents && (
 					<Segmented<number>
 						label={t("Keep up to")}
-						value={settings.recentsLimit}
+						value={
+							isDesktop
+								? settings.recentsLimit
+								: Math.min(settings.recentsLimit, ORIGINS_KEPT)
+						}
 						onChange={(v) => update("recentsLimit", v)}
-						options={[
-							[20, "20"],
-							[50, "50"],
-							[100, "100"],
-							[500, "500"],
-						]}
+						options={LIMITS}
 						testId="limit"
 					/>
 				)}
 				<button
 					type="button"
 					className={s.action}
-					disabled={clearBusy || (entries.length === 0 && !hasPlaces)}
+					disabled={clearBusy || (clearable === 0 && !hasPlaces)}
 					onClick={() => void clearHistory(false)}
 					data-testid="clear-recents"
 				>
 					<span className={s.actionText}>
 						{t("Clear recent files")}
 						<span className={s.hint}>
-							{entries.length === 0 && hasPlaces
+							{clearable === 0 && hasPlaces
 								? t("Stored only on this device")
 								: tn(
-										entries.length,
+										clearable,
 										"{n} on this device. Your files are not touched.",
 										"{n} on this device. Your files are not touched.",
 									)}
+							{pinned > 0 && ` ${t("Pinned files stay in the list.")}`}
 						</span>
 					</span>
 				</button>
 			</div>
+
+			<DefaultApp />
+			<BackupCard busy={clearBusy} around={savedAction} />
 
 			<Group icon={<HardDrive size={15} />}>{t("Saved on this device")}</Group>
 			<div className={s.card}>
@@ -222,18 +320,7 @@ export default function Files() {
 					className={s.action}
 					disabled={clearBusy || bookmarkCount === 0}
 					aria-busy={clearBusy || undefined}
-					onClick={() =>
-						savedAction(async () => {
-							const previous = await clearBookmarks();
-							toast(t("Bookmarks deleted"), {
-								label: t("Undo"),
-								run: () =>
-									savedAction(async () => {
-										await restoreBookmarks(previous);
-									}),
-							});
-						})
-					}
+					onClick={() => setAsked("bookmarks")}
 					data-testid="clear-bookmarks"
 				>
 					<span className={s.actionText}>
@@ -253,23 +340,9 @@ export default function Files() {
 					disabled={clearBusy || markedCount === 0}
 					aria-busy={clearBusy || undefined}
 					onClick={() =>
-						savedAction(async () => {
-							if (markedCount === null) {
-								setMarkedCount(await markCount());
-								return;
-							}
-							const previous = await clearAllMarks();
-							if (alive.current) setMarkedCount(0);
-							toast(t("Highlights deleted"), {
-								label: t("Undo"),
-								run: () =>
-									savedAction(async () => {
-										await restoreMarks(previous, "undo");
-										const count = await markCount();
-										if (alive.current) setMarkedCount(count);
-									}),
-							});
-						})
+						markedCount === null
+							? void savedAction(async () => setMarkedCount(await markCount()))
+							: setAsked("marks")
 					}
 					data-testid="clear-marks"
 				>
@@ -286,6 +359,7 @@ export default function Files() {
 						</span>
 					</span>
 				</button>
+				<UnfinishedForms busy={clearBusy} act={savedAction} />
 				<button
 					type="button"
 					className={s.action}
@@ -330,22 +404,7 @@ export default function Files() {
 					className={s.action}
 					disabled={clearBusy || signatureCount === 0}
 					aria-busy={clearBusy || undefined}
-					onClick={() =>
-						savedAction(async () => {
-							const kept = await forgetAllSignatures();
-							if (alive.current) setSignatureCount(0);
-							toast(t("Signatures deleted"), {
-								label: t("Undo"),
-								run: () =>
-									savedAction(async () => {
-										await restoreSignatures(kept);
-										if (alive.current) setSignatureCount(kept.length);
-									}),
-								// Undo holds only an in-memory copy.
-								onExpire: () => void releaseSignatures(kept),
-							});
-						})
-					}
+					onClick={() => setAsked("signatures")}
 					data-testid="clear-signatures"
 				>
 					<span className={s.actionText}>
@@ -364,21 +423,7 @@ export default function Files() {
 					className={s.action}
 					disabled={clearBusy || stampCount === 0}
 					aria-busy={clearBusy || undefined}
-					onClick={() =>
-						savedAction(async () => {
-							const kept = await forgetAllStamps();
-							if (alive.current) setStampCount(0);
-							toast(t("Stamps deleted"), {
-								label: t("Undo"),
-								run: () =>
-									savedAction(async () => {
-										await restoreStamps(kept);
-										if (alive.current) setStampCount(kept.length);
-									}),
-								onExpire: () => void releaseStamps(kept),
-							});
-						})
-					}
+					onClick={() => setAsked("stamps")}
 					data-testid="clear-stamps"
 				>
 					<span className={s.actionText}>
@@ -408,6 +453,34 @@ export default function Files() {
 					</span>
 				</button>
 			</div>
+			<Dialog
+				open={asked !== null}
+				alert
+				title={asked ? question[asked]() : ""}
+				onClose={() => setAsked(null)}
+				testId="delete-question"
+				actions={
+					asked && (
+						<>
+							<Button variant="ghost" onClick={() => setAsked(null)}>
+								{t("Cancel")}
+							</Button>
+							<Button
+								variant="danger"
+								onClick={() => {
+									setAsked(null);
+									void savedAction(deleting[asked]);
+								}}
+								data-testid="delete-confirm"
+							>
+								{t("Delete")}
+							</Button>
+						</>
+					)
+				}
+			>
+				{t("There is no other copy. Your files are not touched.")}
+			</Dialog>
 			<Dialog
 				open={confirmCopies}
 				alert

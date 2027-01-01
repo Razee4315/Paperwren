@@ -17,6 +17,10 @@ type Glyph =
 	| "markdown"
 	| "book"
 	| "image"
+	| "mail"
+	| "web"
+	| "calendar"
+	| "archive"
 	| "other";
 
 const KIND_VAR: Record<ReturnType<typeof kindOf>, string> = {
@@ -32,6 +36,10 @@ const KIND_VAR: Record<ReturnType<typeof kindOf>, string> = {
 function glyphFor(format: FileFormat): Glyph {
 	if (format === "md") return "markdown";
 	if (format === "epub") return "book";
+	if (format === "eml" || format === "msg") return "mail";
+	if (format === "html") return "web";
+	if (format === "ics") return "calendar";
+	if (format === "zip") return "archive";
 	const kind = kindOf(format);
 	return kind === "pdf"
 		? "pdf"
@@ -146,6 +154,80 @@ function GlyphShape({ glyph }: { glyph: Glyph }) {
 					/>
 				</g>
 			);
+		case "mail":
+			// An envelope.
+			return (
+				<g
+					fill="none"
+					stroke={w}
+					strokeWidth="2.2"
+					strokeLinejoin="round"
+					strokeLinecap="round"
+				>
+					<rect x="12.5" y="14" width="23" height="16" rx="2.5" />
+					<path d="M13.5 16 L24 24 L34.5 16" />
+				</g>
+			);
+		case "web":
+			// A page in a window.
+			return (
+				<g>
+					<rect
+						x="12.5"
+						y="13"
+						width="23"
+						height="17"
+						rx="2.5"
+						fill="none"
+						stroke={w}
+						strokeWidth="2.2"
+					/>
+					<path d="M12.5 18.5 H35.5" stroke={w} strokeWidth="2.2" />
+					<rect x="16.5" y="22.5" width="11" height="3" rx="1.5" fill={w} />
+				</g>
+			);
+		case "calendar":
+			// A day on a calendar's leaf.
+			return (
+				<g>
+					<path
+						d="M18.5 11.5 v4 M29.5 11.5 v4"
+						stroke={w}
+						strokeWidth="2.2"
+						strokeLinecap="round"
+					/>
+					<rect
+						x="13"
+						y="14"
+						width="22"
+						height="16"
+						rx="2.5"
+						fill="none"
+						stroke={w}
+						strokeWidth="2.2"
+					/>
+					<rect x="26" y="22" width="5" height="4.5" rx="1" fill={w} />
+				</g>
+			);
+		case "archive":
+			// The teeth of a zip, and its pull.
+			return (
+				<g fill={w}>
+					<rect x="20" y="8" width="4" height="3" rx="1" />
+					<rect x="24" y="12" width="4" height="3" rx="1" />
+					<rect x="20" y="16" width="4" height="3" rx="1" />
+					<rect
+						x="20.6"
+						y="21.1"
+						width="6.8"
+						height="8.8"
+						rx="2"
+						fill="none"
+						stroke={w}
+						strokeWidth="2.2"
+					/>
+				</g>
+			);
 		case "text":
 			return (
 				<g fill={w}>
@@ -180,7 +262,8 @@ export function FileIcon({
 	title?: string;
 }) {
 	const base = color ?? KIND_VAR[kindOf(format)];
-	const label = formatLabel(format).slice(0, 4);
+	// (Five letters still fit: PAGES. Seven do not.)
+	const label = format === "numbers" ? "NUM" : formatLabel(format).slice(0, 5);
 	return (
 		<svg
 			width={size}
@@ -204,7 +287,7 @@ export function FileIcon({
 				textAnchor="middle"
 				fontFamily="Manrope Variable, Manrope, Arial, sans-serif"
 				fontWeight="800"
-				fontSize={label.length > 3 ? 8 : 9}
+				fontSize={label.length > 4 ? 7 : label.length > 3 ? 8 : 9}
 				letterSpacing="0.4"
 				fill="var(--on-format, #fff)"
 			>

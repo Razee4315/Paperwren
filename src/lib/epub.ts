@@ -11,7 +11,7 @@
  */
 
 import DOMPurify from "dompurify";
-import { guardedUnzip } from "./safeZip";
+import { ZipTooLarge, guardedUnzip } from "./safeZip";
 
 export interface TocEntry {
 	label: string;
@@ -187,15 +187,43 @@ function mathMarkup(math: Element): string {
 	return `<math${block ? ' display="block"' : ""}>${inside}</math>`;
 }
 
+const PICTURE = /\.(jpe?g|png|gif|webp|svg|avif|bmp)$/i;
+/** Never shown here: a book's fonts, recordings and films. */
+const UNUSED = /\.(otf|ttf|ttc|woff2?|mp3|m4a|aac|ogg|opus|mp4|m4v|webm)$/i;
+
+/** A book's files: its words first, so no chapter is left out to make
+ * room for pictures, and then the pictures there is room for. */
+function unpack(bytes: Uint8Array): Record<string, Uint8Array> {
+	let words = 0;
+	const read = guardedUnzip(bytes, {
+		filter: (file) => {
+			if (PICTURE.test(file.name) || UNUSED.test(file.name)) return false;
+			words += file.originalSize;
+			if (words > MAX_EPUB_BYTES)
+				throw new ZipTooLarge("a book's words are too much to hold");
+			return true;
+		},
+		limits: { maxBytes: MAX_EPUB_BYTES, maxEntryBytes: MAX_EPUB_BYTES },
+	});
+	const room = MAX_EPUB_BYTES - words;
+	return {
+		...read,
+		...guardedUnzip(bytes, {
+			filter: (file) => PICTURE.test(file.name),
+			limits: { maxBytes: room, maxEntryBytes: room },
+		}),
+	};
+}
+
 /** Read an EPUB. Throws EpubError: "drm" for a locked book, "corrupt"
  * for one that is not a readable EPUB. */
 export function parseEpub(bytes: Uint8Array, prefix = ""): EpubBook {
 	let entries: Record<string, Uint8Array>;
 	try {
-		entries = guardedUnzip(bytes, {
-			limits: { maxBytes: MAX_EPUB_BYTES, maxEntryBytes: MAX_EPUB_BYTES },
-		});
-	} catch {
+		entries = unpack(bytes);
+	} catch (err) {
+		// (One that is only too large is not damaged: it keeps its name.)
+		if (err instanceof ZipTooLarge) throw err;
 		throw new EpubError("corrupt");
 	}
 	if (isLocked(entries)) throw new EpubError("drm");

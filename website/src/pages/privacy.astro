@@ -9,7 +9,7 @@ import Doc from "../layouts/Doc.astro";
 	label="Privacy policy"
 	heading="Paperwren collects <em>nothing.</em>"
 	path="/privacy/"
-	updated="29 December 2026"
+	updated="2 January 2027"
 >
 	<p class="lead">
 		Paperwren reads documents and runs its PDF tools on your device. You choose
@@ -84,7 +84,9 @@ import Doc from "../layouts/Doc.astro";
 	<p>
 		The camera app writes a scan photo to a folder belonging to Paperwren.
 		If a scan is interrupted, reopening Paperwren within an hour can recover
-		the photo. This time limit applies to recovery. On startup Paperwren
+		the photo. Newer versions also keep the pages you have scanned and not
+		saved yet, for the same hour, so that a scan Android cuts short is not
+		lost. They are deleted when you save or discard the scan. On startup Paperwren
 		attempts to delete leftover photos and old temporary files from
 		interrupted imports and saves.
 	</p>
@@ -102,6 +104,14 @@ import Doc from "../layouts/Doc.astro";
 		or a stamp for next time. They are stored as pictures in the app's private
 		storage on your device, and you can delete each one when you next sign.
 	</p>
+	<h3>Forms you have not finished</h3>
+	<p>
+		Newer versions keep a form you started in Fill &amp; sign, with your answers
+		and the signature you placed, in the app's private storage until you save or
+		discard it, for 30 days at most. You can delete them in Settings, under
+		Files. A digital ID or a password is never kept, and nothing is kept for a
+		PDF opened with a password.
+	</p>
 	<h3>Digital IDs</h3>
 	<p>
 		A .pfx or .p12 file and its password are held in memory only while you sign
@@ -110,12 +120,13 @@ import Doc from "../layouts/Doc.astro";
 	</p>
 	<h3>Your notes</h3>
 	<p>
-		Notes are stored on your device. In Notes, choose <strong>Back up notes
-		and PDF marks</strong> to save a file where you choose. Locked notes stay
-		encrypted in the backup. Keep your Notes password. Other notes and PDF
-		marks can be read from the backup, so keep the file private. The backup
-		excludes original PDFs, bookmarks, recognized text, saved signatures,
-		stamps and settings.
+		Notes are stored on your device. In Notes, choose <strong>Back up</strong>
+		to save your notes and PDF marks to a file where you choose. Newer
+		versions add your bookmarks, and your saved signatures and stamps only if
+		you tick them. Locked notes stay encrypted in the backup. Keep your Notes
+		password. Everything else can be read from the backup, so keep the file
+		private. The backup excludes original PDFs, recognized text, your recent
+		files and settings.
 	</p>
 	<h3>Your highlights</h3>
 	<p>
@@ -151,8 +162,8 @@ import Doc from "../layouts/Doc.astro";
 	<p>
 		Back up what you need first and check the backup. Delete individual
 		notes in Notes. In Settings you can clear recent files, private copies,
-		bookmarks, PDF marks, recognized text, saved signatures and stamps.
-		Remove saved folders from Home to forget them.
+		bookmarks, PDF marks, recognized text, unfinished forms, saved signatures
+		and stamps. Remove saved folders from Home to forget them.
 	</p>
 	<p>
 		On Android, open your phone’s Settings, find Paperwren under Apps and

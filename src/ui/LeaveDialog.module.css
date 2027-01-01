@@ -1,0 +1,40 @@
+/* Saving and going on, then Discard apart from both: one under the other
+ * on a phone, in a row on a desktop or a phone on its side. */
+.choices {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	width: 100%;
+}
+/* Long translations and larger type may need two lines. */
+.choices > button {
+	max-width: 100%;
+	white-space: normal;
+}
+.choices > .discard {
+	margin-top: 8px;
+}
+@media (max-height: 420px) {
+	.choices {
+		flex-flow: row wrap;
+		justify-content: center;
+		gap: 8px;
+	}
+	.choices > .discard {
+		margin-top: 0;
+		margin-inline-start: 16px;
+	}
+}
+:global(html.desktop) .choices {
+	flex-flow: row wrap;
+	justify-content: flex-end;
+	gap: 8px;
+}
+:global(html.desktop) .choices > button {
+	padding-inline: 10px;
+}
+:global(html.desktop) .choices > .discard {
+	padding-inline: 6px;
+	margin-block: 0;
+	margin-inline: 0 auto;
+}

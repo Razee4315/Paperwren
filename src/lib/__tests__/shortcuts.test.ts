@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	OPEN_TABS_KEYS,
+	REOPEN_TAB_KEYS,
 	changeShortcut,
 	comboOf,
 	defaultKeys,
@@ -179,6 +181,14 @@ describe("choosing keys", () => {
 		expect(isReserved("Shift+F11")).toBe(true);
 		expect(isReserved("Ctrl+]")).toBe(false);
 		expect(isReserved("J")).toBe(false);
+	});
+
+	it("lets a reader keep keys that became fixed after they chose them", () => {
+		const own = { readAloud: ["Ctrl+Shift+T"], bookmark: ["Ctrl+Shift+A"] };
+		expect(normalizeShortcuts(own)).toMatchObject(own);
+		expect(whoHas(REOPEN_TAB_KEYS, own)).toBe("readAloud");
+		expect(whoHas(OPEN_TABS_KEYS, own)).toBe("bookmark");
+		expect(whoHas(OPEN_TABS_KEYS, {})).toBeNull();
 	});
 
 	it("says the keys as they are printed", () => {

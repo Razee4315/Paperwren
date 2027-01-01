@@ -111,8 +111,13 @@ pub fn document_keys(dir: &Path, prefix: &str) -> AppResult<Value> {
 /// Missing keys read as `null`. A file that exists but is not valid
 /// JSON is reported as `Corrupt`, including when checking a write.
 pub fn get(dir: &Path, key: &str) -> AppResult<Value> {
-    let path = path_for(dir, key)?;
-    let file = match fs::File::open(&path) {
+    read(&path_for(dir, key)?)
+}
+
+/// `get` for the file itself. Also reads the one file in the store that
+/// has no key, so the page can neither read nor write it (chosen.rs).
+pub fn read(path: &Path) -> AppResult<Value> {
+    let file = match fs::File::open(path) {
         Ok(file) => file,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Value::Null),
         Err(err) => return Err(err.into()),
@@ -185,7 +190,7 @@ pub fn set(dir: &Path, key: &str, value: &Value) -> AppResult<()> {
 /// `null` removes the key's file instead: a missing key already reads
 /// as `null`, and a 4-byte `null` file per forgotten key (a thumbnail
 /// of every recent ever removed) would stay forever.
-fn replace(dir: &Path, key: &str, path: &Path, value: &Value) -> AppResult<()> {
+pub fn replace(dir: &Path, key: &str, path: &Path, value: &Value) -> AppResult<()> {
     if value.is_null() {
         return match fs::remove_file(path) {
             Ok(()) => Ok(()),

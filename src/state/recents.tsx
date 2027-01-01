@@ -34,6 +34,7 @@ import {
 	normalizeRecents,
 	originsChanged,
 	recordOpen as recordOpenPure,
+	relocateRecent,
 	renameRecent,
 	strayGrants,
 	updateEntry,
@@ -48,6 +49,7 @@ import {
 } from "@/lib/storedValue";
 import { forgetThumb, moveThumb } from "@/lib/thumbs";
 import {
+	type OpenRequest,
 	type Position,
 	type RecentEntry,
 	type Reopen,
@@ -66,7 +68,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { migrateBookmarks, moveBookmarks } from "./bookmarks";
+import { mergeBookmarks, migrateBookmarks, moveBookmarks } from "./bookmarks";
 import { useIsHomeTop } from "./navigation";
 import { useSettingsOf, useSettingsReady } from "./settings";
 import { type Store, createStore, useSelect } from "./store";
@@ -102,8 +104,9 @@ interface RecentsActions {
 	/** Remove without Undo. Close a failure dialog only after storage
 	 * confirms removal. A retry repeats only the history change. */
 	forget: (id: string, done?: () => void) => Promise<void>;
-	/** Clears the list and returns it for Undo (kept the same way). */
-	clear: () => Promise<RecentEntry[]>;
+	/** Clears the list, but for its pinned files when `keepPinned`, and
+	 * returns what went for Undo (kept the same way). */
+	clear: (keepPinned?: boolean) => Promise<RecentEntry[]>;
 	/** Puts back whatever of `entries` is no longer in the list. */
 	restore: (entries: RecentEntry[]) => Promise<void>;
 	/** The chance to undo the change that returned `entries` has passed
@@ -112,6 +115,12 @@ interface RecentsActions {
 	/** A file was given a new name (and, on a desktop, a new path): its
 	 * entry and bookmarks follow it. Returns the id it has now. */
 	rename: (id: string, name: string, reopen: Reopen) => string;
+	/** The file of `id` was gone, and the reader chose where it is now:
+	 * its entry, bookmarks, picture and place go there. */
+	relocate: (
+		id: string,
+		file: Pick<OpenRequest, "name" | "size" | "reopen">,
+	) => void;
 }
 
 const RecentsContext = createContext<RecentsApi | null>(null);
@@ -948,12 +957,12 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 	// A removal is never left in the optimistic retry queue. A failed
 	// request keeps the row and all its grants and can be tried again.
 	const changeSaved = useCallback(
-		(change: string | null | RecentEntry[]) => {
+		(change: string | null | RecentEntry[], keepPinned?: boolean) => {
 			if (unwritten.current.length) persist();
 			const run = queue.current.then(async () => {
 				if (!stores.ready.get() || unwritten.current.length)
 					throw new Error("Recent files still pending");
-				const { next, removed } = await changeHistory(change);
+				const { next, removed } = await changeHistory(change, keepPinned);
 				kept.current = next;
 				keptText.current = asStored(next);
 				if (Array.isArray(change)) held.current.delete(change);
@@ -971,7 +980,10 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		[stores, cleanup, rebase, persist],
 	);
 	const remove = useCallback((id: string) => changeSaved(id), [changeSaved]);
-	const clear = useCallback(() => changeSaved(null), [changeSaved]);
+	const clear = useCallback(
+		(keepPinned?: boolean) => changeSaved(null, keepPinned),
+		[changeSaved],
+	);
 	const restore = useCallback<RecentsApi["restore"]>(
 		async (list) => {
 			await changeSaved(list);
@@ -1004,6 +1016,21 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 		[remove, settle],
 	);
 
+	/** The picture of `id`, and a place not in the list yet, go to `now`. */
+	const follow = useCallback((id: string, now: string, picture = true) => {
+		if (picture) {
+			const move = moveThumb(id, now).catch(() => {});
+			movingThumbs.current.add(move);
+			void move.then(() => movingThumbs.current.delete(move));
+		}
+		const position = pending.current.get(id);
+		if (position && now !== id) {
+			pending.current.delete(id);
+			pending.current.set(now, position);
+			forgetUnsaved(new Map([[id, position]]));
+			noteUnsaved(now, position);
+		}
+	}, []);
 	const rename = useCallback<RecentsApi["rename"]>(
 		(id, name, reopen) => {
 			// An id comes from where the file is: a file renamed where it is
@@ -1012,19 +1039,24 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			const now = idForReopen(reopen);
 			commit((prev) => renameRecent(prev, id, name, reopen).list);
 			moveBookmarks(id, now);
-			const move = moveThumb(id, now).catch(() => {});
-			movingThumbs.current.add(move);
-			void move.then(() => movingThumbs.current.delete(move));
-			const position = pending.current.get(id);
-			if (position && now !== id) {
-				pending.current.delete(id);
-				pending.current.set(now, position);
-				forgetUnsaved(new Map([[id, position]]));
-				noteUnsaved(now, position);
-			}
+			follow(id, now);
 			return now;
 		},
-		[commit],
+		[commit, follow],
+	);
+	const relocate = useCallback<RecentsApi["relocate"]>(
+		(id, { name, size, reopen }) => {
+			const now = idForReopen(reopen);
+			const was = current.current.find((e) => e.id === id);
+			if (!was || now === id) return;
+			if (reopen.kind === "browser") keepBrowserFile(reopen);
+			commit((prev) => relocateRecent(prev, id, name, reopen));
+			mergeBookmarks(id, now);
+			// A file of another size was changed since: its first page may
+			// look different, so a new picture is made when it opens.
+			follow(id, now, was.size === size);
+		},
+		[commit, follow],
 	);
 
 	const actions = useMemo<RecentsActions>(
@@ -1044,6 +1076,7 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			restore,
 			settle,
 			rename,
+			relocate,
 		}),
 		[
 			record,
@@ -1061,6 +1094,7 @@ export function RecentsProvider({ children }: { children: ReactNode }) {
 			restore,
 			settle,
 			rename,
+			relocate,
 		],
 	);
 	const api = useMemo(

@@ -50,6 +50,27 @@ describe("provider folder scans", () => {
 		});
 	});
 
+	it("says a large folder was cut short, which is no failure", () => {
+		const files = [file("page.pdf")];
+		expect(
+			treeListing({ status: "ready", files, limited: true }),
+		).toMatchObject({ status: "ready", limited: true });
+		// Both can be true of one folder.
+		expect(
+			treeListing({ status: "partial", files, limited: true }),
+		).toMatchObject({ status: "partial", limited: true });
+		// Nothing found before the limit: the rest may hold documents.
+		for (const status of ["ready", "empty"] as const)
+			expect(treeListing({ status, files: [], limited: true })).toEqual({
+				status: "partial",
+				files: [],
+				limited: true,
+			});
+		expect(treeListing({ status: "ready", files })).not.toHaveProperty(
+			"limited",
+		);
+	});
+
 	it("steps through the visible pictures in order and drops stale grants", () => {
 		const [b, other, a, hidden, picked] = treeListing([
 			file("b.jpg"),

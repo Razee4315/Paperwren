@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { PDFDocument, PDFHexString } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import { boot, openFixture } from "./helpers";
+import { boot, openBytes, openFixture } from "./helpers";
 
 test.setTimeout(120_000);
 
@@ -12,26 +12,42 @@ const LINES = [
 	"Repairs to the old bridge will begin in the spring.",
 ];
 
-/** A page of words as a picture inside a PDF, as a scanner makes one. */
-async function scan(page: Page): Promise<Uint8Array> {
-	const b64 = await page.evaluate((lines) => {
-		const canvas = document.createElement("canvas");
-		canvas.width = 1654;
-		canvas.height = 2339;
-		const context = canvas.getContext("2d");
-		if (!context) throw new Error("no canvas");
-		context.fillStyle = "#f6f4ef";
-		context.fillRect(0, 0, canvas.width, canvas.height);
-		context.fillStyle = "#1c1c1c";
-		context.font = '40px "Times New Roman", serif';
-		lines.forEach((line, i) => context.fillText(line, 180, 300 + i * 70));
-		return canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
-	}, LINES);
+/** Pages of words as pictures inside a PDF, as a scanner makes them, each
+ * put in turned clockwise by so many degrees; null for an empty one. */
+async function scan(
+	page: Page,
+	sheets: Array<number | null> = [0],
+): Promise<Uint8Array> {
 	const doc = await PDFDocument.create();
-	const picture = await doc.embedJpg(Buffer.from(b64, "base64"));
-	doc
-		.addPage([595.28, 841.89])
-		.drawImage(picture, { x: 0, y: 0, width: 595.28, height: 841.89 });
+	for (const turn of sheets) {
+		const b64 = await page.evaluate(
+			({ lines, turn }) => {
+				const canvas = document.createElement("canvas");
+				canvas.width = 1654;
+				canvas.height = 2339;
+				const context = canvas.getContext("2d");
+				if (!context) throw new Error("no canvas");
+				context.fillStyle = "#f6f4ef";
+				context.fillRect(0, 0, canvas.width, canvas.height);
+				if (turn) {
+					context.translate(827, 1170);
+					context.rotate((turn * Math.PI) / 180);
+					context.translate(-827, -1170);
+				}
+				context.fillStyle = "#1c1c1c";
+				context.font = '40px "Times New Roman", serif';
+				if (turn !== null)
+					for (let i = 0; i < 15; i++)
+						context.fillText(lines[i % lines.length], 300, 680 + i * 70);
+				return canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
+			},
+			{ lines: LINES, turn },
+		);
+		const picture = await doc.embedJpg(Buffer.from(b64, "base64"));
+		doc
+			.addPage([595.28, 841.89])
+			.drawImage(picture, { x: 0, y: 0, width: 595.28, height: 841.89 });
+	}
 	return doc.save();
 }
 
@@ -180,6 +196,89 @@ test.describe("read text", () => {
 		expect(text.replace(/\s+/g, " ")).toContain("old bridge");
 	});
 
+	for (const degrees of [7, -90])
+		test(`a page scanned ${degrees} degrees off is read, and its words are put where they are`, async ({
+			page,
+		}) => {
+			await boot(page);
+			await openTool(page, await scan(page, [degrees]));
+			await page.getByTestId("read-start").click();
+			await expect(page.getByTestId("read-save-pdf")).toBeVisible({
+				timeout: 90_000,
+			});
+			const text = await page.getByTestId("read-result").innerText();
+			for (const words of ["review the budget", "stay open", "old bridge"])
+				expect(text.replace(/\s+/g, " ")).toContain(words);
+			const saved = page.waitForEvent("download");
+			await page.getByTestId("read-save-pdf").click();
+			const out = new Uint8Array(readFileSync(await (await saved).path()));
+			const doc = await pdfjs.getDocument({ data: out, verbosity: 0 }).promise;
+			const { items } = await (await doc.getPage(1)).getTextContent();
+			const council = items.find(
+				(i) => "str" in i && i.str.includes("council"),
+			);
+			if (!council || !("transform" in council)) throw new Error("no word");
+			const [a, b] = council.transform;
+			const lean = (Math.atan2(-b, a) * 180) / Math.PI;
+			expect(Math.abs(lean - degrees)).toBeLessThanOrEqual(1);
+		});
+
+	test("the empty back of a sheet counts as read", async ({ page }) => {
+		await boot(page);
+		const bytes = await scan(page, [0, null]);
+		await openTool(page, bytes);
+		await page.getByTestId("read-start").click();
+		await expect(page.getByTestId("read-copy")).toBeVisible({
+			timeout: 90_000,
+		});
+		const chips = page.getByTestId("read-pages").getByRole("button");
+		const settled = async () => {
+			await expect(chips.nth(1)).toHaveAccessibleName("Page 2, read");
+			await expect(page.getByTestId("read-more")).toHaveCount(0);
+			await expect(page.getByTestId("read-failed")).toHaveCount(0);
+		};
+		await settled();
+		// Nor is it offered when the scan is opened again.
+		await page.getByTestId("read-close").click();
+		await page.evaluate((b64) => {
+			const data = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+			window.__paperwrenTestFile = new File([data], "scan.pdf");
+		}, Buffer.from(bytes).toString("base64"));
+		await page.getByTestId("tool-add").click();
+		await expect(page.getByTestId("read-copy")).toBeVisible({
+			timeout: 20_000,
+		});
+		await settled();
+	});
+
+	test("a page that fails is named, the others are read, and it can be tried again", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(page, await scan(page, [0, 0, 0]));
+		// The second page to be drawn for reading gives no picture.
+		await page.evaluate(() => {
+			const encode = HTMLCanvasElement.prototype.toBlob;
+			let sharp = 0;
+			HTMLCanvasElement.prototype.toBlob = function (done, ...rest) {
+				if (this.width > 1600 && ++sharp === 2) return done(null);
+				return encode.call(this, done, ...rest);
+			};
+		});
+		await page.getByTestId("read-start").click();
+		const failed = page.getByTestId("read-failed");
+		await expect(failed).toContainText("Couldn't read page 2", {
+			timeout: 90_000,
+		});
+		const pages = page.getByTestId("read-result").locator("article");
+		await expect(pages).toHaveCount(2);
+		await expect(page.getByTestId("read-more")).toHaveCount(0);
+		await page.getByTestId("read-again").click();
+		await expect(failed).toHaveCount(0);
+		await expect(pages).toHaveCount(3, { timeout: 90_000 });
+		await expect(failed).toHaveCount(0);
+	});
+
 	test("a signed scan asks before its searchable copy is saved", async ({
 		page,
 	}) => {
@@ -294,6 +393,36 @@ test.describe("read text", () => {
 		});
 		await page.getByTestId("scan-offer-go").click();
 		await expect(page.getByTestId("read-start")).toBeVisible();
+	});
+
+	test("Find says a scan has no words, and finds them once it is read", async ({
+		page,
+	}) => {
+		await boot(page, {}, "?desktop");
+		await openBytes(page, await scan(page), "scan.pdf");
+		await expect(page.getByTestId("scan-offer-go")).toBeVisible({
+			timeout: 30_000,
+		});
+		await page.getByTestId("pdf-find").click();
+		await page.getByTestId("find-input").fill("library");
+		const note = page.getByTestId("find-note");
+		await expect(note).toContainText("This is a scan", { timeout: 20_000 });
+		await expect(page.getByTestId("find-count")).toHaveText("No results");
+		await page.getByTestId("find-read-text").click();
+		await page.getByTestId("read-start").click();
+		await expect(page.getByTestId("read-copy")).toBeVisible({
+			timeout: 90_000,
+		});
+		await page.getByTestId("read-close").click();
+		await expect(page.getByTestId("find-count")).toHaveText("1 of 1", {
+			timeout: 20_000,
+		});
+		await expect(note).toBeEmpty();
+		await expect(page.locator(".pw-scan-hits > div")).toHaveCount(1);
+		// And what is not in it is not, without more about scans.
+		await page.getByTestId("find-input").fill("zebra");
+		await expect(page.getByTestId("find-count")).toHaveText("No results");
+		await expect(note).toBeEmpty();
 	});
 
 	test("a PDF with words of its own offers nothing", async ({ page }) => {

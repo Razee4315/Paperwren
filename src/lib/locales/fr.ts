@@ -44,8 +44,6 @@ export const fr: Table = {
 	"Couldn't read the file": "Impossible de lire le fichier",
 	"Empty file": "Fichier vide",
 	"File is damaged": "Le fichier est endommagé",
-	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
-		"Paperwren ouvre les fichiers PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown et texte, ainsi que les BD, les images et le code source.",
 	"Can't unlock this file": "Impossible de déverrouiller ce fichier",
 	"Couldn't show this file": "Impossible d'afficher ce fichier",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
@@ -97,7 +95,6 @@ export const fr: Table = {
 	"Remove this folder from Paperwren": "Retirer ce dossier de Paperwren",
 	"No documents in this folder.": "Aucun document dans ce dossier.",
 	"No files of this type here.": "Aucun fichier de ce type ici.",
-	"Showing the first {n} documents.": "Affichage des {n} premiers documents.",
 	"Meet Paperwren": "Voici Paperwren",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF, Word, Excel, PowerPoint, OpenDocument, livres EPUB, BD, images et texte. Même les anciens fichiers .doc et .ppt.",
@@ -131,7 +128,7 @@ export const fr: Table = {
 	"Keep a list of recent files": "Conserver la liste des fichiers récents",
 	"Stored only on this device": "Enregistrée uniquement sur cet appareil",
 	"Keep up to": "Conserver jusqu'à",
-	"Clear recent files": "Effacer les fichiers récents",
+	"Clear recent files": "Vider la liste des fichiers récents",
 	"{n} on this device. Your files are not touched.":
 		"{n} sur cet appareil. Vos fichiers ne sont pas modifiés.",
 	"Delete stored copies": "Supprimer les copies enregistrées",
@@ -319,8 +316,6 @@ export const fr: Table = {
 	"The start and the end of the document": "Le début et la fin du document",
 	"Start a slide show": "Lancer un diaporama",
 	"The previous and the next sheet": "La feuille précédente et suivante",
-	"To open documents with Paperwren by a double-click, choose it in Windows Settings, under Apps, Default apps.":
-		"Pour ouvrir des documents avec Paperwren d'un double-clic, choisissez-le dans les Paramètres de Windows, sous Applications, Applications par défaut.",
 	"To open documents with Paperwren by a double-click, select one in Finder, choose File, then Get Info, and pick Paperwren under Open with.":
 		"Pour ouvrir des documents avec Paperwren d'un double-clic, sélectionnez-en un dans le Finder, choisissez Fichier, Lire les informations, puis Paperwren sous Ouvrir avec.",
 	File: "Fichier",
@@ -486,7 +481,7 @@ export const fr: Table = {
 	Initials: "Initiales",
 	"Its author doesn't allow changes":
 		"Son auteur n'autorise pas les modifications",
-	"Keep editing": "Continuer",
+	"Keep editing": "Continuer à modifier",
 	"Keep it on this device for next time":
 		"La garder sur cet appareil pour la prochaine fois",
 	"Leave without saving?": "Quitter sans enregistrer ?",
@@ -523,12 +518,9 @@ export const fr: Table = {
 		"Le mot de passe de ce PDF est nécessaire pour enregistrer une copie",
 	Tick: "Coche",
 	"Type here": "Écrivez ici",
-	"Type into the form's fields": "Écrivez dans les champs du formulaire",
 	"Type into the form's fields, or add to the page from the tools":
 		"Écrivez dans les champs du formulaire ou ajoutez à la page avec les outils",
 	"Use it": "Utiliser",
-	"What you added is lost unless you save a copy.":
-		"Ce que vous avez ajouté sera perdu si vous n'enregistrez pas de copie.",
 	"Your initials": "Vos initiales",
 	"Your name": "Votre nom",
 	"Your signature": "Votre signature",
@@ -618,8 +610,6 @@ export const fr: Table = {
 	Bookmarks: "Signets",
 	"Remove bookmark": "Retirer le signet",
 	"Bookmark added": "Signet ajouté",
-	"No bookmarks yet. Add one from the menu.":
-		"Aucun signet pour l'instant. Ajoutez-en un depuis le menu.",
 	"{n}% through": "À {n} %",
 	"Bookmark this place": "Marquer cet endroit",
 	"Bookmarks deleted": "Signets supprimés",
@@ -728,8 +718,6 @@ export const fr: Table = {
 	"Add the finishing touches": "Ajoutez la touche finale",
 	"Choose your PDF, add your details and signature, then save a copy.":
 		"Choisissez votre PDF, ajoutez vos informations et votre signature, puis enregistrez une copie.",
-	"Add at least two PDFs. Arrange them from top to bottom, then save them as one file.":
-		"Ajoutez au moins deux PDF. Classez-les de haut en bas, puis enregistrez-les dans un seul fichier.",
 	"Choose a PDF, select the pages you want to change, then save a copy.":
 		"Choisissez un PDF, sélectionnez les pages à modifier, puis enregistrez une copie.",
 	"Choose a PDF and enter the page numbers you want to keep.":
@@ -749,8 +737,6 @@ export const fr: Table = {
 	"How it works": "Comment ça marche",
 	"Add text, dates or your signature":
 		"Ajoutez du texte, des dates ou votre signature",
-	"Add at least two PDFs to continue.":
-		"Ajoutez au moins deux PDF pour continuer.",
 	"Selected files": "Fichiers sélectionnés",
 	"Remove {name}": "Retirer {name}",
 	"Start with your PDF": "Commencez avec votre PDF",
@@ -964,8 +950,6 @@ export const fr: Table = {
 	"Everything you marked, in one list":
 		"Tout ce que vous avez marqué, dans une seule liste",
 	"Highlights and notes": "Surlignages et notes",
-	"A new PDF other apps can show them in":
-		"Un nouveau PDF où d'autres applications pourront les afficher",
 	"Save a copy with my marks": "Enregistrer une copie avec mes marques",
 	"All results": "Tous les résultats",
 	Highlights: "Surlignages",
@@ -1075,7 +1059,6 @@ export const fr: Table = {
 	"Big files take a little longer":
 		"Les gros fichiers prennent un peu plus de temps",
 	Top: "En haut",
-	Foot: "En bas",
 	Align: "Alignement",
 	Left: "Gauche",
 	Middle: "Milieu",
@@ -1142,7 +1125,6 @@ export const fr: Table = {
 	"Show side by side": "Afficher côte à côte",
 	"Move the tab back or on": "Déplacer l'onglet avant ou après",
 	"Add pictures": "Ajouter des images",
-	"Add PDFs": "Ajouter des PDF",
 	"Choose pictures": "Choisir des images",
 	"Choose documents": "Choisir des documents",
 	"Adding {n} of {total}…": "Ajout de {n} sur {total}…",
@@ -1319,8 +1301,6 @@ export const fr: Table = {
 		"« {name} » semble endommagé ou incomplet. Essayez de le télécharger à nouveau.",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"Ce fichier semble endommagé ou incomplet. Essayez de le télécharger à nouveau.",
-	"No bookmarks yet. Add one from the menu, or with {key}.":
-		"Aucun signet pour l'instant. Ajoutez-en un depuis le menu ou avec {key}.",
 	"Show bars": "Afficher les barres",
 	"Side panel": "Panneau latéral",
 	"Something went wrong": "Un problème est survenu",
@@ -1673,10 +1653,6 @@ export const fr: Table = {
 		"Choisissez ci-dessus quoi ajouter, puis touchez la page à l'endroit voulu.",
 	"Choose what to add above, then click the page where it goes.":
 		"Choisissez ci-dessus quoi ajouter, puis cliquez sur la page à l'endroit voulu.",
-	"Choose a tool, or tap a note to change it.":
-		"Choisissez un outil, ou touchez une note pour la modifier.",
-	"Choose a tool, or click a note to change it.":
-		"Choisissez un outil, ou cliquez sur une note pour la modifier.",
 	"One finger draws, two fingers zoom.": "Un doigt dessine, deux zooment.",
 	"Draw on the page with the mouse.": "Dessinez sur la page avec la souris.",
 	"Colour over anything on the page.":
@@ -1723,24 +1699,15 @@ export const fr: Table = {
 		"Vos modifications sont toujours là. Enregistrez une copie pour les conserver ou abandonnez-les pour revenir à Notes.",
 	"Your edits are still here. Save a locked copy to keep them, or discard them to return to Notes.":
 		"Vos modifications sont toujours là. Enregistrez une copie verrouillée pour les conserver ou abandonnez-les pour revenir à Notes.",
-	"Couldn't bring back all notes. Some may already be in Notes.":
-		"Impossible de restaurer toutes les notes. Certaines sont peut-être déjà dans Notes.",
 	"Couldn't load your notes": "Impossible de charger vos notes",
 	"Couldn't load your marks": "Impossible de charger vos annotations",
-	"Back up notes and PDF marks": "Sauvegarder les notes et annotations PDF",
-	"Locked notes stay locked. PDF files are left out.":
-		"Les notes verrouillées le restent. Les fichiers PDF ne sont pas inclus.",
 	"PDFs with marks": "PDF annotés",
-	"No notes or PDF marks to back up yet.":
-		"Il n'y a pas encore de notes ni d'annotations PDF à sauvegarder.",
 	"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.":
 		"Impossible de préparer la sauvegarde. Vérifiez que vos notes et annotations PDF sont enregistrées, puis réessayez.",
 	"Keep editing or save a copy as a backup file. You can restore it from Notes.":
 		"Continuez à modifier la note ou enregistrez une copie dans un fichier de sauvegarde. Vous pourrez la restaurer depuis Notes.",
 	"Keep editing or save a locked copy as a backup file. You can restore it with your Notes password.":
 		"Continuez à modifier la note ou enregistrez une copie verrouillée dans un fichier de sauvegarde. Vous pourrez la restaurer avec votre mot de passe des notes.",
-	"The backup adds notes and PDF marks. Newer changes on this device are kept.":
-		"Les notes et annotations PDF de la sauvegarde seront ajoutées. Les modifications plus récentes sur cet appareil seront conservées.",
 	"Marks restored for {n} PDFs": {
 		one: "Annotations restaurées pour {n} fichier PDF",
 		other: "Annotations restaurées pour {n} fichiers PDF",
@@ -1873,4 +1840,342 @@ export const fr: Table = {
 	"Other PDF readers may let people edit these marks.":
 		"D’autres lecteurs PDF peuvent permettre de modifier ces marques.",
 	Duplicate: "Dupliquer",
+	"Add a bookmark here": "Ajouter un signet ici",
+	"Add at least two files to continue.":
+		"Ajoutez au moins deux fichiers pour continuer.",
+	"Add files": "Ajouter des fichiers",
+	"Add two or more PDFs or pictures. Arrange them from top to bottom, then save them as one file.":
+		"Ajoutez au moins deux PDF ou images. Classez-les de haut en bas, puis enregistrez-les dans un seul fichier.",
+	Added: "Ajout",
+	"Also put on {n} other pages": {
+		one: "Ajout sur {n} autre page",
+		other: "Ajout sur {n} autres pages",
+	},
+	"Anyone who gets the file can use them.":
+		"Toute personne qui reçoit ce fichier peut les utiliser.",
+	"Back up": "Sauvegarder",
+	"Backups you made before still ask for the old password.":
+		"Vos sauvegardes précédentes demandent toujours l’ancien mot de passe.",
+	"Black box": "Rectangle noir",
+	"Black out": "Caviarder",
+	Bottom: "Bas",
+	"Bring back": "Restaurer",
+	"Bring them": "Transférer",
+	"Bring your highlights and notes from the previous version?":
+		"Transférer vos surlignages et notes de la version précédente ?",
+	"Brought {n} marks": {
+		one: "{n} annotation transférée",
+		other: "{n} annotations transférées",
+	},
+	"Brought {n} of {total}. The others don't fit this version, and stay with the old one.":
+		"{n} sur {total} transférées. Les autres ne correspondent pas à cette version et restent dans l’ancienne.",
+	Call: "Appeler",
+	Cancelled: "Annulé",
+	"Carry on with your scan": "Reprendre la numérisation",
+	Cc: "Cc",
+	"Change Notes password": "Changer le mot de passe des notes",
+	"Choose a PDF, drag a box over what to hide, then save a copy.":
+		"Choisissez un PDF, tracez un rectangle sur la zone à masquer, puis enregistrez une copie.",
+	"Click each corner, then choose Finish shape.":
+		"Cliquez sur chaque angle, puis choisissez « Terminer la forme ».",
+	"Click or drag over a mark to remove it.":
+		"Cliquez sur une marque ou faites glisser le pointeur dessus pour la retirer.",
+	"Close the other Paperwren windows first, then try again.":
+		"Fermez les autres fenêtres de Paperwren, puis réessayez.",
+	"Copied. Pages that are scans were left out.":
+		"Texte copié, sauf celui des pages numérisées.",
+	"Couldn't bring everything back. Some of it may already be here. Trying again adds only what is missing.":
+		"Impossible de tout restaurer. Certains éléments sont peut-être déjà ici. Si vous réessayez, seuls les éléments manquants seront ajoutés.",
+	"Couldn't change the password. Your locked notes still open with the old one.":
+		"Impossible de changer le mot de passe. L’ancien ouvre toujours vos notes verrouillées.",
+	"Couldn't delete the locked notes. Please try again.":
+		"Impossible de supprimer les notes verrouillées. Réessayez.",
+	"Couldn't make the copy": "Impossible de créer la copie",
+	"Couldn't make this picture. Please try again.":
+		"Impossible de créer cette image. Réessayez.",
+	"Couldn't open it. In Windows Settings, choose Apps, then Default apps.":
+		"Impossible d’ouvrir les paramètres. Dans les paramètres de Windows, choisissez « Applications », puis « Applications par défaut ».",
+	"Couldn't read pages {pages}": {
+		one: "Impossible de lire la page {pages}",
+		other: "Impossible de lire les pages {pages}",
+	},
+	"Couldn't read your saved signatures. Untick them to back up the rest.":
+		"Impossible de lire vos signatures enregistrées. Décochez-les pour sauvegarder le reste.",
+	"Dark pages too?": "Assombrir aussi les pages ?",
+	"Delete the highlights and notes in {n} documents?": {
+		one: "Supprimer les surlignages et les notes de {n} document ?",
+		other: "Supprimer les surlignages et les notes de {n} documents ?",
+	},
+	"Delete this locked note?": "Supprimer cette note verrouillée ?",
+	"Delete unfinished forms": "Supprimer les formulaires inachevés",
+	"Delete {n} bookmarks?": {
+		one: "Supprimer {n} signet ?",
+		other: "Supprimer {n} signets ?",
+	},
+	"Delete {n} locked notes": {
+		one: "Supprimer {n} note verrouillée",
+		other: "Supprimer {n} notes verrouillées",
+	},
+	"Delete {n} signatures and initials?": {
+		one: "Supprimer {n} signature ou jeu d’initiales ?",
+		other: "Supprimer {n} signatures et jeux d’initiales ?",
+	},
+	"Delete {n} stamps?": {
+		one: "Supprimer {n} tampon ?",
+		other: "Supprimer {n} tampons ?",
+	},
+	"Drag a box over what to hide.": "Tracez un rectangle sur la zone à masquer.",
+	"Drag a note, text or black box to move it. Click a note to change it.":
+		"Faites glisser une note, du texte ou un rectangle noir pour le déplacer. Cliquez sur une note pour la modifier.",
+	"Drag a note, text or black box to move it. Tap a note to change it.":
+		"Faites glisser une note, du texte ou un rectangle noir pour le déplacer. Touchez une note pour la modifier.",
+	"Event without a name": "Événement sans nom",
+	"Every page": "Chaque page",
+	"Everything in this backup is already here.":
+		"Tout le contenu de cette sauvegarde est déjà ici.",
+	"Forgot the password?": "Mot de passe oublié ?",
+	"Forgot your Notes password?": "Mot de passe des notes oublié ?",
+	From: "De",
+	"Headers and footers are not shown.":
+		"Les en-têtes et pieds de page ne sont pas affichés.",
+	"Headers, footers and text boxes are not shown.":
+		"Les en-têtes, pieds de page et zones de texte ne sont pas affichés.",
+	"Hide changes": "Masquer les modifications",
+	"Hide something for good in a copy":
+		"Masquer définitivement une partie du document dans une copie",
+	"In the copy you save, the page becomes a picture and what is under the box is gone for good. The file you opened still has it.":
+		"Dans la copie enregistrée, la page devient une image et le contenu sous le rectangle disparaît définitivement. Il reste dans le fichier d’origine.",
+	"In your time: {when}": "Heure locale : {when}",
+	"It was last changed {when}. What it says can't be shown without your Notes password. A deleted note can't be brought back.":
+		"Dernière modification : {when}. Le mot de passe des notes est nécessaire pour lire cette note. Une note supprimée ne peut pas être récupérée.",
+	"Keep this file": "Conserver ce fichier",
+	Larger: "Très grand",
+	"Locked notes deleted. You can set a new password.":
+		"Notes verrouillées supprimées. Vous pouvez définir un nouveau mot de passe.",
+	"Locked notes stay locked. Your files, the recent and pinned lists and your settings are not in it.":
+		"Les notes verrouillées le restent. Vos fichiers, vos listes de fichiers récents et épinglés et vos réglages ne sont pas inclus.",
+	"Look in {name}": "Rechercher dans {name}",
+	"Made in Apple's {app} app, which alone can open it. Ask whoever sent it for a PDF.":
+		"Ce fichier a été créé avec {app} d’Apple. Seule cette application peut l’ouvrir. Demandez un PDF à la personne qui vous l’a envoyé.",
+	"Made in Apple's {app} app. All its pages are in it as a PDF.":
+		"Ce document a été créé avec {app} d’Apple. Toutes ses pages sont incluses au format PDF.",
+	"Made in Apple's {app} app. This is only a preview: ask for a PDF to see the whole document.":
+		"Ce document a été créé avec {app} d’Apple. Ceci n’est qu’un aperçu. Demandez un PDF pour voir tout le document.",
+	"Makes words and buttons larger, and a document too where it does not fill the width.":
+		"Agrandit le texte et les boutons, ainsi que le document s’il n’occupe pas toute la largeur.",
+	"Move it with the arrow keys, or press Enter to change it.":
+		"Utilisez les flèches pour déplacer cet élément ou appuyez sur Entrée pour le modifier.",
+	"Move to page": "Déplacer à la page",
+	"New password": "Nouveau mot de passe",
+	"New versions": "Nouvelles versions",
+	"Newest first": "Plus récents d’abord",
+	"No app on this phone can do that":
+		"Aucune application sur ce téléphone ne peut le faire",
+	"No bookmarks yet": "Aucun signet pour l’instant",
+	"No events found": "Aucun événement trouvé",
+	"No file names and no words from your documents are in here. Nothing is sent unless you share it.":
+		"Ce rapport ne contient ni noms de fichiers ni texte de vos documents. Rien n’est envoyé sans votre intervention.",
+	"No note is locked now, so nothing is lost. Your notes stay.":
+		"Aucune note n’est verrouillée. Vous ne perdez rien et vos notes sont conservées.",
+	"No subject": "Sans objet",
+	"Notes password changed": "Mot de passe des notes modifié",
+	"Only part of your scan could be brought back.":
+		"Seule une partie de la numérisation a pu être récupérée.",
+	"Only the last photo could be brought back.":
+		"Seule la dernière photo a pu être récupérée.",
+	"Open PDFs with Paperwren": "Ouvrir les PDF avec Paperwren",
+	"Open tabs": "Onglets ouverts",
+	"Open the PDF": "Ouvrir le PDF",
+	"Opened once. Save a copy to find it here again.":
+		"Ouvert une seule fois. Enregistrez une copie pour le retrouver ici.",
+	Organiser: "Organisateur",
+	"Original file": "Fichier d’origine",
+	"PDF, Word, Excel, PowerPoint, pictures and more.":
+		"PDF, Word, Excel, PowerPoint, images et plus encore.",
+	"Pages with a black box become pictures. Attached files, and details such as title and author, are left out.":
+		"Les pages avec un rectangle noir deviennent des images. Les pièces jointes et les informations comme le titre et le nom de l’auteur sont exclues.",
+	"Paperwren closed unexpectedly": "Paperwren s’est fermé de façon inattendue",
+	"Paperwren does not go online, so it can't tell you about new versions. If it did not come from an app store, look here now and then:":
+		"Paperwren ne se connecte pas à Internet et ne peut donc pas signaler les nouvelles versions. Si vous ne l’avez pas installé depuis une boutique d’applications, consultez de temps en temps cette page.",
+	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, text, email, web page and ZIP files, and pictures. Ask whoever sent this one for a PDF.":
+		"Paperwren ouvre les fichiers PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, texte et ZIP, les e-mails, les pages web et les images. Demandez un PDF à la personne qui vous a envoyé ce fichier.",
+	"Part of this document can't be shown.":
+		"Une partie de ce document ne peut pas être affichée.",
+	"Password removed. You can set a new one.":
+		"Mot de passe retiré. Vous pouvez en définir un nouveau.",
+	"Pinned files stay in the list.":
+		"Les fichiers épinglés restent dans la liste.",
+	"Preview of {name}": "Aperçu de {name}",
+	"Put my {n} saved signatures and stamps in it too": {
+		one: "Inclure aussi ma signature ou mon tampon enregistré ({n})",
+		other: "Inclure aussi mes signatures et tampons enregistrés ({n})",
+	},
+	"Put on every page": "Placer sur chaque page",
+	"Reading aids": "Aides à la lecture",
+	"Remove the password": "Retirer le mot de passe",
+	Removed: "Suppression",
+	"Reopen closed tab": "Rouvrir l’onglet fermé",
+	Repeats: "Se répète",
+	"Rotate and mirror": "Rotation et symétrie",
+	"Scan discarded": "Numérisation abandonnée",
+	"Search open tabs": "Rechercher dans les onglets ouverts",
+	"Searching…": "Recherche…",
+	"Show changes": "Afficher les modifications",
+	"Show details": "Afficher les détails",
+	"Showing the newest {n} documents. Choose a smaller folder to see the rest.":
+		"Seuls les {n} documents les plus récents sont affichés. Choisissez un dossier plus petit pour voir les autres.",
+	"Shows the Windows page where you choose the app that opens your files.":
+		"Ouvre la page de Windows où vous choisissez l’application qui ouvre vos fichiers.",
+	"Some apps let Paperwren open a file only once. Save a copy to find it here.":
+		"Certaines applications ne laissent Paperwren ouvrir un fichier qu’une seule fois. Enregistrez une copie pour le retrouver ici.",
+	"Some pages are scans, so Find can't see their words.":
+		"Certaines pages sont des scans. La recherche ne peut pas y repérer de mots.",
+	"Some pages are scans, so they are not read aloud.":
+		"Les pages numérisées ne sont pas lues à voix haute.",
+	"Some pictures are not shown: they are not in this file, and Paperwren does not go online.":
+		"Certaines images ne s’affichent pas. Elles ne sont pas dans ce fichier et Paperwren ne se connecte pas à Internet.",
+	"Sound, not played here": "Son non lu ici",
+	Speed: "Vitesse",
+	"Start over": "Recommencer",
+	"Started over": "Formulaire réinitialisé",
+	"Stored only on this device. Turning it off removes pinned files too.":
+		"Conservée uniquement sur cet appareil. Si vous désactivez cette option, les fichiers épinglés disparaissent aussi de la liste.",
+	"Text boxes are not shown.": "Les zones de texte ne sont pas affichées.",
+	"The backup adds what is in it. Newer changes on this device are kept.":
+		"Le contenu de la sauvegarde sera ajouté. Les modifications plus récentes sur cet appareil seront conservées.",
+	"The copy is ready to share": "La copie est prête à être partagée",
+	"The copy was cut short, so that file is incomplete. Save it again.":
+		"La copie a été interrompue. Le fichier est incomplet. Enregistrez-le à nouveau.",
+	"The copy with your marks is saved first, then shared.":
+		"La copie avec vos annotations sera enregistrée avant d’être partagée.",
+	"The original file doesn't have your marks.":
+		"Le fichier d’origine ne contient pas vos annotations.",
+	"The original still shows what is under your black boxes.":
+		"Le contenu sous vos rectangles noirs reste visible dans l’original.",
+	"The password you have now": "Mot de passe actuel",
+	"The words of your notes go on a last sheet.":
+		"Le texte de vos notes sera imprimé sur une feuille supplémentaire à la fin.",
+	"There is no other copy. Your files are not touched.":
+		"Il n’y a pas d’autre copie. Vos fichiers restent intacts.",
+	"There is nothing to back up yet.": "Il n’y a encore rien à sauvegarder.",
+	"This PDF is damaged, so it can't be copied as it is.":
+		"Ce PDF est endommagé et ne peut pas être copié tel quel.",
+	"This ZIP has a password, so Paperwren can't open the files in it. Unpack it with another app first.":
+		"Ce ZIP est protégé par un mot de passe. Paperwren ne peut pas ouvrir son contenu. Décompressez-le d’abord avec une autre application.",
+	"This ZIP is empty.": "Ce ZIP est vide.",
+	"This backup was made by a newer Paperwren. Update this one, then try again.":
+		"Cette sauvegarde provient d’une version plus récente de Paperwren. Mettez l’application à jour, puis réessayez.",
+	"This document has tracked changes":
+		"Ce document contient des modifications suivies",
+	"This document has tracked changes. Its final text is shown.":
+		"Ce document contient des modifications suivies. Le texte final est affiché.",
+	"This download has not finished. Wait for it to end, or download the file again.":
+		"Le téléchargement n’est pas terminé. Attendez la fin ou téléchargez à nouveau le fichier.",
+	"This email has no text.": "Cet e-mail ne contient pas de texte.",
+	"This email is encrypted. Only the app it was sent to can show what it says.":
+		"Cet e-mail est chiffré. Seule l’application qui l’a reçu peut en afficher le contenu.",
+	"This file holds data for another app, not pages to read.":
+		"Ce fichier contient des données destinées à une autre application. Il n’y a pas de pages à lire.",
+	"This file is a Paperwren backup. Bringing it back adds what is in it. Newer changes on this device are kept.":
+		"Ce fichier est une sauvegarde de Paperwren. La restauration ajoute son contenu et conserve les modifications plus récentes sur cet appareil.",
+	"This file is too large for Paperwren to show.":
+		"Ce fichier est trop volumineux pour être affiché par Paperwren.",
+	"This folder is too big to show all of it. Choose a smaller folder to see the rest.":
+		"Ce dossier est trop volumineux pour être affiché en entier. Choisissez un dossier plus petit pour voir le reste.",
+	"This form adds up some boxes by itself, and Paperwren can't. Check the totals.":
+		"Ce formulaire calcule automatiquement certains totaux. Paperwren ne peut pas le faire. Vérifiez les totaux.",
+	"This form was made only for Adobe Reader and can't be shown here. Open it in Adobe Reader on a computer, or ask for an ordinary PDF.":
+		"Ce formulaire est conçu uniquement pour Adobe Reader et ne peut pas s’afficher ici. Ouvrez-le dans Adobe Reader sur un ordinateur ou demandez un PDF classique.",
+	"This is a CAD drawing or a 3D model. Ask whoever sent it for a PDF.":
+		"C’est un dessin de CAO ou un modèle 3D. Demandez un PDF à la personne qui vous l’a envoyé.",
+	"This is a design file, from Photoshop or an app like it. Ask whoever sent it for a PDF or a picture.":
+		"Ce fichier a été créé avec Photoshop ou une application similaire. Demandez un PDF ou une image à la personne qui vous l’a envoyé.",
+	"This is a disk image, not a document.":
+		"Ce fichier est une image disque et ne contient pas de document directement lisible.",
+	"This is a document only the app it was made with can read. Ask whoever sent it for a PDF.":
+		"Seule l’application utilisée pour créer ce document peut le lire. Demandez un PDF à la personne qui vous l’a envoyé.",
+	"This is a font, not a document.":
+		"Ce fichier contient une police de caractères.",
+	"This is a packed archive of a kind Paperwren can't look into. Unpack it with another app, or ask for a ZIP.":
+		"Paperwren ne peut pas ouvrir ce type d’archive. Décompressez-la avec une autre application ou demandez un ZIP.",
+	"This is a picture of a kind Paperwren can't show. Ask whoever sent it for a JPG.":
+		"Paperwren ne peut pas afficher ce type d’image. Demandez un JPG à la personne qui vous l’a envoyée.",
+	"This is a program or an installer, not a document. Paperwren never runs programs. If you did not expect it, delete it.":
+		"Ce fichier est un programme ou un outil d’installation. Paperwren n’exécute jamais de programmes. Si vous ne l’attendiez pas, supprimez-le.",
+	"This is a scan, so Find can't see its words.":
+		"C’est un scan. La recherche ne peut pas y repérer de mots.",
+	"This is a scan, so there are no words to copy.":
+		"C’est un scan. Il n’y a pas de texte à copier.",
+	"This is a scan, so there are no words to read aloud.":
+		"C’est un scan. Il n’y a pas de texte à lire à voix haute.",
+	"This is a sound file. Open it in an app that plays music.":
+		"C’est un fichier audio. Ouvrez-le dans une application de musique.",
+	"This is a video. Open it in an app that plays videos.":
+		"C’est une vidéo. Ouvrez-la dans un lecteur vidéo.",
+	"This is a web page, not a PDF. The download probably needed you to sign in.":
+		"Vous avez téléchargé une page web au lieu d’un PDF. Il fallait probablement vous connecter.",
+	"This is a web page, not a {type} file. The download probably needed you to sign in.":
+		"Vous avez téléchargé une page web au lieu d’un fichier {type}. Il fallait probablement vous connecter.",
+	"This is an e-book of a kind Paperwren can't read. Look for it as EPUB or PDF.":
+		"Paperwren ne peut pas lire ce type de livre numérique. Cherchez-le au format EPUB ou PDF.",
+	"This page couldn't be shown": "Impossible d’afficher cette page",
+	"This place is already signed": "Cet emplacement est déjà signé",
+	"This spreadsheet is locked with a password and can't be opened.":
+		"Cette feuille de calcul est verrouillée par un mot de passe et ne peut pas être ouverte.",
+	"This version is from {date}": "Version du {date}",
+	To: "À",
+	"To open documents with Paperwren by a double-click, right-click one in your file manager, choose Open with, and make Paperwren the default.":
+		"Pour ouvrir vos documents dans Paperwren par un double-clic, faites un clic droit sur un document dans votre gestionnaire de fichiers, choisissez « Ouvrir avec » et définissez Paperwren comme application par défaut.",
+	"Turn on": "Activer",
+	"Turned as on screen": "Rotation comme à l’écran",
+	"Unfinished forms deleted": "Formulaires inachevés supprimés",
+	"Use this look for every page": "Appliquer ce rendu à toutes les pages",
+	"Video, not played here": "Vidéo non lue ici",
+	"What you marked in the previous version isn't in this one.":
+		"Vos annotations de la version précédente ne figurent pas dans celle-ci.",
+	When: "Date et heure",
+	"With my marks": "Avec mes annotations",
+	"Without it nobody can read your {n} locked notes, not even Paperwren. To start again with a new password, those notes are deleted for good. Your other notes stay.":
+		{
+			one: "Sans ce mot de passe, personne ne peut lire votre {n} note verrouillée, même pas Paperwren. Pour définir un nouveau mot de passe, cette note sera définitivement supprimée. Vos autres notes seront conservées.",
+			other:
+				"Sans ce mot de passe, personne ne peut lire vos {n} notes verrouillées, même pas Paperwren. Pour définir un nouveau mot de passe, ces notes seront définitivement supprimées. Vos autres notes seront conservées.",
+		},
+	"Your black boxes won’t be in this copy either: what is under them can be read.":
+		"Cette copie n’inclura pas non plus vos rectangles noirs. Le contenu qu’ils masquent sera lisible.",
+	"Your folders": "Vos dossiers",
+	"Your marks are kept with this PDF on this device. To send them, save a copy.":
+		"Vos annotations sont conservées avec ce PDF sur cet appareil. Pour les envoyer, enregistrez une copie.",
+	"Your notes about this document are lost unless you save them as a text file.":
+		"Vos notes sur ce document seront perdues si vous ne les enregistrez pas dans un fichier texte.",
+	"Your notes, PDF marks and bookmarks in one file":
+		"Vos notes, annotations PDF et signets dans un seul fichier",
+	"Your unsaved work is back, without some pictures. Add those again.":
+		"Votre travail non enregistré a été récupéré, sauf certaines images. Ajoutez-les à nouveau.",
+	"Your unsaved work is back.": "Votre travail non enregistré a été récupéré.",
+	"hide redact black out cover censor number private":
+		"masquer caviarder noircir cacher couvrir censurer numéro privé confidentiel",
+	"{n} bookmarks brought back, for when you open their files": {
+		one: "{n} signet restauré. Vous le retrouverez en ouvrant son fichier.",
+		other:
+			"{n} signets restaurés. Vous les retrouverez en ouvrant leurs fichiers.",
+	},
+	"{n} events": {
+		one: "{n} événement",
+		other: "{n} événements",
+	},
+	"{n} required boxes are empty.": {
+		one: "{n} champ obligatoire est vide.",
+		other: "{n} champs obligatoires sont vides.",
+	},
+	"{n} signatures and stamps brought back": {
+		one: "{n} signature ou tampon restauré",
+		other: "{n} signatures et tampons restaurés",
+	},
+	"{n} signatures or stamps were left out: {max} of each is the most.": {
+		one: "{n} signature ou tampon non importé. Limite de {max} par catégorie.",
+		other:
+			"{n} signatures ou tampons non importés. Limite de {max} par catégorie.",
+	},
+	"Leave without saving": "Quitter sans enregistrer",
 };

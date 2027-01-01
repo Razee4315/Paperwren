@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { cleanPage, hasOwnText, wordsOfTable } from "../ocr";
+import {
+	type ReadLine,
+	cleanPage,
+	hasOwnText,
+	leaningLines,
+	wordsOfTable,
+} from "../ocr";
 
 const row = (
 	level: number,
@@ -51,6 +57,38 @@ describe("wordsOfTable", () => {
 			"",
 		].join("\n");
 		expect(wordsOfTable(table, 100, 100)).toEqual([]);
+	});
+});
+
+describe("leaningLines", () => {
+	const word = { text: "Total", rtl: false, sure: 90 };
+	const box = { x: 0.65, y: 0.15, w: 0.2, h: 0.1 };
+	const lines: ReadLine[] = [
+		{ text: "Total", opens: true, ...box, words: [{ ...word, ...box }] },
+	];
+
+	it("puts words read from a copy on its side back on the page", () => {
+		// A page of 100 by 200 read as 200 by 100, a quarter turned
+		// clockwise: 150 across and 20 down there is 20 and 50 here.
+		const [line] = leaningLines(
+			lines,
+			90,
+			{ width: 200, height: 100 },
+			{ width: 100, height: 200 },
+		);
+		for (const placed of [line, line.words[0]]) {
+			expect(placed.x + placed.w / 2).toBeCloseTo(0.2);
+			expect(placed.y + placed.h / 2).toBeCloseTo(0.25);
+			// 40 long and 10 tall, whichever way it lies.
+			expect(placed.w).toBeCloseTo(0.4);
+			expect(placed.h).toBeCloseTo(0.05);
+			expect(placed.angle).toBe(-90);
+		}
+	});
+
+	it("leaves the words of a level page alone", () => {
+		const size = { width: 100, height: 200 };
+		expect(leaningLines(lines, 0, size, size)).toBe(lines);
 	});
 });
 

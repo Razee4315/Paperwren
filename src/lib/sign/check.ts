@@ -6,6 +6,7 @@
 
 import { isDesktop } from "../env";
 import type { CheckRequest, CheckResponse } from "./checkWorker";
+import type { FormFacts } from "./formFacts";
 import type { SignaturesReport } from "./verify";
 
 export type {
@@ -23,11 +24,24 @@ export const CHECK_LIMIT = (isDesktop ? 512 : 128) * 1024 * 1024;
 
 const TIMEOUT_MS = 120_000;
 
-export function checkInWorker(
+export const checkInWorker = (
 	bytes: Uint8Array,
 	password: string | undefined,
 	signal: AbortSignal,
-): Promise<SignaturesReport> {
+) => inWorker<SignaturesReport>({ password }, bytes, signal);
+
+/** What the form's boxes hold (formFacts.ts). */
+export const formInWorker = (
+	bytes: Uint8Array,
+	password: string | undefined,
+	signal: AbortSignal,
+) => inWorker<FormFacts>({ password, form: true }, bytes, signal);
+
+function inWorker<T extends SignaturesReport | FormFacts>(
+	job: Omit<CheckRequest, "buffer">,
+	bytes: Uint8Array,
+	signal: AbortSignal,
+): Promise<T> {
 	if (signal.aborted)
 		return Promise.reject(new DOMException("aborted", "AbortError"));
 	return new Promise((resolve, reject) => {
@@ -53,7 +67,7 @@ export function checkInWorker(
 		worker.onmessage = (event: MessageEvent<CheckResponse>) =>
 			finish(() =>
 				event.data.ok
-					? resolve(event.data.report)
+					? resolve(event.data.report as T)
 					: reject(new Error("check failed")),
 			);
 		worker.onerror = (event) =>
@@ -64,7 +78,7 @@ export function checkInWorker(
 			bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
 				? (bytes.buffer as ArrayBuffer)
 				: (bytes.slice().buffer as ArrayBuffer);
-		const request: CheckRequest = { buffer: own, password };
+		const request: CheckRequest = { ...job, buffer: own };
 		try {
 			worker.postMessage(request, [own]);
 		} catch (err) {

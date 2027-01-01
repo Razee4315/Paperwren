@@ -21,9 +21,20 @@
  *   default page, and so does this.
  * - Tabs, sections, headers and what floats land in the wrong place
  *   (docxLayout.ts, docxTabs.ts).
+ * - Tracked changes are left out without a word. The caller is told the
+ *   file has some, and can ask for them to be drawn (`renderChanges`).
+ * - A page put into the file whole (w:altChunk, what many websites make)
+ *   is left out: its words are read instead (lib/office/altChunk.ts).
  */
-import { t } from "@/lib/i18n";
-import { PAGES_TOKEN, PAGE_TOKEN, W, repairXml } from "@/lib/office/docxRepair";
+import { isolate, locale, t, uiDir } from "@/lib/i18n";
+import {
+	PAGES_TOKEN,
+	PAGE_TOKEN,
+	W,
+	isTracked,
+	repairXml,
+	wAttr,
+} from "@/lib/office/docxRepair";
 import {
 	type Leaf,
 	type Shape,
@@ -76,6 +87,9 @@ interface Parsed {
 	/** A mark left by docxShapes.ts, on a parsed VML element. */
 	cssStyleText?: string;
 	sectionProps?: PageProps;
+	/** Who made a tracked change, and when. */
+	author?: string;
+	date?: string;
 }
 
 interface PageProps {
@@ -106,7 +120,10 @@ interface ParsedDocument {
 	};
 	_parser?: { parseBodyElements(el: Element): Parsed[] };
 	_package?: {
-		load(path: string, type?: string): Promise<string | Blob | null>;
+		load(
+			path: string,
+			type?: string,
+		): Promise<string | Blob | Uint8Array | null>;
 	};
 	getPathById?: (part: Part, id: string) => string | null;
 	blobToURL?: (blob: Blob | null, path?: string) => unknown;
@@ -706,9 +723,14 @@ const REL_CHART_DRAWING = /\/diagramDrawing$/;
 
 /** Reads again every part that needed a repair, and turns the marks
  * docxShapes.ts left into boxes. Returns the charts to draw later. */
-async function restoreLost(doc: ParsedDocument, paper: boolean) {
+async function restoreLost(
+	doc: ParsedDocument,
+	paper: boolean,
+	changes: boolean,
+) {
 	const theme = doc.themePart?.theme?.colorScheme?.colors ?? {};
 	const charts: Array<{ xml?: string; w: number; h: number }> = [];
+	let tracked = false;
 	for (const part of doc.parts ?? []) {
 		const root = part._xmlDocument?.documentElement;
 		if (!root || root.namespaceURI !== W || !part.parseXml) continue;
@@ -717,9 +739,11 @@ async function restoreLost(doc: ParsedDocument, paper: boolean) {
 		const shapes: Shape[] = [];
 		const pagesKnown = root.localName !== "document" || knowsPages(root);
 		let marked = 0;
+		const changed = isTracked(root);
+		tracked ||= changed;
 		try {
 			const closed = closeUp(root, doc.stylesPart?._xmlDocument);
-			const repaired = repairXml(root) || closed;
+			const repaired = repairXml(root, changes && changed) || closed;
 			marked = markShapes(root, shapes, theme, { paper, pagesKnown });
 			if (!repaired && !marked) continue;
 			part.parseXml(root);
@@ -790,7 +814,130 @@ async function restoreLost(doc: ParsedDocument, paper: boolean) {
 		};
 		for (const top of rootsOf(part)) place(top);
 	}
-	return charts;
+	return { charts, tracked };
+}
+
+/** Who made a change, and when. Word writes the time on the clock of
+ * whoever made it, whatever zone it then names, so it is shown as it is. */
+function changeWriter() {
+	const time = new Intl.DateTimeFormat(locale(), {
+		dateStyle: "medium",
+		timeStyle: "short",
+		timeZone: "UTC",
+	});
+	return (
+		kind: "ins" | "del",
+		author: string | null | undefined,
+		date: string | null | undefined,
+	): string => {
+		const at = date ? Date.parse(date) : Number.NaN;
+		return [
+			kind === "ins" ? t("Added") : t("Removed"),
+			author?.trim() && isolate(author.trim()),
+			Number.isFinite(at) && time.format(at),
+		]
+			.filter(Boolean)
+			.join(" · ");
+	};
+}
+
+const CHANGE_CLASS = "pw-change-";
+
+/** What was changed is drawn; who changed it is dropped. Each change is
+ * given a number the drawing keeps, and `nameChanges` puts the words on
+ * what was drawn. A table's row put in or taken out is marked as one. */
+function numberChanges(doc: ParsedDocument): string[] {
+	const words: string[] = [];
+	const say = changeWriter();
+	for (const part of doc.parts ?? []) {
+		const rows: Parsed[] = [];
+		for (const root of rootsOf(part))
+			for (const node of nodes(root)) {
+				if (node.type === "row") rows.push(node);
+				if (node.type !== "inserted" && node.type !== "deleted") continue;
+				const kind = node.type === "inserted" ? "ins" : "del";
+				words.push(say(kind, node.author, node.date));
+				// (The drawing copies the time over, and nothing else.)
+				node.date = String(words.length - 1);
+			}
+		const sources = Array.from(
+			part._xmlDocument?.getElementsByTagNameNS(W, "tr") ?? [],
+		);
+		if (sources.length !== rows.length) continue;
+		sources.forEach((source, i) => {
+			const props = child(source, "trPr");
+			for (const kind of ["ins", "del"] as const) {
+				const mark = props && child(props, kind);
+				if (!mark) continue;
+				rows[i].className =
+					`${rows[i].className ?? ""} pw-row-${kind} ${CHANGE_CLASS}${words.length}`.trim();
+				words.push(say(kind, wAttr(mark, "author"), wAttr(mark, "date")));
+			}
+		});
+	}
+	return words;
+}
+
+function nameChanges(root: ParentNode, words: string[]) {
+	if (!words.length) return;
+	for (const el of root.querySelectorAll<HTMLModElement>("ins, del")) {
+		const said = words[Number(el.dateTime)];
+		if (el.dateTime && said) el.title = said;
+		el.removeAttribute("datetime");
+	}
+	for (const row of root.querySelectorAll<HTMLElement>(
+		`tr[class*="${CHANGE_CLASS}"]`,
+	)) {
+		const at = new RegExp(`${CHANGE_CLASS}(\\d+)`).exec(row.className)?.[1];
+		if (at) row.title = words[Number(at)];
+	}
+}
+
+/** Pages put into the file whole (w:altChunk) read as paragraphs of its
+ * own. One that cannot be says so in its place. */
+async function readChunks(doc: ParsedDocument) {
+	for (const part of doc.parts ?? []) {
+		const xml = part._xmlDocument;
+		if (!xml?.getElementsByTagNameNS(W, "altChunk").length) continue;
+		const { chunkNodes } = await import("@/lib/office/altChunk");
+		for (const root of rootsOf(part))
+			for (const node of [...nodes(root)]) {
+				if (!node.children?.some((c) => c.type === "altChunk")) continue;
+				const out: Parsed[] = [];
+				for (const c of node.children) {
+					if (c.type !== "altChunk") {
+						out.push(c);
+						continue;
+					}
+					const path = c.id && doc.getPathById?.(part, c.id);
+					const bytes = path
+						? await doc._package?.load(path, "uint8array").catch(() => null)
+						: null;
+					const read = bytes instanceof Uint8Array ? chunkNodes(bytes) : null;
+					out.push(
+						...(read ?? [
+							{
+								type: "paragraph",
+								className: "pw-unavailable",
+								cssStyle: { direction: uiDir() },
+								children: [
+									{
+										type: "run",
+										children: [
+											{
+												type: "text",
+												text: t("Part of this document can't be shown."),
+											},
+										],
+									},
+								],
+							},
+						]),
+					);
+				}
+				node.children = out;
+			}
+	}
 }
 
 /** Each note's mark in the text is put in a run of its own, so it can be
@@ -931,6 +1078,7 @@ async function readCharts(
 			if (chart && w > 0 && h > 0) out.push({ host, chart, w, h });
 			else {
 				host.classList.add("pw-unavailable");
+				host.dir = uiDir();
 				host.textContent = xml
 					? t("Chart preview unavailable")
 					: t("A drawing here can't be shown.");
@@ -942,16 +1090,17 @@ async function readCharts(
 
 /** docx-preview's renderAsync, with the repairs above. `paper` is false
  * in Reading view, where widths are ignored and an indent would push a
- * table off the screen. Returns the charts for the caller to draw. Given
- * `urls`, large pictures are shown by address and listed there, for the
- * caller to revoke. */
+ * table off the screen. Returns the charts for the caller to draw, and
+ * whether the file has tracked changes (drawn with `renderChanges`).
+ * Given `urls`, large pictures are shown by address and listed there, for
+ * the caller to revoke. */
 export async function renderDocx(
 	data: ArrayBuffer,
 	into: HTMLElement,
 	options: Partial<Options>,
 	paper: boolean,
 	urls?: string[],
-): Promise<DocxChart[]> {
+): Promise<{ charts: DocxChart[]; tracked: boolean }> {
 	const unpacked = await validateZipAsync(new Uint8Array(data), {}, (name) =>
 		/^word\/media\//i.test(name),
 	);
@@ -981,7 +1130,14 @@ export async function renderDocx(
 			: {}),
 	} as Partial<Options>;
 	const doc = (await docx.parseAsync(data, settings)) as ParsedDocument;
-	const charts = await restoreLost(doc, paper);
+	const { charts, tracked } = await restoreLost(
+		doc,
+		paper,
+		!!options.renderChanges,
+	);
+	await readChunks(doc);
+	const changes =
+		tracked && options.renderChanges ? numberChanges(doc) : undefined;
 	wrapNotes(doc);
 	const tabs = repairLayout(
 		doc as StyledDocument,
@@ -1034,6 +1190,7 @@ export async function renderDocx(
 				);
 	sanitizeDocx(fragment);
 	applyAlt(fragment, words);
+	if (changes) nameChanges(fragment, changes);
 	writeTabs(fragment, tabs);
 	markLists(fragment, doc as StyledDocument);
 	numberNotes(fragment);
@@ -1054,5 +1211,5 @@ export async function renderDocx(
 	);
 	into.innerHTML = "";
 	into.appendChild(fragment);
-	return waiting;
+	return { charts: waiting, tracked };
 }

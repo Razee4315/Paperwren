@@ -43,8 +43,6 @@ export const ar: Table = {
 	"Couldn't read the file": "تعذّرت قراءة الملف",
 	"Empty file": "ملف فارغ",
 	"File is damaged": "الملف تالف",
-	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, CSV, Markdown and text files, comic books, pictures and source code.":
-		"يفتح Paperwren ملفات PDF و Word و Excel و PowerPoint و OpenDocument و RTF و EPUB و CSV و Markdown والنصوص، والقصص المصوّرة والصور والشيفرة المصدرية.",
 	"Can't unlock this file": "تعذّر فتح قفل هذا الملف",
 	"Couldn't show this file": "تعذّر عرض هذا الملف",
 	"“{name}” contains something Paperwren can't draw. The file itself is untouched.":
@@ -95,7 +93,6 @@ export const ar: Table = {
 	"Remove this folder from Paperwren": "إزالة هذا المجلد من Paperwren",
 	"No documents in this folder.": "لا توجد مستندات في هذا المجلد.",
 	"No files of this type here.": "لا توجد ملفات من هذا النوع هنا.",
-	"Showing the first {n} documents.": "تُعرض أول {n} مستند.",
 	"Meet Paperwren": "تعرّف على Paperwren",
 	"PDF, Word, Excel, PowerPoint, OpenDocument, EPUB books, comics, pictures and text. Even old .doc and .ppt files.":
 		"PDF و Word و Excel و PowerPoint و OpenDocument وكتب EPUB والقصص المصوّرة والصور والنصوص. حتى ملفات .doc و .ppt القديمة.",
@@ -294,7 +291,7 @@ export const ar: Table = {
 	"Last opened": "آخر فتح",
 	"Show {n} more": "عرض {n} أخرى",
 	Minimise: "تصغير",
-	Maximise: "تكبير",
+	Maximise: "تكبير النافذة",
 	Restore: "استعادة",
 	"Close window": "إغلاق النافذة",
 	"Show side panel": "إظهار اللوحة الجانبية",
@@ -314,8 +311,6 @@ export const ar: Table = {
 	"The start and the end of the document": "بداية المستند ونهايته",
 	"Start a slide show": "بدء عرض الشرائح",
 	"The previous and the next sheet": "الورقة السابقة والتالية",
-	"To open documents with Paperwren by a double-click, choose it in Windows Settings, under Apps, Default apps.":
-		"لفتح المستندات في Paperwren بالنقر المزدوج، اختره في إعدادات Windows ضمن التطبيقات، ثم التطبيقات الافتراضية.",
 	"To open documents with Paperwren by a double-click, select one in Finder, choose File, then Get Info, and pick Paperwren under Open with.":
 		"لفتح المستندات في Paperwren بالنقر المزدوج، حدّد مستندًا في Finder، واختر ملف ثم إحضار المعلومات، ثم اختر Paperwren ضمن «فتح باستخدام».",
 	File: "ملف",
@@ -525,12 +520,9 @@ export const ar: Table = {
 		"يلزم كلمة مرور ملف PDF هذا لحفظ نسخة",
 	Tick: "علامة صح",
 	"Type here": "اكتب هنا",
-	"Type into the form's fields": "اكتب في حقول النموذج",
 	"Type into the form's fields, or add to the page from the tools":
 		"اكتب في حقول النموذج، أو أضف إلى الصفحة من الأدوات",
 	"Use it": "استخدمه",
-	"What you added is lost unless you save a copy.":
-		"سيضيع ما أضفته ما لم تحفظ نسخة.",
 	"Your initials": "أحرفك الأولى",
 	"Your name": "اسمك",
 	"Your signature": "توقيعك",
@@ -617,8 +609,6 @@ export const ar: Table = {
 	Bookmarks: "الإشارات المرجعية",
 	"Remove bookmark": "إزالة الإشارة المرجعية",
 	"Bookmark added": "أُضيفت الإشارة المرجعية",
-	"No bookmarks yet. Add one from the menu.":
-		"لا توجد إشارات مرجعية بعد. أضف واحدة من القائمة.",
 	"{n}% through": "{n}% من المستند",
 	"Bookmark this place": "إضافة هذا الموضع إلى الإشارات المرجعية",
 	"Bookmarks deleted": "حُذفت الإشارات المرجعية",
@@ -733,8 +723,6 @@ export const ar: Table = {
 	"Add the finishing touches": "أضف اللمسات الأخيرة",
 	"Choose your PDF, add your details and signature, then save a copy.":
 		"اختر ملف PDF وأضف بياناتك وتوقيعك، ثم احفظ نسخة.",
-	"Add at least two PDFs. Arrange them from top to bottom, then save them as one file.":
-		"أضف ملفي PDF على الأقل. رتّبهما من الأعلى إلى الأسفل، ثم احفظهما كملف واحد.",
 	"Choose a PDF, select the pages you want to change, then save a copy.":
 		"اختر ملف PDF، وحدد الصفحات التي تريد تعديلها، ثم احفظ نسخة.",
 	"Choose a PDF and enter the page numbers you want to keep.":
@@ -753,7 +741,6 @@ export const ar: Table = {
 		"اختر ملف PDF محميًا وأدخل كلمة مروره الحالية لحفظ نسخة دون كلمة مرور.",
 	"How it works": "كيف تعمل",
 	"Add text, dates or your signature": "أضف نصًا أو تاريخًا أو توقيعك",
-	"Add at least two PDFs to continue.": "أضف ملفي PDF على الأقل للمتابعة.",
 	"Selected files": "الملفات المحددة",
 	"Remove {name}": "إزالة {name}",
 	"Start with your PDF": "ابدأ بملف PDF",
@@ -967,8 +954,6 @@ export const ar: Table = {
 	"p. {n}": "ص {n}",
 	"Everything you marked, in one list": "كل ما وضعت عليه علامة، في قائمة واحدة",
 	"Highlights and notes": "التمييزات والملاحظات",
-	"A new PDF other apps can show them in":
-		"ملف PDF جديد يمكن لتطبيقات أخرى عرضها فيه",
 	"Save a copy with my marks": "حفظ نسخة تتضمن علاماتي",
 	"All results": "كل النتائج",
 	Highlights: "التمييزات",
@@ -1091,7 +1076,6 @@ export const ar: Table = {
 	Loading: "جارٍ التحميل",
 	"Big files take a little longer": "تستغرق الملفات الكبيرة وقتًا أطول قليلًا",
 	Top: "الأعلى",
-	Foot: "الأسفل",
 	Align: "المحاذاة",
 	Left: "يسار",
 	Middle: "الوسط",
@@ -1157,7 +1141,6 @@ export const ar: Table = {
 	"Show side by side": "اعرض جنبًا إلى جنب",
 	"Move the tab back or on": "حرّك علامة التبويب للخلف أو للأمام",
 	"Add pictures": "أضف صورًا",
-	"Add PDFs": "أضف ملفات PDF",
 	"Choose pictures": "اختر صورًا",
 	"Choose documents": "اختر مستندات",
 	"Adding {n} of {total}…": "جارٍ إضافة {n} من {total}…",
@@ -1331,8 +1314,6 @@ export const ar: Table = {
 		"يبدو أن “{name}” تالف أو غير مكتمل. جرّب تنزيله من جديد.",
 	"This file looks damaged or incomplete. Try downloading it again.":
 		"يبدو أن هذا الملف تالف أو غير مكتمل. جرّب تنزيله من جديد.",
-	"No bookmarks yet. Add one from the menu, or with {key}.":
-		"لا توجد إشارات مرجعية بعد. أضف واحدة من القائمة أو باستخدام {key}.",
 	"Show bars": "إظهار الأشرطة",
 	"Side panel": "اللوحة الجانبية",
 	"Something went wrong": "حدث خطأ ما",
@@ -1678,10 +1659,6 @@ export const ar: Table = {
 		"اختر من الأعلى ما تريد إضافته، ثم انقر على موضعه في الصفحة.",
 	"Choose what to add above, then click the page where it goes.":
 		"اختر من الأعلى ما تريد إضافته، ثم انقر على موضعه في الصفحة.",
-	"Choose a tool, or tap a note to change it.":
-		"اختر أداة، أو انقر على ملاحظة لتغييرها.",
-	"Choose a tool, or click a note to change it.":
-		"اختر أداة، أو انقر على ملاحظة لتغييرها.",
 	"One finger draws, two fingers zoom.": "إصبع للرسم، وإصبعان للتكبير.",
 	"Draw on the page with the mouse.": "ارسم على الصفحة بالفأرة.",
 	"Colour over anything on the page.": "لوّن فوق أي شيء في الصفحة.",
@@ -1725,24 +1702,15 @@ export const ar: Table = {
 		"لا تزال تعديلاتك هنا. احفظ نسخة للاحتفاظ بها، أو تجاهلها للعودة إلى الملاحظات.",
 	"Your edits are still here. Save a locked copy to keep them, or discard them to return to Notes.":
 		"لا تزال تعديلاتك هنا. احفظ نسخة مقفلة للاحتفاظ بها، أو تجاهلها للعودة إلى الملاحظات.",
-	"Couldn't bring back all notes. Some may already be in Notes.":
-		"تعذّرت استعادة كل الملاحظات. قد يكون بعضها موجودًا بالفعل في الملاحظات.",
 	"Couldn't load your notes": "تعذّر تحميل ملاحظاتك",
 	"Couldn't load your marks": "تعذّر تحميل علاماتك",
-	"Back up notes and PDF marks": "نسخ الملاحظات وعلامات PDF احتياطيًا",
-	"Locked notes stay locked. PDF files are left out.":
-		"تظل الملاحظات المقفلة مقفلة. لا تشمل النسخة الاحتياطية ملفات PDF.",
 	"PDFs with marks": "ملفات PDF التي تحتوي على علامات",
-	"No notes or PDF marks to back up yet.":
-		"لا توجد ملاحظات أو علامات PDF لنسخها احتياطيًا بعد.",
 	"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.":
 		"تعذّر إعداد النسخة الاحتياطية. تأكد من حفظ ملاحظاتك وعلامات PDF، ثم أعد المحاولة.",
 	"Keep editing or save a copy as a backup file. You can restore it from Notes.":
 		"تابع التعديل أو احفظ نسخة في ملف نسخ احتياطي. يمكنك استعادتها من الملاحظات.",
 	"Keep editing or save a locked copy as a backup file. You can restore it with your Notes password.":
 		"تابع التعديل أو احفظ نسخة مقفلة في ملف نسخ احتياطي. يمكنك استعادتها بكلمة مرور الملاحظات.",
-	"The backup adds notes and PDF marks. Newer changes on this device are kept.":
-		"تُضاف الملاحظات وعلامات PDF من النسخة الاحتياطية. تُحفظ التعديلات الأحدث على هذا الجهاز.",
 	"Marks restored for {n} PDFs": {
 		zero: "لم تُستعد علامات أي ملف PDF",
 		one: "استُعيدت علامات ملف PDF واحد",
@@ -1878,4 +1846,391 @@ export const ar: Table = {
 	"Other PDF readers may let people edit these marks.":
 		"قد تتيح تطبيقات PDF الأخرى تعديل هذه العلامات.",
 	Duplicate: "تكرار",
+	"Add a bookmark here": "إضافة إشارة مرجعية هنا",
+	"Add at least two files to continue.": "أضف ملفين على الأقل للمتابعة.",
+	"Add files": "أضف ملفات",
+	"Add two or more PDFs or pictures. Arrange them from top to bottom, then save them as one file.":
+		"أضف ملفين على الأقل من ملفات PDF أو الصور. رتّب الملفات من الأعلى إلى الأسفل، ثم احفظها في ملف واحد.",
+	Added: "نص مضاف",
+	"Also put on {n} other pages": {
+		zero: "لم تُضف العلامة إلى أي صفحة أخرى",
+		one: "أُضيفت العلامة إلى صفحة أخرى أيضًا",
+		two: "أُضيفت العلامة إلى صفحتين أخريين أيضًا",
+		few: "أُضيفت العلامة إلى {n} صفحات أخرى أيضًا",
+		many: "أُضيفت العلامة إلى {n} صفحةً أخرى أيضًا",
+		other: "أُضيفت العلامة إلى {n} صفحة أخرى أيضًا",
+	},
+	"Anyone who gets the file can use them.":
+		"يمكن لأي شخص يحصل على الملف استخدامها.",
+	"Back up": "إنشاء نسخة احتياطية",
+	"Backups you made before still ask for the old password.":
+		"لا تزال النسخ الاحتياطية السابقة تتطلب كلمة المرور القديمة.",
+	"Black box": "مربع أسود",
+	"Black out": "حجب",
+	Bottom: "الأسفل",
+	"Bring back": "استعادة",
+	"Bring them": "نسخها",
+	"Bring your highlights and notes from the previous version?":
+		"هل تريد نسخ تمييزاتك وملاحظاتك من النسخة السابقة؟",
+	"Brought {n} marks": {
+		zero: "لم تُنسخ أي علامة",
+		one: "نُسخت علامة واحدة",
+		two: "نُسخت علامتان",
+		few: "نُسخت {n} علامات",
+		many: "نُسخت {n} علامةً",
+		other: "نُسخت {n} علامة",
+	},
+	"Brought {n} of {total}. The others don't fit this version, and stay with the old one.":
+		"نُسخت {n} من أصل {total}. لا تناسب العلامات الأخرى هذه النسخة وستبقى مع النسخة السابقة.",
+	Call: "اتصال",
+	Cancelled: "مُلغى",
+	"Carry on with your scan": "متابعة المسح الضوئي",
+	Cc: "نسخة إلى",
+	"Change Notes password": "تغيير كلمة مرور الملاحظات",
+	"Choose a PDF, drag a box over what to hide, then save a copy.":
+		"اختر ملف PDF، واسحب لرسم مربع فوق ما تريد حجبه، ثم احفظ نسخة.",
+	"Click each corner, then choose Finish shape.":
+		"انقر على كل زاوية، ثم اختر «إنهاء الشكل».",
+	"Click or drag over a mark to remove it.":
+		"انقر على علامة أو اسحب فوقها لإزالتها.",
+	"Close the other Paperwren windows first, then try again.":
+		"أغلق نوافذ Paperwren الأخرى أولًا، ثم حاول مرة أخرى.",
+	"Copied. Pages that are scans were left out.":
+		"تم النسخ. استُبعدت الصفحات الممسوحة ضوئيًا.",
+	"Couldn't bring everything back. Some of it may already be here. Trying again adds only what is missing.":
+		"تعذّرت استعادة كل شيء. قد يكون بعضه موجودًا هنا بالفعل. عند إعادة المحاولة، لن يُضاف إلا ما ينقص.",
+	"Couldn't change the password. Your locked notes still open with the old one.":
+		"تعذّر تغيير كلمة المرور. لا تزال ملاحظاتك المقفلة تُفتح بكلمة المرور القديمة.",
+	"Couldn't delete the locked notes. Please try again.":
+		"تعذّر حذف الملاحظات المقفلة. حاول مرة أخرى.",
+	"Couldn't make the copy": "تعذّر إنشاء النسخة",
+	"Couldn't make this picture. Please try again.":
+		"تعذّر إنشاء هذه الصورة. حاول مرة أخرى.",
+	"Couldn't open it. In Windows Settings, choose Apps, then Default apps.":
+		"تعذّر فتح الصفحة. في إعدادات Windows، اختر «التطبيقات» ثم «التطبيقات الافتراضية».",
+	"Couldn't read pages {pages}": {
+		zero: "تعذّرت قراءة الصفحات {pages}",
+		one: "تعذّرت قراءة الصفحة {pages}",
+		two: "تعذّرت قراءة الصفحتين {pages}",
+		few: "تعذّرت قراءة الصفحات {pages}",
+		many: "تعذّرت قراءة الصفحات {pages}",
+		other: "تعذّرت قراءة الصفحات {pages}",
+	},
+	"Couldn't read your saved signatures. Untick them to back up the rest.":
+		"تعذّرت قراءة توقيعاتك المحفوظة. ألغِ تحديدها لنسخ الباقي احتياطيًا.",
+	"Dark pages too?": "جعل الصفحات داكنة أيضًا؟",
+	"Delete the highlights and notes in {n} documents?": {
+		zero: "حذف التمييزات والملاحظات من {n} مستند؟",
+		one: "حذف التمييزات والملاحظات من مستند واحد؟",
+		two: "حذف التمييزات والملاحظات من مستندين؟",
+		few: "حذف التمييزات والملاحظات من {n} مستندات؟",
+		many: "حذف التمييزات والملاحظات من {n} مستندًا؟",
+		other: "حذف التمييزات والملاحظات من {n} مستند؟",
+	},
+	"Delete this locked note?": "حذف هذه الملاحظة المقفلة؟",
+	"Delete unfinished forms": "حذف النماذج غير المكتملة",
+	"Delete {n} bookmarks?": {
+		zero: "حذف {n} إشارة مرجعية؟",
+		one: "حذف إشارة مرجعية واحدة؟",
+		two: "حذف إشارتين مرجعيتين؟",
+		few: "حذف {n} إشارات مرجعية؟",
+		many: "حذف {n} إشارة مرجعية؟",
+		other: "حذف {n} إشارة مرجعية؟",
+	},
+	"Delete {n} locked notes": {
+		zero: "حذف {n} ملاحظة مقفلة",
+		one: "حذف ملاحظة مقفلة واحدة",
+		two: "حذف ملاحظتين مقفلتين",
+		few: "حذف {n} ملاحظات مقفلة",
+		many: "حذف {n} ملاحظة مقفلة",
+		other: "حذف {n} ملاحظة مقفلة",
+	},
+	"Delete {n} signatures and initials?": {
+		zero: "حذف {n} من التواقيع والأحرف الأولى؟",
+		one: "حذف توقيع واحد أو أحرف أولى؟",
+		two: "حذف عنصرين من التواقيع والأحرف الأولى؟",
+		few: "حذف {n} من التواقيع والأحرف الأولى؟",
+		many: "حذف {n} من التواقيع والأحرف الأولى؟",
+		other: "حذف {n} من التواقيع والأحرف الأولى؟",
+	},
+	"Delete {n} stamps?": {
+		zero: "حذف {n} ختم؟",
+		one: "حذف ختم واحد؟",
+		two: "حذف ختمين؟",
+		few: "حذف {n} أختام؟",
+		many: "حذف {n} ختمًا؟",
+		other: "حذف {n} ختم؟",
+	},
+	"Drag a box over what to hide.": "اسحب لرسم مربع فوق ما تريد حجبه.",
+	"Drag a note, text or black box to move it. Click a note to change it.":
+		"اسحب الملاحظة أو النص أو المربع الأسود لتحريكه. انقر على الملاحظة لتعديلها.",
+	"Drag a note, text or black box to move it. Tap a note to change it.":
+		"اسحب الملاحظة أو النص أو المربع الأسود لتحريكه. انقر على الملاحظة لتعديلها.",
+	"Event without a name": "حدث بلا اسم",
+	"Every page": "كل صفحة",
+	"Everything in this backup is already here.":
+		"كل ما في هذه النسخة الاحتياطية موجود هنا بالفعل.",
+	"Forgot the password?": "نسيت كلمة المرور؟",
+	"Forgot your Notes password?": "نسيت كلمة مرور الملاحظات؟",
+	From: "من",
+	"Headers and footers are not shown.": "لا تظهر رؤوس الصفحات وتذييلاتها.",
+	"Headers, footers and text boxes are not shown.":
+		"لا تظهر رؤوس الصفحات وتذييلاتها ومربعات النص.",
+	"Hide changes": "إخفاء التغييرات",
+	"Hide something for good in a copy": "احجب جزءًا من المستند نهائيًا في نسخة",
+	"In the copy you save, the page becomes a picture and what is under the box is gone for good. The file you opened still has it.":
+		"في النسخة المحفوظة، تصبح الصفحة صورة ويُحذف ما تحت المربع نهائيًا. يبقى المحتوى في الملف الذي فتحته.",
+	"In your time: {when}": "بتوقيتك المحلي: {when}",
+	"It was last changed {when}. What it says can't be shown without your Notes password. A deleted note can't be brought back.":
+		"آخر تعديل: {when}. لا يمكن عرض محتوى الملاحظة دون كلمة مرور الملاحظات. لا يمكن استرجاع الملاحظة المحذوفة.",
+	"Keep this file": "الاحتفاظ بهذا الملف",
+	Larger: "أكبر",
+	"Locked notes deleted. You can set a new password.":
+		"حُذفت الملاحظات المقفلة. يمكنك تعيين كلمة مرور جديدة.",
+	"Locked notes stay locked. Your files, the recent and pinned lists and your settings are not in it.":
+		"تظل الملاحظات المقفلة مقفلة. لا تشمل النسخة الاحتياطية ملفاتك ولا قائمتي الملفات الأخيرة والمثبّتة ولا إعداداتك.",
+	"Look in {name}": "البحث في {name}",
+	"Made in Apple's {app} app, which alone can open it. Ask whoever sent it for a PDF.":
+		"أُنشئ هذا الملف في تطبيق {app} من Apple، ولا يفتحه إلا هذا التطبيق. اطلب من المرسِل نسخة بصيغة PDF.",
+	"Made in Apple's {app} app. All its pages are in it as a PDF.":
+		"أُنشئ هذا الملف في تطبيق {app} من Apple. تجد فيه كل الصفحات بصيغة PDF.",
+	"Made in Apple's {app} app. This is only a preview: ask for a PDF to see the whole document.":
+		"أُنشئ هذا الملف في تطبيق {app} من Apple. هذه معاينة فقط. اطلب نسخة بصيغة PDF لرؤية المستند كاملًا.",
+	"Makes words and buttons larger, and a document too where it does not fill the width.":
+		"يكبّر النص والأزرار، ويكبّر المستند أيضًا إذا لم يملأ عرض الشاشة.",
+	"Move it with the arrow keys, or press Enter to change it.":
+		"حرّكه بمفاتيح الأسهم أو اضغط Enter لتعديله.",
+	"Move to page": "نقل إلى صفحة",
+	"New password": "كلمة المرور الجديدة",
+	"New versions": "الإصدارات الجديدة",
+	"Newest first": "الأحدث أولًا",
+	"No app on this phone can do that":
+		"لا يوجد تطبيق على هذا الهاتف يمكنه تنفيذ ذلك",
+	"No bookmarks yet": "لا توجد إشارات مرجعية بعد",
+	"No events found": "لم يُعثر على أحداث",
+	"No file names and no words from your documents are in here. Nothing is sent unless you share it.":
+		"لا يتضمّن هذا التقرير أسماء ملفاتك أو أي كلمات من مستنداتك. لا يُرسل شيء إلا إذا شاركته.",
+	"No note is locked now, so nothing is lost. Your notes stay.":
+		"لا توجد ملاحظات مقفلة الآن، لذا لن تفقد شيئًا. ستبقى ملاحظاتك كما هي.",
+	"No subject": "بلا موضوع",
+	"Notes password changed": "تغيّرت كلمة مرور الملاحظات",
+	"Only part of your scan could be brought back.":
+		"استُعيد جزء فقط من المسح الضوئي.",
+	"Only the last photo could be brought back.": "استُعيدت الصورة الأخيرة فقط.",
+	"Open PDFs with Paperwren": "فتح ملفات PDF باستخدام Paperwren",
+	"Open tabs": "علامات التبويب المفتوحة",
+	"Open the PDF": "فتح ملف PDF",
+	"Opened once. Save a copy to find it here again.":
+		"سُمح بفتح الملف مرة واحدة فقط. احفظ نسخة لتجده هنا مجددًا.",
+	Organiser: "المنظّم",
+	"Original file": "الملف الأصلي",
+	"PDF, Word, Excel, PowerPoint, pictures and more.":
+		"ملفات PDF وWord وExcel وPowerPoint وصور وغيرها.",
+	"Pages with a black box become pictures. Attached files, and details such as title and author, are left out.":
+		"تتحوّل كل صفحة فيها مربع أسود إلى صورة. لن تتضمّن النسخة المرفقات أو تفاصيل مثل العنوان والمؤلف.",
+	"Paperwren closed unexpectedly": "أُغلق Paperwren بشكل غير متوقع",
+	"Paperwren does not go online, so it can't tell you about new versions. If it did not come from an app store, look here now and then:":
+		"لا يتصل Paperwren بالإنترنت، لذا لا يمكنه إبلاغك بالإصدارات الجديدة. إذا لم تحصل عليه من متجر تطبيقات، فتحقّق من حين لآخر هنا:",
+	"Paperwren opens PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, text, email, web page and ZIP files, and pictures. Ask whoever sent this one for a PDF.":
+		"يفتح Paperwren ملفات PDF وWord وExcel وPowerPoint وOpenDocument وEPUB وZIP، والملفات النصية ورسائل البريد الإلكتروني وصفحات الويب والصور. اطلب من المرسِل نسخة بصيغة PDF.",
+	"Part of this document can't be shown.": "تعذّر عرض جزء من هذا المستند.",
+	"Password removed. You can set a new one.":
+		"أُزيلت كلمة المرور. يمكنك تعيين كلمة مرور جديدة.",
+	"Pinned files stay in the list.": "تبقى الملفات المثبّتة في القائمة.",
+	"Preview of {name}": "معاينة {name}",
+	"Put my {n} saved signatures and stamps in it too": {
+		zero: "إضافة توقيعاتي وأختامي المحفوظة أيضًا ({n})",
+		one: "إضافة توقيعي أو ختمي المحفوظ أيضًا",
+		two: "إضافة توقيعاتي وأختامي المحفوظة أيضًا ({n})",
+		few: "إضافة توقيعاتي وأختامي المحفوظة أيضًا ({n})",
+		many: "إضافة توقيعاتي وأختامي المحفوظة أيضًا ({n})",
+		other: "إضافة توقيعاتي وأختامي المحفوظة أيضًا ({n})",
+	},
+	"Put on every page": "وضع العلامة على كل صفحة",
+	"Reading aids": "أدوات القراءة",
+	"Remove the password": "إزالة كلمة المرور",
+	Removed: "نص محذوف",
+	"Reopen closed tab": "إعادة فتح علامة التبويب المغلقة",
+	Repeats: "يتكرّر",
+	"Rotate and mirror": "تدوير وقلب",
+	"Scan discarded": "تم تجاهل المسح الضوئي",
+	"Search open tabs": "البحث في علامات التبويب المفتوحة",
+	"Searching…": "جارٍ البحث…",
+	"Show changes": "إظهار التغييرات",
+	"Show details": "إظهار التفاصيل",
+	"Showing the newest {n} documents. Choose a smaller folder to see the rest.":
+		"تُعرض أحدث {n} مستند. اختر مجلدًا أصغر لرؤية الباقي.",
+	"Shows the Windows page where you choose the app that opens your files.":
+		"يفتح صفحة في Windows تختار فيها التطبيق الذي يفتح ملفاتك.",
+	"Some apps let Paperwren open a file only once. Save a copy to find it here.":
+		"تسمح بعض التطبيقات لـ Paperwren بفتح الملف مرة واحدة فقط. احفظ نسخة لتجده هنا.",
+	"Some pages are scans, so Find can't see their words.":
+		"بعض الصفحات ممسوحة ضوئيًا، لذا لا يمكن البحث في نصّها.",
+	"Some pages are scans, so they are not read aloud.":
+		"بعض الصفحات ممسوحة ضوئيًا، لذا لا تُقرأ بصوت عالٍ.",
+	"Some pictures are not shown: they are not in this file, and Paperwren does not go online.":
+		"لا تظهر بعض الصور لأنها غير مضمّنة في هذا الملف، ولا يتصل Paperwren بالإنترنت.",
+	"Sound, not played here": "صوت لا يُشغَّل هنا",
+	Speed: "السرعة",
+	"Start over": "البدء من جديد",
+	"Started over": "تم البدء من جديد",
+	"Stored only on this device. Turning it off removes pinned files too.":
+		"تُحفظ القائمة على هذا الجهاز فقط. عند إيقاف هذا الخيار، تُزال منها الملفات المثبّتة أيضًا.",
+	"Text boxes are not shown.": "لا تظهر مربعات النص.",
+	"The backup adds what is in it. Newer changes on this device are kept.":
+		"تُضاف محتويات النسخة الاحتياطية مع الاحتفاظ بالتغييرات الأحدث على هذا الجهاز.",
+	"The copy is ready to share": "النسخة جاهزة للمشاركة",
+	"The copy was cut short, so that file is incomplete. Save it again.":
+		"توقّف النسخ، والملف الناتج غير مكتمل. احفظ النسخة مرة أخرى.",
+	"The copy with your marks is saved first, then shared.":
+		"تُحفظ النسخة التي تتضمّن علاماتك أولًا، ثم تُشارَك.",
+	"The original file doesn't have your marks.":
+		"لا يتضمّن الملف الأصلي علاماتك.",
+	"The original still shows what is under your black boxes.":
+		"لا يزال ما تحت المربعات السوداء ظاهرًا في الملف الأصلي.",
+	"The password you have now": "كلمة المرور الحالية",
+	"The words of your notes go on a last sheet.":
+		"يُطبع نص ملاحظاتك على ورقة إضافية في النهاية.",
+	"There is no other copy. Your files are not touched.":
+		"لا توجد نسخة أخرى. ملفاتك لا تُمس.",
+	"There is nothing to back up yet.": "لا يوجد ما يمكن نسخه احتياطيًا بعد.",
+	"This PDF is damaged, so it can't be copied as it is.":
+		"ملف PDF هذا تالف، لذا لا يمكن نسخه كما هو.",
+	"This ZIP has a password, so Paperwren can't open the files in it. Unpack it with another app first.":
+		"ملف ZIP هذا محميّ بكلمة مرور، لذا لا يستطيع Paperwren فتح الملفات التي بداخله. فكّ ضغطه بتطبيق آخر أولًا.",
+	"This ZIP is empty.": "ملف ZIP هذا فارغ.",
+	"This backup was made by a newer Paperwren. Update this one, then try again.":
+		"أُنشئت هذه النسخة الاحتياطية بإصدار أحدث من Paperwren. حدّث التطبيق ثم حاول مرة أخرى.",
+	"This document has tracked changes": "يحتوي هذا المستند على تغييرات متعقّبة",
+	"This document has tracked changes. Its final text is shown.":
+		"يحتوي هذا المستند على تغييرات متعقّبة. يُعرض النص النهائي.",
+	"This download has not finished. Wait for it to end, or download the file again.":
+		"لم يكتمل التنزيل بعد. انتظر حتى ينتهي أو نزّل الملف مرة أخرى.",
+	"This email has no text.": "لا تحتوي هذه الرسالة على نص.",
+	"This email is encrypted. Only the app it was sent to can show what it says.":
+		"هذه الرسالة مشفّرة. لا يمكن عرض محتواها إلا في التطبيق الذي أُرسلت إليه.",
+	"This file holds data for another app, not pages to read.":
+		"يحتوي هذا الملف على بيانات لتطبيق آخر، وليس على صفحات للقراءة.",
+	"This file is a Paperwren backup. Bringing it back adds what is in it. Newer changes on this device are kept.":
+		"هذا الملف نسخة احتياطية من Paperwren. عند استعادتها، تُضاف محتوياتها مع الاحتفاظ بالتغييرات الأحدث على هذا الجهاز.",
+	"This file is too large for Paperwren to show.":
+		"هذا الملف أكبر من أن يعرضه Paperwren.",
+	"This folder is too big to show all of it. Choose a smaller folder to see the rest.":
+		"هذا المجلد أكبر من أن يُعرض كاملًا. اختر مجلدًا أصغر لرؤية الباقي.",
+	"This form adds up some boxes by itself, and Paperwren can't. Check the totals.":
+		"يجمع هذا النموذج قيم بعض الحقول تلقائيًا، ولا يستطيع Paperwren فعل ذلك. تحقّق من المجاميع.",
+	"This form was made only for Adobe Reader and can't be shown here. Open it in Adobe Reader on a computer, or ask for an ordinary PDF.":
+		"صُمّم هذا النموذج لبرنامج Adobe Reader فقط، ولا يمكن عرضه هنا. افتحه في Adobe Reader على الكمبيوتر أو اطلب ملف PDF عاديًا.",
+	"This is a CAD drawing or a 3D model. Ask whoever sent it for a PDF.":
+		"هذا رسم هندسي بصيغة CAD أو نموذج ثلاثي الأبعاد. اطلب من المرسِل نسخة بصيغة PDF.",
+	"This is a design file, from Photoshop or an app like it. Ask whoever sent it for a PDF or a picture.":
+		"هذا ملف تصميم من Photoshop أو تطبيق مشابه. اطلب من المرسِل نسخة بصيغة PDF أو صورة.",
+	"This is a disk image, not a document.": "هذا الملف صورة قرص، وليس مستندًا.",
+	"This is a document only the app it was made with can read. Ask whoever sent it for a PDF.":
+		"لا يمكن قراءة هذا المستند إلا في التطبيق الذي أُنشئ فيه. اطلب من المرسِل نسخة بصيغة PDF.",
+	"This is a font, not a document.": "هذا ملف خط، وليس مستندًا.",
+	"This is a packed archive of a kind Paperwren can't look into. Unpack it with another app, or ask for a ZIP.":
+		"هذا ملف مضغوط بصيغة لا يستطيع Paperwren عرض محتوياتها. فكّ ضغطه بتطبيق آخر أو اطلب نسخة بصيغة ZIP.",
+	"This is a picture of a kind Paperwren can't show. Ask whoever sent it for a JPG.":
+		"هذه الصورة بصيغة لا يستطيع Paperwren عرضها. اطلب من المرسِل نسخة بصيغة JPG.",
+	"This is a program or an installer, not a document. Paperwren never runs programs. If you did not expect it, delete it.":
+		"هذا برنامج أو ملف تثبيت، وليس مستندًا. لا يشغّل Paperwren البرامج أبدًا. إذا لم تكن تتوقع هذا الملف، فاحذفه.",
+	"This is a scan, so Find can't see its words.":
+		"هذا المستند ممسوح ضوئيًا، لذا لا يمكن البحث في نصّه.",
+	"This is a scan, so there are no words to copy.":
+		"هذا المستند ممسوح ضوئيًا، لذا لا يوجد نص قابل للنسخ.",
+	"This is a scan, so there are no words to read aloud.":
+		"هذا المستند ممسوح ضوئيًا، لذا لا يوجد نص يمكن قراءته بصوت عالٍ.",
+	"This is a sound file. Open it in an app that plays music.":
+		"هذا ملف صوتي. افتحه في تطبيق لتشغيل الموسيقى.",
+	"This is a video. Open it in an app that plays videos.":
+		"هذا ملف فيديو. افتحه في تطبيق لتشغيل الفيديو.",
+	"This is a web page, not a PDF. The download probably needed you to sign in.":
+		"هذه صفحة ويب وليست ملف PDF. ربما كان تنزيل الملف يتطلب تسجيل الدخول.",
+	"This is a web page, not a {type} file. The download probably needed you to sign in.":
+		"هذه صفحة ويب وليست ملف {type}. ربما كان تنزيل الملف يتطلب تسجيل الدخول.",
+	"This is an e-book of a kind Paperwren can't read. Look for it as EPUB or PDF.":
+		"هذا كتاب إلكتروني بصيغة لا يستطيع Paperwren قراءتها. ابحث عنه بصيغة EPUB أو PDF.",
+	"This page couldn't be shown": "تعذّر عرض هذه الصفحة",
+	"This place is already signed": "يوجد توقيع هنا بالفعل",
+	"This spreadsheet is locked with a password and can't be opened.":
+		"جدول البيانات هذا مقفل بكلمة مرور ولا يمكن فتحه.",
+	"This version is from {date}": "تاريخ هذا الإصدار: {date}",
+	To: "إلى",
+	"To open documents with Paperwren by a double-click, right-click one in your file manager, choose Open with, and make Paperwren the default.":
+		"لفتح المستندات في Paperwren بالنقر المزدوج، انقر بزر الفأرة الأيمن على مستند في مدير الملفات، واختر «فتح باستخدام»، ثم اجعل Paperwren التطبيق الافتراضي.",
+	"Turn on": "تفعيل",
+	"Turned as on screen": "بالتدوير الظاهر على الشاشة",
+	"Unfinished forms deleted": "حُذفت النماذج غير المكتملة",
+	"Use this look for every page": "تطبيق هذا المظهر على كل الصفحات",
+	"Video, not played here": "فيديو لا يُشغَّل هنا",
+	"What you marked in the previous version isn't in this one.":
+		"ما وضعت عليه علامات في النسخة السابقة غير موجود في هذه النسخة.",
+	When: "الموعد",
+	"With my marks": "مع علاماتي",
+	"Without it nobody can read your {n} locked notes, not even Paperwren. To start again with a new password, those notes are deleted for good. Your other notes stay.":
+		{
+			zero: "لا توجد ملاحظات مقفلة. ستبقى ملاحظاتك كما هي.",
+			one: "من دونها، لا يستطيع أحد، حتى Paperwren، قراءة ملاحظتك المقفلة. إذا اخترت تعيين كلمة مرور جديدة، فستُحذف هذه الملاحظة نهائيًا. ستبقى ملاحظاتك الأخرى.",
+			two: "من دونها، لا يستطيع أحد، حتى Paperwren، قراءة ملاحظتيك المقفلتين. إذا اخترت تعيين كلمة مرور جديدة، فستُحذف هاتان الملاحظتان نهائيًا. ستبقى ملاحظاتك الأخرى.",
+			few: "من دونها، لا يستطيع أحد، حتى Paperwren، قراءة {n} ملاحظات مقفلة. إذا اخترت تعيين كلمة مرور جديدة، فستُحذف هذه الملاحظات نهائيًا. ستبقى ملاحظاتك الأخرى.",
+			many: "من دونها، لا يستطيع أحد، حتى Paperwren، قراءة {n} ملاحظةً مقفلة. إذا اخترت تعيين كلمة مرور جديدة، فستُحذف هذه الملاحظات نهائيًا. ستبقى ملاحظاتك الأخرى.",
+			other:
+				"من دونها، لا يستطيع أحد، حتى Paperwren، قراءة {n} ملاحظة مقفلة. إذا اخترت تعيين كلمة مرور جديدة، فستُحذف هذه الملاحظات نهائيًا. ستبقى ملاحظاتك الأخرى.",
+		},
+	"Your black boxes won’t be in this copy either: what is under them can be read.":
+		"لن تتضمّن هذه النسخة المربعات السوداء أيضًا، لذا يمكن قراءة ما تحتها.",
+	"Your folders": "مجلداتك",
+	"Your marks are kept with this PDF on this device. To send them, save a copy.":
+		"تُحفظ علاماتك على هذا الجهاز مع ملف PDF هذا. لإرسالها، احفظ نسخة.",
+	"Your notes about this document are lost unless you save them as a text file.":
+		"ستضيع ملاحظاتك حول هذا المستند ما لم تحفظها في ملف نصي.",
+	"Your notes, PDF marks and bookmarks in one file":
+		"ملاحظاتك وعلامات PDF وإشاراتك المرجعية في ملف واحد",
+	"Your unsaved work is back, without some pictures. Add those again.":
+		"استُعيد عملك غير المحفوظ باستثناء بعض الصور. أضفها من جديد.",
+	"Your unsaved work is back.": "استُعيد عملك غير المحفوظ.",
+	"hide redact black out cover censor number private":
+		"إخفاء اخفاء حجب طمس تعتيم تغطية شطب أسود رقم خاص خصوصية",
+	"{n} bookmarks brought back, for when you open their files": {
+		zero: "لم تُستعد أي إشارة مرجعية",
+		one: "استُعيدت إشارة مرجعية واحدة ستظهر عند فتح ملفها",
+		two: "استُعيدت إشارتان مرجعيتان ستظهران عند فتح ملفاتهما",
+		few: "استُعيدت {n} إشارات مرجعية ستظهر عند فتح ملفاتها",
+		many: "استُعيدت {n} إشارة مرجعية ستظهر عند فتح ملفاتها",
+		other: "استُعيدت {n} إشارة مرجعية ستظهر عند فتح ملفاتها",
+	},
+	"{n} events": {
+		zero: "لا أحداث",
+		one: "حدث واحد",
+		two: "حدثان",
+		few: "{n} أحداث",
+		many: "{n} حدثًا",
+		other: "{n} حدث",
+	},
+	"{n} required boxes are empty.": {
+		zero: "لا توجد حقول مطلوبة فارغة.",
+		one: "بقي حقل مطلوب واحد فارغًا.",
+		two: "بقي حقلان مطلوبان فارغين.",
+		few: "بقيت {n} حقول مطلوبة فارغة.",
+		many: "بقي {n} حقلًا مطلوبًا فارغًا.",
+		other: "بقي {n} حقل مطلوب فارغًا.",
+	},
+	"{n} signatures and stamps brought back": {
+		zero: "لم يُستعد أي توقيع أو ختم",
+		one: "استُعيد توقيع واحد أو ختم واحد",
+		two: "استُعيد عنصران من التوقيعات والأختام",
+		few: "استُعيد {n} من التوقيعات والأختام",
+		many: "استُعيد {n} من التوقيعات والأختام",
+		other: "استُعيد {n} من التوقيعات والأختام",
+	},
+	"{n} signatures or stamps were left out: {max} of each is the most.": {
+		zero: "لم يُستبعد أي توقيع أو ختم. الحد الأقصى {max} من كل نوع.",
+		one: "استُبعد توقيع واحد أو ختم واحد. الحد الأقصى {max} من كل نوع.",
+		two: "استُبعد عنصران من التوقيعات والأختام. الحد الأقصى {max} من كل نوع.",
+		few: "استُبعد {n} من التوقيعات والأختام. الحد الأقصى {max} من كل نوع.",
+		many: "استُبعد {n} من التوقيعات والأختام. الحد الأقصى {max} من كل نوع.",
+		other: "استُبعد {n} من التوقيعات والأختام. الحد الأقصى {max} من كل نوع.",
+	},
+	"Leave without saving": "مغادرة دون حفظ",
 };

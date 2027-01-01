@@ -333,6 +333,95 @@ def form_pdf():
         writer.write(f)
 
 
+def questions_pdf():
+    """A form whose boxes need care, written object by object: Yes and No
+    under one name (empty, answered, and answered in Cyrillic), one box
+    drawn twice, a required field named by a program but described by its
+    author, an empty box for formatted text, and a total that a script of
+    the form would add up."""
+    on = "q BT /Za 14 Tf 3 4 Td (4) Tj ET Q"
+    objects = {
+        1: "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[@]/CO[@total]"
+        "/DR<</Font<</Helv 5 0 R/Za 6 0 R>>>>/DA(/Helv 11 Tf 0 g)>>>>",
+        2: "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        5: "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+        6: "<</Type/Font/Subtype/Type1/BaseFont/ZapfDingbats>>",
+        7: f"<</Type/XObject/Subtype/Form/BBox[0 0 18 18]/Resources<</Font<</Za 6 0 R>>>>/Length {len(on)}>>stream\n{on}\nendstream",
+        8: "<</Type/XObject/Subtype/Form/BBox[0 0 18 18]/Length 3>>stream\nq Q\nendstream",
+    }
+    words, fields, notes = [], [], []
+
+    def add(body):
+        objects[max(objects) + 1] = body
+        return max(objects)
+
+    def say(y, text, x=60):
+        words.append(f"BT /Helv 11 Tf {x} {y} Td ({text}) Tj ET")
+
+    def name(text):
+        return "/" + "".join(c if c.isascii() else "".join(f"#{b:02X}" for b in c.encode()) for c in text)
+
+    def boxes(y, title, label, states, answer=None):
+        say(y, label)
+        field = add("")
+        kids = []
+        for n, state in enumerate(states):
+            x = 260 + n * 90
+            drawn = name(state) if state == answer else "/Off"
+            kids.append(add(
+                f"<</Type/Annot/Subtype/Widget/Parent {field} 0 R/P 3 0 R/Rect[{x} {y - 4} {x + 18} {y + 14}]/F 4"
+                f"/AS{drawn}/MK<</BC[0]/CA(4)>>/AP<</N<<{name(state)} 7 0 R/Off 8 0 R>>>>>>"
+            ))
+        value = name(answer) if answer else "/Off"
+        objects[field] = f"<</FT/Btn/T({title})/V{value}/Kids[{' '.join(f'{k} 0 R' for k in kids)}]>>"
+        fields.append(field)
+        notes.extend(kids)
+
+    def text(y, title, label, flags=0, more="", height=20):
+        say(y, label)
+        field = add(
+            f"<</Type/Annot/Subtype/Widget/FT/Tx/Ff {flags}/T({title})/P 3 0 R/Rect[260 {y - 5} 500 {y - 5 + height}]/F 4"
+            f"/DA(/Helv 11 Tf 0 g)/MK<</BC[0]>>{more}>>"
+        )
+        fields.append(field)
+        notes.append(field)
+        return field
+
+    boxes(760, "Allergies", "Do you have allergies?  Yes / No", ["Yes", "No"])
+    boxes(720, "Smoker", "Do you smoke?  Yes / No", ["Yes", "No"], "No")
+    boxes(680, "Licence", "A licence?  Da / Net", ["Да", "Нет"], "Нет")
+    boxes(640, "Copy", "Send me a copy (shown twice)", ["On", "On"])
+    text(600, "Comments", "Comments", flags=(1 << 25) | (1 << 12), height=30)
+    text(560, "Price", "Price")
+    total = text(520, "Total", "Total", flags=1, more="/V(100.00)/AA<</C<</S/JavaScript/JS(event.value = 1;)>>>>")
+    path = [add(""), add("")]
+    asked = text(480, "f1_01[0]", "Full legal name", flags=2, more=f"/TU(Full legal name)/Parent {path[1]} 0 R")
+    fields.remove(asked)
+    objects[path[0]] = f"<</T(topmostSubform[0])/Kids[{path[1]} 0 R]>>"
+    objects[path[1]] = f"<</T(Page1[0])/Parent {path[0]} 0 R/Kids[{asked} 0 R]>>"
+    fields.append(path[0])
+
+    def refs(numbers):
+        return " ".join(f"{n} 0 R" for n in numbers)
+
+    objects[1] = objects[1].replace("@total", f"{total} 0 R").replace("@", refs(fields))
+    objects[3] = (
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R"
+        f"/Resources<</Font<</Helv 5 0 R>>>>/Annots[{refs(notes)}]>>"
+    )
+    page = "\n".join(words)
+    objects[4] = f"<</Length {len(page)}>>stream\n{page}\nendstream"
+    out = bytes([0x25]) + b"PDF-1.7\n"
+    table = "0000000000 65535 f \n"
+    for n in sorted(objects):
+        table += f"{len(out):010d} 00000 n \n"
+        out += f"{n} 0 obj\n{objects[n]}\nendobj\n".encode("ascii")
+    size = len(objects) + 1
+    out += f"xref\n0 {size}\n{table}trailer\n<</Size {size}/Root 1 0 R>>\nstartxref\n{len(out)}\n%%EOF\n".encode("ascii")
+    with open(os.path.join(OUT, "questions.pdf"), "wb") as f:
+        f.write(out)
+
+
 def sheets():
     """A workbook to sort and filter, drawn without gridlines and with
     conditional formatting, and a CSV saved in a Windows code page."""
@@ -389,6 +478,7 @@ def main():
     heic_and_avif()
     sheets()
     form_pdf()
+    questions_pdf()
     print("wrote", sorted(os.listdir(OUT)))
 
 

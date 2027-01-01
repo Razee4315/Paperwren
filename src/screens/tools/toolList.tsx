@@ -1,4 +1,5 @@
 import { msg, t } from "@/lib/i18n";
+import { wordsOf } from "@/lib/nameSearch";
 import {
 	Combine,
 	Droplet,
@@ -13,6 +14,7 @@ import {
 	LockKeyholeOpen,
 	NotebookPen,
 	Printer,
+	RectangleHorizontal,
 	ScanLine,
 	Scissors,
 	Signature,
@@ -24,6 +26,7 @@ export type ToolId =
 	| "sign"
 	| "scan"
 	| "markup"
+	| "blackout"
 	| "compress"
 	| "ocr"
 	| "merge"
@@ -70,6 +73,15 @@ export const TOOLS: Findable<ToolId>[] = [
 		title: msg("Mark up"),
 		hint: msg("Write on a PDF, highlight words, add notes"),
 		words: msg("highlight draw write annotate comment underline marker"),
+	},
+	{
+		// Found by looking for it. In the list it is part of Mark up, which
+		// it opens with this tool in hand.
+		id: "blackout",
+		icon: <RectangleHorizontal size={22} fill="currentColor" />,
+		title: msg("Black out"),
+		hint: msg("Hide something for good in a copy"),
+		words: msg("hide redact black out cover censor number private"),
 	},
 	{
 		id: "compress",
@@ -178,18 +190,6 @@ export const ALSO: Findable<"print" | "notes" | "hidden">[] = [
 	},
 ];
 
-/** Letters as they are compared: no case, no accents, no Arabic vowel
- * marks, and one i for Turkish's two. */
-const plain = (text: string) =>
-	text
-		.toLowerCase()
-		.normalize("NFD")
-		.replace(/\p{Mn}/gu, "")
-		.replace(/ı/g, "i");
-const split = (text: string) =>
-	plain(text)
-		.split(/[^\p{L}\p{N}\p{M}]+/u)
-		.filter(Boolean);
 /** Said of every file here, so they find no tool on their own. */
 const EVERYWHERE = new Set(["pdf", "pdfs", "file", "files"]);
 
@@ -214,7 +214,7 @@ export function findTools<T extends Findable>(
 	query: string,
 	hints = true,
 ): T[] {
-	const typed = split(query).filter((word) => !EVERYWHERE.has(word));
+	const typed = wordsOf(query).filter((word) => !EVERYWHERE.has(word));
 	if (
 		!typed.length ||
 		(typed.length === 1 && typed[0] < "\u0590" && typed[0].length < 2)
@@ -223,10 +223,10 @@ export function findTools<T extends Findable>(
 	const ranked: Array<[number, T]> = [];
 	for (const tool of tools) {
 		const places = [tool.title, tool.words, ...(hints ? [tool.hint] : [])].map(
-			(text) => [...split(t(text)), ...split(text)],
+			(text) => [...wordsOf(t(text)), ...wordsOf(text)],
 		);
 		for (const label of tool.actions ?? [])
-			places[1].push(...split(t(label)), ...split(label));
+			places[1].push(...wordsOf(t(label)), ...wordsOf(label));
 		const ranks = typed.map((one) =>
 			places.findIndex((words) => words.some((word) => hits(one, word))),
 		);

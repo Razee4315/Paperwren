@@ -18,6 +18,7 @@ import {
 import {
 	ArrowLeftRight,
 	Columns2,
+	FileDown,
 	FilePlus,
 	FileText,
 	Info,
@@ -36,6 +37,7 @@ import {
 } from "react";
 import {
 	FileDetails,
+	type HandOff,
 	HandOffItems,
 	HiddenDetailsHost,
 	HiddenDetailsItem,
@@ -50,6 +52,8 @@ export interface ViewerFile {
 	id: string;
 	/** Session-only Android grant: never saved to recents or thumbs. */
 	ephemeral?: boolean;
+	/** Save a copy of such a file, which is then the one listed. */
+	keep?: () => void;
 	/** The file was renamed: show it under its new name. */
 	onRenamed?: (name: string, reopen: Reopen, id: string) => void;
 	/** Bytes, as read. */
@@ -76,6 +80,7 @@ export function FileMenu({
 	extra,
 	details: more,
 	onPrint,
+	onHandOff,
 	active,
 }: {
 	/** Tiles before the file's own: what this kind of file is most often
@@ -87,6 +92,8 @@ export function FileMenu({
 	details?: Array<[string, string]> | (() => Array<[string, string]>);
 	/** Lay the document out for paper inside `root`. */
 	onPrint?: PrintJob;
+	/** Asked first, before Share and Save a copy. */
+	onHandOff?: HandOff;
 	active: boolean;
 }) {
 	const context = useContext(ViewerFileContext);
@@ -174,6 +181,7 @@ export function FileMenu({
 							<HandOffItems
 								file={file}
 								onDone={close}
+								onHandOff={onHandOff}
 								testPrefix="file"
 								tiles
 							/>
@@ -200,6 +208,19 @@ export function FileMenu({
 								{t("Details")}
 							</SheetTile>
 						</SheetTiles>
+						{context.keep && (
+							<SheetItem
+								icon={<FileDown size={20} />}
+								hint={t("Opened once. Save a copy to find it here again.")}
+								onClick={() => {
+									setOpen(false);
+									context.keep?.();
+								}}
+								testId="file-keep"
+							>
+								{t("Keep this file")}
+							</SheetItem>
+						)}
 						{extra?.(close)}
 						{pair?.room && (
 							<SheetItem

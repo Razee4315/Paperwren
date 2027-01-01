@@ -16,6 +16,7 @@ import { isDesktop } from "@/lib/env";
 import { fitWhenSettled } from "@/lib/fullscreen";
 import { t } from "@/lib/i18n";
 import { PAGE_VIEWS } from "@/lib/pageViews";
+import { watchTextZoom } from "@/lib/textZoom";
 import type { PdfFlow } from "@/lib/types";
 import { useSetting, useUpdateSetting } from "@/state/settings";
 import { Sheet, SheetDivider, SheetItem, toast } from "@/ui";
@@ -456,6 +457,8 @@ export function usePaged({
 		resized.observe(el);
 		// Pictures and fonts that arrive late change how much fits a page.
 		sheet.addEventListener("load", later, true);
+		// So does a new text size on the phone.
+		const stopZoom = watchTextZoom(later);
 		document.fonts?.ready
 			.then(() => {
 				if (alive) later();
@@ -496,6 +499,7 @@ export function usePaged({
 			cancelAnimationFrame(frame);
 			resized.disconnect();
 			fit.stop();
+			stopZoom();
 			sheet.removeEventListener("load", later, true);
 			el.removeEventListener("scroll", onScroll);
 			el.removeEventListener("wheel", onWheel);

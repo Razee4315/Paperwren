@@ -13,9 +13,14 @@ const stored = vi.fn(async () => {});
 vi.mock("@tauri-apps/plugin-dialog", () => ({
 	open: vi.fn(async () => picked.value),
 }));
-vi.mock("@tauri-apps/plugin-fs", () => ({
-	readFile: (path: string) => read(path),
-	stat: vi.fn(async () => ({ size: 4 })),
+// On a computer the app's own commands read it (shellFiles.ts).
+vi.mock("@tauri-apps/api/core", () => ({
+	invoke: vi.fn(async (command: string, args?: { path: string }) => {
+		if (command === "pick_files") return picked.value ? [picked.value] : [];
+		if (command === "document_info") return { size: 4, modified: null };
+		if (command === "read_document") return read(args?.path ?? "");
+		return null;
+	}),
 }));
 vi.mock("../fileStore", () => ({
 	storedFilePut: stored,

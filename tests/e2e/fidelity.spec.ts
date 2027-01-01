@@ -224,13 +224,15 @@ test("spreadsheet print keeps floating pictures and charts", async ({
 	});
 	await page.getByTestId("file-more").click();
 	await page.getByTestId("file-print").click();
-	await expect(
-		page.locator('#pw-print svg[data-testid="slide-chart"]'),
-	).toHaveCount(1);
-	await expect(page.locator("#pw-print img")).toHaveCount(1);
-	await expect(
-		page.locator('#pw-print svg[data-testid="slide-chart"]'),
-	).toHaveAttribute("width", "100%");
+	// Laid out for paper upright and on its side; one of them shows.
+	await page.emulateMedia({ media: "print" });
+	const chart = page.locator(
+		'#pw-print svg[data-testid="slide-chart"]:visible',
+	);
+	await expect(chart).toHaveCount(1);
+	await expect(page.locator("#pw-print img:visible")).toHaveCount(1);
+	await expect(chart).toHaveAttribute("width", "100%");
+	await page.emulateMedia({ media: "screen" });
 	await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
 });
 
@@ -263,4 +265,108 @@ test("unsupported spreadsheet charts leave a visible placeholder", async ({
 	await expect(
 		page.getByTestId("sheet-object").getByTestId("slide-chart"),
 	).toHaveCount(0);
+});
+
+/** The three-page Word fixture, with the start of it written by the test. */
+function wordWith(body: string) {
+	const files = unzipSync(
+		readFileSync("fixtures/viewer-regressions/multipage.docx"),
+	);
+	const path = "word/document.xml";
+	files[path] = strToU8(
+		strFromU8(files[path]).replace("<w:body>", `<w:body>${body}`),
+	);
+	return zipSync(files);
+}
+
+test("a Word file's tracked changes are said, shown on demand and printed as shown", async ({
+	page,
+}) => {
+	await boot(page);
+	const who = 'w:id="1" w:author="Anna Berg" w:date="2026-03-04T09:30:00Z"';
+	await openBytes(
+		page,
+		wordWith(
+			`<w:p><w:r><w:t xml:space="preserve">The fee is </w:t></w:r><w:del ${who}><w:r><w:delText>500</w:delText></w:r></w:del><w:ins ${who}><w:r><w:t>900</w:t></w:r></w:ins></w:p>`,
+		),
+		"contract.docx",
+	);
+	const doc = page.getByTestId("doc-scroll").locator("section.docx").first();
+	const notice = page.getByTestId("doc-changes-notice");
+	await expect(notice).toContainText("This document has tracked changes", {
+		timeout: 20_000,
+	});
+	await expect(doc).toContainText("The fee is 900");
+	await expect(doc.locator("ins, del")).toHaveCount(0);
+
+	await page.getByTestId("doc-changes-toggle").click();
+	await expect(doc.locator("del")).toHaveText("500");
+	await expect(doc.locator("ins")).toHaveText("900");
+	await expect(doc.locator("del")).toHaveAttribute("title", /Anna Berg/);
+	await expect(page.getByTestId("doc-page")).toHaveText("1 / 3");
+
+	// On paper as on screen.
+	await page.evaluate(() => {
+		window.print = () => {};
+	});
+	await page.getByTestId("file-more").click();
+	await page.getByTestId("file-print").click();
+	await expect(page.locator("#pw-print del")).toHaveText("500");
+	await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+	await expect(page.locator("#pw-print > *")).toHaveCount(0);
+
+	// The menu turns them off again.
+	await page.getByTestId("file-more").click();
+	const item = page.getByTestId("doc-changes");
+	await expect(item).toHaveAttribute("aria-pressed", "true");
+	await item.click();
+	await expect(doc.locator("ins, del")).toHaveCount(0);
+});
+
+test("in Arabic the lines above a Word page read from the right", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 375, height: 812 });
+	await boot(page, { settings_v2: { language: "ar" } });
+	await openFixture(page, "viewer-regressions/multipage.docx");
+	const notice = page.getByTestId("doc-layout-notice");
+	await expect(notice).toHaveCSS("direction", "rtl", { timeout: 20_000 });
+	const words = await notice.locator("p").boundingBox();
+	const button = await notice.getByRole("button").boundingBox();
+	expect(words?.x).toBeGreaterThan(button?.x ?? 0);
+});
+
+test("a printed deck keeps its gradients, picture fills and arrowheads", async ({
+	page,
+}) => {
+	await boot(page);
+	await openFixture(page, "viewer-regressions/effects.pptx");
+	await expect(page.getByTestId("slide").first()).toBeVisible({
+		timeout: 20_000,
+	});
+	await page.evaluate(() => {
+		window.print = () => {};
+	});
+	await page.getByTestId("file-more").click();
+	await page.getByTestId("file-print").click();
+	await expect(page.locator("#pw-print svg").first()).toBeAttached();
+	// Each paints from the copy: what it was copied from is not on paper.
+	const paint = await page.evaluate(() => {
+		const paper = document.querySelector("#pw-print");
+		const used = [...(paper?.querySelectorAll("svg *") ?? [])].flatMap((el) =>
+			[...el.attributes].flatMap((a) =>
+				[...a.value.matchAll(/url\("?#([^")]+)/g)].map((m) => m[1]),
+			),
+		);
+		return {
+			used: used.length,
+			lost: used.filter((id) => !paper?.querySelector(`[id="${id}"]`)),
+			twice: used.filter(
+				(id) => document.querySelectorAll(`[id="${id}"]`).length > 1,
+			),
+		};
+	});
+	expect(paint.used).toBeGreaterThan(0);
+	expect(paint).toMatchObject({ lost: [], twice: [] });
+	await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
 });

@@ -1,6 +1,6 @@
 import { backend } from "@/lib/backend";
 import { isTauri } from "@/lib/env";
-import { t, tn } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { PEN_INKS } from "@/lib/inks";
 import { scrollBehavior } from "@/lib/motion";
 import {
@@ -13,8 +13,8 @@ import {
 	useNotesUnlocked,
 } from "@/lib/noteLock";
 import {
-	type AskPassword,
 	LOCKED,
+	type LongNote,
 	NOTES_KEY,
 	type Note,
 	type NoteBlock,
@@ -22,13 +22,13 @@ import {
 	type NoteStroke,
 	type NoteSummary,
 	type NoteVersion,
-	type NotesBackup,
 	type PausedDraft,
 	SKETCH_HEIGHT,
 	backupDraft,
 	blockId,
 	changeNoteLock,
 	checkPlainExport,
+	deleteLockedNote,
 	deleteNote,
 	isEmptyNote,
 	loadNote,
@@ -38,15 +38,15 @@ import {
 	noteVersion,
 	openSummaries,
 	pauseDraft,
-	prepareNotesBackup,
+	readLongNotes,
 	recoverLocks,
-	restoreNotes,
 	resumeDraft,
 	saveConflictCopy,
 	saveNote,
+	unreadLongNotes,
 } from "@/lib/notes";
 import { onStoreChanged } from "@/lib/storeSync";
-import { askingReader, withFeedback } from "@/lib/taskFeedback";
+import { withFeedback } from "@/lib/taskFeedback";
 import { relativeTime } from "@/lib/time";
 import { announceSaved } from "@/screens/tools/saved";
 import { useLeaveGuard } from "@/state/leave";
@@ -84,15 +84,18 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { PasswordDialog, SetPasswordDialog } from "./LockDialogs";
+import { backupName, copyError, inBackup, useBackup } from "./Backup";
+import {
+	ForgotPasswordDialog,
+	PasswordDialog,
+	SetPasswordDialog,
+} from "./LockDialogs";
 import s from "./Notes.module.css";
 import { type Pen, Sketch } from "./Sketch";
 import { type SketchStep, sketchStep, undoSketch } from "./sketchUndo";
 
-/** A password a restore is waiting for, or the one that opens Notes. */
+/** The password that opens Notes, while it is being asked for. */
 interface Asking {
-	which: "unlock" | "backup" | "here";
-	wrong: boolean;
 	/** The password given (true when it was taken), or null on Cancel. */
 	answer: (password: string | null) => Promise<boolean>;
 }
@@ -101,17 +104,6 @@ const COLORS = PEN_INKS;
 const WIDTHS = [3, 6, 12];
 /** How long after the last change a note is written down. */
 const SAVE_AFTER = 500;
-
-// A fresh suggested name keeps each backup distinct, including retries.
-// Never put a note's title or any of its words into the filename.
-const backupName = (draft = false) => {
-	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-	return `Paperwren ${draft ? "draft" : "backup"} ${stamp}.json`;
-};
-const copyError = (error: unknown) =>
-	(error as { kind?: string } | null)?.kind === "exists"
-		? t("Another file in that folder already has this name")
-		: t("Couldn't save a copy. Try another folder, or free some space.");
 
 const safeName = (title: string) =>
 	(title.trim() || t("Note")).replace(/[\\/:*?"<>|]/g, " ").slice(0, 80);
@@ -131,14 +123,10 @@ export function NotesScreen() {
 	const [recovered, setRecovered] = useState<"save" | "conflict" | null>(null);
 	useLeaveGuard(!!paused);
 	const [menu, setMenu] = useState(false);
-	const backingUp = useRef(false);
-	const restoringFile = useRef(false);
-	const [prepared, setPrepared] = useState<NotesBackup | null>(null);
-	const [savingBackup, setSavingBackup] = useState(false);
-	const [backupError, setBackupError] = useState("");
-	const [offerRestore, setOfferRestore] = useState<
-		"ask" | "read" | "failed" | null
-	>(null);
+	/** A Notes password is set, whether or not a note is locked now. */
+	const [hasPassword, setHasPassword] = useState(false);
+	const [passwords, setPasswords] = useState<"change" | "forgot" | null>(null);
+	const [deleting, setDeleting] = useState<NoteSummary | null>(null);
 	const [asking, setAsking] = useState<Asking | null>(null);
 	const askingRef = useRef(asking);
 	askingRef.current = asking;
@@ -156,9 +144,11 @@ export function NotesScreen() {
 			// locked body. No route to the list skips this repair, even Retry.
 			await recoverLocks();
 			const list = await loadNotes();
+			const lock = await notesLock();
 			if (alive.current && reading.current === request) {
 				listed.current = list;
 				setNotes(list);
+				setHasPassword(!!lock);
 				setLoadFailed(false);
 			}
 			return true;
@@ -192,8 +182,7 @@ export function NotesScreen() {
 		const invalidate = () => {
 			opening.current++;
 			lockNotes();
-			if (askingRef.current?.which === "unlock")
-				void askingRef.current.answer(null);
+			void askingRef.current?.answer(null);
 		};
 		if (!onTop) invalidate();
 		const hidden = () => {
@@ -258,8 +247,6 @@ export function NotesScreen() {
 	const askUnlock = () =>
 		new Promise<boolean>((resolve) => {
 			setAsking({
-				which: "unlock",
-				wrong: false,
 				answer: async (password) => {
 					if (password === null) {
 						setAsking(null);
@@ -276,38 +263,14 @@ export function NotesScreen() {
 			});
 		});
 
-	/** A password a restore needs, asked with the same dialog. */
-	const askPassword: AskPassword = (which, wrong) =>
-		askingReader(
-			() =>
-				new Promise<string | null>((resolve) => {
-					if (!alive.current) {
-						resolve(null);
-						return;
-					}
-					setAsking({
-						which,
-						wrong,
-						answer: async (password) => {
-							setAsking(null);
-							resolve(password);
-							return true;
-						},
-					});
-				}),
-		);
-
-	// A note may have been locked in another window after the review
-	// appeared. A new review must use a snapshot with that lock.
 	useEffect(
 		() =>
 			onStoreChanged(NOTES_KEY, () => {
 				opening.current++;
-				if (askingRef.current?.which === "unlock") {
+				if (askingRef.current) {
 					lockNotes();
 					void askingRef.current.answer(null);
 				}
-				setPrepared(null);
 				void reload();
 			}),
 		[reload],
@@ -347,119 +310,78 @@ export function NotesScreen() {
 	};
 
 	const canBackUp = useRef(false);
-	canBackUp.current =
-		onTop && !open && !paused && !asking && !offerRestore && !prepared;
-	const backup = async () => {
-		if (
-			backingUp.current ||
-			restoringFile.current ||
-			!alive.current ||
-			!canBackUp.current
-		)
-			return;
-		backingUp.current = true;
-		const request = ++opening.current;
-		setMenu(false);
-		setBackupError("");
-		try {
-			const snapshot = await prepareNotesBackup(listed.current);
-			if (!alive.current || !canBackUp.current || request !== opening.current)
-				return;
-			if (snapshot.notes || snapshot.documents) setPrepared(snapshot);
-			else toast(t("No notes or PDF marks to back up yet."));
-		} catch {
-			if (alive.current && canBackUp.current && request === opening.current) {
-				void reload();
-				toast(
-					t(
-						"Couldn't prepare the backup. Check that your notes and PDF marks are saved, then try again.",
-					),
-					{
-						label: t("Try again"),
-						run: () => void withFeedback("notes-backup", backup),
-					},
-				);
-			}
-		} finally {
-			backingUp.current = false;
-		}
-	};
-
-	const saveBackup = async () => {
-		if (!prepared || backingUp.current || !alive.current) return;
-		backingUp.current = true;
-		setSavingBackup(true);
-		setBackupError("");
-		try {
-			const saved = await backend.saveBackup(backupName(), prepared.bytes);
-			if (!alive.current || !saved) return;
-			setPrepared(null);
-			if (isTauri) announceSaved(saved);
-			else toast(t("Download started"));
-		} catch (error) {
-			if (alive.current) setBackupError(copyError(error));
-		} finally {
-			backingUp.current = false;
-			if (alive.current) setSavingBackup(false);
-		}
-	};
-
-	const restore = async () => {
-		if (restoringFile.current || !alive.current) return;
-		restoringFile.current = true;
-		opening.current++;
-		setMenu(false);
-		setOfferRestore(null);
-		let restoring = false;
-		try {
-			const picked = await backend.pickFile();
-			if (!picked || !alive.current) return;
-			const bytes = await backend.read(picked.reopen);
-			if (!alive.current) return;
-			restoring = true;
+	canBackUp.current = onTop && !open && !paused && !asking;
+	const backup = useBackup({
+		begin: () => {
+			if (!canBackUp.current) return false;
+			const request = ++opening.current;
+			setMenu(false);
+			return () => canBackUp.current && request === opening.current;
+		},
+		listed: () => listed.current,
+		onRestoring: () => {
 			setNotes(null);
 			setOpened(null);
-			const result = await restoreNotes(bytes, askPassword);
+		},
+		reload,
+	});
+	const restoringFile = backup.restoring;
+
+	// A long note's words stop in the list. The first search reads the
+	// rest of each, once; they are forgotten as Notes is left.
+	const long = useRef(new Map<string, LongNote>());
+	const [readingLong, setReadingLong] = useState(false);
+	const [, setLongRead] = useState(0);
+	const searching = !!query.trim();
+	useEffect(() => {
+		if (!searching || !notes) return;
+		const rows = unreadLongNotes(notes, long.current);
+		if (!rows.length) return;
+		let live = true;
+		setReadingLong(true);
+		void readLongNotes(
+			rows,
+			(id, note) => {
+				long.current.set(id, note);
+				setLongRead((n) => n + 1);
+			},
+			() => live,
+		).finally(() => {
+			if (live) setReadingLong(false);
+		});
+		return () => {
+			live = false;
+			setReadingLong(false);
+		};
+	}, [searching, notes]);
+	/** Every word of a long note, once it has been read as it is now. */
+	const allWords = (row: NoteSummary) => {
+		const note = row.locked ? undefined : long.current.get(row.id);
+		return note?.updatedAt === row.updatedAt ? note.words : undefined;
+	};
+
+	const removing = useRef(false);
+	const [removeBusy, setRemoveBusy] = useState(false);
+	const removeLocked = async (row: NoteSummary) => {
+		if (removing.current) return;
+		removing.current = true;
+		opening.current++;
+		setRemoveBusy(true);
+		try {
+			await deleteLockedNote(row);
+			if (alive.current) setDeleting(null);
+		} catch (error) {
 			if (!alive.current) return;
-			if (result === null) {
-				void reload();
-				toast(t("This isn't a Paperwren notes backup"));
-				return;
-			}
-			const loaded = await reload();
-			if (!alive.current) return;
-			if (!loaded) {
-				setOfferRestore("failed");
-				return;
-			}
-			const report: string[] = [];
-			if (result.added || !result.documents)
-				report.push(
-					tn(result.added, "{n} note brought back", "{n} notes brought back"),
-				);
-			if (result.documents)
-				report.push(
-					tn(
-						result.documents,
-						"Marks restored for {n} PDF",
-						"Marks restored for {n} PDFs",
-					),
-				);
-			if (result.left)
-				report.push(
-					tn(
-						result.left,
-						"{n} locked note was left out: its password was not given.",
-						"{n} locked notes were left out: their password was not given.",
-					),
-				);
-			toast(report.join(" · "));
-		} catch {
-			if (!alive.current) return;
-			if (restoring) void reload();
-			setOfferRestore(restoring ? "failed" : "read");
+			if (error instanceof NoteConflict) {
+				setDeleting(null);
+				toast(t("This note changed elsewhere"));
+			} else toast(t("Couldn't delete this note"));
 		} finally {
-			restoringFile.current = false;
+			removing.current = false;
+			if (alive.current) {
+				setRemoveBusy(false);
+				void reload();
+			}
 		}
 	};
 
@@ -505,7 +427,8 @@ export function NotesScreen() {
 	/** A locked note's line as shown: its words while Notes is unlocked. */
 	const view = (row: NoteSummary) =>
 		(unlocked && row.locked && opened?.get(row.id)) || row;
-	const shown = notes?.filter((n) => matchesNote(view(n), query)) ?? [];
+	const shown =
+		notes?.filter((n) => matchesNote(view(n), query, allWords(n))) ?? [];
 	return (
 		<div className={s.screen} data-testid="notes">
 			<header className={s.bar} data-tauri-drag-region="deep">
@@ -574,12 +497,14 @@ export function NotesScreen() {
 						</div>
 					)}
 					{!!notes?.length && !shown.length && (
-						<p className={s.none}>{t("No notes match your search")}</p>
+						<p className={s.none}>
+							{readingLong ? t("Searching…") : t("No notes match your search")}
+						</p>
 					)}
 					{shown.map((row) => {
 						const note = view(row);
 						const sealed = note.locked && (!unlocked || !opened?.has(note.id));
-						return (
+						const line = (
 							<button
 								key={note.id}
 								type="button"
@@ -623,6 +548,19 @@ export function NotesScreen() {
 								</span>
 							</button>
 						);
+						if (!sealed) return line;
+						return (
+							<div key={note.id} className={s.lockedRow}>
+								{line}
+								<IconButton
+									label={t("Delete")}
+									onClick={() => setDeleting(row)}
+									data-testid="note-locked-delete"
+								>
+									<Trash2 size={18} />
+								</IconButton>
+							</div>
+						);
 					})}
 				</div>
 			</main>
@@ -649,115 +587,108 @@ export function NotesScreen() {
 					<>
 						<SheetItem
 							icon={<FileDown size={20} />}
-							hint={t("Locked notes stay locked. PDF files are left out.")}
-							onClick={() => withFeedback("notes-backup", backup)}
+							hint={inBackup()}
+							onClick={() => withFeedback("notes-backup", backup.backUp)}
 							testId="notes-backup"
 						>
-							{t("Back up notes and PDF marks")}
+							{t("Back up")}
 						</SheetItem>
 						<SheetItem
 							icon={<Upload size={20} />}
 							onClick={() => {
 								setMenu(false);
-								setOfferRestore("ask");
+								backup.askToBringBack();
 							}}
 							testId="notes-restore"
 						>
 							{t("Bring back from a backup")}
 						</SheetItem>
+						{hasPassword && (
+							<SheetItem
+								icon={<Lock size={20} />}
+								onClick={() => {
+									setMenu(false);
+									setPasswords("change");
+								}}
+								testId="notes-change-password"
+							>
+								{t("Change Notes password")}
+							</SheetItem>
+						)}
 					</>
 				)}
 			</Sheet>
-			{prepared && (
+			{backup.dialogs}
+			{deleting && (
 				<Dialog
 					open
-					title={t("Back up notes and PDF marks")}
-					testId="notes-backup-review"
-					onClose={() => !backingUp.current && setPrepared(null)}
+					alert
+					title={t("Delete this locked note?")}
+					onClose={() => !removeBusy && setDeleting(null)}
+					testId="note-locked-ask"
 					actions={
 						<>
 							<Button
 								variant="ghost"
-								disabled={savingBackup}
-								onClick={() => !backingUp.current && setPrepared(null)}
+								disabled={removeBusy}
+								onClick={() => setDeleting(null)}
 							>
 								{t("Cancel")}
 							</Button>
 							<Button
-								disabled={savingBackup}
-								aria-busy={savingBackup}
-								onClick={saveBackup}
-								data-testid="notes-backup-save"
+								variant="danger"
+								disabled={removeBusy}
+								aria-busy={removeBusy || undefined}
+								onClick={() => void removeLocked(deleting)}
+								data-testid="note-locked-delete-go"
 							>
-								{backupError ? t("Try again") : t("Save")}
+								{t("Delete")}
 							</Button>
 						</>
 					}
 				>
-					<dl className={s.counts}>
-						<dt>{t("Notes")}</dt>
-						<dd data-testid="backup-notes-count">{prepared.notes}</dd>
-						<dt>{t("PDFs with marks")}</dt>
-						<dd data-testid="backup-documents-count">{prepared.documents}</dd>
-					</dl>
-					{t("Locked notes stay locked. PDF files are left out.")}
-					{backupError && <p role="alert">{backupError}</p>}
+					{t(
+						"It was last changed {when}. What it says can't be shown without your Notes password. A deleted note can't be brought back.",
+						{ when: relativeTime(deleting.updatedAt) },
+					)}
 				</Dialog>
 			)}
-			{offerRestore && (
-				<Dialog
-					open
-					alert={offerRestore !== "ask"}
-					title={t("Bring back from a backup")}
-					onClose={() => setOfferRestore(null)}
-					testId="notes-restore-ask"
-					actions={
-						<>
-							<Button variant="ghost" onClick={() => setOfferRestore(null)}>
-								{t("Cancel")}
-							</Button>
-							<Button
-								onClick={() => withFeedback("notes-restore", restore)}
-								data-testid="notes-restore-go"
-							>
-								{offerRestore === "ask" ? t("Choose a file") : t("Try again")}
-							</Button>
-						</>
-					}
-				>
-					{offerRestore === "failed"
-						? t("Couldn't bring back all notes. Some may already be in Notes.")
-						: offerRestore === "read"
-							? t("Couldn't open that file. Try choosing it again.")
-							: t(
-									"The backup adds notes and PDF marks. Newer changes on this device are kept.",
-								)}
-				</Dialog>
+			{passwords === "change" && (
+				<SetPasswordDialog
+					change
+					onClose={() => setPasswords(null)}
+					onDone={() => {
+						setPasswords(null);
+						toast(t("Notes password changed"));
+						void reload();
+					}}
+				/>
+			)}
+			{passwords === "forgot" && notes && (
+				<ForgotPasswordDialog
+					locked={notes.filter((note) => note.locked)}
+					onClose={() => setPasswords(null)}
+					onDone={() => {
+						setPasswords(null);
+						void reload();
+					}}
+					onFailed={() => void reload()}
+				/>
 			)}
 			{asking && (
 				<PasswordDialog
-					key={`${asking.which}-${asking.wrong}`}
-					title={
-						asking.which === "backup"
-							? t("Password of this backup")
-							: t("Unlock notes")
-					}
+					title={t("Unlock notes")}
 					go={t("Unlock")}
-					wrong={asking.wrong}
 					onSubmit={(password) => asking.answer(password)}
 					onClose={() => void asking.answer(null)}
+					onForgot={() => {
+						void asking.answer(null);
+						setPasswords("forgot");
+					}}
 				>
-					{asking.which === "backup"
-						? t(
-								"The locked notes in this backup were locked with another password.",
-							)
-						: asking.which === "here"
-							? t(
-									"Enter your Notes password, so the backup's locked notes can be locked with it here.",
-								)
-							: t(
-									"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.",
-								)}
+					{t(
+						"Locked notes open together, and lock again when you leave Notes, put the app away or leave it for 5 minutes.",
+					)}
 				</PasswordDialog>
 			)}
 		</div>
@@ -883,6 +814,17 @@ function NoteEditor({
 	 * and its last write still has the key it needs. */
 	const keyRef = useRef(first.locked ? sessionKey() : null);
 	const [asking, setAsking] = useState<"set" | "unlock" | "copy" | null>(null);
+	/** The notes that go with a forgotten password, once asked for. */
+	const [forgotten, setForgotten] = useState<NoteSummary[] | null>(null);
+	const askForgot = () => {
+		setAsking(null);
+		void loadNotes().then(
+			(list) => {
+				if (alive.current) setForgotten(list.filter((row) => row.locked));
+			},
+			() => toast(t("Couldn't load your notes")),
+		);
+	};
 
 	useEffect(() => {
 		alive.current = true;
@@ -917,6 +859,7 @@ function NoteEditor({
 		setMenu(false);
 		setDeleting(false);
 		setAsking(null);
+		setForgotten(null);
 		setIssue("conflict");
 	}, []);
 
@@ -1916,6 +1859,7 @@ function NoteEditor({
 					title={t("Unlock notes")}
 					go={t("Unlock")}
 					onClose={() => setAsking(null)}
+					onForgot={asking === "unlock" ? askForgot : undefined}
 					onSubmit={async (password) => {
 						const right = await unlockNotes(password);
 						if (right && alive.current) {
@@ -1929,6 +1873,17 @@ function NoteEditor({
 					{asking === "unlock" &&
 						t("Enter your Notes password to lock this note.")}
 				</PasswordDialog>
+			)}
+			{active && forgotten && (
+				<ForgotPasswordDialog
+					locked={forgotten}
+					onClose={() => setForgotten(null)}
+					onDone={() => {
+						setForgotten(null);
+						setAsking("set");
+					}}
+					onFailed={askForgot}
+				/>
 			)}
 		</div>
 	);

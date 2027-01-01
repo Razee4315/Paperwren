@@ -427,6 +427,10 @@ test.describe("stamps", () => {
 		const forget = page.getByTestId("clear-stamps");
 		await expect(forget).toBeEnabled();
 		await forget.click();
+		await expect(page.getByTestId("delete-question")).toContainText(
+			"Delete 1 stamp?",
+		);
+		await page.getByTestId("delete-confirm").click();
 		await expect(forget).toBeDisabled();
 		await expect(page.getByText("Stamps deleted")).toBeVisible();
 		await page.getByRole("button", { name: "Undo" }).click();

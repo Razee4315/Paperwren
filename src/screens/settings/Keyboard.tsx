@@ -1,4 +1,3 @@
-import { isTauri, ownsFrame, sharesFrame } from "@/lib/env";
 import { t } from "@/lib/i18n";
 import { Sheet } from "@/ui";
 import { ChevronRight } from "lucide-react";
@@ -29,21 +28,6 @@ export default function Keyboard() {
 					<ChevronRight size={18} className="pw-flip" />
 				</button>
 			</div>
-			{isTauri && (ownsFrame || sharesFrame) && (
-				<div className={s.card}>
-					<div className={s.prose}>
-						<p>
-							{sharesFrame
-								? t(
-										"To open documents with Paperwren by a double-click, select one in Finder, choose File, then Get Info, and pick Paperwren under Open with.",
-									)
-								: t(
-										"To open documents with Paperwren by a double-click, choose it in Windows Settings, under Apps, Default apps.",
-									)}
-						</p>
-					</div>
-				</div>
-			)}
 			<Sheet
 				open={keysOpen}
 				title={t("Keyboard shortcuts")}

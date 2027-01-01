@@ -21,6 +21,7 @@ import {
 	X,
 } from "lucide-react";
 import {
+	type CSSProperties,
 	type ReactNode,
 	useCallback,
 	useEffect,
@@ -482,7 +483,7 @@ export function Present({
 					key={index}
 					className={s.presentSlide}
 					data-from={from || undefined}
-					style={{ zoom: shown }}
+					style={{ zoom: shown, "--unzoom": 1 / shown } as CSSProperties}
 					data-testid="present-slide"
 				>
 					{render(index)}

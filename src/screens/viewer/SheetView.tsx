@@ -7,8 +7,10 @@ import { type Chart, readChart } from "@/lib/pptx/chart";
 import { hintFor } from "@/lib/shortcuts";
 
 import { CellStore, cellCoords } from "@/lib/cellPack";
-import type { PackedParseResult } from "@/lib/parseWorker";
+import { readHtmlTables } from "@/lib/htmlTable";
+import type { PackedParseResult, WorkerRequest } from "@/lib/parseWorker";
 import { usePositionCapture } from "@/lib/positionCapture";
+import { shortDateFormat } from "@/lib/sheetDates";
 import {
 	DEFAULT_COL_WIDTH,
 	HEADER_HEIGHT,
@@ -17,7 +19,9 @@ import {
 	columnOffsets,
 	computeVisibleWindow,
 } from "@/lib/sheetLayout";
-import { ENCODINGS, decodeText } from "@/lib/text";
+import type { SheetShape } from "@/lib/sheetShapes";
+import { decodeSheetText, isPage } from "@/lib/sheetText";
+import { ENCODINGS } from "@/lib/text";
 import type { CellStyle, GridObject, MergeRange } from "@/lib/workbookModel";
 import { useSetting } from "@/state/settings";
 import {
@@ -142,6 +146,13 @@ interface MergeIndex {
 	any: boolean;
 }
 
+/** What draws the text boxes and shapes, fetched with the first sheet
+ * that has any. */
+interface ShapeKit {
+	read: (object: GridObject) => SheetShape[];
+	Shapes: typeof import("./SheetShape").SheetShapes;
+}
+
 interface PlacedObject {
 	object: GridObject;
 	left: number;
@@ -157,6 +168,25 @@ interface SheetGridHandle {
 /** A sum or an average, written the way the reader's language writes
  * numbers. */
 const format = (n: number) => formatNumber(n, { maximumFractionDigits: 4 });
+
+/** A file that is text inside: a CSV, or a page or columns named .xls. */
+function isText(data: ArrayBuffer): boolean {
+	const [a, b] = new Uint8Array(data.slice(0, 2));
+	return !(a === 0x50 && b === 0x4b) && !(a === 0xd0 && b === 0xcf);
+}
+
+/** What the parse worker is given to read. */
+function workbookRequest(
+	data: ArrayBuffer,
+	encoding: string,
+): Extract<WorkerRequest, { type: "workbook" }> {
+	const shortDate = shortDateFormat();
+	if (!isText(data)) return { type: "workbook", buffer: data, shortDate };
+	const text = decodeSheetText(data, encoding);
+	return isPage(text)
+		? { type: "workbook", buffer: "", table: readHtmlTables(text) }
+		: { type: "workbook", buffer: text, shortDate };
+}
 
 /** Spreadsheets (xlsx/xls/ods/csv): parsed in a worker, drawn as a
  * virtualised grid. Frozen rows and columns stay pinned, long text
@@ -195,7 +225,11 @@ export default function SheetView({
 	} | null>(null);
 	// Gridlines as the file draws them, unless the reader says otherwise.
 	const [gridShown, setGridShown] = useState<Record<number, boolean>>({});
-	// A CSV file's text encoding.
+	// A text file's encoding (a CSV, a web page named .xls).
+	const textual = useMemo(
+		() => fileFormat === "csv" || isText(data),
+		[data, fileFormat],
+	);
 	const [encoding, setEncoding] = useState("auto");
 	const [encodingOpen, setEncodingOpen] = useState(false);
 	// The file's cell styles, and how each is drawn in this theme.
@@ -226,7 +260,10 @@ export default function SheetView({
 	);
 	const [mediaUrls, setMediaUrls] = useState<string[]>([]);
 	const [accents, setAccents] = useState<string[]>([]);
+	const [theme, setTheme] = useState<string[]>([]);
+	const [shapeKit, setShapeKit] = useState<ShapeKit | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [locked, setLocked] = useState(false);
 	const [index, setIndex] = useState(0);
 	// The selection: where it started and (for a range) where it reaches.
 	const [anchor, setAnchor] = useState<Point | null>(null);
@@ -263,17 +300,23 @@ export default function SheetView({
 		const abort = new AbortController();
 		let urls: string[] = [];
 		setError(null);
+		setLocked(false);
 		setSheets(null);
 		setMediaUrls([]);
-		const input = fileFormat === "csv" ? decodeText(data, encoding) : data;
-		runWorker<PackedParseResult>(
-			{ type: "workbook", buffer: input },
-			abort.signal,
+		new Promise<PackedParseResult>((resolve) =>
+			resolve(runWorker(workbookRequest(data, encoding), abort.signal)),
 		)
 			.then((result) => {
 				if (abort.signal.aborted) return;
 				if (!result.ok) {
-					setError(t("The file is damaged or isn't a valid spreadsheet."));
+					setLocked(result.reason === "password");
+					setError(
+						result.reason === "password"
+							? t(
+									"This spreadsheet is locked with a password and can't be opened.",
+								)
+							: t("The file is damaged or isn't a valid spreadsheet."),
+					);
 					brokenRef.current?.();
 					return;
 				}
@@ -301,10 +344,13 @@ export default function SheetView({
 				);
 				setMediaUrls(urls);
 				setAccents(result.accents ?? []);
-				// A sheet the file hides is not one to come back to.
+				setTheme(result.theme ?? []);
+				// Where the reader left it, else where its author did. A sheet
+				// the file hides is not one to open on.
+				const at = saved >= 0 && saved < list.length ? saved : result.active;
 				setIndex(
-					saved >= 0 && saved < list.length && !list[saved].hiddenSheet
-						? saved
+					at !== undefined && list[at] && !list[at].hiddenSheet
+						? at
 						: firstVisible,
 				);
 				setStyles(result.styles ?? []);
@@ -532,6 +578,35 @@ export default function SheetView({
 		}
 		return out;
 	}, [sheet, parsed, accents]);
+
+	// --- text boxes and shapes on the sheet, likewise ---
+	const shaped = sheet?.objects?.some((object) => object.shapeXml) ?? false;
+	useEffect(() => {
+		if (!shaped || shapeKit) return;
+		let alive = true;
+		Promise.all([import("@/lib/sheetShapes"), import("./SheetShape")])
+			.then(([{ readShapes }, { SheetShapes }]) => {
+				if (alive)
+					setShapeKit({
+						read: (object) =>
+							readShapes(object.shapeXml ?? "", theme, object.images),
+						Shapes: SheetShapes,
+					});
+			})
+			.catch(() => {
+				// The sheet still shows, without them.
+			});
+		return () => {
+			alive = false;
+		};
+	}, [shaped, shapeKit, theme]);
+	const shapes = useMemo(() => {
+		const out = new Map<GridObject, SheetShape[]>();
+		if (shapeKit)
+			for (const object of sheet?.objects ?? [])
+				if (object.shapeXml) out.set(object, shapeKit.read(object));
+		return out;
+	}, [sheet, shapeKit]);
 
 	// Objects hang from their columns, so they move (and stretch, when
 	// anchored at both ends) as columns are resized. They may sit beyond
@@ -885,7 +960,7 @@ export default function SheetView({
 									>
 										{t("Gridlines")}
 									</SheetItem>
-									{fileFormat === "csv" && (
+									{textual && (
 										<SheetItem
 											icon={<Languages size={20} />}
 											onClick={() => {
@@ -908,24 +983,18 @@ export default function SheetView({
 							const { renderToStaticMarkup } = await import("react-dom/server");
 							const objects = placed.map(({ object, left, w }, index) => {
 								const node = document.createElement("div");
-								if (object.image !== undefined && mediaUrls[object.image]) {
-									const image = new Image();
-									image.src = mediaUrls[object.image];
-									image.style.width = "100%";
-									image.style.height = "100%";
-									node.appendChild(image);
-								} else {
-									const chart = charts.get(object);
-									if (chart)
-										node.innerHTML = renderToStaticMarkup(
-											<SlideChart chart={chart} w={w} h={object.h} />,
-											{ identifierPrefix: `print-chart-${index}-` },
-										);
-									else
-										node.textContent = object.chartXml
-											? t("Chart preview unavailable")
-											: t("Image");
-								}
+								if (object.shapeXml) node.className = s.shapes;
+								node.innerHTML = renderToStaticMarkup(
+									<SheetObject
+										object={object}
+										w={w}
+										chart={charts.get(object)}
+										shapes={shapes.get(object)}
+										kit={shapeKit}
+										mediaUrls={mediaUrls}
+									/>,
+									{ identifierPrefix: `print-chart-${index}-` },
+								);
 								return { node, x: left, y: object.y, w, h: object.h };
 							});
 							printSheet(root, sheet, widths, looks, objects, styles);
@@ -993,6 +1062,8 @@ export default function SheetView({
 						extentH={extentH}
 						placed={placed}
 						charts={charts}
+						shapes={shapes}
+						shapeKit={shapeKit}
 						mediaUrls={mediaUrls}
 						gridlines={gridlines}
 						lookMeta={lookMeta}
@@ -1137,13 +1208,50 @@ export default function SheetView({
 			{error && (
 				<StateView
 					icon={<ErrorArt />}
-					title={t("Can't show this spreadsheet")}
+					title={
+						locked ? t("Password protected") : t("Can't show this spreadsheet")
+					}
 					action={<Button onClick={onClose}>{t("Close")}</Button>}
 				>
 					{error}
 				</StateView>
 			)}
 		</Shell>
+	);
+}
+
+/** A picture, chart, text box or shape of a sheet, in the room its
+ * holder gives it; or a few words in place of one that can't be drawn. */
+function SheetObject({
+	object,
+	w,
+	chart,
+	shapes,
+	kit,
+	mediaUrls,
+}: {
+	object: GridObject;
+	w: number;
+	chart?: Chart;
+	shapes?: SheetShape[];
+	kit: ShapeKit | null;
+	mediaUrls: string[];
+}) {
+	const src = object.image === undefined ? "" : mediaUrls[object.image];
+	if (chart) return <SlideChart chart={chart} w={w} h={object.h} />;
+	if (src) return <img src={src} alt={object.alt ?? ""} draggable={false} />;
+	if (object.shapeXml)
+		return kit && shapes ? (
+			<kit.Shapes shapes={shapes} w={w} h={object.h} mediaUrls={mediaUrls} />
+		) : null;
+	return (
+		<div className={s.unavailable}>
+			{object.chartXml
+				? t("Chart preview unavailable")
+				: object.missing === "drawing"
+					? t("A drawing here can't be shown.")
+					: t("Image")}
+		</div>
 	);
 }
 
@@ -1164,6 +1272,8 @@ const SheetGrid = memo(function SheetGrid({
 	extentH,
 	placed,
 	charts,
+	shapes,
+	shapeKit,
 	mediaUrls,
 	gridlines,
 	lookMeta,
@@ -1201,6 +1311,8 @@ const SheetGrid = memo(function SheetGrid({
 	extentH: number;
 	placed: PlacedObject[];
 	charts: Map<GridObject, Chart>;
+	shapes: Map<GridObject, SheetShape[]>;
+	shapeKit: ShapeKit | null;
 	mediaUrls: string[];
 	gridlines: boolean;
 	lookMeta: LookMeta[];
@@ -1734,6 +1846,7 @@ const SheetGrid = memo(function SheetGrid({
 							const beside = sheet.cells.get(key(ar, next));
 							if (
 								beside?.value ||
+								beside?.noCachedResult ||
 								(beside?.style !== undefined &&
 									lookMeta[beside.style]?.hasBg) ||
 								(mergeIndex.any && mergeAtVisible(ar, next))
@@ -1781,6 +1894,16 @@ const SheetGrid = memo(function SheetGrid({
 						title={value.length > 20 ? value : undefined}
 					>
 						{meta?.textCss ? <span style={meta.textCss}>{value}</span> : value}
+						{cell?.noCachedResult && !value && !ghosts && (
+							<span
+								className={s.unsaved}
+								role="img"
+								aria-label={t("No saved result")}
+								title={t("No saved result")}
+							>
+								?
+							</span>
+						)}
 					</div>,
 				);
 			}
@@ -1901,6 +2024,39 @@ const SheetGrid = memo(function SheetGrid({
 		);
 	};
 
+	/** What floats over the cells, in a pane whose origin sits `shift` px
+	 * left of the body's. A frozen pane draws what reaches into it again:
+	 * it lies over the body, and hid a logo or a note beside the title. */
+	const objectsFor = (shift: number, rows = false, cols = false) =>
+		placed.map(({ object, left, w }, i) => {
+			if ((rows && object.y >= frozenH) || (cols && left >= frozenW))
+				return null;
+			const again = rows || cols;
+			return (
+				<div
+					key={i}
+					className={`${s.object} ${object.shapeXml ? s.shapes : ""}`}
+					style={{
+						left: shift + left,
+						top: object.y,
+						width: w,
+						height: object.h,
+					}}
+					aria-hidden={again || undefined}
+					data-testid={again ? undefined : "sheet-object"}
+				>
+					<SheetObject
+						object={object}
+						w={w}
+						chart={charts.get(object)}
+						shapes={shapes.get(object)}
+						kit={shapeKit}
+						mediaUrls={mediaUrls}
+					/>
+				</div>
+			);
+		});
+
 	const bodyRows: [number, number] = [Math.max(win.r0, frozenRows), win.r1];
 	const bodyCols: [number, number] = [Math.max(win.c0, frozenCols), win.c1];
 	const pinnedWidth = ROW_LABEL_WIDTH + frozenW;
@@ -1954,12 +2110,14 @@ const SheetGrid = memo(function SheetGrid({
 					>
 						{cellsFor(0, frozenRows, bodyCols[0], bodyCols[1], ROW_LABEL_WIDTH)}
 						{cellsFor(0, frozenRows, 0, frozenCols, ROW_LABEL_WIDTH, true)}
+						{objectsFor(ROW_LABEL_WIDTH, true)}
 						{selection(ROW_LABEL_WIDTH, false)}
 						<div className={s.pin} style={{ width: pinnedWidth }}>
 							<div className={s.rail} style={{ width: ROW_LABEL_WIDTH }}>
 								{rowLabels(0, frozenRows)}
 							</div>
 							{cellsFor(0, frozenRows, 0, frozenCols, ROW_LABEL_WIDTH)}
+							{frozenCols > 0 && objectsFor(ROW_LABEL_WIDTH, true, true)}
 							{selection(ROW_LABEL_WIDTH, false)}
 						</div>
 					</div>
@@ -1975,6 +2133,7 @@ const SheetGrid = memo(function SheetGrid({
 						{rowLabels(bodyRows[0], bodyRows[1])}
 					</div>
 					{cellsFor(bodyRows[0], bodyRows[1], 0, frozenCols, ROW_LABEL_WIDTH)}
+					{frozenCols > 0 && objectsFor(ROW_LABEL_WIDTH, false, true)}
 					{frozenCols > 0 && selection(ROW_LABEL_WIDTH, false)}
 				</div>
 
@@ -1989,36 +2148,7 @@ const SheetGrid = memo(function SheetGrid({
 				>
 					{cellsFor(bodyRows[0], bodyRows[1], bodyCols[0], bodyCols[1], 0)}
 					{cellsFor(bodyRows[0], bodyRows[1], 0, frozenCols, 0, true)}
-					{placed.map(({ object, left, w }, i) => {
-						const chart = charts.get(object);
-						const src =
-							object.image !== undefined ? mediaUrls[object.image] : "";
-						return (
-							<div
-								key={i}
-								className={s.object}
-								style={{
-									left,
-									top: object.y,
-									width: w,
-									height: object.h,
-								}}
-								data-testid="sheet-object"
-							>
-								{chart ? (
-									<SlideChart chart={chart} w={w} h={object.h} />
-								) : src ? (
-									<img src={src} alt={object.alt ?? ""} draggable={false} />
-								) : (
-									<div className={s.unavailable}>
-										{object.chartXml
-											? t("Chart preview unavailable")
-											: t("Image")}
-									</div>
-								)}
-							</div>
-						);
-					})}
+					{objectsFor(0)}
 					{selection(0, true)}
 				</div>
 			</div>

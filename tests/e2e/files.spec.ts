@@ -104,7 +104,9 @@ async function waitForDocument(page: Page, file: string) {
 }
 
 const PRINTS: Array<[string, string, number, string]> = [
-	["viewer-regressions/grid.xlsx", "table tr", 65, "Region 60"],
+	// (Its chart lies beside the table, which makes it too wide for one
+	// page: laid out for paper either way round, and one of them shows.)
+	["viewer-regressions/grid.xlsx", "table:visible tbody tr", 64, "Region 60"],
 	["viewer-regressions/multipage.docx", "section.docx", 3, "the last page"],
 	["sample.pdf", "img.pw-page", 3, ""],
 	["viewer-regressions/effects.pptx", '[data-testid="slide"]', 3, "Build"],
@@ -423,7 +425,7 @@ test("a folder's documents are listed, searched and opened", async ({
 	copyFileSync("fixtures/sample.pdf", join(folder, "budget.pdf"));
 	copyFileSync("fixtures/sample.csv", join(folder, "people.csv"));
 	copyFileSync("fixtures/sample.txt", join(folder, "2026", "notes.txt"));
-	copyFileSync("fixtures/not-a-document.zip", join(folder, "backup.zip"));
+	copyFileSync("fixtures/not-a-document.zip", join(folder, "backup.bak"));
 
 	await boot(page);
 	const [chooser] = await Promise.all([
@@ -436,7 +438,7 @@ test("a folder's documents are listed, searched and opened", async ({
 	await expect(place).toHaveAttribute("aria-pressed", "true");
 	const files = page.getByTestId("folder-file");
 	const folders = page.getByTestId("folder-subfolder");
-	// The zip is not a document: left out. A subfolder opens as a folder.
+	// The backup is not a document: left out. A subfolder opens as a folder.
 	await expect(files).toHaveCount(2);
 	await expect(folders).toHaveCount(1);
 	await expect(folders).toContainText("2026");
@@ -492,6 +494,11 @@ test("a folder's documents are listed, searched and opened", async ({
 	// The Recents query stays with Recents. A folder has its own search.
 	await page.getByTestId("search-input").fill("not-in-history");
 	await expect(page.getByTestId("no-match")).toBeVisible();
+	// From there the same words can be looked for in the folder.
+	await page.getByTestId("look-in-folder").click();
+	await expect(page.getByTestId("folder-search")).toHaveValue("not-in-history");
+	await page.getByTestId("place-recent").click();
+	await expect(page.getByTestId("search-input")).toHaveValue("not-in-history");
 	await place.click();
 	await expect(page.getByTestId("folder-search")).toHaveValue("");
 	await expect(files).toHaveCount(3);

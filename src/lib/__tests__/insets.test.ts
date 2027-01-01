@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	applyInsets,
 	followNativeInsets,
+	insetAt,
 	parseInsets,
 	toInsets,
 } from "../insets";
@@ -42,6 +43,9 @@ describe("system bar insets", () => {
 		expect(inset("top")).toBe("24.5px");
 		expect(inset("bottom")).toBe("48px");
 		expect(inset("left")).toBe("0px");
+		// And to a script that places a menu between the bars.
+		expect(insetAt("bottom")).toBe(48);
+		expect(insetAt("left")).toBe(0);
 	});
 
 	it("follows the Android shell from the start and on every change", () => {
@@ -60,6 +64,7 @@ describe("system bar insets", () => {
 	it("leaves a desktop or an older shell alone", () => {
 		followNativeInsets();
 		expect(inset("top")).toBe("");
+		expect(insetAt("top")).toBe(0);
 		expect(window.__paperwrenInsets).toBeUndefined();
 	});
 });

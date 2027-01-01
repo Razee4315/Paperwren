@@ -1,3 +1,4 @@
+import { plainLetters } from "@/lib/copyText";
 import {
 	type DocMark,
 	MARKER_COLORS,
@@ -122,7 +123,7 @@ function useSelected(container: HTMLElement | null, enabled: boolean) {
 			const anchor = from instanceof Element ? from : from?.parentElement;
 			if (!anchor || !container.contains(anchor)) return clear();
 			if (!anchor.closest(".textLayer")) return clear();
-			const text = selection.toString().trim();
+			const text = plainLetters(selection.toString()).trim();
 			const range = selection.getRangeAt(0);
 			const rects = [...range.getClientRects()].filter((r) => r.width > 0);
 			if (!text || !rects.length) return clear();
@@ -275,6 +276,49 @@ function Swatches({
 				/>
 			))}
 		</div>
+	);
+}
+
+/** What most people select words for says so on a phone, where there is no
+ * tooltip to ask. A computer's bar keeps to pictures. */
+function NamedAction({
+	name,
+	label,
+	shortcut,
+	icon,
+	onClick,
+	testId,
+}: {
+	name: string;
+	label: string;
+	shortcut?: string;
+	icon: ReactNode;
+	onClick: () => void;
+	testId: string;
+}) {
+	// Longer names ("Копировать") take the pictures' room, so that the bar
+	// keeps to two rows.
+	const long = t("Note").length + t("Copy").length > 13;
+	return isDesktop ? (
+		<IconButton
+			label={label}
+			shortcut={shortcut}
+			onClick={onClick}
+			data-testid={testId}
+		>
+			{icon}
+		</IconButton>
+	) : (
+		<Button
+			variant="ghost"
+			className={s.named}
+			data-long={long ? "" : undefined}
+			onClick={onClick}
+			data-testid={testId}
+		>
+			{icon}
+			{name}
+		</Button>
 	);
 }
 
@@ -512,7 +556,7 @@ export const Marking = forwardRef<
 
 	// The keys of marking, on a desktop: H and N on a selection, Delete
 	// on a mark, and undo while no field has the keyboard.
-	const { undo, redo } = store;
+	const { undo, redo, canUndo } = store;
 	useEffect(() => {
 		if (!active || !isDesktop) return;
 		const onKey = (e: KeyboardEvent) => {
@@ -534,8 +578,11 @@ export const Marking = forwardRef<
 			const mod = e.ctrlKey || e.metaKey;
 			if (mod) {
 				const key = e.code;
-				if (key === "KeyZ" && !e.shiftKey) undo();
-				else if (key === "KeyY" || (key === "KeyZ" && e.shiftKey)) redo();
+				if (key === "KeyZ" && !e.shiftKey) {
+					// No mark to take back: the key is a message's Undo.
+					if (!canUndo) return;
+					undo();
+				} else if (key === "KeyY" || (key === "KeyZ" && e.shiftKey)) redo();
 				else return;
 				e.preventDefault();
 				return;
@@ -550,7 +597,7 @@ export const Marking = forwardRef<
 		};
 		document.addEventListener("keydown", onKey);
 		return () => document.removeEventListener("keydown", onKey);
-	}, [active, canMark, undo, redo]);
+	}, [active, canMark, undo, redo, canUndo]);
 
 	// A bar left on a mark would point at the wrong place after a scroll.
 	useEffect(() => {
@@ -611,24 +658,24 @@ export const Marking = forwardRef<
 							>
 								<Strikethrough size={18} />
 							</IconButton>
-							<IconButton
+							<NamedAction
+								name={t("Note")}
 								label={t("Add a note")}
 								shortcut={hintFor("note")}
+								icon={<StickyNote size={18} />}
 								onClick={writeNote}
-								data-testid="selection-note"
-							>
-								<StickyNote size={18} />
-							</IconButton>
+								testId="selection-note"
+							/>
 							<span className={s.barLine} />
 						</>
 					)}
-					<IconButton
+					<NamedAction
+						name={t("Copy")}
 						label={t("Copy")}
+						icon={<Copy size={18} />}
 						onClick={copy}
-						data-testid="selection-copy"
-					>
-						<Copy size={18} />
-					</IconButton>
+						testId="selection-copy"
+					/>
 					<IconButton
 						label={t("Find")}
 						onClick={() => {

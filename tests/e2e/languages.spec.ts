@@ -88,6 +88,24 @@ test.describe("on a French phone", () => {
 			"true",
 		);
 	});
+
+	// Android keeps the app running when its language is changed.
+	test("the app follows the phone to another language while open", async ({
+		page,
+	}) => {
+		await boot(page);
+		const open = page.getByTestId("open-file");
+		await expect(open).toContainText("Ouvrir un fichier");
+		await page.evaluate(() => {
+			Object.defineProperty(navigator, "languages", {
+				get: () => ["ur-PK", "fr-FR"],
+				configurable: true,
+			});
+			window.dispatchEvent(new Event("languagechange"));
+		});
+		await expect(open).toContainText("فائل کھولیں");
+		await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+	});
 });
 
 test.describe("on an Italian phone", () => {

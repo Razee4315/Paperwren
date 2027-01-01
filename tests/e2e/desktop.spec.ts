@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { PDFDocument } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
 import { boot, longPdf, openFixture, openPageView } from "./helpers";
 
@@ -42,8 +43,11 @@ test.describe("the desktop layout", () => {
 		page,
 	}) => {
 		await boot(page, {}, DESKTOP);
-		// Home: "Open file" is in the bar, and says files can be dropped.
-		await expect(page.locator("header").getByTestId("open-file")).toBeVisible();
+		// An empty Home: "Open file" is in its middle, and only there. It
+		// says files can be dropped, too.
+		const open = page.getByTestId("open-file");
+		await expect(page.getByTestId("empty-state").locator(open)).toBeVisible();
+		await expect(open).toHaveCount(1);
 		await expect(page.getByTestId("drop-tip")).toBeVisible();
 		await expect(page.getByTestId("window-controls")).toBeVisible();
 
@@ -1336,6 +1340,67 @@ test.describe("a file changed by another app", () => {
 		await poll();
 		await expect(bar).toHaveCount(0);
 	});
+
+	test("offers a PDF's highlights to its new version", async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await boot(page, {}, DESKTOP);
+		const version = async (first?: string) => {
+			const doc = await PDFDocument.load(readFileSync("fixtures/sample.pdf"));
+			if (first) doc.insertPage(0).drawText(first, { x: 72, y: 700 });
+			return Buffer.from(await doc.save()).toString("base64");
+		};
+		// The file on disk, which another app then saves over.
+		await page.evaluate(
+			(versions) => {
+				const file = new File(["x"], "agreement.pdf");
+				const disk = { now: 0 };
+				file.arrayBuffer = async () =>
+					Uint8Array.from(atob(versions[disk.now]), (c) => c.charCodeAt(0))
+						.buffer;
+				Object.assign(window, { __disk: disk });
+				window.__paperwrenTestFile = file;
+				window.__paperwrenTestStamp = 1;
+			},
+			[await version(), await version("A new first page")],
+		);
+		await page.getByTestId("open-file").click();
+		const line = page
+			.locator('.page[data-page-number="1"] .textLayer span')
+			.first();
+		await expect(line).toBeVisible({ timeout: 20_000 });
+		const box = await line.boundingBox();
+		if (!box) throw new Error("no line");
+		const y = box.y + box.height / 2;
+		await page.mouse.move(box.x + 4, y);
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width - 4, y, { steps: 5 });
+		await page.mouse.up();
+		await page.getByTestId("selection-color").first().click();
+		const marks = page.locator(".pw-marks-under rect");
+		await expect(marks).toHaveCount(1);
+
+		await page.evaluate(() => {
+			(window as unknown as { __disk: { now: number } }).__disk.now = 1;
+			window.__paperwrenTestStamp = 2;
+		});
+		await page.getByTestId("file-changed-reload").click({ timeout: 20_000 });
+		// Asked first: nothing is there until the reader says so.
+		const offer = page.getByTestId("bring-marks");
+		await expect(offer).toContainText("previous version", { timeout: 20_000 });
+		await expect(marks).toHaveCount(0);
+		await page.getByTestId("bring-marks-go").click();
+		await expect(offer).toHaveCount(0);
+		await expect(
+			page.locator('.page[data-page-number="2"] .pw-marks-under rect'),
+		).toHaveCount(1);
+		const toast = page.getByTestId("toast");
+		await expect(toast).toContainText("Brought 1 mark");
+		await toast.getByRole("button", { name: "Undo" }).click();
+		await expect(marks).toHaveCount(0);
+		await expect(offer).toBeVisible();
+		await page.getByTestId("bring-marks-dismiss").click();
+		await expect(offer).toHaveCount(0);
+	});
 });
 
 /** The desktop app's window, stood in for (lib/fullscreen.ts): maximised
@@ -1597,6 +1662,44 @@ test.describe("more than one window (#109)", () => {
 		await expect(page.getByTestId("tab-strip")).toHaveCount(0);
 		await expect(page.getByTestId("text-scroll")).toContainText(
 			"quick brown fox",
+		);
+	});
+
+	test("Settings has the text size, and where to choose the default app", async ({
+		page,
+	}) => {
+		await boot(page, {}, DESKTOP);
+		await page.getByTestId("open-settings").click();
+		await page.getByTestId("text-size-larger").click();
+		await expect(page.getByTestId("text-size-larger")).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() => JSON.parse(localStorage["paperwren.settings_v2"]).textSize,
+				),
+			)
+			.toBe("larger");
+		await page.getByTestId("section-files").click();
+		// Nothing to open in a browser: it says where to look instead.
+		await page.getByTestId("default-app").click();
+		await expect(page.getByTestId("toast")).toContainText("Default apps");
+	});
+
+	test("a phone has neither: its own text size reaches the app", async ({
+		page,
+	}) => {
+		await boot(page);
+		await page.getByTestId("open-settings").click();
+		await expect(page.getByTestId("text-size-normal")).toHaveCount(0);
+		await page.getByTestId("section-files").click();
+		await expect(page.getByTestId("settings-backup")).toBeVisible();
+		await expect(page.getByTestId("default-app")).toHaveCount(0);
+		await page.getByTestId("section-about").click();
+		await expect(page.getByTestId("new-versions")).toContainText(
+			"does not go online",
 		);
 	});
 

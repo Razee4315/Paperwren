@@ -91,6 +91,31 @@
 	color: var(--text-3);
 	font-size: 14px;
 }
+/* "Video, not played here": the size of the app's own small text however
+ * small the slide is drawn, and its own ground, to be read over any
+ * picture. Not in the list of small slides, nor on paper. */
+.unplayed {
+	display: none;
+}
+.list .unplayed,
+.presentSlide .unplayed {
+	display: block;
+	position: absolute;
+	margin: 0.4em;
+	padding: 0.25em 0.7em;
+	border: calc(1px * var(--unzoom)) solid var(--bg);
+	border-radius: 999px;
+	background: var(--text);
+	color: var(--bg);
+	font: 600 calc(12px * var(--unzoom)) / 1.4 var(--font);
+	white-space: nowrap;
+	pointer-events: none;
+}
+@media print {
+	.list .unplayed {
+		display: none;
+	}
+}
 .table {
 	border-collapse: collapse;
 	table-layout: fixed;
@@ -185,7 +210,7 @@
 	font-size: 12px;
 	font-weight: 700;
 }
-/* Small slides to pick from: a strip beside the deck on a desktop, a
+/* Small slides to pick from: a strip in the panel beside the deck, a
  * grid in a sheet on a phone. */
 .thumbs {
 	display: grid;
@@ -193,7 +218,7 @@
 	gap: 12px 10px;
 	padding: 4px 4px 8px;
 }
-:global(html.desktop) aside .thumbs {
+aside .thumbs {
 	grid-template-columns: 1fr;
 	gap: 6px;
 	padding: 0;
