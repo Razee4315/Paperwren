@@ -4,10 +4,16 @@ import { isDesktop, isTauri } from "./env";
 import { flushAllStores } from "./storedValue";
 import { windowCount } from "./windows";
 
+/** The Microsoft Store edition (PAPERWREN_STORE=1, with the cargo
+ * feature `store`): the Store updates it, and it never goes online. */
+const storeEdition = import.meta.env.VITE_STORE_EDITION === "1";
+
 /** A computer updates the app itself, from the GitHub release feed in
- * tauri.conf.json; a phone updates through its store. ?updates shows
- * the controls in the dev server, where a check always fails. */
+ * tauri.conf.json; a phone, or the Microsoft Store edition, updates
+ * through its store. ?updates shows the controls in the dev server,
+ * where a check always fails. */
 export const canUpdate =
+	!storeEdition &&
 	isDesktop &&
 	(isTauri ||
 		(typeof window !== "undefined" &&

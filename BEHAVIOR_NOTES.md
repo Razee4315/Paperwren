@@ -463,6 +463,13 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 
 ## Build and packaging
 
+### Microsoft Store edition
+
+- **Before:** Windows had one edition, the GitHub installer, which offers to check GitHub for updates.
+- **Now:** a second edition is packed as an MSIX for the Microsoft Store, with its own app id and its own data. It has no updater: Settings has no Updates tab, nothing asks about updates, and Privacy says the app never connects to the internet. The GitHub edition is unchanged. See `docs/microsoft-store.md`.
+- **Visible change:** only in the Store edition.
+- **Confirm on:** Windows 10 and 11 from the Store. Double-click a document with the app closed and with it running, sign and save a copy, print, read aloud, and check that recent files come back. Install both editions side by side and confirm that each opens its own window. CI covers opening, saving and a second start.
+
 ### Build check for a PDF look-alike (0.1; `3cda332`)
 
 - **Before:** nothing checked. Tauri 2.12 serves a script that has `%PDF` in its first 1,024 bytes as a PDF, so the app stays blank. Our code held the literal.
