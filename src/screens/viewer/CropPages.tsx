@@ -21,6 +21,7 @@ import {
 } from "@/lib/crop";
 import { copyName } from "@/lib/fileName";
 import { msg, t } from "@/lib/i18n";
+import { PAGE_CANVAS } from "@/lib/pageCanvas";
 import { type Protection, cropCopy } from "@/lib/pdfTools";
 import type { Reopen } from "@/lib/types";
 import { useLeaveGuard } from "@/state/leave";
@@ -268,7 +269,7 @@ export function CropPages({
 			const image = document.createElement("canvas");
 			image.width = Math.ceil(viewport.width);
 			image.height = Math.ceil(viewport.height);
-			const ctx = image.getContext("2d");
+			const ctx = image.getContext("2d", PAGE_CANVAS);
 			if (!ctx) return;
 			await pg.render({ canvasContext: ctx, viewport }).promise;
 			if (live) setDrawn({ n, image, viewport, full: fullView(pg) });

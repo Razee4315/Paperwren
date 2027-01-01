@@ -10,6 +10,10 @@ on:
       resume_sha:
         description: "Optional full versioned SHA to resume a draft or retry an interrupted run"
         type: string
+      replace:
+        description: "Rebuild the version already released, without publishing (docs/development.md)"
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -72,6 +76,7 @@ jobs:
       - id: source
         env:
           RESUME_SHA: ${{ inputs.resume_sha }}
+          REPLACE: ${{ inputs.replace }}
         run: |
           set -euo pipefail
           version=$(jq -er '.version' src-tauri/tauri.conf.json)
@@ -83,6 +88,9 @@ jobs:
               echo "::error::Resume requires the versioned SHA at the verified main tip"
               exit 1
             }
+          elif [[ "$REPLACE" == true ]]; then
+            # The version stays. Nothing is published: finalize hands the files over.
+            git merge-base --is-ancestor "refs/tags/v$version" HEAD
           elif git rev-parse --quiet --verify "refs/tags/v$version" >/dev/null; then
             git merge-base --is-ancestor "refs/tags/v$version" HEAD
             if [[ "$(git rev-parse "refs/tags/v$version^{commit}")" == "$(git rev-parse HEAD)" ]]; then
@@ -109,7 +117,7 @@ jobs:
           echo "Release v$version from $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
       - name: Find the original staging run for a completed draft
         id: review
-        if: steps.source.outputs.commit != ''
+        if: steps.source.outputs.commit != '' && !inputs.replace
         env:
           SOURCE_SHA: ${{ steps.source.outputs.commit }}
           VERSION: ${{ steps.source.outputs.version }}
@@ -315,8 +323,16 @@ jobs:
           path: packages/stage-android/
           if-no-files-found: error
           overwrite: true
+      - name: Hand over the verified files of a rebuilt version
+        if: inputs.replace
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: replacement-${{ env.VERSION }}
+          path: publish/
+          if-no-files-found: error
       - name: Stage, verify uploaded digests and publish once
         id: release
+        if: ${{ !inputs.replace }}
         env:
           BUILD_DIGEST: ${{ steps.prepared.outputs.build_digest }}
           GH_TOKEN: ${{ github.token }}

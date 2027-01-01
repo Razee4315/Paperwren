@@ -1,5 +1,5 @@
 /**
- * How a phone reads the large JPEG pictures of a scanned PDF.
+ * How the viewer reads the large JPEG pictures of a scanned PDF.
  *
  * pdf.js reads a JPEG in JavaScript: a page photographed at 12 MP kept
  * its worker busy for seconds, and pages the reader had already passed
@@ -16,8 +16,9 @@
 
 /** The most pixels kept of a picture. A phone draws a page into 2 MP. */
 export const MAX_PIXELS = 4 * 1024 * 1024;
-/** Smaller than this would look soft on a phone's page. */
-const MIN_PIXELS = 2 * 1024 * 1024;
+/** On a computer: as many as a page is ever drawn into there, so a page
+ * zoomed in is as sharp as it was. */
+export const DESKTOP_MAX_PIXELS = 2 ** 25;
 
 const u16 = (d: Uint8Array, at: number) => (d[at] << 8) | d[at + 1];
 
@@ -85,21 +86,21 @@ function without(data: Uint8Array, cuts: Array<[number, number]>) {
 /** The size to ask for: a JPEG is read at eighths of its size, so the
  * largest eighth within the limit, or one more when that is too soft
  * (`fit` then says what to shrink it to). */
-export function readSize(width: number, height: number) {
+export function readSize(width: number, height: number, max = MAX_PIXELS) {
 	const pixels = width * height;
-	if (pixels <= MAX_PIXELS) return { width, height, fit: 1 };
+	if (pixels <= max) return { width, height, fit: 1 };
 	const at = (eighths: number) => ({
 		width: Math.ceil((width * eighths) / 8),
 		height: Math.ceil((height * eighths) / 8),
 	});
-	const eighths = Math.floor(Math.sqrt(MAX_PIXELS / pixels) * 8);
+	const eighths = Math.floor(Math.sqrt(max / pixels) * 8);
 	const under = at(Math.max(1, eighths));
-	if (eighths >= 1 && under.width * under.height >= MIN_PIXELS)
+	if (eighths >= 1 && under.width * under.height >= max / 2)
 		return { ...under, fit: 1 };
 	const over = at(Math.max(1, eighths) + (eighths >= 1 ? 1 : 0));
 	return {
 		...over,
-		fit: Math.min(1, Math.sqrt(MAX_PIXELS / (over.width * over.height))),
+		fit: Math.min(1, Math.sqrt(max / (over.width * over.height))),
 	};
 }
 
@@ -117,14 +118,35 @@ interface DecoderClass {
 	isTypeSupported(type: string): Promise<boolean>;
 }
 
-/** Pictures are read one after another: each needs a few times its
- * size while it is read. */
-let turn: Promise<unknown> = Promise.resolve();
+/** Kept of a shadow on a computer: see `isSmooth`. */
+const SHADOW_PIXELS = 2 * 1024 * 1024;
 
-async function read(Native: DecoderClass, data: Uint8Array) {
+/**
+ * A picture with next to nothing in it: under a byte for each square of
+ * 8 x 8 pixels a JPEG is made of. A web page's shadows are printed to PDF
+ * as masks like this, 15 MP of blur in 100 KB and two to a picture, and
+ * reading them whole took longer than the rest of the page.
+ */
+export const isSmooth = (bytes: number, width: number, height: number) =>
+	bytes * 64 < width * height;
+
+/** How many pictures a computer reads at once. A phone reads one: each
+ * needs a few times its size while it is read. */
+export const DESKTOP_AT_ONCE = 4;
+
+async function read(
+	Native: DecoderClass,
+	data: Uint8Array,
+	limit: number,
+	onlyMask = false,
+) {
 	const jpeg = plainJpeg(data);
 	if (!jpeg) throw new Error("not a plain JPEG");
-	const size = readSize(jpeg.width, jpeg.height);
+	const max =
+		onlyMask && isSmooth(data.length, jpeg.width, jpeg.height)
+			? Math.min(limit, SHADOW_PIXELS)
+			: limit;
+	const size = readSize(jpeg.width, jpeg.height, max);
 	const decoder = new Native({
 		data: jpeg.bytes,
 		type: "image/jpeg",
@@ -141,7 +163,7 @@ async function read(Native: DecoderClass, data: Uint8Array) {
 			// frame outliving its decoder in every WebView. A browser that
 			// takes no notice of the wanted size is made to fit here.
 			const shown = image.displayWidth * image.displayHeight;
-			const fit = Math.min(size.fit, Math.sqrt(MAX_PIXELS / shown), 1);
+			const fit = Math.min(size.fit, Math.sqrt(max / shown), 1);
 			const canvas = new OffscreenCanvas(
 				Math.max(1, Math.round(image.displayWidth * fit)),
 				Math.max(1, Math.round(image.displayHeight * fit)),
@@ -168,13 +190,21 @@ async function read(Native: DecoderClass, data: Uint8Array) {
 /** Puts the stand-in where pdf.js looks for the browser's decoder. */
 export function installScanDecoder(
 	scope: { ImageDecoder?: unknown } = globalThis as object,
+	max = MAX_PIXELS,
+	atOnce = 1,
 ) {
 	const Native = scope.ImageDecoder as DecoderClass | undefined;
 	if (typeof Native !== "function") return;
+	const lines: Promise<unknown>[] = Array.from({ length: atOnce }, () =>
+		Promise.resolve(),
+	);
+	let next = 0;
 	scope.ImageDecoder = class {
 		private data: Uint8Array;
-		constructor(init: { data: Uint8Array }) {
+		private onlyMask?: boolean;
+		constructor(init: { data: Uint8Array; onlyMask?: boolean }) {
 			this.data = init.data;
+			this.onlyMask = init.onlyMask;
 		}
 		/** JPEG only: pdf.js also asks about BMP, its own way to shrink. */
 		static isTypeSupported(type: string) {
@@ -183,8 +213,11 @@ export function installScanDecoder(
 				: Promise.resolve(false);
 		}
 		decode() {
-			const mine = turn.then(() => read(Native, this.data));
-			turn = mine.catch(() => {});
+			const line = next++ % atOnce;
+			const mine = lines[line].then(() =>
+				read(Native, this.data, max, this.onlyMask),
+			);
+			lines[line] = mine.catch(() => {});
 			return mine;
 		}
 		close() {}

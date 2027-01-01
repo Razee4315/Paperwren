@@ -455,10 +455,13 @@ Every row is a change that is on `px/main`. "Measured" says what was observed an
 
 | Signing (`ui/welcome-and-signing`) | A mark is dragged and resized by its own `transform`; its place is stored when it is let go, so the pages and fields are not drawn again on each move. The signature pad draws only the newest piece of the line, once a frame, from every coalesced sample | **Dev** server, headless Chrome, 375x812, 6x, 120-page PDF, 300 pointer events in 2.4 s, two runs each. Drag: 17 to 29 frames before, 47 to 141 after (first drag of a run is the low one); frame gap p95 267 to 816 ms before, 17 to 117 ms after; script 2,146 to 2,312 ms before, 330 to 511 ms after. Resize: 24 to 29 frames, p95 233 to 317 ms before; 100 to 103 frames, p95 50 to 67 ms after. Stroke: curves drawn 12,720 to 50,652 before, 291 after; its frames and main-thread time did not change measurably (122 to 141 frames before, 111 to 139 after). No phone was measured. Kept |
 
+| PDFs with large pictures on a computer (`fix/pdf-graphics-crash`) | Decoded pictures and page canvases stay in ordinary memory (`workerPlace.ts`, `pageCanvas.ts`); JPEGs go through the browser's decoder, four at once; smooth masks are read at 2 MP; thumbnails copy the page already drawn; pages drawn ahead let go of their pictures at once | **Dev server**, headless Edge on a Quadro M1200, Pages panel open, 2 to 3 runs (one for the fourth seven-page file before). Open and scroll to the last page, before to after: 12 photo pages of 12 MP (51 MB) 16.8 to 2.6 s; four seven-page PDFs printed from a browser 11.5 to 1.7, 8.3 to 1.8, 5.4 to 1.9 and 6.4 to 2.5 s. First page 1.1-2.5 to 0.6-0.7 s. GPU process peak 0.8-1.4 GB to 0.2-0.3 GB. **Renderer peak rises** from 0.3-0.5 GB to 0.5-0.8 GB, because the pictures moved there; the two together fall. Graphics process restarts in a visible window: 2 to 0. Lossless pictures gain least (2.6 to 2.8 times). Not measured on macOS or Linux |
+
 ### Tried and not kept
 
 | Idea | Result |
 |---|---|
+| Redrawing pages after the browser's graphics process ends (`contextlost`) | Removed: once page canvases were in ordinary memory, ending the process on purpose lost no page |
 | Sheet exit animation | Removed: failed the 6x budget (MOTION.md section 7) |
 | `@biomejs/biome` `1.9.4 -> 2.6.8` (OPT-14) | Reverted: only -135 ms faster (767 -> 632 ms) with 0 CVEs in 1.9.4, while forcing import/CSS churn across 164 files and flagging 20 intentional Chrome 89 CSS fallbacks as `noDuplicateProperties` |
 | `lucide-react` `0.545.0 -> 1.77.0` (OPT-15) | Reverted: compiled cleanly across all 144 icons, but regressed entry JS **+3,487 B**, total JS **+8,896 B**, and transformed modules **+469** with 0 CVE or speed gain |

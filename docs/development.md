@@ -251,6 +251,12 @@ Test builds keep the current version and never publish a release or upload to Go
    protected `play` environment. Dispatch [Promote to Play](../.github/workflows/play.yml)
    on `main` with the successful published Release run’s numeric `run_id`.
    It verifies the bundle against the release and uploads an internal-track draft.
+5. To fix the files of a version already released without a new number, run
+   the workflow with `replace`. It builds, signs and checks every package as
+   usual and publishes nothing: the `replacement-<version>` artifact holds the
+   files. Swap them on the release by hand, `latest.json` and `build.json`
+   last, then move the tag to the new commit. Desktop apps already on that
+   version are not offered the new files. Use a new number when they should be.
 
 Use disposable profiles to confirm upgrade, uninstall and reinstall on Android,
 macOS, Linux and Windows. Try both data-removal choices where offered. Check

@@ -5,6 +5,7 @@
  */
 
 import type { PDFPageProxy } from "pdfjs-dist";
+import { PAGE_CANVAS } from "./pageCanvas";
 
 type PageViewport = ReturnType<PDFPageProxy["getViewport"]>;
 
@@ -50,7 +51,7 @@ export async function drawPage(
 	const canvas = document.createElement("canvas");
 	canvas.width = Math.ceil(viewport.width);
 	canvas.height = Math.ceil(viewport.height);
-	const context = canvas.getContext("2d");
+	const context = canvas.getContext("2d", PAGE_CANVAS);
 	if (!context) throw new Error("no canvas");
 	context.fillStyle = "#fff";
 	context.fillRect(0, 0, canvas.width, canvas.height);

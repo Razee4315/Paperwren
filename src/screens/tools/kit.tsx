@@ -10,6 +10,7 @@ import { formatFromName } from "@/lib/formats";
 import { t, tn } from "@/lib/i18n";
 import { scrollBehavior } from "@/lib/motion";
 import { holdOpen, holdSources } from "@/lib/openFiles";
+import { PAGE_CANVAS } from "@/lib/pageCanvas";
 import { openPdf } from "@/lib/pdfEngine";
 import type { Protection } from "@/lib/pdfTools";
 import { copyNote } from "@/lib/protection";
@@ -831,7 +832,7 @@ export function PageThumb({
 			if (!alive) return;
 			const proxy = await doc.getPage(page + 1);
 			const target = canvas.current;
-			const ctx = target?.getContext("2d");
+			const ctx = target?.getContext("2d", PAGE_CANVAS);
 			if (!alive || !target || !ctx) return;
 			const base = proxy.getViewport({
 				scale: 1,

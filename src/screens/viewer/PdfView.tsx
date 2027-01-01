@@ -128,7 +128,7 @@ import {
 	readLayers,
 	useComments,
 } from "./PdfExtras";
-import { PdfThumbs } from "./PdfThumbs";
+import { type DrawnPages, PdfThumbs } from "./PdfThumbs";
 import s from "./PdfView.module.css";
 import { PenTools, ReadingPen } from "./ReadingPen";
 import { Scrubber } from "./Scrubber";
@@ -360,10 +360,12 @@ function SidePdfThumbs({
 	doc,
 	rotation,
 	onPick,
+	drawn,
 }: {
 	doc: PDFDocumentProxy;
 	rotation: number;
 	onPick: (page: number) => void;
+	drawn: DrawnPages;
 }) {
 	const current = useContext(CurrentPageContext);
 	return (
@@ -372,6 +374,7 @@ function SidePdfThumbs({
 			current={current}
 			rotation={rotation}
 			onPick={onPick}
+			drawn={drawn}
 			follow
 		/>
 	);
@@ -704,6 +707,8 @@ export default function PdfView({
 	/** Draw the reader's marks on a page. */
 	const paintPage = useRef<(view: DrawnPage) => void>(() => {});
 	/** Small copies of the pages, shown until a page is drawn (phones). */
+	/** Told each time a page is drawn: the thumbnails wait for it. */
+	const onPageDrawn = useRef(new Set<() => void>());
 	const copies = useRef<PageCopies | null>(null);
 	/** The pictures of a page, read once. */
 	const boxesOf = useRef<(view: DrawnPage) => Promise<Box[]>>(() =>
@@ -1253,6 +1258,10 @@ export default function PdfView({
 						view.destroy?.();
 					}
 				};
+				const onScreen = (id: number) =>
+					(v as unknown as MobileCacheViewer)
+						._getVisiblePages?.()
+						.ids.has(id) ?? true;
 				const isSizeSteady = () =>
 					!resizing.current &&
 					container.current?.clientWidth === lastSize.current.w &&
@@ -1276,8 +1285,13 @@ export default function PdfView({
 							// Canvas is painted; release worker-transferred decoded bitmaps
 							// right away instead of holding them alongside the canvas (#106).
 							e.source.pdfPage?.cleanup();
+						} else if (!e.cssTransform && !onScreen(e.source.id)) {
+							// Drawn ahead of the reader: its pictures, tens of megabytes
+							// each, are not needed again for a zoom any time soon.
+							e.source.pdfPage?.cleanup();
 						}
 						paintPage.current(e.source);
+						for (const fn of onPageDrawn.current) fn();
 						if (!e.cssTransform) copies.current?.drawn(e.source);
 						trimMobilePages();
 					},
@@ -2624,6 +2638,37 @@ export default function PdfView({
 		awayResized.current = false;
 		remeasure.current();
 	}, [shown]);
+	const drawnPages = useMemo<DrawnPages>(() => {
+		const views = function* () {
+			const v = pdfViewer.current;
+			for (const n of (v as unknown as MobileCacheViewer)?._getVisiblePages?.()
+				.ids ?? [])
+				yield v?.getPageView(n - 1) as DrawnPage | undefined;
+		};
+		return {
+			canvas(n) {
+				const view = pdfViewer.current?.getPageView(n - 1) as
+					| DrawnPage
+					| undefined;
+				if (view?.renderingState !== RENDERED) return null;
+				const canvas = view.div.querySelector<HTMLCanvasElement>(
+					".canvasWrapper canvas",
+				);
+				return canvas?.width ? canvas : null;
+			},
+			busy() {
+				// Opening: the viewer is made after the list of thumbnails.
+				if (!pdfViewer.current?.pagesCount) return true;
+				for (const view of views())
+					if (view && view.renderingState !== RENDERED) return true;
+				return false;
+			},
+			onDrawn(fn) {
+				onPageDrawn.current.add(fn);
+				return () => onPageDrawn.current.delete(fn);
+			},
+		};
+	}, []);
 	// A tab left behind another for a while lets go of its drawn pages
 	// (their bitmaps, text and links), as pdf.js does with pages scrolled
 	// far away. The document and the place in it stay: shown again, the
@@ -3320,6 +3365,7 @@ export default function PdfView({
 					<SidePdfThumbs
 						doc={doc}
 						rotation={rotation}
+						drawn={drawnPages}
 						onPick={(n) => {
 							cancelResize.current();
 							const v = pdfViewer.current;
@@ -4047,6 +4093,7 @@ export default function PdfView({
 						{thumbsOpen && doc && (
 							<PdfThumbs
 								doc={doc}
+								drawn={drawnPages}
 								current={page}
 								rotation={rotation}
 								onPick={(n) => {

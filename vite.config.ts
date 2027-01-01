@@ -92,11 +92,13 @@ const mathFonts = (): Plugin => ({
 });
 
 /**
- * Two small changes to pdf.js's worker, for large scans on a phone
+ * Small changes to pdf.js's worker, for large pictures
  * (src/lib/scanDecoder.ts). A grey JPEG over the size limit is offered
  * to the browser's decoder, as a colour one already is. And a picture
  * says the size it was read at, which may be less than it was stored
- * at. A new pdf.js that no longer reads like this stops the build.
+ * at. The last three tell the decoder which pictures are only the mask
+ * of something else, such as a shadow. A new pdf.js that no longer reads
+ * like this stops the build.
  */
 const PDF_WORKER = "pdfjs-dist/legacy/build/pdf.worker.mjs";
 const PDF_WORKER_EDITS: Array<[string, string]> = [
@@ -129,6 +131,49 @@ const PDF_WORKER_EDITS: Array<[string, string]> = [
       data: null,
       width: bitmap.width ?? width,
       height: bitmap.height ?? height,`,
+	],
+	[
+		`    operatorList.addOp(OPS.paintFormXObjectBegin, args);
+    await this.getOperatorList({
+      stream: xobj,
+      task,
+      resources: dict.get("Resources") || resources,
+      operatorList,
+      initialState
+    });`,
+		`    operatorList.addOp(OPS.paintFormXObjectBegin, args);
+    if (smask) {
+      operatorList.inSoftMask = (operatorList.inSoftMask || 0) + 1;
+    }
+    try {
+      await this.getOperatorList({
+        stream: xobj,
+        task,
+        resources: dict.get("Resources") || resources,
+        operatorList,
+        initialState
+      });
+    } finally {
+      if (smask) {
+        operatorList.inSoftMask--;
+      }
+    }`,
+	],
+	[
+		`    operatorList.addImageOps(OPS.paintImageXObject, args, optionalContent, hasMask);
+    if (cacheGlobally) {`,
+		`    operatorList.addImageOps(OPS.paintImageXObject, args, optionalContent, hasMask);
+    image.onlyMask = operatorList.inSoftMask > 0;
+    if (cacheGlobally) {`,
+	],
+	[
+		`        type: "image/jpeg",
+        preferAnimation: false
+      });`,
+		`        type: "image/jpeg",
+        preferAnimation: false,
+        onlyMask: this.onlyMask
+      });`,
 	],
 ];
 const pdfWorkerEdits = (): Plugin => ({

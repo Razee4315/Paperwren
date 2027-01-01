@@ -12,6 +12,7 @@
  * global.css): pdf.js empties a page it lets go of, and leaves that be.
  */
 
+import { PAGE_CANVAS } from "@/lib/pageCanvas";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import type { PDFViewer } from "pdfjs-dist/legacy/web/pdf_viewer.mjs";
 
@@ -190,7 +191,10 @@ export class PageCopies {
 			});
 			canvas.width = WIDTH;
 			canvas.height = Math.max(1, Math.round(viewport.height));
-			const canvasContext = canvas.getContext("2d", { alpha: false });
+			const canvasContext = canvas.getContext("2d", {
+				alpha: false,
+				...PAGE_CANVAS,
+			});
 			if (!canvasContext) return;
 			const task = page.render({
 				canvasContext,

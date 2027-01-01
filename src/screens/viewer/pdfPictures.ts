@@ -5,6 +5,7 @@
  * square under the transformation in force when it is painted.
  */
 
+import { PAGE_CANVAS } from "@/lib/pageCanvas";
 import type { PDFPageProxy } from "pdfjs-dist";
 import { whole } from "./pdfCrop";
 
@@ -170,7 +171,7 @@ export async function cutPicture(
 	const canvas = document.createElement("canvas");
 	canvas.width = Math.max(1, Math.ceil(width * scale));
 	canvas.height = Math.max(1, Math.ceil(height * scale));
-	const context = canvas.getContext("2d");
+	const context = canvas.getContext("2d", PAGE_CANVAS);
 	if (!context) throw new Error("no canvas");
 	await page.render({ canvasContext: context, viewport, intent: "print" })
 		.promise;

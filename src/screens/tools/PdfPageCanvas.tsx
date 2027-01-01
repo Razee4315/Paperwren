@@ -1,4 +1,5 @@
 import { isDesktop } from "@/lib/env";
+import { PAGE_CANVAS } from "@/lib/pageCanvas";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { whole } from "../viewer/pdfCrop";
@@ -135,7 +136,7 @@ export function FillPage({
 			try {
 				const proxy = await doc.getPage(page + 1);
 				const target = canvas.current;
-				const ctx = target?.getContext("2d");
+				const ctx = target?.getContext("2d", PAGE_CANVAS);
 				if (!alive || !target || !ctx) return;
 				const dpr = Math.min(2, window.devicePixelRatio || 1);
 				// The whole page, whatever the reader has cropped on screen.
@@ -161,7 +162,7 @@ export function FillPage({
 					const next = document.createElement("canvas");
 					next.width = w;
 					next.height = h;
-					const to = next.getContext("2d");
+					const to = next.getContext("2d", PAGE_CANVAS);
 					let done = false;
 					if (to) {
 						task = proxy.render({

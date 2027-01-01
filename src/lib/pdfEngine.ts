@@ -6,7 +6,11 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { isDesktop } from "./env";
 import workerUrl from "./pdfWorker?worker&url";
-import { MAX_PIXELS } from "./scanDecoder";
+import { DESKTOP_MAX_PIXELS, MAX_PIXELS } from "./scanDecoder";
+import { ON_DESKTOP } from "./workerPlace";
+
+/** Our worker, told where it runs: a worker cannot see `isDesktop`. */
+const workerSrc = isDesktop ? workerUrl + ON_DESKTOP : workerUrl;
 
 /** Where pdf.js finds its character maps and standard fonts: beside
  * the app (see vite.config.ts), never on the network. */
@@ -22,8 +26,8 @@ export const pdfAsset = (dir: string) =>
  * orientation, which a PDF must ignore: a page that is a phone photo
  * came out turned on its side on Android only (#80). pdf.js's own
  * decoder draws the picture as stored, as every other reader does.
- * In the viewer on a phone that decoder took seconds for a camera scan
- * (#130, #131), so there the browser's is used after all, through
+ * In the viewer that decoder took seconds for a camera scan (#130,
+ * #131), so there the browser's is used after all, through
  * scanDecoder.ts, which takes the EXIF part out first.
  *
  * A phone downscales oversized embedded images in the PDF worker rather
@@ -32,15 +36,18 @@ export const pdfAsset = (dir: string) =>
  * matches `ImageResizer`'s 2048px floor and keeps decoded scans aligned
  * with what a phone canvas can draw, asking `ImageResizer` to shrink
  * larger camera scans into a compact `ImageBitmap`. A tool that rewrites
- * pages into a new file (`viewing = false`) keeps full input resolution;
- * desktop has no limit.
+ * pages into a new file (`viewing = false`) keeps full input resolution.
+ * A computer keeps as many pixels as a page is ever drawn into. Without a
+ * limit pdf.js finds the browser's own by making canvases of growing size.
  */
 export function documentOptions(viewing = false) {
 	return {
 		isEvalSupported: false,
-		isImageDecoderSupported: viewing && !isDesktop,
+		isImageDecoderSupported: viewing,
 		maxImageSize: -1,
-		canvasMaxAreaInBytes: viewing && !isDesktop ? MAX_PIXELS * 4 : -1,
+		canvasMaxAreaInBytes: viewing
+			? (isDesktop ? DESKTOP_MAX_PIXELS : MAX_PIXELS) * 4
+			: -1,
 		cMapUrl: pdfAsset("cmaps"),
 		cMapPacked: true,
 		standardFontDataUrl: pdfAsset("standard_fonts"),
@@ -63,7 +70,7 @@ export function loadEngine() {
 	if (!loadedEngine) {
 		loadedEngine = (async () => {
 			const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-			pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+			pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
 			startSpare();
 			// pdf_viewer.mjs reads the core library from this global.
 			(globalThis as { pdfjsLib?: unknown }).pdfjsLib = pdfjs;
@@ -123,7 +130,7 @@ function startSpare() {
 	if (spare || typeof Worker === "undefined" || !canSpare() || activeDocs > 1)
 		return;
 	try {
-		spare = new Worker(workerUrl, { type: "module" });
+		spare = new Worker(workerSrc, { type: "module" });
 		if (activeDocs === 0) scheduleIdle();
 	} catch {
 		spare = null;

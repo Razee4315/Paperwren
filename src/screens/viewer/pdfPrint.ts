@@ -1,4 +1,5 @@
 import type { DocMark } from "@/lib/docMarks";
+import { PAGE_CANVAS } from "@/lib/pageCanvas";
 import { PrintCancelled } from "@/lib/print";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { whole } from "./pdfCrop";
@@ -102,7 +103,7 @@ export async function renderPrintPages(
 		try {
 			canvas.width = Math.ceil(viewport.width);
 			canvas.height = Math.ceil(viewport.height);
-			const context = canvas.getContext("2d");
+			const context = canvas.getContext("2d", PAGE_CANVAS);
 			if (!context || !canvas.width || !canvas.height)
 				throw new Error("Cannot draw print page");
 			const task = page.render({
