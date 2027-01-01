@@ -1801,7 +1801,7 @@ Checked in the Vite dev server in headless Edge, and in the files the app saved.
 - **Dates** in Excel's own short format follow the region, with four digits for the year. Formats the author chose stay. A Windows set to English (United States) with another region still shows the American order: the page cannot see the region.
 - Text boxes, charts placed by their corners and table colours are drawn. Numbers wider than their column widen it instead of losing their first digits. A formula with no saved result shows "?".
 - **Tracked changes** in Word are said, with Show changes. RTF, `.doc` and `.odt` say so and show the final text. Before, RTF ran old and new words together.
-- Emails, web pages, ZIPs, calendar files and Apple documents have a view of their own. Nothing in them runs and nothing is fetched. Confirm with a real Outlook `.msg` and a real `.pages` file.
+- Emails, web pages, ZIPs, calendar files and Apple documents have a view of their own. Nothing in them runs and nothing is fetched. Confirm with a real Outlook `.msg` and a real `.pages` file. On desktop and Android, a one-day calendar event should show its date once. A longer one should end on the last day it covers.
 - A locked `.xls` or `.ods`, a large scan and a file that is something else now say what is true instead of "damaged".
 
 ### Home, files, notes and settings

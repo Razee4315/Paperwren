@@ -2,6 +2,7 @@ import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import { readOdsMeta } from "../odsMeta";
+import { NUMERIC } from "../sheetNumbers";
 import {
 	MAX_MERGE_EXPANSION,
 	type ParseResult,
@@ -462,7 +463,10 @@ describe("merge ranges (audit XLS-03)", () => {
 			result.sheets[0].cells.map(
 				([, , cell]) => result.styles?.[cell.style ?? -1]?.align,
 			),
-		).toEqual(["right", "right", "left", "center", undefined, undefined]);
+		).toEqual(["right", undefined, "left", "center", undefined, undefined]);
+		// Currency now uses the same right alignment as a plain number
+		// in the grid, so it needs no style overriding the default.
+		expect(NUMERIC.test(result.sheets[0].cells[1][2].value)).toBe(true);
 	});
 
 	it("reads the colour a number format gives", () => {

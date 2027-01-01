@@ -9,13 +9,23 @@ const asked: Pick[] = [];
 const answers: Record<string, unknown> = {};
 const sent: string[] = [];
 vi.mock("@tauri-apps/api/core", () => ({
-	invoke: vi.fn(async (command: string, args?: { pick?: Pick }) => {
-		sent.push(command);
-		if (args?.pick) asked.push(args.pick);
-		const answer = answers[command];
-		if (answer instanceof Function) return answer();
-		return answer ?? null;
-	}),
+	invoke: vi.fn(
+		async (
+			command: string,
+			args?: { pick?: Pick },
+			options?: { headers: Record<string, string> },
+		) => {
+			// The backend publishes its open paths on startup, even before
+			// the first read. Only a lease can arrive outside the picker.
+			if (command === "save_as" && options?.headers["x-lease-only"] === "1")
+				return;
+			sent.push(command);
+			if (args?.pick) asked.push(args.pick);
+			const answer = answers[command];
+			if (answer instanceof Function) return answer();
+			return answer ?? null;
+		},
+	),
 }));
 vi.mock("@tauri-apps/api/webviewWindow", () => ({
 	getCurrentWebviewWindow: () => ({ listen: async () => () => {} }),

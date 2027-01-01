@@ -314,11 +314,10 @@ export function parseCalendar(data: ArrayBuffer): CalendarEvent[] {
 				if (done.start && !done.end && length)
 					done.end = later(done.start, length);
 				// The end of whole days is the day after the last.
-				if (done.end?.day)
-					done.end =
-						done.start && done.end.local <= done.start.local
-							? null
-							: later(done.end, -DAY);
+				if (done.end?.day) {
+					const last = later(done.end, -DAY);
+					done.end = done.start && last.local <= done.start.local ? null : last;
+				}
 				if (events.length < MAX_EVENTS) events.push(done);
 				event = null;
 			}

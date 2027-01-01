@@ -12,7 +12,16 @@ import {
 } from "./pdfPrint";
 
 vi.mock("@/lib/print", () => ({ PrintCancelled: class extends Error {} }));
-vi.mock("./pdfMarks", () => ({ drawMarks: vi.fn(), pageMap: vi.fn() }));
+vi.mock("./pdfMarks", () => ({
+	drawMarks: vi.fn(),
+	pageMap: () => ({
+		pw: 80,
+		ph: 100,
+		width: 80,
+		height: 100,
+		matrix: [1, 0, 0, 1, 0, 0],
+	}),
+}));
 vi.mock("./pdfCrop", () => ({
 	whole: (_: unknown, draw: () => unknown) => draw(),
 }));

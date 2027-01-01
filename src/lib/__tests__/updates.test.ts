@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { Update } from "@tauri-apps/plugin-updater";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
