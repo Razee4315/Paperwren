@@ -257,6 +257,11 @@ Test builds keep the current version and never publish a release or upload to Go
    files. Swap them on the release by hand, `latest.json` and `build.json`
    last, then move the tag to the new commit. Desktop apps already on that
    version are not offered the new files. Use a new number when they should be.
+   Play refuses an Android version code it already has. Set `play_rebuild` to 1
+   for the first rebuild of a version, and upload the bundle from the
+   `stage-android` artifact. Only the code goes up; the version shown stays.
+   Version 1.15.1 would have the code of the first rebuild of 1.15.0, so go to
+   the next minor version after one.
 
 Use disposable profiles to confirm upgrade, uninstall and reinstall on Android,
 macOS, Linux and Windows. Try both data-removal choices where offered. Check
