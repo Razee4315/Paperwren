@@ -3215,6 +3215,21 @@
 	/* Nor is there a line to spare on the smallest one on its side: the
 	 * words are only read aloud, and Save may take two lines. */
 	@media (max-width: 699px) {
+		/* A signature has five actions, including Every page. Keep Undo
+		 * and Redo in their own column and let the labels wrap before
+		 * the action row can push Save off the screen. */
+		.signFill[data-compact] {
+			grid-template-columns: auto 88px minmax(0, 1fr) auto;
+		}
+		.signFill[data-compact] .toolbar {
+			min-width: 0;
+			max-width: none;
+		}
+		.signFill[data-compact] .markBar .tool {
+			flex-shrink: 1;
+			min-width: 44px;
+			padding-inline: 2px;
+		}
 		.signFill[data-compact] .fillBar > button:last-child {
 			max-width: 112px;
 			padding-inline: 10px;

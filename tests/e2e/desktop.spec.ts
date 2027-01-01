@@ -1678,7 +1678,9 @@ test.describe("more than one window (#109)", () => {
 		await expect
 			.poll(() =>
 				page.evaluate(
-					() => JSON.parse(localStorage["paperwren.settings_v2"]).textSize,
+					() =>
+						JSON.parse(localStorage.getItem("paperwren.settings_v2") ?? "{}")
+							.textSize,
 				),
 			)
 			.toBe("larger");

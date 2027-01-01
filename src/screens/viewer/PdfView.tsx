@@ -749,7 +749,10 @@ export default function PdfView({
 	const [penOut, setPenOut] = useState(false);
 	const toolOpen = !!markingUp || filling || readingText || cropping;
 	useEffect(() => {
-		if (toolOpen) setPenOut(false);
+		if (!toolOpen) return;
+		setPenOut(false);
+		// Inline tools stay in the viewer, so App's tools screen check misses them.
+		window.__paperwrenAndroidExtras?.showInRecents?.();
 	}, [toolOpen]);
 	// Back puts it away before it leaves the document, as Escape does.
 	const putPenAway = useBackClose("reading-pen", active && penOut, () =>

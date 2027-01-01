@@ -305,12 +305,15 @@ test("a Word file's tracked changes are said, shown on demand and printed as sho
 	await expect(doc.locator("del")).toHaveAttribute("title", /Anna Berg/);
 	await expect(page.getByTestId("doc-page")).toHaveText("1 / 3");
 
-	// On paper as on screen.
+	// The preview exists before the app is ready for afterprint.
 	await page.evaluate(() => {
-		window.print = () => {};
+		window.print = () => {
+			document.body.dataset.printed = "yes";
+		};
 	});
 	await page.getByTestId("file-more").click();
 	await page.getByTestId("file-print").click();
+	await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
 	await expect(page.locator("#pw-print del")).toHaveText("500");
 	await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
 	await expect(page.locator("#pw-print > *")).toHaveCount(0);

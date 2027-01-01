@@ -1764,7 +1764,7 @@ Checked in the Vite dev server in headless Edge, and in the files the app saved.
 - **Restricted PDFs.** Before: an empty editor from the viewer, every tool from Tools. Now filling in and signing are allowed from both, and the save box says the copy has no limits. Highlights while reading keep the older rule.
 - **Totals and required boxes.** The save box warns when a form adds up boxes by itself, and says how many required boxes are empty. Neither stops a save.
 - **Drafts.** Before: an app ended by the phone lost the form. Now it comes back with Start over, for 30 days at most, never for a file with a password, never with a digital ID. Confirm on Android: sign from a photo, end the app behind the picker, open the file again from the chat.
-- **Ticks, every page, leaving.** Ticks are 12 points, keep their last size and stay in hand until Done. Initials, a signature or a stamp can go on every page, with the picture once in the file. "Leave without saving?" has Save a copy first, and then goes on leaving.
+- **Ticks, every page, leaving.** Ticks are 12 points, keep their last size and stay in hand until Done. On a small phone in landscape, select a signature in Russian. All five actions should fit beside Save. Initials, a signature or a stamp can go on every page, with the picture once in the file. "Leave without saving?" has Save a copy first, and then goes on leaving.
 
 ### Mark up
 
@@ -1819,5 +1819,5 @@ Checked in the Vite dev server in headless Edge, and in the files the app saved.
 
 - **Network shares.** Before: with a file open from `\\server\share`, no copy could be saved anywhere. Now it can, and such a file opens once the person chose it. The page has no fs or dialog permission any more on a computer: every read and every picker goes through the app's own commands (`chosen.rs`, `pick_files`). Something missed there fails only in a packaged build: click through the list in `docs/unused-commands.md`.
 - **File types.** Before: setup made Paperwren the default for about two dozen types, and uninstalling gave nothing back. Now it is offered under Open with and in Default apps only, and an update gives back what earlier versions took. `scripts/check-windows-installer.ps1` checks it in CI.
-- **Android** keeps the app open when the text size, display size or language changes. Before, it started again and lost unsaved work. A tool or unsaved work shows the app in the switcher. Confirm on a phone.
+- **Android** keeps the app open when the text size, display size or language changes. Before, it started again and lost unsaved work. A tool or unsaved work shows the app in the switcher. On a phone, open a PDF from another app. Confirm it stays hidden until you open Fill & sign, even before you add a mark.
 - An empty file left by a failed save is taken away again. After a crash the app says one sentence in the reader's language, with the details behind a button.

@@ -109,9 +109,11 @@ async function tapPage(page: Page, u: number, v: number) {
 async function openEditor(page: Page, store: Record<string, unknown> = {}) {
 	await boot(page, store);
 	await openFixture(page, "features/form.pdf");
-	await expect(page.getByTestId("pdf-page")).toHaveText("1 / 2", {
-		timeout: 20_000,
-	});
+	const counter = page.getByTestId("pdf-page");
+	await expect(counter).toContainText("/ 2", { timeout: 20_000 });
+	const field = page.getByTestId("pdf-page-field");
+	if (await field.isVisible()) await expect(field).toHaveValue("1");
+	else await expect(counter).toHaveText("1 / 2");
 	await page.getByTestId("file-more").click();
 	await page.getByTestId("pdf-fill-sign").click();
 	const editor = page.getByTestId("fill-sign");
