@@ -703,9 +703,11 @@ async function loadDeck(
 			return { deck: materialize(result.deck), textOnly: result.textOnly };
 		}
 		if (format === "odp") {
-			const { parseOdp } = await import("@/lib/office/odf");
+			const { parseOdp, unpackOdf } = await import("@/lib/office/odf");
+			const bytes = new Uint8Array(data);
+			const files = await unpackOdf(bytes, signal);
 			return {
-				deck: materialize(parseOdp(new Uint8Array(data))),
+				deck: materialize(parseOdp(bytes, files)),
 				textOnly: false,
 			};
 		}

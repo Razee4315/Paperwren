@@ -1733,3 +1733,10 @@ The [checklist](docs/audit-follow-up.md) covers all 87 findings. These checks ta
 - On Windows, open a PDF with large pictures and the Pages panel open. Scroll to the end and back. No page or thumbnail should turn blank. Zoom to 400% and check that pictures are sharp.
 - On macOS and Linux, check that JPEG pictures show in PDFs. Linux has no built-in decoder, so pdf.js reads them as before.
 - On a phone, check that the pages panel still fills in.
+
+## Office files and comics with photos
+
+- Before: the check for archives that unpack to too much unpacked every part in 2 KB steps and copied about 200 KB for each. A Word file with 24 photos (78 MB) held the page for 26 seconds. docx-preview then unpacked the photos again and wrote them into the page as text.
+- Now the browser's own inflater does it, in pieces, with the same limits, and the page gets a turn every 12 ms. Where the browser has none (Chromium before 103), or it will not read a part, the older code decides as before.
+- Word pictures over 256 KB are shown by address. They are released when the view is drawn again or the document closes. Printing still writes them into the page.
+- On each platform, open a Word, PowerPoint and LibreOffice file with photos. Switch a Word file to Reading view and back, turn comments on, and print it. Every picture should show.

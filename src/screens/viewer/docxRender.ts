@@ -36,7 +36,7 @@ import {
 import { windowsPicture } from "@/lib/office/emf";
 import type { Chart } from "@/lib/pptx/chart";
 import { listNumber } from "@/lib/pptx/numbering";
-import { validateZip } from "@/lib/safeZip";
+import { validateZipAsync } from "@/lib/safeZip";
 import { sniffImageType } from "@/lib/sniff";
 import type { Options } from "docx-preview";
 import {
@@ -105,7 +105,9 @@ interface ParsedDocument {
 		domNumberings?: Array<{ id: string; level: number; format?: string }>;
 	};
 	_parser?: { parseBodyElements(el: Element): Parsed[] };
-	_package?: { load(path: string): Promise<string | null> };
+	_package?: {
+		load(path: string, type?: string): Promise<string | Blob | null>;
+	};
 	getPathById?: (part: Part, id: string) => string | null;
 	blobToURL?: (blob: Blob | null, path?: string) => unknown;
 }
@@ -246,6 +248,29 @@ export function fillPage(doc: ParsedDocument, locale: string): boolean {
 		filled = true;
 	}
 	return filled;
+}
+
+/** A picture this large is shown from its bytes. A smaller one is written
+ * into the page as text, as docx-preview does. */
+const LARGE_PICTURE = 256 * 1024;
+
+/** Large pictures by address instead of as base64 text: 80 MB of photos
+ * were over 100 MB of text in the page. Whoever asked lets go of them. */
+function showLargePictures(doc: ParsedDocument, urls: string[]) {
+	const original = doc.blobToURL;
+	if (typeof original !== "function") return;
+	doc.blobToURL = async function (blob, path) {
+		if (blob && blob.size > LARGE_PICTURE) {
+			const head = new Uint8Array(await blob.slice(0, 64).arrayBuffer());
+			const type = sniffImageType(head);
+			if (type && /^image\/(jpeg|png|gif|webp|bmp)$/.test(type)) {
+				const url = URL.createObjectURL(new Blob([blob], { type }));
+				urls.push(url);
+				return url;
+			}
+		}
+		return original.call(this, blob, path);
+	};
 }
 
 /** Pictures a webview does not draw, made into ones it does: the
@@ -708,7 +733,8 @@ async function restoreLost(doc: ParsedDocument, paper: boolean) {
 		// The parts a chart or a diagram is kept in.
 		const xmlOf = async (id: string | undefined) => {
 			const path = id && doc.getPathById?.(part, id);
-			return path ? ((await doc._package?.load(path)) ?? undefined) : undefined;
+			const xml = path ? await doc._package?.load(path) : undefined;
+			return typeof xml === "string" ? xml : undefined;
 		};
 		const chartXml = new Map<Leaf, string>();
 		const drawings = (part.rels ?? []).filter((r) =>
@@ -916,14 +942,19 @@ async function readCharts(
 
 /** docx-preview's renderAsync, with the repairs above. `paper` is false
  * in Reading view, where widths are ignored and an indent would push a
- * table off the screen. Returns the charts for the caller to draw. */
+ * table off the screen. Returns the charts for the caller to draw. Given
+ * `urls`, large pictures are shown by address and listed there, for the
+ * caller to revoke. */
 export async function renderDocx(
 	data: ArrayBuffer,
 	into: HTMLElement,
 	options: Partial<Options>,
 	paper: boolean,
+	urls?: string[],
 ): Promise<DocxChart[]> {
-	validateZip(new Uint8Array(data));
+	const unpacked = await validateZipAsync(new Uint8Array(data), {}, (name) =>
+		/^word\/media\//i.test(name),
+	);
 	const docx = await import("docx-preview");
 	// Which section each page is of, for its page number: the library
 	// looks up the section's paper as it makes the page.
@@ -977,6 +1008,16 @@ export async function renderDocx(
 			},
 		});
 	}
+	const pkg = doc._package;
+	if (pkg && unpacked.size) {
+		const load = pkg.load;
+		pkg.load = function (path, type) {
+			const ready =
+				type === "blob" ? unpacked.get(path.replace(/^\//, "")) : undefined;
+			return ready ? Promise.resolve(ready) : load.call(this, path, type);
+		};
+	}
+	if (urls) showLargePictures(doc, urls);
 	showOddPictures(doc);
 	const words = pictureWords(doc);
 	const drawn = await docx.renderDocument(doc, settings);

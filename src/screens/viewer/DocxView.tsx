@@ -172,8 +172,22 @@ export default function DocxView({
 	const commented = useMemo(() => hasComments(data), [data]);
 	const find = useDomFind(host, scroller);
 
+	// The addresses of the large pictures on show.
+	const pictures = useRef<string[]>([]);
+	useEffect(
+		() => () => {
+			for (const url of pictures.current) URL.revokeObjectURL(url);
+			pictures.current = [];
+		},
+		[],
+	);
+
 	useEffect(() => {
 		let cancelled = false;
+		const urls: string[] = [];
+		const release = (list: string[]) => {
+			for (const url of list) URL.revokeObjectURL(url);
+		};
 		const staging = document.createElement("div");
 		setStatus("loading");
 		steady.current = null;
@@ -197,11 +211,14 @@ export default function DocxView({
 						renderAltChunks: false,
 					},
 					!reading,
+					urls,
 				);
-				if (cancelled || !host.current) return;
+				if (cancelled || !host.current) return release(urls);
 				const count = staging.querySelectorAll("section.docx").length;
 				if (!count) throw new Error("empty");
 				host.current.replaceChildren(...staging.childNodes);
+				release(pictures.current);
+				pictures.current = urls;
 				seedListCounters(host.current);
 				sheets.current = [
 					...host.current.querySelectorAll<HTMLElement>("section.docx"),
@@ -211,6 +228,7 @@ export default function DocxView({
 				setPageCount(count);
 				setStatus("ready");
 			} catch (err) {
+				release(urls);
 				if (cancelled) return;
 				setFault(err);
 				setStatus("error");

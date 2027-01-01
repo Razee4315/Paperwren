@@ -17,7 +17,7 @@
 import { hasRtl, startsRtl } from "../bidi";
 import { msg } from "../i18n";
 import { windowsPicture } from "../office/emf";
-import { guardedUnzip } from "../safeZip";
+import { guardedUnzip, unzipNamed } from "../safeZip";
 import { sniffImageType } from "../sniff";
 import { bulletGlyph } from "./bullets";
 import { type Chart, readChart } from "./chart";
@@ -542,6 +542,7 @@ class Pkg {
 	private xmlCache = new Map<string, Document | null>();
 	readonly media = new Map<string, string>();
 	private mediaWanted = new Set<string>();
+	private mediaLoaded = false;
 	/** TIFFs, which few webviews draw: made into PNGs by drawTiffs. */
 	tiffs: Array<[string, Uint8Array]> = [];
 
@@ -595,10 +596,28 @@ class Pkg {
 
 	/** Inflate every referenced picture once and mint blob URLs. */
 	loadMedia() {
+		if (this.mediaLoaded || this.mediaWanted.size === 0) return;
+		this.keepMedia(
+			guardedUnzip(this.bytes, {
+				filter: (f) => this.mediaWanted.has(f.name),
+			}),
+		);
+	}
+
+	/** The same, without holding the page. */
+	async loadMediaAsync(signal?: AbortSignal) {
 		if (this.mediaWanted.size === 0) return;
-		const found = guardedUnzip(this.bytes, {
-			filter: (f) => this.mediaWanted.has(f.name),
-		});
+		this.keepMedia(
+			await unzipNamed(
+				this.bytes,
+				(name) => this.mediaWanted.has(name),
+				signal,
+			),
+		);
+	}
+
+	private keepMedia(found: Record<string, Uint8Array>) {
+		this.mediaLoaded = true;
 		for (const [name, data] of Object.entries(found)) {
 			const drawn = windowsPicture(data);
 			const type = drawn?.type ?? sniffImageType(data) ?? mimeFor(name);
@@ -1755,6 +1774,7 @@ export async function parsePptxAsync(
 		if (step.value) {
 			const pkg = step.value;
 			try {
+				await pkg.loadMediaAsync(signal);
 				await pkg.drawTiffs(signal);
 				if (signal?.aborted) throw new DOMException("aborted", "AbortError");
 			} catch (error) {
@@ -1771,7 +1791,7 @@ export async function parsePptxAsync(
 }
 
 /** Reads the deck, yielding after the archive is open and after each
- * slide. Only the async reader converts TIFFs before resolving URLs. */
+ * slide. Given the package, the async reader loads its pictures. */
 function* readDeck(
 	bytes: Uint8Array,
 ): Generator<Pkg | undefined, Presentation> {
@@ -1961,8 +1981,9 @@ function* readDeck(
 		yield;
 	}
 
+	// The async reader unpacks the pictures here, and converts TIFFs.
+	yield pkg;
 	pkg.loadMedia();
-	if (pkg.tiffs.length) yield pkg;
 	const resolveSrc = (src: string | null) =>
 		src ? (pkg.media.get(src) ?? null) : null;
 	for (const slide of slides) {

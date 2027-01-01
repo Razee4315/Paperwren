@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
 	ZipTooLarge,
 	extractZipEntry,
+	extractZipEntryAsync,
 	guardedUnzip,
 	indexZip,
+	unzipNamed,
 	validateZip,
+	validateZipAsync,
 } from "../safeZip";
 
 /** Byte-wise equality: fflate returns views into a shared buffer, and
@@ -417,5 +420,60 @@ describe("validateZip, EOCD smuggling and lying-header bombs", () => {
 		expect(new TextDecoder().decode(extractZipEntry(zip, entries[1]))).toBe(
 			"second",
 		);
+	});
+});
+
+describe("unpacking without holding the page", () => {
+	const photo = incompressible(600_000);
+	const zip = zipSync({
+		"word/document.xml": strToU8("<w:document/>".repeat(5000)),
+		"word/media/a.jpg": photo,
+		"word/media/b.jpg": [photo, { level: 0 }],
+	});
+
+	it("hands back the pictures it unpacked to count", async () => {
+		const kept = await validateZipAsync(zip, {}, (n) => n.endsWith(".jpg"));
+		expect([...kept.keys()]).toEqual(["word/media/a.jpg", "word/media/b.jpg"]);
+		for (const blob of kept.values())
+			expect(same(new Uint8Array(await blob.arrayBuffer()), photo)).toBe(true);
+	});
+
+	it("unpacks the same bytes as the older way", async () => {
+		const files = await unzipNamed(zip, () => true);
+		const before = guardedUnzip(zip);
+		expect(Object.keys(files)).toEqual(Object.keys(before));
+		for (const name of Object.keys(before))
+			expect(same(files[name], before[name])).toBe(true);
+		const entry = indexZip(zip).find((e) => e.name === "word/media/a.jpg");
+		if (!entry) throw new Error("no entry");
+		expect(same(await extractZipEntryAsync(zip, entry), photo)).toBe(true);
+	});
+
+	it("refuses what validateZip refuses", async () => {
+		// A header that lies small, in both places it is written.
+		const bomb = claimInflatesTo(
+			zipSync({ "a.txt": strToU8("0".repeat(3_000_000)) }),
+			4_000,
+		);
+		u32(bomb, 22, 4_000);
+		expect(() => validateZip(bomb)).toThrow(ZipTooLarge);
+		await expect(validateZipAsync(bomb)).rejects.toThrow(ZipTooLarge);
+		await expect(validateZipAsync(zip, { maxBytes: 1000 })).rejects.toThrow(
+			ZipTooLarge,
+		);
+		await expect(
+			validateZipAsync(zip, { maxEntryBytes: 1000 }),
+		).rejects.toThrow(ZipTooLarge);
+		await expect(validateZipAsync(strToU8("not a zip"))).rejects.toThrow(
+			"Invalid archive",
+		);
+	});
+
+	it("gives the page a way out while it unpacks", async () => {
+		const away = new AbortController();
+		away.abort();
+		await expect(
+			unzipNamed(zip, () => true, away.signal),
+		).rejects.toMatchObject({ name: "AbortError" });
 	});
 });

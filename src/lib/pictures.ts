@@ -6,7 +6,7 @@
  */
 
 import type { FileFormat } from "./formats";
-import { type ZipEntryIndex, extractZipEntry, indexZip } from "./safeZip";
+import { type ZipEntryIndex, extractZipEntryAsync, indexZip } from "./safeZip";
 import { COMIC_PAGE, isJunk, sniffImageType } from "./sniff";
 import type { TiffWorkerRequest, TiffWorkerResponse } from "./tiffWorker";
 
@@ -57,7 +57,7 @@ function comic(bytes: Uint8Array): Pictures {
 			hit = (async () => {
 				const entry = byPageName.get(names[i]);
 				if (!entry) throw new Error("comic page out of range");
-				const data = extractZipEntry(bytes, entry);
+				const data = await extractZipEntryAsync(bytes, entry);
 				return new Blob([data as BlobPart], {
 					type: sniffImageType(data) ?? "image/jpeg",
 				});

@@ -3,6 +3,7 @@
 ## 1.15.0
 
 - PDFs with large pictures or soft shadows no longer flash and lose their pages on a computer, and they open faster.
+- Word, PowerPoint and LibreOffice files with many photos open much faster, and the app stays usable while they do. Pages of a comic book turn without a pause.
 - Paperwren now speaks Italian. Thanks to Orlando Giammarino (@Furasco) for the translation.
 - Settings has tabs at the top. Only the section you choose loads. Select Language to see all the choices at once.
 - In Fill & sign, choose Duplicate to reuse a mark on any page. Edit the copy separately, or use Undo and Redo to step through changes. Digital signatures cannot be copied (#166).
