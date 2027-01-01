@@ -28,6 +28,7 @@ on:
     workflows: ["Release"]
     types: [completed]
     branches: [main]
+  # On a working branch this checks the site without publishing it.
   workflow_dispatch:
 
 permissions:
@@ -35,7 +36,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'live' }}
+  group: pages-${{ github.ref != 'refs/heads/main' && github.ref || 'live' }}
   cancel-in-progress: false
 
 jobs:
@@ -59,6 +60,7 @@ jobs:
     needs: published
     if: >-
       !cancelled() && (github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch') ||
       (github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' ||
       (needs.published.result == 'success' && needs.published.outputs.version != ''))))
     runs-on: ubuntu-latest
@@ -90,7 +92,7 @@ jobs:
           BASE_PATH: ${{ vars.BASE_PATH }}
 
       - name: Exercise navigation and capture desktop and phone route evidence
-        if: github.event_name == 'pull_request'
+        if: github.ref != 'refs/heads/main'
         id: render
         working-directory: .
         env:
@@ -113,7 +115,7 @@ jobs:
           overwrite: true
 
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: website/dist
 
