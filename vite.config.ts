@@ -158,6 +158,10 @@ export default defineConfig({
 	optimizeDeps: { exclude: [PDF_WORKER] },
 	define: {
 		"import.meta.env.VITE_APP_VERSION": JSON.stringify(pkg.version),
+		// The Microsoft Store edition (docs/microsoft-store.md).
+		"import.meta.env.VITE_STORE_EDITION": JSON.stringify(
+			process.env.PAPERWREN_STORE === "1" ? "1" : "",
+		),
 	},
 	clearScreen: false,
 	resolve: {

@@ -25,6 +25,13 @@ First-run artwork and Home spacing take up less room. Phone shortcuts and file n
 
 Pictures to PDF asks before discarding a draft. On phone and desktop, add photos, change their order or page size and press Back. Keep editing should preserve the draft. After saving, Back should leave without asking until the draft changes again.
 
+### A document opened on the very first start
+
+- **Before:** if the welcome was already on screen when the document arrived (a slower computer, or a file dropped on the welcome), the document opened in a background tab and Home was shown.
+- **Now:** the document is shown and the welcome ends.
+- **Visible change:** yes, on a computer, on the first start only.
+- **Confirm on:** a new Windows, macOS or Linux profile. Double-click a document before Paperwren has ever been started.
+
 ### Window placement (2.1, B-2; `952fcf3`)
 
 - **Before:** the window was created visible at 1080 by 780. The page then read its saved place from the store, checked the monitors, resized, moved and maximised it. Measured on 1.8.0 for Windows: the window jumped to its saved place at about 800 ms and maximised about 50 ms later. The first render waited about 159 ms for that chain, or 400 ms at most.
@@ -462,6 +469,13 @@ Spec: [MOTION.md](MOTION.md). Tokens: [docs/tokens.md](docs/tokens.md).
 ---
 
 ## Build and packaging
+
+### Microsoft Store edition
+
+- **Before:** Windows had one edition, the GitHub installer, which offers to check GitHub for updates.
+- **Now:** a second edition is packed as an MSIX for the Microsoft Store, with its own app id and its own data. It has no updater: Settings has no Updates tab, nothing asks about updates, and Privacy says the app never connects to the internet. The GitHub edition is unchanged. See `docs/microsoft-store.md`.
+- **Visible change:** only in the Store edition.
+- **Confirm on:** Windows 10 and 11 from the Store. Double-click a document with the app closed and with it running, sign and save a copy, print, read aloud, and check that recent files come back. Install both editions side by side and confirm that each opens its own window. CI covers opening, saving and a second start.
 
 ### Build check for a PDF look-alike (0.1; `3cda332`)
 

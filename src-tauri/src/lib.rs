@@ -1204,8 +1204,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init());
     // Updates on a computer only, and only checked when the reader
-    // allows it (the web layer asks first).
-    #[cfg(desktop)]
+    // allows it (the web layer asks first). The Microsoft Store updates
+    // its own edition.
+    #[cfg(all(desktop, not(feature = "store")))]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());

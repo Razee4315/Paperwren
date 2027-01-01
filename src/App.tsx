@@ -377,6 +377,8 @@ function Root() {
 				),
 			);
 	}, []);
+	const welcoming = useRef(false);
+	welcoming.current = welcome === true;
 	const finishWelcome = useCallback(() => {
 		setWelcome(false);
 		if (!onboarded.value.get()) onboarded.edit(() => true);
@@ -1044,12 +1046,13 @@ function Root() {
 	const openGiven = useCallback(
 		(requests: OpenRequest[]) => {
 			if (!requests.length) return;
+			// The welcome holds no work: a document takes its place.
+			const inBackground = modalOpen() && !welcoming.current;
 			finishWelcome();
 			if (!isDesktop) {
 				for (const request of requests) open(request);
 				return;
 			}
-			const inBackground = modalOpen();
 			let last: Tab | null = null;
 			for (const request of requests) {
 				last = addDesktopTab(request, inBackground);

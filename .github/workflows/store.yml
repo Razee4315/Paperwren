@@ -1,0 +1,112 @@
+name: Microsoft Store package
+
+# Builds the MSIX for the Microsoft Store: the same app without its own updater (the Store updates
+# it), then installs and uses it on two clean machines. Run by hand, or push a branch named
+# store/<anything>. Upload the artifact in Partner Center, which signs it.
+# See docs/microsoft-store.md.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "store/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME || 'Paperwren.Test' }}
+  PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=Paperwren Test' }}
+  PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME || 'Paperwren Test' }}
+
+jobs:
+  package:
+    name: Build the package
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # A change to the packaging alone packs the program already built from the same sources.
+      - id: built
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: src-tauri/target/release/paperwren.exe
+          key: store-exe-${{ hashFiles('.cargo/**', '.node-version', 'assets/**', 'index.html', 'package.json', 'package-lock.json', 'public/**', 'rust-toolchain.toml', 'scripts/check-dist.mjs', 'src/**', 'src-tauri/**', 'tsconfig*.json', 'vite.config.ts') }}-${{ hashFiles('.github/workflows/store.yml') }}
+      - run: npm ci
+      - run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
+      - name: Build the Store edition
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          PAPERWREN_STORE: "1"
+        run: |
+          $config = Join-Path $env:RUNNER_TEMP "store.json"
+          '{"identifier":"app.paperwren.store","bundle":{"createUpdaterArtifacts":false}}' | Set-Content $config -Encoding utf8
+          npx tauri build --no-bundle --features store --config $config
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Pack the MSIX
+        shell: pwsh
+        run: |
+          ./packaging/msix/build.ps1 -Exe src-tauri/target/release/paperwren.exe -Out out/msix `
+            -IdentityName $env:IDENTITY_NAME -Publisher $env:PUBLISHER `
+            -PublisherDisplayName $env:PUBLISHER_DISPLAY_NAME
+          Get-FileHash out/msix/*.msix -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: paperwren-store-msix
+          path: out/msix/*.msix
+          retention-days: 30
+          if-no-files-found: error
+
+  use:
+    name: Install and use it (${{ matrix.os }})
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows Server, and Windows 11 on Arm, which runs the x64 package as users' Arm PCs do.
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: paperwren-store-msix
+          path: package
+      - name: Install, open, fill in, save and start again
+        shell: pwsh
+        run: |
+          $env:PLAYWRIGHT_FROM = Join-Path $env:RUNNER_TEMP "playwright"
+          New-Item -ItemType Directory -Force $env:PLAYWRIGHT_FROM | Out-Null
+          '{"private":true}' | Set-Content (Join-Path $env:PLAYWRIGHT_FROM "package.json")
+          npm install --prefix $env:PLAYWRIGHT_FROM --no-audit --no-fund playwright-core@1.65.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $package = (Get-ChildItem package -Filter *.msix | Select-Object -First 1).FullName
+          ./packaging/msix/smoke-test.ps1 -Package $package -IdentityName $env:IDENTITY_NAME `
+            -Publisher $env:PUBLISHER -Shots (Join-Path $env:GITHUB_WORKSPACE "shots")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: store-pictures-${{ matrix.os }}
+          path: shots
+          if-no-files-found: ignore
