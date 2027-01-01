@@ -1,16 +1,18 @@
 // Uses the installed Store package from the inside, for smoke-test.ps1.
-//   node drive.mjs use|again <folder for pictures> <file to save> <opened files...>
+//   node drive.mjs use|again <folder for pictures> <opened files...>
 // Needs playwright-core in the folder named by PLAYWRIGHT_FROM.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import path from "node:path";
 
 const { chromium } = createRequire(
 	path.join(process.env.PLAYWRIGHT_FROM, "package.json"),
 )("playwright-core");
-const [mode, shots, saved, ...names] = process.argv.slice(2);
+const [mode, shots, ...names] = process.argv.slice(2);
+const copy = "form (filled in).pdf";
 
 const connect = async () => {
 	for (let attempt = 0; ; attempt++) {
@@ -35,14 +37,14 @@ const until = async (what, check) => {
 	throw new Error(`waited too long: ${what}`);
 };
 
-/** Names the file in the Windows save window and saves. */
-function acceptSaveWindow(file) {
+/** Saves in the Windows save window, under the name the app offers. */
+function acceptSaveWindow() {
 	const run = spawnSync(
 		"pwsh",
 		[
 			"-NoProfile",
 			"-Command",
-			`& '${path.join(import.meta.dirname, "answer-save.ps1")}' -ProcessId (Get-Process paperwren | Select-Object -First 1).Id -File '${file}'; exit $LASTEXITCODE`,
+			`& '${path.join(import.meta.dirname, "answer-save.ps1")}' -ProcessId (Get-Process paperwren | Select-Object -First 1).Id; exit $LASTEXITCODE`,
 		],
 		{ stdio: "inherit" },
 	);
@@ -70,12 +72,26 @@ if (mode === "use") {
 	const ask = page.getByTestId("fill-save-go");
 	await page.waitForTimeout(1500);
 	if (await ask.isVisible()) await ask.click();
-	acceptSaveWindow(saved);
+	acceptSaveWindow();
+	// The folder is the one Windows offers: a real one, not the package's own.
+	const folders = [
+		"Documents/paperwren-test",
+		"Documents",
+		"Desktop",
+		"Downloads",
+	];
+	const find = () =>
+		folders
+			.map((folder) => path.join(homedir(), folder, copy))
+			.find((file) => existsSync(file) && statSync(file).size > 1000);
+	await until("the saved copy", find);
+	console.log(`Saved: ${find()}`);
+	assert.equal(readFileSync(find()).subarray(0, 4).toString("latin1"), "%PDF");
+	// The copy opens in a tab of its own.
 	await until(
-		"the saved copy",
-		() => existsSync(saved) && statSync(saved).size > 1000,
+		"the copy's tab",
+		async () => (await page.getByTestId("tab").count()) === names.length + 1,
 	);
-	assert.equal(readFileSync(saved).subarray(0, 4).toString("latin1"), "%PDF");
 	await page.waitForTimeout(1500);
 	await shot("form-saved");
 }
@@ -85,7 +101,7 @@ if (mode === "again") {
 	await until("Home", () => page.getByTestId("home").isVisible());
 	await until("recent files", () => page.getByTestId("recent").count());
 	const home = await page.getByTestId("home").innerText();
-	assert.ok(home.includes("form.pdf") || home.includes("form"), home);
+	assert.ok(home.includes("form (filled in)"), home);
 	await shot("home-again");
 
 	// The Store updates this edition: nothing in it asks GitHub.

@@ -113,8 +113,7 @@ foreach ($name in $names) {
 }
 if (@(Get-Process paperwren).Count -ne 1) { throw "a second copy of the app stayed open" }
 
-$saved = Join-Path $docs "saved.pdf"
-node (Join-Path $PSScriptRoot "drive.mjs") use $Shots $saved @names
+node (Join-Path $PSScriptRoot "drive.mjs") use $Shots @names
 if ($LASTEXITCODE -ne 0) { Save-Screen "failed"; throw "using the app failed" }
 
 Get-Process paperwren | ForEach-Object { $_.CloseMainWindow() | Out-Null }
@@ -124,6 +123,6 @@ if (Get-Process paperwren -ErrorAction SilentlyContinue) { throw "the app did no
 
 Start-Process "shell:AppsFolder\$app"
 Wait-Title "Paperwren"
-node (Join-Path $PSScriptRoot "drive.mjs") again $Shots $saved @names
+node (Join-Path $PSScriptRoot "drive.mjs") again $Shots @names
 if ($LASTEXITCODE -ne 0) { Save-Screen "failed"; throw "the second start failed" }
 Write-Host "The Store package works: opens, shows, saves and remembers."
