@@ -39,9 +39,16 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      # A change to the packaging alone packs the program already built from the same sources.
+      - id: built
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: src-tauri/target/release/paperwren.exe
+          key: store-exe-${{ hashFiles('.cargo/**', '.node-version', 'assets/**', 'index.html', 'package.json', 'package-lock.json', 'public/**', 'rust-toolchain.toml', 'scripts/check-dist.mjs', 'src/**', 'src-tauri/**', 'tsconfig*.json', 'vite.config.ts') }}-${{ hashFiles('.github/workflows/store.yml') }}
       - run: npm ci
       - run: npx tauri icon assets/brand/app-icon.svg --output src-tauri/icons
       - name: Build the Store edition
+        if: steps.built.outputs.cache-hit != 'true'
         shell: pwsh
         env:
           PAPERWREN_STORE: "1"

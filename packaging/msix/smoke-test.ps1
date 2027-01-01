@@ -40,31 +40,37 @@ $policy = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArgu
 New-Item -Path $policy -Force | Out-Null
 New-ItemProperty -Path $policy -Name "paperwren.exe" -Value "--remote-debugging-port=9222" -Force | Out-Null
 
-# What Explorer does for a double-click on a file of a packaged app.
+# What Explorer does for "Open with": start the file with the type this package registered.
 Add-Type -TypeDefinition @'
 using System;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
-[ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IApplicationActivationManager {
-  void ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string app, [MarshalAs(UnmanagedType.LPWStr)] string args, int options, out uint pid);
-  void ActivateForFile([MarshalAs(UnmanagedType.LPWStr)] string app, IntPtr items, [MarshalAs(UnmanagedType.LPWStr)] string verb, out uint pid);
-}
-[ComImport, Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")] class ApplicationActivationManager {}
-public static class Packaged {
-  [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
-  static extern void SHCreateItemFromParsingName(string path, IntPtr context, [In] ref Guid id, out IntPtr item);
-  [DllImport("shell32.dll", PreserveSig = false)]
-  static extern void SHCreateShellItemArrayFromShellItem(IntPtr item, [In] ref Guid id, out IntPtr items);
-  public static void Open(string app, string path) {
-    Guid itemId = new Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe");
-    Guid arrayId = new Guid("b63ea76d-1f85-456f-a19c-48159efa858b");
-    IntPtr item, items; uint pid;
-    SHCreateItemFromParsingName(path, IntPtr.Zero, ref itemId, out item);
-    SHCreateShellItemArrayFromShellItem(item, ref arrayId, out items);
-    ((IApplicationActivationManager)new ApplicationActivationManager()).ActivateForFile(app, items, "open", out pid);
+public static class Explorer {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  struct Info {
+    public int size; public uint mask; public IntPtr window; public string verb, file, parameters, folder;
+    public int show; public IntPtr instance, list; public string type; public IntPtr key; public uint hot; public IntPtr icon, process;
+  }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool ShellExecuteExW(ref Info info);
+  public static void Open(string type, string path) {
+    const uint ClassName = 0x1, NoAsync = 0x100, NoMessages = 0x400;
+    Info info = new Info { mask = ClassName | NoAsync | NoMessages, verb = "open", file = path, type = type, show = 1 };
+    info.size = Marshal.SizeOf(typeof(Info));
+    if (!ShellExecuteExW(ref info)) throw new Win32Exception(Marshal.GetLastWin32Error());
   }
 }
 '@
+function Open-Document([string] $Path) {
+  $extension = [System.IO.Path]::GetExtension($Path)
+  $offered = (Get-Item "HKCU:\Software\Classes\$extension\OpenWithProgids" -ErrorAction SilentlyContinue).Property
+  $type = $offered | Where-Object {
+    (Get-ItemProperty "HKCU:\Software\Classes\$_\Application" -ErrorAction SilentlyContinue).AppUserModelID -eq $app
+  } | Select-Object -First 1
+  if (-not $type) { throw "Paperwren is not offered for $extension (offered: $($offered -join ', '))" }
+  Write-Host "$extension opens with $type"
+  [Explorer]::Open($type, $Path)
+}
 
 function Save-Screen([string] $Name) {
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -99,7 +105,7 @@ $names = foreach ($file in $files) {
 
 # The first file starts the app; the others go to it as tabs.
 foreach ($name in $names) {
-  [Packaged]::Open($app, (Join-Path $docs $name))
+  Open-Document (Join-Path $docs $name)
   Wait-Title "$name - Paperwren"
 }
 if (@(Get-Process paperwren).Count -ne 1) { throw "a second copy of the app stayed open" }
