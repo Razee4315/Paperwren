@@ -180,6 +180,203 @@ export function validateZip(
 	}
 }
 
+/** Compressed bytes handed to the browser's inflater at a time: at
+ * deflate's ceiling it makes at most ~33 MB of them before it is asked
+ * whether to go on. */
+const NATIVE_CHUNK = 32 * 1024;
+/** Milliseconds of unpacking before the page gets a turn. */
+const TURN = 12;
+
+const canInflate = (() => {
+	let can: boolean | undefined;
+	return () => {
+		if (can === undefined)
+			try {
+				new DecompressionStream("deflate-raw");
+				can = true;
+			} catch {
+				can = false;
+			}
+		return can;
+	};
+})();
+
+const turn = () =>
+	new Promise<void>((resolve) => {
+		const channel = new MessageChannel();
+		channel.port1.onmessage = () => {
+			channel.port1.close();
+			resolve();
+		};
+		channel.port2.postMessage(0);
+	});
+
+/** Gives the page a turn when one is due. */
+function breather(): () => Promise<void> | undefined {
+	let since = performance.now();
+	return () =>
+		performance.now() - since < TURN
+			? undefined
+			: turn().then(() => {
+					since = performance.now();
+				});
+}
+
+/**
+ * One deflated entry, by the browser's own inflater: many times faster
+ * than fflate in steps, which copies its 32 KB window and a 128 KB buffer
+ * for each step (26 s for 80 MB of photos). Each piece that comes out is
+ * counted before more goes in, and nothing past `most` is ever kept.
+ */
+async function inflateNative(
+	data: Uint8Array,
+	most: number,
+	each: (piece: Uint8Array) => void,
+	rest: () => Promise<void> | undefined,
+): Promise<void> {
+	const stream = new DecompressionStream("deflate-raw");
+	const writer = stream.writable.getWriter();
+	const reader = stream.readable.getReader();
+	let made = 0;
+	const feed = (async () => {
+		for (let at = 0; at < data.length; at += NATIVE_CHUNK) {
+			await writer.ready;
+			await writer.write(
+				data.subarray(at, at + NATIVE_CHUNK) as Uint8Array<ArrayBuffer>,
+			);
+		}
+		await writer.close();
+	})();
+	// A fault in the data reaches the reader too, and is thrown there.
+	feed.catch(() => {});
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) return;
+			made += value.length;
+			if (made > most)
+				throw new ZipTooLarge("an entry unpacks past its claimed size");
+			each(value);
+			await rest();
+		}
+	} catch (err) {
+		reader.cancel().catch(() => {});
+		throw err;
+	}
+}
+
+/**
+ * `validateZip` without holding the page: the same limits, counted on the
+ * same bytes. Without the browser's inflater (Chromium before 103), or for
+ * an entry it will not read, `validateZip` has the last word. Returns the
+ * entries `keep` names, so what was unpacked to be counted is not unpacked
+ * again; empty when `validateZip` did the work.
+ */
+export async function validateZipAsync(
+	bytes: Uint8Array,
+	limits: Partial<ZipLimits> = {},
+	keep?: (name: string) => boolean,
+): Promise<Map<string, Blob>> {
+	const kept = new Map<string, Blob>();
+	const slowly = () => {
+		validateZip(bytes, limits);
+		return new Map<string, Blob>();
+	};
+	if (!canInflate()) return slowly();
+	const resolved = { ...ZIP_LIMITS, ...limits };
+	const entries = readDirectory(bytes, resolved, true, !!keep);
+	if (!entries) throw new Error("Invalid archive");
+	const rest = breather();
+	let total = 0;
+	for (const entry of entries) {
+		const wanted = keep?.(entry.name);
+		if (entry.method === STORED) {
+			total += entry.compressed;
+			if (wanted)
+				kept.set(
+					entry.name,
+					new Blob([bytes.slice(entry.dataStart, entry.dataEnd)]),
+				);
+		} else if (entry.compressed > 0) {
+			// Says it is empty and is not: nothing to hold it to.
+			if (entry.original === 0) return slowly();
+			let made = 0;
+			const pieces: BlobPart[] = [];
+			try {
+				await inflateNative(
+					bytes.subarray(entry.dataStart, entry.dataEnd),
+					Math.min(entry.original, resolved.maxEntryBytes),
+					(piece) => {
+						made += piece.length;
+						if (wanted) pieces.push(piece as BlobPart);
+					},
+					rest,
+				);
+			} catch (err) {
+				if (err instanceof ZipTooLarge) throw err;
+				return slowly();
+			}
+			total += made;
+			if (wanted) kept.set(entry.name, new Blob(pieces));
+		}
+		if (total > resolved.maxBytes)
+			throw new ZipTooLarge("archive unpacks to too much to hold");
+	}
+	return kept;
+}
+
+/**
+ * The entries `want` names, unpacked without holding the page, under the
+ * limits of `guardedUnzip`. One the browser's inflater will not read is
+ * left to `guardedUnzip`.
+ */
+export async function unzipNamed(
+	bytes: Uint8Array,
+	want: (name: string) => boolean,
+	signal?: AbortSignal,
+): Promise<Unzipped> {
+	const whole = () => guardedUnzip(bytes, { filter: (f) => want(f.name) });
+	if (!canInflate()) return whole();
+	const limits = ZIP_LIMITS;
+	const entries = readDirectory(bytes, limits, false, true);
+	if (!entries) return whole();
+	const rest = breather();
+	const out: Unzipped = {};
+	let budget = limits.maxBytes;
+	for (const entry of entries) {
+		if (!want(entry.name)) continue;
+		if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+		const { method, compressed, original, dataStart, dataEnd } = entry;
+		const cost = method === STORED ? compressed : original;
+		if (cost > limits.maxEntryBytes || cost > budget) continue;
+		if (method === STORED) {
+			if (compressed !== original) continue;
+			out[entry.name] = bytes.slice(dataStart, dataEnd);
+		} else if (method === DEFLATED) {
+			if (compressed > 0 && original / compressed > limits.maxRatio) continue;
+			const made = new Uint8Array(original);
+			let at = 0;
+			try {
+				await inflateNative(
+					bytes.subarray(dataStart, dataEnd),
+					original,
+					(piece) => {
+						made.set(piece, at);
+						at += piece.length;
+					},
+					rest,
+				);
+			} catch {
+				if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+				return whole();
+			}
+			out[entry.name] = made.subarray(0, at);
+		} else continue;
+		budget -= cost;
+	}
+	return out;
+}
+
 /** Index a ZIP's central directory without inflating any entry, for
  * on-demand readers (such as comic book archives). */
 export function indexZip(
@@ -190,6 +387,39 @@ export function indexZip(
 	const entries = readDirectory(bytes, resolved, false, true);
 	if (!entries) throw new Error("Invalid archive");
 	return entries;
+}
+
+/** `extractZipEntry` without holding the page, for a picture turned to. */
+export async function extractZipEntryAsync(
+	bytes: Uint8Array,
+	entry: ZipEntryIndex,
+): Promise<Uint8Array> {
+	const { method, compressed, original, dataStart, dataEnd } = entry;
+	if (
+		method === DEFLATED &&
+		compressed > 0 &&
+		original > 0 &&
+		original <= ZIP_LIMITS.maxEntryBytes &&
+		original / compressed <= ZIP_LIMITS.maxRatio &&
+		canInflate()
+	)
+		try {
+			const made = new Uint8Array(original);
+			let at = 0;
+			await inflateNative(
+				bytes.subarray(dataStart, dataEnd),
+				original,
+				(piece) => {
+					made.set(piece, at);
+					at += piece.length;
+				},
+				breather(),
+			);
+			return made.subarray(0, at);
+		} catch (err) {
+			if (err instanceof ZipTooLarge) throw err;
+		}
+	return extractZipEntry(bytes, entry);
 }
 
 /** Extract a single indexed entry with streaming size enforcement. */

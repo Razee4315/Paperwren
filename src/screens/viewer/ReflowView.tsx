@@ -59,8 +59,10 @@ async function extract(
 	const { format, data } = props;
 	if (format === "odt") {
 		try {
-			const { parseOdt } = await import("@/lib/office/odf");
-			return { ok: true, doc: parseOdt(new Uint8Array(data)) };
+			const { parseOdt, unpackOdf } = await import("@/lib/office/odf");
+			const bytes = new Uint8Array(data);
+			const files = await unpackOdf(bytes, signal);
+			return { ok: true, doc: parseOdt(bytes, files) };
 		} catch (err) {
 			return {
 				ok: false,

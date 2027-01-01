@@ -27,7 +27,7 @@ import type {
 	TextBody,
 } from "../pptx/parse";
 import { kids } from "../pptx/xml";
-import { guardedUnzip } from "../safeZip";
+import { guardedUnzip, unzipNamed } from "../safeZip";
 import { sniffImageType } from "../sniff";
 import { listMarker } from "./doc";
 import { windowsPicture } from "./emf";
@@ -93,15 +93,26 @@ interface Package {
 	file(name: string): Uint8Array | undefined;
 }
 
-function open(bytes: Uint8Array): Package {
-	const files = guardedUnzip(bytes, {
-		filter: (f) =>
-			f.name === "content.xml" ||
-			f.name === "styles.xml" ||
-			f.name === "META-INF/manifest.xml" ||
-			(f.name.startsWith("Pictures/") && !/\.svm$/i.test(f.name)) ||
-			/\.(png|jpe?g|gif|bmp|webp|svg|emf|wmf)$/i.test(f.name),
-	});
+type Files = Record<string, Uint8Array>;
+
+const isRead = (name: string) =>
+	name === "content.xml" ||
+	name === "styles.xml" ||
+	name === "META-INF/manifest.xml" ||
+	(name.startsWith("Pictures/") && !/\.svm$/i.test(name)) ||
+	/\.(png|jpe?g|gif|bmp|webp|svg|emf|wmf)$/i.test(name);
+
+/** The parts `parseOdt` and `parseOdp` read, unpacked without holding the
+ * page: photos take most of the time a document needs to open. */
+export const unpackOdf = (
+	bytes: Uint8Array,
+	signal?: AbortSignal,
+): Promise<Files> => unzipNamed(bytes, isRead, signal);
+
+function open(
+	bytes: Uint8Array,
+	files: Files = guardedUnzip(bytes, { filter: (f) => isRead(f.name) }),
+): Package {
 	const parse = (name: string): Document | null => {
 		const raw = files[name];
 		if (!raw) return null;
@@ -367,8 +378,8 @@ const pictureLinks = (frame: Element): string[] =>
 		.map((img) => img.getAttribute("xlink:href") ?? "")
 		.filter(Boolean);
 
-export function parseOdt(bytes: Uint8Array): RichDoc {
-	const pkg = open(bytes);
+export function parseOdt(bytes: Uint8Array, files?: Files): RichDoc {
+	const pkg = open(bytes, files);
 	const styles = scopes(pkg).content;
 	const media: RichMedia[] = [];
 	const mediaOf = new Map<string, number>();
@@ -730,8 +741,8 @@ const GEOM: Record<string, string> = {
 	chevron: "chevron",
 };
 
-export function parseOdp(bytes: Uint8Array): RawDeck {
-	const pkg = open(bytes);
+export function parseOdp(bytes: Uint8Array, files?: Files): RawDeck {
+	const pkg = open(bytes, files);
 	const scope = scopes(pkg);
 	const media: RichMedia[] = [];
 	const mediaOf = new Map<string, string | null>();

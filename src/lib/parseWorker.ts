@@ -261,8 +261,8 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 			// SheetJS unzips every part itself, with no limit of its own:
 			// refuse a bomb before it starts. Legacy binary .xls uses CFB.
 			if (bytes && isZip(bytes)) {
-				const { validateZip } = await import("./safeZip");
-				validateZip(bytes);
+				const { validateZipAsync } = await import("./safeZip");
+				await validateZipAsync(bytes);
 			} else if (bytes && isOle(bytes)) {
 				validateCfb(bytes);
 			}
