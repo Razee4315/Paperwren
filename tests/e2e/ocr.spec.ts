@@ -403,7 +403,9 @@ test.describe("read text", () => {
 		await expect(page.getByTestId("scan-offer-go")).toBeVisible({
 			timeout: 30_000,
 		});
-		await page.getByTestId("pdf-find").click();
+		// At this width Read text takes Find's place in the toolbar.
+		await page.getByRole("button", { name: "More", exact: true }).click();
+		await page.getByTestId("pdf-find-tile").click();
 		await page.getByTestId("find-input").fill("library");
 		const note = page.getByTestId("find-note");
 		await expect(note).toContainText("This is a scan", { timeout: 20_000 });
