@@ -400,3 +400,51 @@ wait_for 45 rebuilt 'Open file|Quarterly Review'
 [ "$before" = "$(app_pid)" ] || fail "One renderer death counted twice"
 shot 09-after-text-size
 echo "PASS  Handoff, Back and renderer recovery"
+
+# Keep camera permissions and the unsaved photo out of the handoff tests.
+if [ "$sdk" = 34 ]; then
+	echo "== Live camera permission, capture and release"
+	adb shell am force-stop "$PKG"
+	adb shell settings put system font_scale 1.0
+	adb shell am wait-for-broadcast-idle >/dev/null
+	launch
+	wait_for 45 showing 'Scan a document'
+	tap_seen 'Scan a document' || fail "Cannot open Scan from Home"
+	wait_for 45 showing '^Take a photo$'
+	permissions=$(adb shell dumpsys package "$PKG")
+	[[ "$permissions" == *android.permission.CAMERA* && "$permissions" != *'android.permission.CAMERA: granted=true'* ]] ||
+		fail "Scan must open with camera permission still ungranted"
+	shot 10-scan-before-permission
+	tap_seen 'Take a photo' || fail "Cannot start the camera"
+
+	# No pre-grant. Confirm the actual system prompt, then tap it once.
+	camera_prompt() {
+		local button
+		read_screen || return 1
+		button=$(python3 scripts/emulator_state.py camera-grant < "$TMP/ui.xml") || return 1
+		read -r controller grant_x grant_y <<< "$button"
+		front "$controller"
+	}
+	wait_for 40 camera_prompt
+	adb shell input tap "$grant_x" "$grant_y"
+	camera_active() {
+		local ops
+		ops=$(adb shell cmd appops get "$PKG" CAMERA) || return 1
+		[[ "$ops" == *"(running)"* ]]
+	}
+	camera_released() {
+		local ops
+		ops=$(adb shell cmd appops get "$PKG" CAMERA) || return 1
+		[[ "$ops" == *"duration="* && "$ops" != *"(running)"* ]]
+	}
+	wait_for 60 showing 'Auto capture'
+	wait_for 20 camera_active
+	shot 11-live-camera
+	tap_seen 'Take a photo' || fail "Cannot find the live shutter"
+	wait_for 45 showing '\b1 page\b'
+	tap_seen 'Done' || fail "Cannot finish the camera session"
+	wait_for 45 showing 'Remove page 1' 'Auto capture'
+	wait_for 20 camera_released
+	shot 12-camera-closed
+	echo "PASS  Camera started on request, captured one page and stopped"
+fi

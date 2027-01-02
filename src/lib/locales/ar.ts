@@ -2243,4 +2243,10 @@ export const ar: Table = {
 	"Use both pages": "استخدام الصفحتين",
 	"Second language": "اللغة الثانية",
 	Off: "إيقاف",
+	"Save as Word": "حفظ بصيغة Word",
+	"Auto capture": "التقاط تلقائي",
+	"Camera unavailable. Allow camera access or choose a photo.":
+		"الكاميرا غير متاحة. اسمح بالوصول إلى الكاميرا أو اختر صورة.",
+	"Paperwren works offline with no ads, accounts or analytics. It asks for camera access only when you choose to take a photo.":
+		"يعمل Paperwren دون اتصال أو إعلانات أو حسابات أو تحليلات. يطلب الوصول إلى الكاميرا فقط عندما تختار التقاط صورة.",
 };

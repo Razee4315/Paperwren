@@ -1,4 +1,4 @@
-Paperwren is a document viewer and a small set of PDF tools. It opens PDF, Word, Excel and PowerPoint files in about a second. It has no ads, no account and no tracking, and the app has no network access: your files never leave your phone. It asks for no Android permissions at all.
+Paperwren is a document viewer and a small set of PDF tools. It opens PDF, Word, Excel and PowerPoint files in about a second. It has no ads, no account and no tracking. Your documents stay on your phone.
 
 <b>What it opens</b>
 • PDF: find in document, table of contents, password-protected files, page view
@@ -17,8 +17,9 @@ The format is decided by what is inside the file, so a file with the wrong name 
 • Notes, typed or handwritten, searchable
 
 <b>PDF tools, on the device</b>
-• Scan a document into a PDF
-• Read text from a PDF, a scan or a photo (ten languages)
+• Scan paper into a PDF with a live page outline and optional automatic capture
+• Split a book spread into two pages or put both sides of an ID card on one A4 sheet
+• Read text in one or two of ten languages and save it as editable Word text or a searchable PDF
 • Merge, split, extract and organize pages
 • Compress, or aim for a size such as 500 KB
 • Add or remove a password
@@ -36,6 +37,6 @@ Every tool saves a new file where you choose. The original stays as it was.
 • Interface in English, Chinese, Hindi, Spanish, French, Italian, Portuguese, Russian, Turkish, Arabic and Urdu
 
 <b>Privacy</b>
-No analytics, no account, no ads. The release APK requests no Android permissions, and the release build fails if one appears. The scanner and text reader run on the device with bundled models and engines; nothing is downloaded.
+Paperwren asks for camera access only when you tap Take a photo. You can decline and still choose existing photos. The live preview, scanning and text recognition run on your phone. The app has no internet, microphone or storage permission.
 
 Open source, MIT licence. Source and full feature list: https://github.com/Razee4315/Paperwren

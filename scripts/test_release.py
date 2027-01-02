@@ -282,11 +282,18 @@ class Release(unittest.TestCase):
 
 
 class Android(unittest.TestCase):
+    camera = "uses-permission: name='android.permission.CAMERA'\n"
+    camera_xml = '<uses-permission android:name="android.permission.CAMERA"/>'
     badging = ("package: name='app.paperwren.docs' versionCode='1002003' versionName='1.2.3'\n"
-               "targetSdkVersion:'36'\n")
+               "targetSdkVersion:'36'\n" + camera +
+               "  uses-feature-not-required: name='android.hardware.camera'\n"
+               "  uses-feature-not-required: name='android.hardware.camera.autofocus'\n")
     xml = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
            'package="app.paperwren.docs" android:versionName="1.2.3" android:versionCode="1002003">'
-           '<uses-sdk android:targetSdkVersion="36"/></manifest>')
+           '<uses-sdk android:targetSdkVersion="36"/>' + camera_xml +
+           '<uses-feature android:name="android.hardware.camera" android:required="false"/>'
+           '<uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>'
+           '</manifest>')
 
     def test_signing_requires_complete_credentials_before_writing(self):
         env = {"ANDROID_SIGNER_SHA256": "ab" * 32, "ANDROID_KEYSTORE_BASE64": "YWJj",
@@ -305,12 +312,22 @@ class Android(unittest.TestCase):
             self.assertEqual(fields["keyPassword"], r"\u0020\u0078\u005c\u0079\u000a\u00f8")
 
     def test_badging(self):
-        android.check_apk(self.badging + f"uses-permission: name='{android.PERMISSION}'\n", "1.2.3")
+        internal = f"uses-permission: name='{android.PERMISSION}'\n"
+        android.check_apk(self.badging, "1.2.3")
+        android.check_apk(self.badging + internal, "1.2.3")
         for value in (self.badging.replace("docs", "other"), self.badging.replace("36", "35"),
                       self.badging.replace("1002003", "2"), self.badging.replace("1.2.3", "1.2.4"),
+                      self.badging.replace(self.camera, ""), self.badging + self.camera,
+                      self.badging.replace(self.camera, internal), self.badging + internal * 2,
+                      self.badging.replace("uses-permission:", "uses-implied-permission:"),
+                      self.badging.replace("CAMERA'", "CAMERA' maxSdkVersion='30'"),
+                      self.badging.replace("CAMERA'", "CAMERA' name='android.permission.INTERNET'"),
+                      self.badging + "uses-permission: name='android.permission.RECORD_AUDIO'",
                       self.badging + "uses-permission-sdk-23: name='android.permission.INTERNET'",
+                      self.badging.replace("uses-feature-not-required:", "uses-feature:", 1),
+                      self.badging.replace(".autofocus", ".any"),
                       self.badging + "uses-permission: malformed", ""):
-            with self.assertRaises(ValueError):
+            with self.subTest(badging=value), self.assertRaises(ValueError):
                 android.check_apk(value, "1.2.3")
 
     def test_rebuilt_for_play_has_the_next_code_and_no_other(self):
@@ -325,10 +342,23 @@ class Android(unittest.TestCase):
                 android.check_apk(rebuilt, "1.2.3")
 
     def test_bundle_manifest_too(self):
+        internal = f'<uses-permission android:name="{android.PERMISSION}"/>'
         android.check_aab(self.xml, "1.2.3")
-        permission = '<uses-permission android:name="android.permission.CAMERA"/>'
-        with self.assertRaises(ValueError):
-            android.check_aab(self.xml.replace("</manifest>", permission + "</manifest>"), "1.2.3")
+        android.check_aab(self.xml.replace("</manifest>", internal + "</manifest>"), "1.2.3")
+        for permission in ("", internal, self.camera_xml * 2, self.camera_xml + internal * 2,
+                           self.camera_xml.replace("uses-permission", "uses-permission-sdk-23"),
+                           self.camera_xml.replace("/>", ' android:maxSdkVersion="30"/>'),
+                           self.camera_xml.replace("android:name", "name"),
+                           self.camera_xml + '<uses-permission/>',
+                           self.camera_xml + '<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
+                           self.camera_xml + '<uses-permission-sdk-23 android:name="android.permission.INTERNET"/>'):
+            with self.subTest(permission=permission), self.assertRaises(ValueError):
+                android.check_aab(self.xml.replace(self.camera_xml, permission), "1.2.3")
+        for xml in (self.xml.replace('android:required="false"', 'android:required="true"', 1),
+                    self.xml.replace('android:required="false"', ''),
+                    self.xml.replace(".autofocus", ".any")):
+            with self.subTest(xml=xml), self.assertRaises(ValueError):
+                android.check_aab(xml, "1.2.3")
 
     def test_bundle_requires_an_unambiguous_sdk_and_version(self):
         sdk = '<uses-sdk android:targetSdkVersion="36"/>'

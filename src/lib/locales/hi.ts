@@ -2102,4 +2102,10 @@ export const hi: Table = {
 	"Use both pages": "दोनों पन्ने रखें",
 	"Second language": "दूसरी भाषा",
 	Off: "बंद",
+	"Save as Word": "Word के रूप में सहेजें",
+	"Auto capture": "अपने आप फ़ोटो लें",
+	"Camera unavailable. Allow camera access or choose a photo.":
+		"कैमरा उपलब्ध नहीं है। कैमरे की अनुमति दें या फ़ोटो चुनें।",
+	"Paperwren works offline with no ads, accounts or analytics. It asks for camera access only when you choose to take a photo.":
+		"Paperwren बिना विज्ञापन, खाते या विश्लेषण के ऑफ़लाइन काम करता है। यह कैमरे की अनुमति तभी माँगता है जब आप फ़ोटो लेना चुनते हैं।",
 };

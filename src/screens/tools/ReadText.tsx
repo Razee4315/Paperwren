@@ -1,6 +1,7 @@
 import { type SavedFile, backend } from "@/lib/backend";
 import { copyFailure } from "@/lib/copyFailure";
 import { copyName, splitName } from "@/lib/fileName";
+import { mimeOf } from "@/lib/formats";
 import { LANGUAGES, language, t, tn } from "@/lib/i18n";
 import { scrollBehavior } from "@/lib/motion";
 import { blockId, newNote, saveNote } from "@/lib/notes";
@@ -28,6 +29,7 @@ import {
 	Copy,
 	Download,
 	FileSearch,
+	FileText,
 	NotebookPen,
 	Play,
 	ScanText,
@@ -157,14 +159,12 @@ export function ReadText({
 		ratio: number;
 	} | null>(null);
 	const [lit, setLit] = useState<{ page: number; line: number } | null>(null);
-	const [saving, setSaving] = useState(false);
+	const [saving, setSaving] = useState<"txt" | "docx" | "pdf" | null>(null);
 	// A signed PDF: the reader is asked before its copy is saved.
 	const [askSigned, setAskSigned] = useState(false);
-	const [savingText, setSavingText] = useState(false);
 	const reader = useRef<OcrReader | null>(null);
 	const runningRef = useRef(false);
-	const savingTextRef = useRef(false);
-	const savingPdfRef = useRef(false);
+	const savingRef = useRef(false);
 	const pictureUrl = useRef<string | null>(null);
 	const screen = useRef<HTMLDivElement>(null);
 	const textBox = useRef<HTMLDivElement>(null);
@@ -515,24 +515,33 @@ export function ReadText({
 			copying.current = false;
 		}
 	};
-	const saveText = async () => {
-		if (savingTextRef.current) return;
-		savingTextRef.current = true;
-		setSavingText(true);
+	const saveText = async (format: "txt" | "docx") => {
+		if (savingRef.current) return;
+		savingRef.current = true;
+		setSaving(format);
+		let writing = false;
 		try {
-			const data = new TextEncoder().encode(allText(reads, false));
+			let data: Uint8Array;
+			if (format === "docx") {
+				const { ocrDocx } = await import("@/lib/ocrDocx");
+				if (!alive.current || latest.current !== reads) return;
+				data = ocrDocx(readPages.map((page) => textOfLines(reads[page].lines)));
+			} else {
+				data = new TextEncoder().encode(allText(reads, false));
+			}
+			writing = true;
 			const saved = await backend.saveFile(
-				`${splitName(source.name)[0]}.txt`,
+				`${splitName(source.name)[0]}.${format}`,
 				data,
-				"text/plain",
+				mimeOf(format),
 				[original],
 			);
 			if (saved && alive.current) onSaved?.(saved, data.byteLength);
 		} catch (err) {
-			if (alive.current) toast(copyFailure(err, true));
+			if (alive.current) toast(copyFailure(err, writing));
 		} finally {
-			savingTextRef.current = false;
-			if (alive.current) setSavingText(false);
+			savingRef.current = false;
+			if (alive.current) setSaving(null);
 		}
 	};
 	const addingNote = useRef(false);
@@ -565,9 +574,9 @@ export function ReadText({
 	const reviewId = useId();
 	latest.current = reads;
 	const saveSearchable = async (signedOk = false) => {
-		if (!source.pdf || !scanned.length || savingPdfRef.current) return;
-		savingPdfRef.current = true;
-		setSaving(true);
+		if (!source.pdf || !scanned.length || savingRef.current) return;
+		savingRef.current = true;
+		setSaving("pdf");
 		let writing = false;
 		try {
 			const { addTextLayer, digitallySignedSliced } = await import(
@@ -601,8 +610,8 @@ export function ReadText({
 		} catch (err) {
 			if (alive.current) toast(copyFailure(err, writing));
 		} finally {
-			savingPdfRef.current = false;
-			if (alive.current) setSaving(false);
+			savingRef.current = false;
+			if (alive.current) setSaving(null);
 		}
 	};
 
@@ -637,7 +646,7 @@ export function ReadText({
 						: t("No words were found")
 				: "";
 
-	const exporting = saving || savingText || noteBusy;
+	const exporting = saving !== null || noteBusy;
 	const scopePicker = source.pages > 1 && (
 		<div className={s.scope}>
 			<button
@@ -1038,17 +1047,27 @@ export function ReadText({
 					</Button>
 					<Button
 						variant="secondary"
-						onClick={saveText}
-						disabled={savingText}
-						aria-busy={savingText || undefined}
+						onClick={() => void saveText("txt")}
+						disabled={exporting}
+						aria-busy={saving === "txt" || undefined}
 						data-testid="read-save-text"
 					>
 						<Download size={16} /> {t("Save as text")}
 					</Button>
 					<Button
 						variant="secondary"
+						onClick={() => void saveText("docx")}
+						disabled={exporting}
+						aria-busy={saving === "docx" || undefined}
+						data-testid="read-save-word"
+					>
+						<FileText size={16} />
+						{saving === "docx" ? t("Saving…") : t("Save as Word")}
+					</Button>
+					<Button
+						variant="secondary"
 						onClick={toNotes}
-						disabled={noteBusy}
+						disabled={exporting}
 						aria-busy={noteBusy || undefined}
 						data-testid="read-notes"
 					>
@@ -1058,12 +1077,12 @@ export function ReadText({
 						<Button
 							variant="secondary"
 							onClick={() => void saveSearchable()}
-							disabled={saving}
-							aria-busy={saving || undefined}
+							disabled={exporting}
+							aria-busy={saving === "pdf" || undefined}
 							data-testid="read-save-pdf"
 						>
 							<FileSearch size={16} />
-							{saving ? t("Saving…") : t("Save a searchable PDF")}
+							{saving === "pdf" ? t("Saving…") : t("Save a searchable PDF")}
 						</Button>
 					)}
 					<button

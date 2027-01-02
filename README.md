@@ -137,7 +137,7 @@ Pick Paper, Sand or Ink for a textured background, or Light or Dark for a plain 
 <img src="docs/readme/wren-nest.webp" width="104" align="right" alt="" />
 
 - No analytics, no account, no ads.
-- The Android app has no network access and asks for zero permissions. The release build fails if one sneaks in.
+- The Android app has no internet, microphone or storage permission. It asks for camera access only when you tap **Take a photo**. You can decline and choose existing photos instead. The live preview and scans stay on your device.
 - On Windows, macOS and Linux, the first window checks GitHub at startup only if you agree. GitHub sees your IP address. No document details are sent. Turn checks off or check manually under Updates in Settings.
 - Before uninstalling, use **Back up** in Notes or in Settings, Files. Keep the original PDFs separately. Uninstalling can leave desktop data behind. The [privacy policy](https://razee4315.github.io/Paperwren/privacy/#delete-data) explains where to find it.
 - It never changes a file you open. The one exception is Rename, when you ask for it.

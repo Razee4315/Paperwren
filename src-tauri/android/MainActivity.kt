@@ -2194,6 +2194,20 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /** Only builds which declare camera access may request a live preview.
+     * The WebView asks Android for permission when the scanner opens. */
+    @JavascriptInterface
+    fun liveCamera(): Boolean {
+      if (!fromApp() || destroyed) return false
+      return try {
+        @Suppress("DEPRECATION")
+        val info = packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+        info.requestedPermissions?.contains(android.Manifest.permission.CAMERA) == true
+      } catch (_: Exception) {
+        false
+      }
+    }
+
     @JavascriptInterface
     fun takePhoto(token: String): Boolean {
       if (!fromApp() || destroyed) return false

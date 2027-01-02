@@ -142,6 +142,22 @@ class Emulator(unittest.TestCase):
         self.assertFalse(emulator.contains(xml, "Paperwren probe cold 2749"))
         self.assertFalse(emulator.contains(xml, "cold", "probe cold"))
 
+    def test_camera_grant_requires_a_unique_system_request_for_this_app(self):
+        package = "com.google.android.permissioncontroller"
+        prompt = f'<node package="{package}" text="Allow Paperwren to take pictures and record video?"/>'
+        button = (f'<node package="{package}" text="While using the app" enabled="true" clickable="true" '
+                  'resource-id="com.android.permissioncontroller:id/permission_allow_foreground_only_button" '
+                  'bounds="[10,20][50,80]"/>')
+        xml = f"<hierarchy>{prompt}{button}</hierarchy>"
+        self.assertEqual(emulator.camera_grant(xml), (package, 30, 50))
+        self.assertFalse(emulator.contains(xml, "While using the app"))
+        for bad in (xml.replace(package, emulator.PACKAGE), xml.replace("Paperwren", "Other"),
+                    xml.replace("take pictures", "read contacts"), xml.replace(button, button * 2),
+                    xml.replace("foreground_only", "one_time"), xml.replace('enabled="true"', 'enabled="false"'),
+                    xml.replace('clickable="true"', 'visible-to-user="false" clickable="true"')):
+            with self.assertRaises(ValueError):
+                emulator.camera_grant(bad)
+
     def test_only_the_foreground_activity_counts(self):
         foreground = "mResumedActivity: ActivityRecord{abc u0 app.paperwren.docs/.MainActivity t34}"
         self.assertEqual(emulator.foreground(foreground), emulator.PACKAGE)

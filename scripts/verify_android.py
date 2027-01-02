@@ -11,6 +11,8 @@ from zipfile import ZipFile
 
 PACKAGE = "app.paperwren.docs"
 PERMISSION = PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+CAMERA = "android.permission.CAMERA"
+CAMERA_FEATURES = {"android.hardware.camera", "android.hardware.camera.autofocus"}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 
@@ -50,7 +52,7 @@ def sdk_tool(home, name):
     return path
 
 
-def validate(package, code, name, target, permissions, version):
+def validate(package, code, name, target, permissions, optional, version):
     major, minor, patch = map(int, version.split("."))
     # A version rebuilt for Play has a higher code (release.yml, play_rebuild).
     wanted = major * 1000000 + minor * 1000 + patch + int(os.environ.get("PLAY_REBUILD") or 0)
@@ -58,8 +60,12 @@ def validate(package, code, name, target, permissions, version):
         raise ValueError("Wrong Android package or version")
     if int(target) < 36:
         raise ValueError("Target SDK below 36")
-    if any(permission != PERMISSION for permission in permissions):
-        raise ValueError("Unexpected Android permission")
+    # AndroidX may add its own signature permission for internal receivers.
+    if (permissions.count(CAMERA) != 1 or permissions.count(PERMISSION) > 1
+            or set(permissions) - {CAMERA, PERMISSION}):
+        raise ValueError("Missing, duplicate or unexpected Android permission")
+    if not CAMERA_FEATURES.issubset(optional):
+        raise ValueError("Camera and autofocus must be explicitly optional")
 
 
 def check_apk(data, version):
@@ -69,13 +75,21 @@ def check_apk(data, version):
     if not package or not target:
         raise ValueError("Unreadable Android badging")
     permissions = []
+    optional = set()
     for line in data.splitlines():
-        if line.lstrip().startswith(("uses-permission", "uses-implied-permission")):
-            match = re.search(r"name='([^']+)'", line)
+        line = line.strip()
+        if line.startswith(("uses-permission", "uses-implied-permission", "optional-permission",
+                            "required-feature=", "required-not-feature=")):
+            match = re.fullmatch(r"uses-permission: name='([^']+)'", line)
             if not match:
-                raise ValueError("Unreadable permission")
+                raise ValueError("Unreadable or conditional permission")
             permissions.append(match[1])
-    validate(*package.groups(), target[1], permissions, version)
+        if line.startswith(("uses-feature", "uses-implied-feature")) and "android.hardware.camera" in line:
+            match = re.fullmatch(r"uses-feature-not-required: name='([^']+)'", line)
+            if not match:
+                raise ValueError("Camera hardware must be optional")
+            optional.add(match[1])
+    validate(*package.groups(), target[1], permissions, optional, version)
 
 
 def check_aab(xml, version):
@@ -87,9 +101,21 @@ def check_aab(xml, version):
     target = sdk[0].get(ANDROID + "targetSdkVersion", "")
     if not re.fullmatch(r"[0-9]+", code) or not re.fullmatch(r"[0-9]+", target):
         raise ValueError("Missing Android bundle version code or target SDK")
-    permissions = [entry.get(ANDROID + "name") for entry in root
-                   if entry.tag.startswith("uses-permission")]
-    validate(root.get("package"), code, root.get(ANDROID + "versionName"), target, permissions, version)
+    permissions = []
+    optional = set()
+    for entry in root.iter():
+        name = entry.get(ANDROID + "name", "")
+        tag = entry.tag.rsplit("}", 1)[-1]
+        if tag.startswith("uses-permission"):
+            if (entry.tag != "uses-permission" or entry not in root or len(entry)
+                    or set(entry.attrib) != {ANDROID + "name"}):
+                raise ValueError("Unreadable or conditional permission")
+            permissions.append(name)
+        if tag == "uses-feature" and name.startswith("android.hardware.camera"):
+            if entry.tag != "uses-feature" or entry not in root or entry.get(ANDROID + "required") != "false":
+                raise ValueError("Camera hardware must be optional")
+            optional.add(name)
+    validate(root.get("package"), code, root.get(ANDROID + "versionName"), target, permissions, optional, version)
 
 
 def check_modules(aab):

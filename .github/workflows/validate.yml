@@ -592,7 +592,11 @@ jobs:
       - name: Build optimized test APK (arm64)
         env:
           PAPERWREN_TEST_KEY: "true"
-        run: npx tauri android build --apk --target aarch64
+        run: |
+          IFS=. read -r major minor patch <<<"$(jq -r .version src-tauri/tauri.conf.json)"
+          code=$((major * 1000000 + minor * 1000 + patch))
+          jq -n --argjson code "$code" '{bundle:{android:{versionCode:$code}}}' > "$RUNNER_TEMP/code.json"
+          npx tauri android build --config "$RUNNER_TEMP/code.json" --apk --target aarch64
 
       # .cargo/config.toml adds it to wry's WebView client; without
       # it a dead renderer closes the app without a word.
@@ -621,12 +625,19 @@ jobs:
           set -eo pipefail
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --verbose artifacts/Paperwren-test-android-arm64.apk
-          python3 - <<'PY'
+          PYTHONPATH=scripts python3 - <<'PY'
+          import json
           import os
           import zipfile
           from pathlib import Path
+          import verify_android as android
 
           apk = Path("artifacts/Paperwren-test-android-arm64.apk")
+          version = json.loads(Path("src-tauri/tauri.conf.json").read_text())["version"]
+          aapt = android.sdk_tool(os.environ["ANDROID_HOME"], "aapt2")
+          badging = android.output(aapt, "dump", "badging", apk)
+          print("\n".join(line for line in badging.splitlines() if "permission" in line or "camera" in line))
+          android.check_apk(badging, version)
           size = apk.stat().st_size / 1024 / 1024
           with zipfile.ZipFile(apk) as archive:
               libraries = [entry for entry in archive.infolist()

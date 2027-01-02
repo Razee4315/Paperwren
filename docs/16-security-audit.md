@@ -11,9 +11,9 @@ rather than read line by line, and an independent review afterwards
 what came out, what was done about each, and what was deliberately
 left as it is.
 
-Nothing here changes what the app is: no network, no permissions, no
-accounts. The audit was about keeping it that way even when a file is
-a lie.
+At the time of this audit the Android app had no permissions. Later
+versions added optional camera access for the live scanner. See
+[current permissions](features.md#privacy).
 
 ---
 
@@ -162,7 +162,7 @@ from repository secrets.
   are consumed so a configuration change cannot re-import. Two
   harmless methods, `keepAwake` and `stopSpeaking`, take no origin
   check.
-- **The manifest** (`scripts/install-android.mjs`): zero permissions
+- **The manifest in October 2026** (`scripts/install-android.mjs`): zero permissions
   (the template's INTERNET is stripped and a check fails if one
   returns), `allowBackup="false"`, `singleTask`, and both FileProviders
   scoped; CI validates the hardening is idempotent.

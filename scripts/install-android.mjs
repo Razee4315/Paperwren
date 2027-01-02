@@ -4,8 +4,8 @@
  * 1. Installs src-tauri/android/MainActivity.kt over the generated
  *    activity. The file is maintained as real Kotlin source instead of
  *    being string-patched into the template.
- * 2. Hardens AndroidManifest.xml: no permissions at all (the Tauri
- *    template adds INTERNET), backup disabled, "Open with" / "Share"
+ * 2. Hardens AndroidManifest.xml: camera access for the scanner alone
+ *    (the template adds INTERNET), backup disabled, "Open with" / "Share"
  *    intent filters for every supported document type, and an activity
  *    that is kept when the phone's settings change under it.
  * 3. Declares the FileProvider that lets "Share" and "Open in another
@@ -162,8 +162,8 @@ const CONFIG_CHANGES = [
 ];
 
 /** Android 11 and later only let an app see the apps and services it
- * names: the system's text-to-speech, for read aloud, the camera app the
- * scanner hands "Take a photo" to, and the dialler and mail app a contact
+ * names: the system's text-to-speech, for read aloud, the camera app
+ * available as a fallback, and the dialler and mail app a contact
  * card hands a number or an address to. This is not a permission. */
 const QUERIES = `
     <!-- paperwren:queries -->
@@ -185,9 +185,14 @@ const QUERIES = `
     </queries>
 `;
 
+// CAMERA implies both features on Play. Document viewing and importing
+// photos must still work on devices without a camera or autofocus.
+const CAMERA_ACCESS = `<uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />`;
+
 /**
- * The scanner and the WebView file chooser hand each shot to the
- * phone's camera app, which writes the photo through a
+ * The system camera fallback and the WebView chooser write through a
  * FileProvider with the authority "<package>.fileprovider" into the
  * app's own Pictures folder (no storage permission: the folder is the
  * app's). The Tauri template declares that provider; where it does not,
@@ -253,6 +258,7 @@ function balanced(src) {
 // A function can still compile after losing @JavascriptInterface or
 // changing its callback contract. The WebView then cannot use it.
 const BRIDGE_METHODS = [
+	"liveCamera(): Boolean",
 	"takePhoto(token: String): Boolean",
 	"recoveredPhoto(): String?",
 	"releasePhoto(token: String)",
@@ -369,7 +375,12 @@ function validateActivity(src) {
 }
 
 export function hardenManifest(original) {
-	let src = original.replace(/^\s*<uses-permission\b[^>]*\/>\s*\n/gm, "");
+	let src = original
+		.replace(/^[ \t]*<uses-permission\b[^>]*\/>[ \t]*\r?\n/gm, "")
+		.replace(
+			/^[ \t]*<uses-feature\b[^>]*android:name="android\.hardware\.camera(?:\.autofocus)?"[^>]*\/>[ \t]*\r?\n/gm,
+			"",
+		);
 	if (/android:allowBackup="true"/.test(src)) {
 		src = src.replace(
 			'android:allowBackup="true"',
@@ -389,7 +400,7 @@ export function hardenManifest(original) {
 		src = src.slice(0, at) + FILTERS + src.slice(at);
 	}
 	if (/<uses-permission\b/.test(src))
-		fail("Manifest still requests permissions.", src);
+		fail("Unexpected permission declaration in the Android template.", src);
 	if (!src.includes("paperwren:files")) {
 		const end = src.lastIndexOf("</application>");
 		if (end === -1) fail("No </application> in manifest.", src);
@@ -400,6 +411,7 @@ export function hardenManifest(original) {
 		if (at === -1) fail("No <application> tag.", src);
 		src = `${src.slice(0, at).trimEnd()}\n${QUERIES}    ${src.slice(at)}`;
 	}
+	src = src.replace(/<application\b/, `${CAMERA_ACCESS}\n    <application`);
 	if (!src.includes('.fileprovider"')) {
 		const end = src.lastIndexOf("</application>");
 		if (end === -1) fail("No </application> in manifest.", src);
@@ -467,6 +479,8 @@ if (mode === "check") {
 		fail("A stale Android reader passed bridge validation.");
 	const sample = `<manifest>
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission-sdk-23 android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.camera" android:required="true" />
     <application android:allowBackup="true">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -478,6 +492,12 @@ if (mode === "check") {
 	const once = hardenManifest(sample);
 	if (hardenManifest(once) !== once)
 		fail("Manifest hardening is not idempotent.", once);
+	if (
+		!once.includes(CAMERA_ACCESS) ||
+		once.split("<uses-permission").length !== 2 ||
+		once.split("<uses-feature").length !== 3
+	)
+		fail("Expected camera access alone, with both features optional.", once);
 	if (!once.includes('android:launchMode="singleTask"'))
 		fail("launchMode missing.", once);
 	// With the template's own list, and with none.

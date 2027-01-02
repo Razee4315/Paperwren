@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PDFDocument, PDFHexString } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { boot, openBytes, openFixture } from "./helpers";
 
@@ -65,6 +66,18 @@ async function openTool(page: Page, bytes: Uint8Array, name = "scan.pdf") {
 	await expect(page.getByTestId("read-start")).toBeVisible({ timeout: 20_000 });
 }
 
+async function downloadWord(page: Page, name: string) {
+	const saved = page.waitForEvent("download");
+	await page.getByTestId("read-save-word").click();
+	const file = await saved;
+	expect(file.suggestedFilename()).toBe(name);
+	const parts = unzipSync(new Uint8Array(readFileSync(await file.path())));
+	expect(strFromU8(parts["_rels/.rels"])).toContain(
+		'Target="word/document.xml"',
+	);
+	return strFromU8(parts["word/document.xml"]);
+}
+
 test.describe("read text", () => {
 	test("reads two scripts together offline and only reuses matching languages", async ({
 		page,
@@ -101,6 +114,9 @@ test.describe("read text", () => {
 		});
 		await expect(result).toContainText("48291");
 		await expect(result).toContainText(/Москва|Гостиница|бронирования/i);
+		const word = await downloadWord(page, "booking.docx");
+		expect(word).toContain("48291");
+		expect(word).toMatch(/Москва|Гостиница|бронирования/i);
 		const packs = () => asked.filter((url) => url.endsWith(".traineddata"));
 		expect(packs().map((url) => new URL(url).pathname)).toEqual([
 			"/ocr/eng.traineddata",
@@ -116,6 +132,7 @@ test.describe("read text", () => {
 		await second.selectOption("");
 		await expect(result).toHaveCount(0);
 		await expect(page.getByTestId("read-save-text")).toHaveCount(0);
+		await expect(page.getByTestId("read-save-word")).toHaveCount(0);
 		await second.selectOption("ru");
 		await expect(result).toContainText("48291");
 		expect(packs()).toHaveLength(2);
@@ -385,6 +402,33 @@ test.describe("read text", () => {
 		expect((await download).suggestedFilename()).toBe(
 			"signed (searchable).pdf",
 		);
+	});
+
+	test("Word export includes only the requested pages, in order", async ({
+		page,
+	}) => {
+		await boot(page);
+		await openTool(
+			page,
+			new Uint8Array(readFileSync("fixtures/sample.pdf")),
+			"sample.pdf",
+		);
+		await page.getByTestId("read-start").click();
+		await expect(page.getByTestId("read-save-word")).toBeVisible({
+			timeout: 30_000,
+		});
+		const all = await downloadWord(page, "sample.docx");
+		expect(all.match(/Paperwren test page \d of 3/g)).toEqual([
+			"Paperwren test page 1 of 3",
+			"Paperwren test page 2 of 3",
+			"Paperwren test page 3 of 3",
+		]);
+		expect(all.match(/<w:br w:type="page"/g)).toHaveLength(2);
+		await page.getByTestId("read-scope-this").click();
+		const one = await downloadWord(page, "sample.docx");
+		expect(one).toContain("Paperwren test page 1 of 3");
+		expect(one).not.toContain("Paperwren test page 2 of 3");
+		expect(one).not.toContain('<w:br w:type="page"');
 	});
 
 	test("the words can be saved as a text file", async ({ page }) => {

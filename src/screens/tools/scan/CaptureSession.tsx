@@ -1,16 +1,16 @@
 import { takeScanPhoto } from "@/lib/backend";
 import { isTauri } from "@/lib/env";
 import { t, tn } from "@/lib/i18n";
+import { LivePage } from "@/lib/scan/live";
 import { useBackClose } from "@/state/navigation";
 import { Button, toast } from "@/ui";
 import { useModalFocus } from "@/ui/Overlay";
-import { Camera } from "lucide-react";
+import { Camera, Check, Images } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import s from "./Scan.module.css";
 
-/** Android owns the shutter. Leave time to finish between system camera
- * launches, and pause if the reader leaves the app or cancels a shot. */
+/** Allow older shells to finish between system camera launches. */
 const NEXT_SHOT_MS = 2500;
 
 export function CaptureSession({
@@ -31,12 +31,26 @@ export function CaptureSession({
 	const busy = useRef(false);
 	const alive = useRef(false);
 	const [taking, setTaking] = useState(false);
+	const [auto, setAuto] = useState(false);
+	const [tracker] = useState(() => new LivePage());
+	const [outline, setOutline] = useState<{
+		box: string;
+		points: string;
+	} | null>(null);
 	const [live, setLive] = useState(false);
 	const [visible, setVisible] = useState(!document.hidden);
 	const [advance, setAdvance] = useState(false);
-	const [native, setNative] = useState(
-		() => !!window.__paperwrenAndroidExtras?.takePhoto,
+	const [canPreview] = useState(
+		() =>
+			typeof navigator.mediaDevices?.getUserMedia === "function" &&
+			(!isTauri || !!window.__paperwrenAndroidExtras?.liveCamera?.()),
 	);
+	const [mode, setMode] = useState(() => {
+		const shell = window.__paperwrenAndroidExtras;
+		if (shell?.takePhoto && !shell.liveCamera) return "system";
+		return canPreview ? "preview" : "import";
+	});
+	const native = mode === "system";
 	const finish = useCallback(() => {
 		if (!busy.current) onDone();
 	}, [onDone]);
@@ -46,15 +60,17 @@ export function CaptureSession({
 	const capture = useCallback(async () => {
 		if (busy.current || !alive.current || document.hidden || !onTop()) return;
 		setAdvance(false);
-		if (!native && !live) {
+		if (mode === "import") {
 			input.current?.click();
 			return;
 		}
+		if (!native && !live) return;
 		busy.current = true;
 		setTaking(true);
 		try {
 			const photo = native ? await takeScanPhoto() : await frame(video.current);
 			if (!alive.current || !photo) return;
+			if (!native) tracker.captured();
 			// The next shot puts the camera app in front again: not before
 			// this one is kept.
 			await onPhotos([photo]);
@@ -62,30 +78,37 @@ export function CaptureSession({
 			if (native) setAdvance(true);
 		} catch {
 			if (alive.current) {
-				if (native) setNative(false);
+				setMode("import");
 				toast(t("Choose a photo or a picture"));
 			}
 		} finally {
 			busy.current = false;
 			if (alive.current) setTaking(false);
 		}
-	}, [native, live, onPhotos, onTop]);
+	}, [native, mode, live, onPhotos, onTop, tracker]);
 
 	useEffect(() => {
 		alive.current = true;
 		const visibility = () => {
-			setVisible(!document.hidden);
-			if (document.hidden) {
+			const shown = !document.hidden && onTop();
+			setVisible(shown);
+			if (!shown) {
 				setAdvance(false);
 				setLive(false);
+				setAuto(false);
 			}
 		};
+		// Dialogs are portalled to the body. Stop the stream underneath one.
+		const layers = new MutationObserver(visibility);
+		layers.observe(document.body, { childList: true });
+		visibility();
 		document.addEventListener("visibilitychange", visibility);
 		return () => {
 			alive.current = false;
+			layers.disconnect();
 			document.removeEventListener("visibilitychange", visibility);
 		};
-	}, []);
+	}, [onTop]);
 
 	useEffect(() => {
 		if (!native) return;
@@ -102,36 +125,111 @@ export function CaptureSession({
 		return () => window.clearTimeout(timer);
 	}, [advance, capture, native, visible]);
 
-	// Browsers with camera access can keep the viewfinder open. Older
-	// shells still have their one-tap file input in the same session.
+	// Only mounted after Take a photo. A denial stays in the picker until
+	// the reader explicitly asks for the camera again.
 	useEffect(() => {
-		if (!visible || isTauri || native || !navigator.mediaDevices?.getUserMedia)
-			return;
+		if (!visible || mode !== "preview" || !onTop() || document.hidden) return;
 		let closed = false;
 		let stream: MediaStream | undefined;
+		const view = video.current;
+		if (!view) return;
 		const stop = () => stream?.getTracks().forEach((track) => track.stop());
-		navigator.mediaDevices
-			.getUserMedia({
-				video: {
-					facingMode: { ideal: "environment" },
-					width: { ideal: 2560 },
-					height: { ideal: 1920 },
-				},
-			})
-			.then(async (camera) => {
-				stream = camera;
-				const view = video.current;
-				if (closed || !view) return stop();
-				view.srcObject = camera;
-				await view.play();
-				if (!closed) setLive(true);
-			})
-			.catch(stop);
+		const unavailable = () => {
+			stop();
+			if (closed) return;
+			setLive(false);
+			setAuto(false);
+			setMode("import");
+		};
+		// Defer by one task so a mount immediately undone never prompts.
+		const start = window.setTimeout(() => {
+			if (document.hidden || !onTop()) return;
+			navigator.mediaDevices
+				.getUserMedia({
+					audio: false,
+					video: {
+						facingMode: { ideal: "environment" },
+						width: { ideal: 2560 },
+						height: { ideal: 1920 },
+					},
+				})
+				.then(async (camera) => {
+					stream = camera;
+					if (closed || document.hidden || !onTop()) return stop();
+					for (const track of camera.getVideoTracks())
+						track.addEventListener("ended", unavailable);
+					view.srcObject = camera;
+					await view.play();
+					if (!closed) setLive(true);
+				})
+				.catch(unavailable);
+		}, 0);
 		return () => {
 			closed = true;
+			window.clearTimeout(start);
+			for (const track of stream?.getVideoTracks() ?? [])
+				track.removeEventListener("ended", unavailable);
 			stop();
+			view.srcObject = null;
 		};
-	}, [native, visible]);
+	}, [mode, visible, onTop]);
+
+	useEffect(() => {
+		if (!live || !visible || mode !== "preview") {
+			setOutline(null);
+			return;
+		}
+		const view = video.current;
+		const canvas = document.createElement("canvas");
+		const ctx = canvas.getContext("2d", { willReadFrequently: true });
+		if (!view || !ctx) return;
+		let previous = -1;
+		const timer = window.setInterval(() => {
+			if (
+				busy.current ||
+				document.hidden ||
+				!onTop() ||
+				view.readyState < 2 ||
+				previous === view.currentTime
+			)
+				return;
+			previous = view.currentTime;
+			const scale = 320 / Math.max(view.videoWidth, view.videoHeight);
+			const w = Math.round(view.videoWidth * scale);
+			const h = Math.round(view.videoHeight * scale);
+			if (!w || !h) return;
+			if (canvas.width !== w || canvas.height !== h) {
+				canvas.width = w;
+				canvas.height = h;
+			}
+			try {
+				ctx.drawImage(view, 0, 0, w, h);
+				const { quad, shoot } = tracker.sample(
+					ctx.getImageData(0, 0, w, h),
+					performance.now(),
+					auto,
+				);
+				setOutline(
+					quad
+						? {
+								box: `0 0 ${w} ${h}`,
+								points: quad.map((p) => `${p.x},${p.y}`).join(" "),
+							}
+						: null,
+				);
+				if (shoot) void capture();
+			} catch {
+				// A lost preview must not keep attempting automatic shots.
+				window.clearInterval(timer);
+				setOutline(null);
+				setAuto(false);
+			}
+		}, 200);
+		return () => {
+			window.clearInterval(timer);
+			canvas.width = canvas.height = 0;
+		};
+	}, [auto, capture, live, mode, onTop, tracker, visible]);
 
 	return createPortal(
 		<div
@@ -145,11 +243,41 @@ export function CaptureSession({
 			data-testid="scan-session"
 		>
 			<header className={s.bar}>
-				<strong className={s.title}>{t("Scan a document")}</strong>
+				{live ? (
+					<Button
+						variant={auto ? "primary" : "secondary"}
+						aria-pressed={auto}
+						data-testid="scan-auto"
+						className={s.auto}
+						onClick={() => setAuto((value) => !value)}
+					>
+						{auto && <Check size={16} aria-hidden="true" />}
+						{t("Auto capture")}
+					</Button>
+				) : (
+					<strong className={s.title}>{t("Scan a document")}</strong>
+				)}
 				<output>{tn(count, "{n} page", "{n} pages")}</output>
 			</header>
 			<div className={s.viewfinder}>
 				<video ref={video} playsInline muted hidden={!live} />
+				{live && outline && (
+					<svg aria-hidden="true" className={s.outline} viewBox={outline.box}>
+						<polygon
+							points={outline.points}
+							strokeWidth="5"
+							stroke="var(--surface)"
+							vectorEffect="non-scaling-stroke"
+						/>
+						<polygon
+							data-testid="scan-outline"
+							points={outline.points}
+							strokeWidth="3"
+							stroke="var(--accent)"
+							vectorEffect="non-scaling-stroke"
+						/>
+					</svg>
+				)}
 				{!live &&
 					(thumbnail ? <img src={thumbnail} alt="" /> : <Camera size={40} />)}
 			</div>
@@ -157,25 +285,49 @@ export function CaptureSession({
 				ref={input}
 				type="file"
 				accept="image/*"
-				capture="environment"
+				capture={!canPreview && !isTauri ? "environment" : undefined}
 				data-no-focus
 				hidden
-				onChange={(event) => {
+				onChange={async (event) => {
 					const photo = event.target.files?.[0];
-					if (photo) void onPhotos([photo]);
 					event.target.value = "";
+					if (!photo || busy.current) return;
+					busy.current = true;
+					setTaking(true);
+					try {
+						await onPhotos([photo]);
+					} finally {
+						busy.current = false;
+						if (alive.current) setTaking(false);
+					}
 				}}
 				data-testid="scan-camera-input"
 			/>
+			{mode === "import" && canPreview && (
+				<div className={s.unavailable}>
+					{t("Camera unavailable. Allow camera access or choose a photo.")}
+					<Button
+						disabled={taking}
+						variant="secondary"
+						onClick={() => setMode("preview")}
+					>
+						{t("Try again")}
+					</Button>
+				</div>
+			)}
 			<footer className={s.footer}>
 				<Button
-					disabled={taking}
+					disabled={taking || (mode === "preview" && !live)}
 					variant="secondary"
 					onClick={capture}
 					data-testid="scan-shutter"
 				>
-					<Camera size={18} />
-					{advance ? t("Next page") : t("Take a photo")}
+					{mode === "import" ? <Images size={18} /> : <Camera size={18} />}
+					{mode === "import"
+						? t("Choose photos")
+						: advance
+							? t("Next page")
+							: t("Take a photo")}
 					{advance && (
 						<span
 							className={s.countdown}

@@ -1940,4 +1940,10 @@ export const zh: Table = {
 	"Use both pages": "使用两页",
 	"Second language": "第二种语言",
 	Off: "关闭",
+	"Save as Word": "另存为 Word",
+	"Auto capture": "自动拍摄",
+	"Camera unavailable. Allow camera access or choose a photo.":
+		"相机不可用。请允许使用相机或选择照片。",
+	"Paperwren works offline with no ads, accounts or analytics. It asks for camera access only when you choose to take a photo.":
+		"Paperwren 可离线使用，无广告、无账号、无分析跟踪。仅当你选择拍照时才会请求相机权限。",
 };

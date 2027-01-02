@@ -686,12 +686,45 @@
 	gap: 2px;
 }
 .viewfinder {
+	position: relative;
 	display: grid;
 	flex: 1;
 	min-height: 0;
 	place-items: center;
 	grid-template-rows: minmax(0, 1fr);
 	grid-template-columns: minmax(0, 1fr);
+}
+.outline {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	fill: none;
+	pointer-events: none;
+}
+.auto {
+	margin-inline-end: auto;
+	white-space: normal;
+	min-height: 44px;
+	height: auto;
+}
+.unavailable {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	align-items: center;
+	justify-content: center;
+	padding: 12px calc(16px + var(--safe-right)) 12px
+		calc(16px + var(--safe-left));
+	background: var(--surface);
+	text-align: center;
+	font-size: 14px;
+}
+@media (forced-colors: active) {
+	.auto[aria-pressed="true"] {
+		outline: 2px solid Highlight;
+		outline-offset: -4px;
+	}
 }
 .viewfinder video,
 .viewfinder img {

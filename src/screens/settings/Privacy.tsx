@@ -11,13 +11,17 @@ export default function Privacy() {
 		<div className={s.card}>
 			<div className={s.prose}>
 				<p>
-					{canUpdate
+					{window.__paperwrenAndroidExtras?.liveCamera
 						? t(
-								"Paperwren goes online only to check for updates, and only if you allow it. It has no ads, no accounts and no analytics, and it asks for no permissions.",
+								"Paperwren works offline with no ads, accounts or analytics. It asks for camera access only when you choose to take a photo.",
 							)
-						: t(
-								"Paperwren never connects to the internet. It has no ads, no accounts and no analytics, and it asks for no permissions.",
-							)}
+						: canUpdate
+							? t(
+									"Paperwren goes online only to check for updates, and only if you allow it. It has no ads, no accounts and no analytics, and it asks for no permissions.",
+								)
+							: t(
+									"Paperwren never connects to the internet. It has no ads, no accounts and no analytics, and it asks for no permissions.",
+								)}
 				</p>
 				<p>
 					{t(

@@ -2238,4 +2238,10 @@ export const ru: Table = {
 	"Use both pages": "Оставить обе",
 	"Second language": "Второй язык",
 	Off: "Выкл.",
+	"Save as Word": "Сохранить в Word",
+	"Auto capture": "Автосъёмка",
+	"Camera unavailable. Allow camera access or choose a photo.":
+		"Камера недоступна. Разрешите доступ к камере или выберите фото.",
+	"Paperwren works offline with no ads, accounts or analytics. It asks for camera access only when you choose to take a photo.":
+		"Paperwren работает без интернета, рекламы, учётных записей и аналитики. Доступ к камере запрашивается только при выборе съёмки.",
 };

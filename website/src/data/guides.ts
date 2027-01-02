@@ -188,7 +188,8 @@ export const guides: Guide[] = [
 			{ do: "Save the PDF.", note: "As scanned, or on A4 or Letter pages." },
 		],
 		good: [
-			"Paperwren asks for no camera permission: the photo is taken by your phone's own camera app.",
+			"Tap Take a photo to allow camera access. The live outline stays on your phone. Turn on automatic capture if you want a photo taken when the page is steady. You can decline camera access and choose existing pictures.",
+			"For an open book, choose Split into two pages and drag the divider to the fold. For a card, scan the front and back and choose ID card under Page size.",
 			"To search or copy the words of a scan, use Read text afterwards.",
 			"Dark table, light paper, and no flash gives the cleanest edges.",
 		],
@@ -211,9 +212,9 @@ export const guides: Guide[] = [
 		alt: "A receipt cleaned up in Paperwren, ready to have its words read",
 		steps: [
 			{ do: "Open the scan or the photo.", note: "On a scanned page the button at the top says Read text." },
-			{ do: "Choose the language.", note: "English, Spanish, French, Portuguese, Russian, Turkish, Arabic, Urdu, Hindi or Chinese." },
+			{ do: "Choose one or two languages.", note: "English, Spanish, French, Portuguese, Russian, Turkish, Arabic, Urdu, Hindi or Chinese." },
 			{ do: "Watch it read.", note: "Each line lights up where it was found. Words it was not sure of are underlined." },
-			{ do: "Copy it, or save it.", note: "As text, into Notes, or as a searchable PDF that looks the same." },
+			{ do: "Copy it, or save it.", note: "Save plain text or send it to Notes. Save as Word gives you editable text without the pictures or layout. A searchable PDF keeps the scan's appearance." },
 		],
 		good: [
 			"Clear print reads best. Handwriting and Nastaliq Urdu come out with mistakes.",

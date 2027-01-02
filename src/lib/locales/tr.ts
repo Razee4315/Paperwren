@@ -2135,4 +2135,10 @@ export const tr: Table = {
 	"Use both pages": "İkisini de kullan",
 	"Second language": "İkinci dil",
 	Off: "Kapalı",
+	"Save as Word": "Word olarak kaydet",
+	"Auto capture": "Otomatik çekim",
+	"Camera unavailable. Allow camera access or choose a photo.":
+		"Kamera kullanılamıyor. Kamera erişimine izin verin veya bir fotoğraf seçin.",
+	"Paperwren works offline with no ads, accounts or analytics. It asks for camera access only when you choose to take a photo.":
+		"Paperwren çevrimdışı çalışır. Reklam, hesap veya analiz yoktur. Yalnızca fotoğraf çekmeyi seçtiğinizde kamera erişimi ister.",
 };

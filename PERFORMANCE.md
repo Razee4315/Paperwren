@@ -486,6 +486,8 @@ On a generated 320 by 240 sheet in Node, Clean raised the mean brightness of eig
 
 With the new detector and page proportions, [CI](https://github.com/Razee4315/Paperwren/actions/runs/53290743123) measured 99.53% overlap on the tinted desk, 0.001% letterhead clipping and 0.59% aspect error on the tilted sheet. The book stayed at 98.95% overlap. Warm detection including the UI took 127 to 330 ms in that run. Entry JS stayed at 114.27 kB. The lazy scanner chunk grew from 35.27 to 39.02 kB, the detector from 4.61 to 9.57 kB and the image worker from 7.10 to 8.47 kB. No new model ships.
 
+With split pages, ID cards and draft recovery, [CI](https://github.com/Razee4315/Paperwren/actions/runs/53292928451) measured 41.34 kB for the scanner and 114.27 kB for entry JS. The two halves render in sequence. The bilingual read of an English and Russian fixture took 2.7 s including opening and checking the result. Both languages share a single worker. The Read text chunk was 20.76 kB. These are browser measurements. The live outline samples at most five frames per second at 320 pixels on the long side. It uses the existing edge finder and keeps no frame history. Word export loads its writer on demand.
+
 ### Tried and not kept
 
 | Idea | Result |

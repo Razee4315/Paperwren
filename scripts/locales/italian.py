@@ -1568,3 +1568,8 @@ from bilingual import IT as BILINGUAL_IT
 IT.update(CARD_IT)
 IT.update(SPLIT_IT)
 IT.update(BILINGUAL_IT)
+
+from scan_word import IT as WORD_IT
+from live_camera import IT as CAMERA_IT
+IT.update(WORD_IT)
+IT.update(CAMERA_IT)

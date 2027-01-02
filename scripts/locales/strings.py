@@ -995,3 +995,7 @@ from scan_card import ROWS as CARD_ROWS
 from split_scan import ROWS as SPLIT_ROWS
 from bilingual import ROWS as BILINGUAL_ROWS
 ROWS += CARD_ROWS + SPLIT_ROWS + BILINGUAL_ROWS
+
+from scan_word import ROWS as WORD_ROWS
+from live_camera import ROWS as CAMERA_ROWS
+ROWS += WORD_ROWS + CAMERA_ROWS

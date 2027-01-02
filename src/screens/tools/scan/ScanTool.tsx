@@ -110,8 +110,7 @@ function scanName(): string {
 /**
  * Paper to PDF: photograph each page (or choose photos already taken),
  * check its edges and pick its look, then save the pages as one PDF.
- * On Android the system camera handles each shot without a camera
- * permission. Touch browsers can use a continuous viewfinder.
+ * The camera is requested only from Take a photo.
  */
 export function ScanTool({
 	file,
@@ -857,7 +856,7 @@ export function ScanTool({
 									disabled={recovering}
 								>
 									<Camera size={17} />
-									{t("Camera")}
+									{t("Take a photo")}
 								</button>
 							)}
 							<button

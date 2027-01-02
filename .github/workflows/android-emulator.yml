@@ -11,6 +11,8 @@ on:
     paths:
       - "src-tauri/android/**"
       - "src/screens/CrashDetails.tsx"
+      - "src/screens/tools/scan/**"
+      - "src/lib/scan/**"
       - "scripts/install-android.mjs"
       - "scripts/android-emulator-check.sh"
       - "scripts/emulator_state.py"
@@ -145,8 +147,10 @@ jobs:
           disable-animations: false
           # The API 34 guest EGL driver aborts in eglDestroyContext on
           # cold Back. Use its ANGLE driver and keep crash checks enabled.
+          # The camera walk uses the emulator's own synthetic picture.
           emulator-options: >-
-            -no-window -no-snapshot -gpu swiftshader -noaudio -no-boot-anim -camera-back none
+            -no-window -no-snapshot -gpu swiftshader -noaudio -no-boot-anim
+            -camera-back ${{ matrix.api == 34 && 'emulated' || 'none' }}
             ${{ matrix.api == 34 && '-feature GuestAngle' || '' }}
           script: bash scripts/android-emulator-check.sh artifacts/paperwren-x86_64.apk shots
 

@@ -381,6 +381,7 @@ declare global {
 			 * window.__paperwrenInsets. Added after 1.4.1. */
 			insets?(): string;
 			pickFolder(token: string): boolean;
+			liveCamera?(): boolean;
 			takePhoto?(token: string): boolean;
 			releasePhoto?(token: string): void;
 			recoveredPhoto?(): string | null;

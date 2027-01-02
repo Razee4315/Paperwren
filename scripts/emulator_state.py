@@ -115,6 +115,34 @@ def button_center(xml, pattern):
     return centers.pop()
 
 
+def camera_grant(xml):
+    """Only the system's foreground grant for Paperwren's camera request.
+
+    The ordinary app selectors must never see another package's controls.
+    """
+    tree = ElementTree.fromstring(xml)
+    controllers = {"com.android.permissioncontroller", "com.google.android.permissioncontroller"}
+    matches = []
+    for package in controllers:
+        nodes = [n for n in tree.iter("node") if n.get("package") == package
+                 and n.get("visible-to-user") != "false"]
+        text = " ".join(n.get("text", "") for n in nodes)
+        if "Paperwren" not in text or not re.search(r"take pictures|camera", text, re.I):
+            continue
+        for node in nodes:
+            if (not node.get("resource-id", "").endswith(":id/permission_allow_foreground_only_button")
+                    or node.get("enabled") != "true" or node.get("clickable") != "true"):
+                continue
+            box = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+            if box:
+                x, y, right, bottom = map(int, box.groups())
+                if x < right and y < bottom:
+                    matches.append((package, (x + right) // 2, (y + bottom) // 2))
+    if len(matches) != 1:
+        raise ValueError("No unique camera permission button")
+    return matches[0]
+
+
 def height(xml, pattern):
     """How tall a line of the page's text is drawn, in pixels."""
     heights = {box[3] - box[1] for value, box in visible(xml) if box and re.fullmatch(pattern, value)}
@@ -170,6 +198,12 @@ if __name__ == "__main__":
     data = sys.stdin.read()
     if action == "status":
         print(focus_state(data)[1])
+        sys.exit(0)
+    if action == "camera-grant":
+        try:
+            print(*camera_grant(data))
+        except (ElementTree.ParseError, ValueError):
+            sys.exit(1)
         sys.exit(0)
     expected, *options = args
     if action == "renderer":

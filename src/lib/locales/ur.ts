@@ -2136,4 +2136,10 @@ export const ur: Table = {
 	"Use both pages": "دونوں صفحات رکھیں",
 	"Second language": "دوسری زبان",
 	Off: "بند",
+	"Save as Word": "Word کے طور پر محفوظ کریں",
+	"Auto capture": "خودکار تصویر",
+	"Camera unavailable. Allow camera access or choose a photo.":
+		"کیمرہ دستیاب نہیں ہے۔ کیمرے تک رسائی دیں یا تصویر منتخب کریں۔",
+	"Paperwren works offline with no ads, accounts or analytics. It asks for camera access only when you choose to take a photo.":
+		"Paperwren اشتہارات، اکاؤنٹس یا تجزیات کے بغیر آف لائن کام کرتا ہے۔ صرف تصویر لینے کا انتخاب کرنے پر کیمرے تک رسائی مانگتا ہے۔",
 };

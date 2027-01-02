@@ -82,13 +82,11 @@ import Doc from "../layouts/Doc.astro";
 	</p>
 	<h3>Temporary Android files</h3>
 	<p>
-		The camera app writes a scan photo to a folder belonging to Paperwren.
-		If a scan is interrupted, reopening Paperwren within an hour can recover
-		the photo. Newer versions also keep the pages you have scanned and not
-		saved yet, for the same hour, so that a scan Android cuts short is not
-		lost. They are deleted when you save or discard the scan. On startup Paperwren
-		attempts to delete leftover photos and old temporary files from
-		interrupted imports and saves.
+		Paperwren keeps unsaved scan pages in private storage on your device
+		for up to an hour so you can recover an interrupted scan. Saving or
+		discarding the scan removes those temporary copies. On startup Paperwren
+		tries to delete leftover photos and old temporary files from interrupted
+		imports and saves.
 	</p>
 	<h3>Your settings</h3>
 	<p>Choices like your theme and how PDFs open.</p>
@@ -145,7 +143,15 @@ import Doc from "../layouts/Doc.astro";
 
 	<h2>Permissions</h2>
 	<p>
-		The Android app has no internet permission. The system gives it access
+		The Android app declares only camera permission. Paperwren asks for
+		access only when you tap <strong>Take a photo</strong>. The live preview
+		and page detection stay on your device. Automatic capture is off until
+		you turn it on. If you decline camera access you can still choose
+		existing photos. Older versions opened the phone’s camera app to take
+		each photo.
+	</p>
+	<p>
+		The app has no internet, microphone or storage permission. Android gives it access
 		to files you open or share with it and folders you choose. Access to a
 		folder can persist after the app closes. Android cloud backup is turned
 		off for Paperwren.

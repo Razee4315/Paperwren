@@ -4,8 +4,8 @@ import Doc from "../layouts/Doc.astro";
 
 const points = [
 	{
-		h: "No permissions, enforced at build time",
-		p: "The Android build script removes every permission the app template adds, including internet access, and fails the build if one is left. The app's system info page shows none.",
+		h: "Camera access is optional",
+		p: "The Android app declares only camera permission. It asks for access when you tap Take a photo. The live preview stays on your device. You can decline and still scan pictures you choose. Paperwren has no internet, microphone or storage permission.",
 	},
 	{
 		h: "Read offline, choose when to check for updates",

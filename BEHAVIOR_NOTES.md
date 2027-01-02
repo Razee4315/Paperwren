@@ -1840,3 +1840,9 @@ Checked in the Vite dev server in headless Edge, and in the files the app saved.
 - With exactly two scans, choose ID card under Page size. Check that the front is above the back on a single A4 sheet. Adding another page returns to As scanned. Print at actual size to check the fit.
 - Interrupt the scanner after rearranging pages and turning one. Check that Continue brings back the order, edges, look and paper. Open another window while Continue is offered. On systems with Web Locks only one window should offer the scan. After an hour without changes, reopen and check that the offer has expired.
 - In Read text, try a page containing two languages. Choose both, read it offline, close it and open it again. Turn the second language off and check that results for a different choice do not leak into the text or searchable PDF.
+
+## Camera and editable text
+
+- On Android, install fresh and open Scan. Choosing photos should work without camera access. Tap Take a photo and decline. Check that photo import still works and that the app waits for Try again before asking again. Android decides whether to show another prompt. Grant camera access while using the app and check that the next session opens without a prompt.
+- On Android and in a touch browser, frame a light page with space on every side. Check the outline in portrait and landscape. The shutter starts in manual mode. Turn on Auto capture and hold steady for a second. Keeping the page still should give a single photo. Lift it away before placing the next page. Cover the app and check the camera indicator goes away. Return, finish and check the saved pages.
+- On desktop and Android, use Save as Word after reading two pages. Check paragraphs, page breaks and right-to-left text in the editable document. The file contains the words only. Try a page selection, cancel a save and save again.

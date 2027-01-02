@@ -516,6 +516,10 @@
 		font-size: 13px;
 		gap: 6px;
 	}
+	/* The searchable PDF can be the only action left on its row. */
+	.actions.withLink > button:nth-of-type(odd):nth-last-child(2) {
+		grid-column: 1 / -1;
+	}
 	.actions.withLink > .link {
 		grid-column: 1 / -1;
 		min-height: 44px;
