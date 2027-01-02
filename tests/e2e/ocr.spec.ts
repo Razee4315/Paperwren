@@ -66,6 +66,64 @@ async function openTool(page: Page, bytes: Uint8Array, name = "scan.pdf") {
 }
 
 test.describe("read text", () => {
+	test("reads two scripts together offline and only reuses matching languages", async ({
+		page,
+	}) => {
+		await boot(page);
+		const asked: string[] = [];
+		page.on("request", (r) => asked.push(r.url()));
+		const picture = await page.evaluate(() => {
+			const canvas = document.createElement("canvas");
+			canvas.width = 1000;
+			canvas.height = 490;
+			const ctx = canvas.getContext("2d");
+			if (!ctx) throw new Error("no canvas");
+			ctx.fillStyle = "white";
+			ctx.fillRect(0, 0, canvas.width, canvas.height);
+			ctx.fillStyle = "black";
+			ctx.font = "46px sans-serif";
+			ctx.fillText("Central Hotel booking details", 90, 100);
+			ctx.fillText("Reference number 48291", 90, 176);
+			ctx.fillText("Гостиница Москва", 90, 310);
+			ctx.fillText("Подтверждение бронирования", 90, 386);
+			return canvas.toDataURL().split(",")[1];
+		});
+		await openTool(page, Buffer.from(picture, "base64"), "booking.png");
+		const first = page.getByTestId("read-language");
+		const second = page.getByTestId("read-second-language");
+		await expect(second).toHaveValue("");
+		await expect(second.locator('option[value="en"]')).toHaveCount(0);
+		await second.selectOption("ru");
+		await page.getByTestId("read-start").click();
+		const result = page.getByTestId("read-result");
+		await expect(page.getByTestId("read-copy")).toBeVisible({
+			timeout: 60_000,
+		});
+		await expect(result).toContainText("48291");
+		await expect(result).toContainText(/Москва|Гостиница|бронирования/i);
+		const packs = () => asked.filter((url) => url.endsWith(".traineddata"));
+		expect(packs().map((url) => new URL(url).pathname)).toEqual([
+			"/ocr/eng.traineddata",
+			"/ocr/rus.traineddata",
+		]);
+		expect(
+			asked.filter(
+				(url) =>
+					url.startsWith("http") &&
+					new URL(url).origin !== new URL(page.url()).origin,
+			),
+		).toEqual([]);
+		await second.selectOption("");
+		await expect(result).toHaveCount(0);
+		await expect(page.getByTestId("read-save-text")).toHaveCount(0);
+		await second.selectOption("ru");
+		await expect(result).toContainText("48291");
+		expect(packs()).toHaveLength(2);
+		await first.selectOption("ru");
+		await expect(second).toHaveValue("");
+		await expect(result).toHaveCount(0);
+	});
+
 	for (const degrees of [-90, 90, 11]) {
 		test(`reads the reference on a picture rotated by ${degrees} degrees`, async ({
 			page,

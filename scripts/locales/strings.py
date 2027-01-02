@@ -990,3 +990,8 @@ ROWS += DUPLICATE_ROWS
 
 from document_tools import RETIRED as DOCUMENT_RETIRED, ROWS as DOCUMENT_ROWS
 ROWS = [row for row in ROWS if row[0] not in DOCUMENT_RETIRED] + DOCUMENT_ROWS
+
+from scan_card import ROWS as CARD_ROWS
+from split_scan import ROWS as SPLIT_ROWS
+from bilingual import ROWS as BILINGUAL_ROWS
+ROWS += CARD_ROWS + SPLIT_ROWS + BILINGUAL_ROWS

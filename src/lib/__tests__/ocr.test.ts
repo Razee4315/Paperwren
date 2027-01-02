@@ -4,9 +4,37 @@ import {
 	type ReadLine,
 	cleanPage,
 	hasOwnText,
+	isOcrLanguages,
 	leaningLines,
+	selectedLanguages,
 	wordsOfTable,
 } from "../ocr";
+
+describe("OCR languages", () => {
+	it("keeps language priority and never loads the same model twice", () => {
+		expect(selectedLanguages("ur", "en")).toBe("ur+en");
+		expect(selectedLanguages("en", "ur")).toBe("en+ur");
+		expect(selectedLanguages("ur", "ur")).toBe("ur");
+		expect(selectedLanguages("ur", "")).toBe("ur");
+	});
+	it("allows one or two distinct bundled language codes", () => {
+		for (const valid of ["en", "fr+zh", "ur+ar"])
+			expect(isOcrLanguages(valid)).toBe(true);
+		for (const invalid of [
+			"en+en",
+			"it",
+			"en+it",
+			"fr+",
+			"en+fr+zh",
+			"constructor",
+			"__proto__",
+			"",
+			null,
+			{},
+		])
+			expect(isOcrLanguages(invalid)).toBe(false);
+	});
+});
 
 const row = (
 	level: number,

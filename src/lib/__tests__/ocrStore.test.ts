@@ -69,6 +69,18 @@ beforeEach(() => {
 });
 
 describe("saved scan text", () => {
+	it("remembers both languages in order through Clear and Undo", async () => {
+		const pair: KeptRead = { ...scan("Москва 2026"), language: "ru+en" };
+		await saveRead(FIRST, pair);
+		expect(await loadRead(FIRST)).toEqual(pair);
+		const undo = await clearReads();
+		expect(await loadRead(FIRST)).toBeNull();
+		expect(await restoreReads(undo)).toBe(1);
+		expect(await loadRead(FIRST)).toEqual(pair);
+		data.set(BODY, { ...pair, language: "ru+it" });
+		await expect(loadRead(FIRST)).rejects.toThrow();
+	});
+
 	it("recounts other windows and unlisted bodies, keeping marks separate", async () => {
 		await saveRead(FIRST, scan("old"));
 		expect(await readCount()).toBe(1);

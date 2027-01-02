@@ -7,10 +7,12 @@
 
 import { startsRtl } from "./bidi";
 import type { Language } from "./i18n";
+import type { ReadWord } from "./pdfTools";
 
 /** Languages with bundled Tesseract data. The UI can offer more languages. */
 export type OcrLanguage = Exclude<Language, "it">;
-import type { ReadWord } from "./pdfTools";
+/** Order matters to Tesseract. Single-language keys also read older scans. */
+export type OcrLanguages = OcrLanguage | `${OcrLanguage}+${OcrLanguage}`;
 
 /** Tesseract's name for each language with bundled OCR data. */
 export const OCR_NAMES: Record<OcrLanguage, string> = {
@@ -25,6 +27,23 @@ export const OCR_NAMES: Record<OcrLanguage, string> = {
 	pt: "por",
 	tr: "tur",
 };
+
+export function isOcrLanguages(key: unknown): key is OcrLanguages {
+	if (typeof key !== "string") return false;
+	const codes = key.split("+");
+	return (
+		codes.length <= 2 &&
+		codes[0] !== codes[1] &&
+		codes.every((code) => Object.prototype.hasOwnProperty.call(OCR_NAMES, code))
+	);
+}
+
+export function selectedLanguages(
+	first: OcrLanguage,
+	second: OcrLanguage | "",
+): OcrLanguages {
+	return second && second !== first ? `${first}+${second}` : first;
+}
 
 /** Below this Tesseract is guessing, usually at a picture or a stain. */
 const LEAST_SURE = 30;
@@ -280,8 +299,9 @@ export function cleanPage(
 	}
 }
 
+export type OcrData = { name: string; data: ArrayBuffer };
 export type OcrRequest =
-	| { kind: "start"; language: string; data: ArrayBuffer }
+	| { kind: "start"; files: OcrData[] }
 	| { kind: "read"; id: number; picture: Uint8Array };
 
 export type OcrReply =
@@ -291,7 +311,7 @@ export type OcrReply =
 	| { kind: "progress"; percent: number }
 	| { kind: "failed"; id?: number; message: string };
 
-/** One language's reader, for one document. */
+/** One reader for the chosen languages of a single document. */
 export class OcrReader {
 	private worker: Worker | null = null;
 	private waiting = new Map<
@@ -302,18 +322,24 @@ export class OcrReader {
 	private refuse: ((err: Error) => void) | null = null;
 	private next = 0;
 	private stopped = false;
+	private loading = new AbortController();
 	private watcher: ((share: number) => void) | null = null;
 
-	constructor(private readonly language: OcrLanguage) {}
+	constructor(private readonly language: OcrLanguages) {}
 
 	private start(): Promise<void> {
 		this.ready ??= (async () => {
-			const name = OCR_NAMES[this.language];
-			const url = new URL(`ocr/${name}.traineddata`, document.baseURI);
-			const answer = await fetch(url);
-			if (!answer.ok) throw new Error("no language file");
-			const data = await answer.arrayBuffer();
-			if (this.stopped) throw new Error("stopped");
+			if (!isOcrLanguages(this.language)) throw new Error("unknown language");
+			const files: OcrData[] = [];
+			for (const code of this.language.split("+")) {
+				const name = OCR_NAMES[code as OcrLanguage];
+				const url = new URL(`ocr/${name}.traineddata`, document.baseURI);
+				const answer = await fetch(url, { signal: this.loading.signal });
+				if (!answer.ok) throw new Error("no language file");
+				const data = await answer.arrayBuffer();
+				if (this.stopped) throw new Error("stopped");
+				files.push({ name, data });
+			}
 			const worker = new Worker(new URL("./ocrWorker.ts", import.meta.url), {
 				type: "module",
 			});
@@ -335,8 +361,11 @@ export class OcrReader {
 						this.waiting.delete(reply.id);
 					}
 				};
-				const message: OcrRequest = { kind: "start", language: name, data };
-				worker.postMessage(message, [data]);
+				const message: OcrRequest = { kind: "start", files };
+				worker.postMessage(
+					message,
+					files.map((file) => file.data),
+				);
 			});
 		})();
 		return this.ready;
@@ -374,6 +403,7 @@ export class OcrReader {
 	stop() {
 		const stopped = new Error("stopped");
 		this.stopped = true;
+		this.loading.abort();
 		this.worker?.terminate();
 		this.worker = null;
 		this.refuse?.(stopped);

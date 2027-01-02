@@ -255,6 +255,48 @@ test("one look goes to every page of a scan, and to the next scan", async ({
 	expect(await scanColour(page)).toEqual([false, false]);
 });
 
+test("two ID sides share one sheet only when requested", async ({ page }) => {
+	await boot(page, {}, "?touch");
+	await page.getByTestId("open-tools").click();
+	await page.getByTestId("tool-scan").click();
+	await scanPhotos(page, 2);
+	await expect(scanned(page, "ready")).toHaveCount(2, { timeout: 30_000 });
+	const card = page.getByTestId("scan-paper-card");
+	await expect(card).toHaveAttribute("aria-checked", "false");
+	await card.click();
+	await expect(page.getByTestId("scan-card-hint")).toBeVisible();
+	const saved = page.waitForEvent("download");
+	await page.getByTestId("tool-go").click();
+	const bytes = readFileSync(await (await saved).path());
+	const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes) }).promise;
+	try {
+		expect(doc.numPages).toBe(1);
+		const sheet = await doc.getPage(1);
+		const ops = await sheet.getOperatorList();
+		const placements = ops.argsArray.filter(
+			(_, i) => ops.fnArray[i] === pdfjs.OPS.transform,
+		);
+		// Two portraits at card size, each centred and within its own half.
+		const scales = placements.filter((m) => m[0] > 100 && m[3] > 100);
+		expect(scales).toHaveLength(2);
+		for (const [w, , , h] of scales) {
+			expect(w).toBeLessThanOrEqual((54 * 72) / 25.4 + 0.01);
+			expect(h).toBeLessThanOrEqual((85.6 * 72) / 25.4 + 0.01);
+		}
+		const offsets = placements.filter((m) => m[4] > 0 && m[5] > 0);
+		expect(offsets[0][5]).toBeGreaterThan(420);
+		expect(offsets[1][5] + scales[1][3]).toBeLessThan(420);
+	} finally {
+		await doc.destroy();
+	}
+	await page.getByTestId("scan-remove").first().click();
+	await expect(card).toHaveCount(0);
+	await expect(page.getByTestId("scan-paper-fit")).toHaveAttribute(
+		"aria-checked",
+		"true",
+	);
+});
+
 test("a scan the app was stopped in can be carried on with", async ({
 	page,
 }) => {

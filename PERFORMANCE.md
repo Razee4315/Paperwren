@@ -484,6 +484,8 @@ The repeat search on a blank page took 112 and 175 ms in Chromium on [two](https
 
 On a generated 320 by 240 sheet in Node, Clean raised the mean brightness of eight shaded pixels from 184 to 255. A pale stamp went from white to RGB (110, 153, 255) and a grey panel from white to 178. The light estimate uses the small paper grid and adds no full image pass. With exact projected corners, the 30 degree sheet went from 33% aspect error to under 0.1% at roughly the same output pixel count. CI measures the complete detector separately.
 
+With the new detector and page proportions, [CI](https://github.com/Razee4315/Paperwren/actions/runs/53290743123) measured 99.53% overlap on the tinted desk, 0.001% letterhead clipping and 0.59% aspect error on the tilted sheet. The book stayed at 98.95% overlap. Warm detection including the UI took 127 to 330 ms in that run. Entry JS stayed at 114.27 kB. The lazy scanner chunk grew from 35.27 to 39.02 kB, the detector from 4.61 to 9.57 kB and the image worker from 7.10 to 8.47 kB. No new model ships.
+
 ### Tried and not kept
 
 | Idea | Result |

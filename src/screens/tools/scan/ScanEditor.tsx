@@ -1,4 +1,4 @@
-import { msg, t } from "@/lib/i18n";
+import { msg, t, uiDir } from "@/lib/i18n";
 import { findPage, warmUp } from "@/lib/scan/detect";
 import {
 	type Quad,
@@ -10,12 +10,14 @@ import {
 } from "@/lib/scan/geometry";
 import { type Photo, ScanJob, decodePhoto, photoScale } from "@/lib/scan/job";
 import { LOOKS, type Look } from "@/lib/scan/pixels";
+import { splitSpread } from "@/lib/scan/split";
 import { useBackClose } from "@/state/navigation";
 import { Button, IconButton, toast } from "@/ui";
 import { useModalFocus } from "@/ui/Overlay";
 import {
 	ArrowLeft,
 	ArrowRight,
+	BookOpen,
 	Check,
 	Info,
 	Maximize,
@@ -28,6 +30,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Corners, useFit, usePainted } from "./Corners";
 import s from "./Scan.module.css";
+import splitStyle from "./Split.module.css";
 
 export const LOOK_NAMES: Record<Look, string> = {
 	clean: msg("Clean"),
@@ -45,6 +48,8 @@ export interface PageSetup {
 }
 
 export interface EditResult extends PageSetup {
+	/** The two page crops in reading order, in kept-photo pixels. */
+	split?: [Quad, Quad];
 	/** The photo's worker, handed over to make the full-size page. */
 	job: ScanJob;
 	/** A small picture of the page as it will look. */
@@ -130,6 +135,8 @@ export function ScanEditor({
 	const [quarters, setQuarters] = useState(initial?.quarters ?? 0);
 	const [look, setLook] = useState<Look>(initial?.look ?? startLook);
 	const [every, setEvery] = useState(false);
+	const [divide, setDivide] = useState(false);
+	const [seam, setSeam] = useState(50);
 	const [looks, setLooks] = useState<Record<Look, ImageBitmap> | null>(null);
 	const looksFor = useRef<Quad | null>(null);
 	const job = useRef<ScanJob | null>(null);
@@ -362,18 +369,41 @@ export function ScanEditor({
 
 	const [finishing, setFinishing] = useState(false);
 	const finished = useRef(false);
+	const split =
+		divide && phase === "look" && looksFor.current && scale
+			? splitSpread(
+					scaleQuad(looksFor.current, scale.view),
+					quarters,
+					seam / 100,
+					uiDir() === "rtl",
+				)
+			: undefined;
+	const canSplit =
+		!!photo &&
+		!!split &&
+		split.every((part) => validCrop(part, photo.width, photo.height));
 	const finish = async () => {
 		// The page is the one the looks were made from, made once.
 		const outline = looksFor.current;
-		if (finished.current || !looks || !outline || !scale || !job.current)
+		if (
+			finished.current ||
+			!looks ||
+			!outline ||
+			!scale ||
+			!job.current ||
+			(divide && !canSplit)
+		)
 			return;
 		finished.current = true;
 		setFinishing(true);
-		const thumb = await thumbOf(looks[look], quarters).catch(() => null);
+		const thumb = split
+			? null
+			: await thumbOf(looks[look], quarters).catch(() => null);
 		if (!alive.current) return;
 		handedOver.current = true;
 		onDone({
 			quad: scaleQuad(outline, scale.view),
+			split,
 			quarters,
 			look,
 			every,
@@ -423,16 +453,26 @@ export function ScanEditor({
 				{!onEdges && (
 					<div className={s.turns}>
 						<IconButton
+							label={t("Split into two pages")}
+							active={divide}
+							className={splitStyle.toggle}
+							onClick={() => setDivide(!divide)}
+							disabled={phase !== "look" || finishing}
+							data-testid="scan-split"
+						>
+							<BookOpen size={20} />
+						</IconButton>
+						<IconButton
 							label={t("Turn left")}
 							onClick={() => setQuarters((q) => (q + 3) % 4)}
-							disabled={phase !== "look"}
+							disabled={phase !== "look" || finishing}
 						>
 							<RotateCcw size={20} />
 						</IconButton>
 						<IconButton
 							label={t("Turn right")}
 							onClick={() => setQuarters((q) => (q + 1) % 4)}
-							disabled={phase !== "look"}
+							disabled={phase !== "look" || finishing}
 							data-testid="scan-turn-right"
 						>
 							<RotateCw size={20} />
@@ -453,7 +493,13 @@ export function ScanEditor({
 					</li>
 				</ol>
 			</header>
-			<Hint phase={phase} found={found} good={good} />
+			<Hint
+				phase={phase}
+				found={found}
+				good={good}
+				split={!!split}
+				canSplit={canSplit}
+			/>
 			{phase === "failed" ? (
 				<div className={s.stage}>
 					<div className={s.failed} role="alert">
@@ -499,6 +545,8 @@ export function ScanEditor({
 					bitmap={phase === "look" ? (looks?.[look] ?? null) : null}
 					quarters={quarters}
 					busy={phase === "looking"}
+					seam={divide ? seam : null}
+					onMove={setSeam}
 				/>
 			)}
 			{phase === "failed" ? null : onEdges ? (
@@ -583,13 +631,20 @@ export function ScanEditor({
 								{t("Edges")}
 							</Button>
 							<Button
+								className={divide ? splitStyle.confirm : undefined}
 								onClick={finish}
-								disabled={phase !== "look" || finishing}
+								disabled={
+									phase !== "look" || finishing || (divide && !canSplit)
+								}
 								aria-busy={finishing || undefined}
 								data-testid="scan-done"
 							>
 								<Check size={18} />
-								{editing ? t("Done") : t("Use this page")}
+								{divide
+									? t("Use both pages")
+									: editing
+										? t("Done")
+										: t("Use this page")}
 							</Button>
 						</>
 					)}
@@ -604,12 +659,16 @@ function Hint({
 	phase,
 	found,
 	good,
+	split,
+	canSplit,
 }: {
 	phase: Phase;
 	found: boolean;
 	good: boolean;
+	split: boolean;
+	canSplit: boolean;
 }) {
-	const warn = phase === "edges" && (!good || !found);
+	const warn = (phase === "edges" && (!good || !found)) || (split && !canSplit);
 	const text =
 		phase === "opening"
 			? t("Getting your photo ready.")
@@ -631,7 +690,13 @@ function Hint({
 						? t(
 								"Something went wrong with this photo. Take it again, or choose another.",
 							)
-						: t("Pick the look you like. Turn the page if it is on its side.");
+						: split
+							? canSplit
+								? t("Drag the divider between the two pages.")
+								: t("Move the divider or choose a larger area.")
+							: t(
+									"Pick the look you like. Turn the page if it is on its side.",
+								);
 	return (
 		<p
 			className={s.hint}
@@ -659,10 +724,14 @@ function LookView({
 	bitmap,
 	quarters,
 	busy,
+	seam,
+	onMove,
 }: {
 	bitmap: ImageBitmap | null;
 	quarters: number;
 	busy: boolean;
+	seam: number | null;
+	onMove: (percent: number) => void;
 }) {
 	const stage = useRef<HTMLDivElement>(null);
 	const side = quarters % 2 === 1;
@@ -685,6 +754,30 @@ function LookView({
 					}}
 				>
 					<canvas ref={canvas} data-testid="scan-preview" />
+					{seam !== null && (
+						<>
+							<input
+								type="range"
+								dir="ltr"
+								className={splitStyle.slider}
+								min={20}
+								max={80}
+								value={seam}
+								aria-label={t("Page divider")}
+								aria-valuetext={`${seam}%`}
+								onChange={(e) => onMove(e.currentTarget.valueAsNumber)}
+								data-testid="scan-divider"
+							/>
+							<span
+								className={splitStyle.seam}
+								style={{ left: `${seam}%` }}
+								aria-hidden="true"
+							>
+								<ArrowLeft size={15} />
+								<ArrowRight size={15} />
+							</span>
+						</>
+					)}
 				</div>
 			)}
 			{busy && (

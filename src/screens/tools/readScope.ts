@@ -1,5 +1,5 @@
-/** A page's native text works in any language. OCR belongs to one
- * language. Neither belongs in an export outside the requested pages. */
+/** Native text works in any language. OCR belongs to the selected
+ * languages. Neither belongs in an export outside the requested pages. */
 export function readsInScope<T extends { own: boolean }>(
 	cache: Record<number, T>,
 	pages: number[],

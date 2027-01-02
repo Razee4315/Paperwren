@@ -5,12 +5,12 @@
 
 import { backend } from "./backend";
 import { clearDocuments, recoverClear } from "./documentClear";
-import { OCR_NAMES, type OcrLanguage, type ReadLine } from "./ocr";
+import { type OcrLanguages, type ReadLine, isOcrLanguages } from "./ocr";
 import { onStoreChanged } from "./storeSync";
 import { readStoredRecord, withDocumentWrites } from "./storedValue";
 
 export interface KeptRead {
-	language: OcrLanguage;
+	language: OcrLanguages;
 	/** Image rotation in degrees, so saved word boxes match the preview. */
 	rotation?: number;
 	/** The lines of each page read, by its index. */
@@ -38,18 +38,14 @@ const isLine = (line: unknown) => {
 export function validRead(raw: unknown): KeptRead | null {
 	const read = raw as Partial<KeptRead> | null;
 	if (!read || !read.pages || typeof read.pages !== "object") return null;
-	if (
-		typeof read.language !== "string" ||
-		!Object.prototype.hasOwnProperty.call(OCR_NAMES, read.language)
-	)
-		return null;
+	if (!isOcrLanguages(read.language)) return null;
 	const pages: Record<string, ReadLine[]> = {};
 	for (const [page, lines] of Object.entries(read.pages)) {
 		if (/^\d+$/.test(page) && Array.isArray(lines) && lines.every(isLine))
 			pages[page] = lines;
 	}
 	return {
-		language: read.language as OcrLanguage,
+		language: read.language,
 		pages,
 		rotation: Number.isFinite(read.rotation) ? read.rotation : undefined,
 		blank: Array.isArray(read.blank)

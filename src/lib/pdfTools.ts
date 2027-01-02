@@ -1036,7 +1036,7 @@ export async function scansToPdf(
 	{
 		paper = "fit",
 		mark,
-	}: { paper?: "fit" | keyof typeof PAPER; mark?: string } = {},
+	}: { paper?: "fit" | "card" | keyof typeof PAPER; mark?: string } = {},
 ): Promise<Uint8Array> {
 	if (!pages.length) throw new ToolError("empty");
 	const { PDFDocument, StandardFonts } = await lib();
@@ -1045,6 +1045,46 @@ export async function scansToPdf(
 	doc.setProducer("Paperwren");
 	const font = mark ? await doc.embedFont(StandardFonts.Helvetica) : null;
 	const grey = await rgbOf("#6f6c66");
+	const footer = (page: ReturnType<typeof doc.addPage>, pw: number) => {
+		if (!font || !mark) return;
+		const size = 7;
+		const text = font.widthOfTextAtSize(mark, size);
+		page.drawText(mark, {
+			x: pw - 10 - text,
+			y: 8,
+			size,
+			font,
+			color: grey,
+			opacity: 0.85,
+		});
+	};
+	if (paper === "card") {
+		if (pages.length !== 2) throw new RangeError("A card needs two sides");
+		const [w, h] = PAPER.a4;
+		const sheet = doc.addPage([w, h]);
+		const mm = 72 / 25.4;
+		// Fit each side into a standard card, leaving a 12 mm cutting gap.
+		// A loose crop must never stretch a face or cut off a number.
+		for (const [i, scan] of pages.entries()) {
+			const wide = scan.width >= scan.height;
+			const scale =
+				mm *
+				Math.min(
+					(wide ? 85.6 : 54) / scan.width,
+					(wide ? 54 : 85.6) / scan.height,
+				);
+			const width = scan.width * scale;
+			const height = scan.height * scale;
+			sheet.drawImage(await doc.embedJpg(scan.bytes), {
+				x: (w - width) / 2,
+				y: h / 2 + (i ? -6 * mm - height : 6 * mm),
+				width,
+				height,
+			});
+		}
+		footer(sheet, w);
+		return doc.save();
+	}
 	for (const scan of pages) {
 		const image = await doc.embedJpg(scan.bytes);
 		const wide = scan.width > scan.height;
@@ -1069,18 +1109,7 @@ export async function scansToPdf(
 			width: w,
 			height: h,
 		});
-		if (font && mark) {
-			const size = 7;
-			const text = font.widthOfTextAtSize(mark, size);
-			page.drawText(mark, {
-				x: pw - 10 - text,
-				y: 8,
-				size,
-				font,
-				color: grey,
-				opacity: 0.85,
-			});
-		}
+		footer(page, pw);
 	}
 	return doc.save();
 }

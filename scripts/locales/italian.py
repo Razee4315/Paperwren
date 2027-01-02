@@ -1561,3 +1561,10 @@ IT = {
     '{n} signatures or stamps were left out: {max} of each is the most.': {'one': 'Esclusione di {n} firma o timbro. Puoi conservarne al massimo {max} per tipo.', 'other': 'Sono stati esclusi {n} elementi tra firme e timbri. Puoi conservarne al massimo {max} per tipo.'},
     'Leave without saving': 'Esci senza salvare',
 }
+
+from scan_card import IT as CARD_IT
+from split_scan import IT as SPLIT_IT
+from bilingual import IT as BILINGUAL_IT
+IT.update(CARD_IT)
+IT.update(SPLIT_IT)
+IT.update(BILINGUAL_IT)

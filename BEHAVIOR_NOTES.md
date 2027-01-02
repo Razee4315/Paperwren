@@ -1833,3 +1833,10 @@ Checked in the Vite dev server in headless Edge, and in the files the app saved.
 - On Android and desktop, try white paper on a pale blue desk, a coloured letterhead, a page with a photo surrounded by text and a receipt with a finger over one corner. Check the margins and inspect the full photo when detection is uncertain.
 - Photograph a rectangular sheet at an angle. Turn the preview and save As scanned. Check that circles stay round and the PDF has the same shape as the preview. The estimate assumes a centred main camera. Cropped photos and wide lenses can give different results.
 - Compare Clean with Original under uneven light. Check that stamps, signatures, shaded boxes and photos are still legible.
+
+## Books, cards and bilingual pages
+
+- On Android and desktop, photograph a spread and choose Split into two pages in the preview. Move the divider by touch or with the arrow keys. Rotate the spread and check both halves in the saved PDF. In Arabic and Urdu the right page comes first. Each half can be edited again.
+- With exactly two scans, choose ID card under Page size. Check that the front is above the back on a single A4 sheet. Adding another page returns to As scanned. Print at actual size to check the fit.
+- Interrupt the scanner after rearranging pages and turning one. Check that Continue brings back the order, edges, look and paper. Open another window while Continue is offered. On systems with Web Locks only one window should offer the scan. After an hour without changes, reopen and check that the offer has expired.
+- In Read text, try a page containing two languages. Choose both, read it offline, close it and open it again. Turn the second language off and check that results for a different choice do not leak into the text or searchable PDF.

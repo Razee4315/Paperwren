@@ -275,16 +275,25 @@
 	color: var(--accent);
 	background: var(--accent-soft);
 }
+.languages {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: end;
+	gap: 8px;
+}
 .language {
 	display: flex;
 	flex-direction: column;
+	min-width: 0;
 	gap: 4px;
 	font-size: 12px;
 	font-weight: 600;
 	color: var(--text-3);
 }
 .language select {
-	min-height: 40px;
+	width: 100%;
+	min-width: 0;
+	min-height: 44px;
 	padding: 0 10px;
 	border-radius: var(--r-s);
 	border: 1px solid var(--line-control);
@@ -318,6 +327,8 @@
 }
 .head {
 	display: flex;
+	flex: none;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
@@ -326,17 +337,21 @@
 	font-size: 14px;
 	font-weight: 600;
 }
-.head .language {
-	flex-direction: row;
-	align-items: center;
-	gap: 8px;
+.head .languages {
+	flex: 0 1 208px;
+	min-width: 0;
 }
 .head .language span {
 	display: none;
 }
 .head .language select {
-	min-height: 32px;
+	padding-inline: 5px;
 	font-size: 13px;
+}
+@media (pointer: fine) {
+	.head .language select {
+		min-height: 32px;
+	}
 }
 .track {
 	height: 3px;
@@ -555,6 +570,13 @@
 }
 
 @media (forced-colors: active) {
+	.language select {
+		border-color: ButtonText;
+	}
+	.language option:checked {
+		background: Highlight;
+		color: HighlightText;
+	}
 	.chipDone {
 		border-color: currentColor;
 	}

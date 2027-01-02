@@ -6,7 +6,13 @@
 
 import plainWasm from "tesseract.js-core/tesseract-core-lstm.wasm?url";
 import simdWasm from "tesseract.js-core/tesseract-core-simd-lstm.wasm?url";
-import { type OcrReply, type OcrRequest, cleanPage, linesOfTable } from "./ocr";
+import {
+	type OcrData,
+	type OcrReply,
+	type OcrRequest,
+	cleanPage,
+	linesOfTable,
+} from "./ocr";
 
 /** A wasm module of one SIMD instruction: valid only where the engine
  * has SIMD (Chrome 91). An older WebView gets the plain build, slower
@@ -65,16 +71,25 @@ let api: Api | null = null;
 
 const post = (reply: OcrReply) => self.postMessage(reply);
 
-async function start(language: string, data: ArrayBuffer) {
+async function start(files: OcrData[]) {
 	const { factory, wasm } = await loadCore();
 	core = (await factory({
 		locateFile: () => wasm,
 		// The engine says how far through a page it is as it reads.
 		TesseractProgress: (percent: number) => post({ kind: "progress", percent }),
 	})) as Core;
-	core.FS.writeFile(`./${language}.traineddata`, new Uint8Array(data));
+	const names = files.map(({ name }) => name);
+	for (const { name, data } of files)
+		core.FS.writeFile(`./${name}.traineddata`, new Uint8Array(data));
 	api = new core.TessBaseAPI();
-	if (api.Init(null, language, LSTM)) throw new Error("language not loaded");
+	// Both models share one layout pass. Release the input files as soon
+	// as Tesseract has loaded them into its own memory.
+	try {
+		if (api.Init(null, names.join("+"), LSTM))
+			throw new Error("language not loaded");
+	} finally {
+		for (const name of names) core.FS.unlink(`./${name}.traineddata`);
+	}
 }
 
 /** The picture with its shading and speckle cleaned away, as a JPEG. */
@@ -137,7 +152,7 @@ async function read(picture: Uint8Array): Promise<string> {
 self.onmessage = async ({ data: request }: MessageEvent<OcrRequest>) => {
 	if (request.kind === "start") {
 		try {
-			await start(request.language, request.data);
+			await start(request.files);
 			post({ kind: "ready" });
 		} catch (err) {
 			post({ kind: "failed", message: String(err) });

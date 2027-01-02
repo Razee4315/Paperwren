@@ -6,13 +6,7 @@ import { SCAN_MARK, scansToPdf } from "@/lib/pdfTools";
 import { findPage, releaseDetector, warmUp } from "@/lib/scan/detect";
 import { fullQuad, scaleQuad, validCrop } from "@/lib/scan/geometry";
 import { type Photo, ScanJob, decodePhoto, photoScale } from "@/lib/scan/job";
-import {
-	type KeptPage,
-	type KeptScan,
-	ScanKeeper,
-	dropScan,
-	keptScan,
-} from "@/lib/scan/keep";
+import { type KeptPage, type KeptScan, ScanKeeper } from "@/lib/scan/keep";
 import { LOOKS, type Look } from "@/lib/scan/pixels";
 import { createStoredValue } from "@/lib/storedValue";
 import type { OpenRequest } from "@/lib/types";
@@ -61,8 +55,8 @@ interface ScanPage extends PageSetup {
 	version: number;
 }
 
-type Paper = "fit" | "a4" | "letter";
-const PAPERS: Paper[] = ["fit", "a4", "letter"];
+type Paper = "fit" | "a4" | "letter" | "card";
+const PAPERS: Paper[] = ["fit", "a4", "letter", "card"];
 
 /** The corners of a page not found in its photo yet. */
 const NOWHERE: PageSetup["quad"] = [
@@ -140,7 +134,11 @@ export function ScanTool({
 		key?: number;
 		initial?: PageSetup;
 	} | null>(null);
-	const [paper, setPaper] = useState<Paper>("fit");
+	const [choice, setPaper] = useState<Paper>("fit");
+	const paper = choice === "card" && pages.length !== 2 ? "fit" : choice;
+	useEffect(() => {
+		if (choice !== paper) setPaper(paper);
+	}, [choice, paper]);
 	const paperRef = useRef(paper);
 	paperRef.current = paper;
 	const [mark, setMarkState] = useState(markSetting);
@@ -341,10 +339,14 @@ export function ScanTool({
 	// ---- Kept until it is saved (lib/scan/keep), should Android stop the
 	// app behind the camera. ----
 	const [keeper] = useState(() => new ScanKeeper());
-	const keepPages = useCallback(
-		() => keeper.keep(pagesRef.current.map(asKept), paperRef.current),
-		[keeper],
-	);
+	const keepPages = useCallback(() => {
+		const pages = pagesRef.current;
+		const layout = paperRef.current;
+		return keeper.keep(
+			pages.map(asKept),
+			layout === "card" && pages.length !== 2 ? "fit" : layout,
+		);
+	}, [keeper]);
 	const addCaptures = useCallback(
 		(files: Blob[]) => {
 			addMany(files, true);
@@ -380,14 +382,26 @@ export function ScanTool({
 		[keeper, make, setPages],
 	);
 	const [offer, setOffer] = useState<KeptScan | null>(null);
+	useEffect(() => {
+		if (!offer) return;
+		const timer = window.setTimeout(
+			() => {
+				keeper.dismiss(offer);
+				setOffer(null);
+			},
+			Math.max(0, offer.expires - Date.now()),
+		);
+		return () => window.clearTimeout(timer);
+	}, [offer, keeper]);
 	const discardOffer = (scan: KeptScan) => {
 		setOffer(null);
 		toast(t("Scan discarded"), {
 			label: t("Undo"),
 			run: () => {
-				if (alive.current) setOffer(scan);
+				if (alive.current && scan.expires > Date.now()) setOffer(scan);
+				else keeper.dismiss(scan);
 			},
-			onExpire: () => void dropScan(scan.id).catch(() => {}),
+			onExpire: () => void keeper.discard(scan).catch(() => {}),
 		});
 	};
 
@@ -399,7 +413,7 @@ export function ScanTool({
 		if (resumed.current) return;
 		resumed.current = true;
 		void (async () => {
-			const kept = await keptScan().catch(() => null);
+			const kept = await keeper.recover().catch(() => null);
 			if (!alive.current) return;
 			if (!recovering) {
 				if (kept?.pages.length) setOffer(kept);
@@ -416,7 +430,7 @@ export function ScanTool({
 					toast(t("The photo was interrupted. Take it again."));
 			}
 			if (!alive.current) return;
-			if (kept?.pages.length) bringBack(kept);
+			if (kept?.pages.length && kept.expires > Date.now()) bringBack(kept);
 			if (photo) {
 				void addCaptures([photo]);
 				if (kept && !kept.pages.length)
@@ -424,7 +438,7 @@ export function ScanTool({
 			}
 			setRecovering(false);
 		})();
-	}, [recovering, addCaptures, bringBack]);
+	}, [recovering, addCaptures, bringBack, keeper]);
 
 	const take = (list: FileList | null) => {
 		const files = [...(list ?? [])].filter(
@@ -473,11 +487,39 @@ export function ScanTool({
 			quarters: result.quarters,
 			look: result.look,
 		};
-		const thumb = result.thumb ? URL.createObjectURL(result.thumb) : null;
 		// The look of a scan's only page is the scan's, and the next page
 		// starts with it. One page apart from the rest stays apart.
 		const others = pagesRef.current.some((p) => p.key !== target.key);
 		if (!others) scanLook.current = result.look;
+		if (result.split) {
+			const previous = pagesRef.current.find((p) => p.key === target.key);
+			const [first, second] = result.split.map<ScanPage>((quad, index) => ({
+				...setup,
+				key: !index && previous ? previous.key : ++keys,
+				quad,
+				source: target.source,
+				captured: previous?.captured,
+				placed: true,
+				state: "working",
+				thumb: null,
+				version: !index && previous ? previous.version + 1 : 1,
+			}));
+			if (previous?.thumb) URL.revokeObjectURL(previous.thumb);
+			setPages((list) =>
+				previous
+					? list.flatMap((p) =>
+							p.key === previous.key ? [first, second] : [p],
+						)
+					: [...list, first, second],
+			);
+			// Reuse the editor's bitmap for the first page. Open the second
+			// only after that worker has released its copy of the photo.
+			render(first.key, first.version, result.job, first);
+			make(second.key);
+			if (result.every) lookForAll(result.look);
+			return;
+		}
+		const thumb = result.thumb ? URL.createObjectURL(result.thumb) : null;
 		if (target.key !== undefined) {
 			const key = target.key;
 			const version =
@@ -657,7 +699,8 @@ export function ScanTool({
 								<Button
 									onClick={() => {
 										setOffer(null);
-										bringBack(offer);
+										if (offer.expires > Date.now()) bringBack(offer);
+										else keeper.dismiss(offer);
 									}}
 									data-testid="scan-kept-go"
 								>
@@ -834,7 +877,7 @@ export function ScanTool({
 							: t("Tap a page to change its edges or its look.")}
 					</p>
 					<div className={s.options}>
-						<Choice
+						<Choice<Paper>
 							label={t("Page size")}
 							value={paper}
 							onChange={setPaper}
@@ -842,9 +885,19 @@ export function ScanTool({
 								["fit", t("As scanned")],
 								["a4", "A4"],
 								["letter", "Letter"],
+								...(pages.length === 2
+									? [["card", t("ID card")] as [Paper, string]]
+									: []),
 							]}
 							testId="scan-paper"
 						/>
+						{paper === "card" && (
+							<p className={s.tapHint} data-testid="scan-card-hint">
+								{t(
+									"Front above back on one A4 sheet. Crop both sides closely to fit 85.6 × 54 mm.",
+								)}
+							</p>
+						)}
 						<div className={s.markRow}>
 							<Switch
 								label={t("Add “Scanned with Paperwren”")}

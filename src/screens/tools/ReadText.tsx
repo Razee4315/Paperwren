@@ -8,8 +8,10 @@ import {
 	DOUBTFUL,
 	OCR_NAMES,
 	type OcrLanguage,
+	type OcrLanguages,
 	OcrReader,
 	type ReadLine,
+	selectedLanguages,
 	textOfLines,
 } from "@/lib/ocr";
 import { onReadsCleared, readSnapshot, saveRead } from "@/lib/ocrStore";
@@ -130,12 +132,17 @@ export function ReadText({
 	const initialLanguage =
 		language() === "it" ? "en" : (language() as OcrLanguage);
 	const ocrLanguages = LANGUAGES.filter(([code]) => code in OCR_NAMES);
-	const [lang, setLang] = useState<OcrLanguage>(initialLanguage);
-	/** The language of the pages read so far. */
-	const readIn = useRef<OcrLanguage>(lang);
+	const [lang, setLang] = useState<OcrLanguages>(initialLanguage);
+	const [primary, secondary = ""] = lang.split("+") as [
+		OcrLanguage,
+		OcrLanguage?,
+	];
+	/** The ordered languages of the pages read so far. */
+	const readIn = useRef<OcrLanguages>(lang);
+	const selected = useRef<OcrLanguages | null>(null);
 	const [scope, setScope] = useState<"all" | "this">("all");
 	const [cache, setReads] = useState<Record<number, PageRead>>({});
-	const languages = useRef(new Map<OcrLanguage, Record<number, PageRead>>());
+	const languages = useRef(new Map<OcrLanguages, Record<number, PageRead>>());
 	const readsRef = useRef(cache);
 	readsRef.current = cache;
 	/** Pages the last reading could not read. */
@@ -224,11 +231,16 @@ export function ReadText({
 				if (!Object.keys(pages).length) return;
 				for (const page of kept.blank ?? [])
 					pages[page] ??= { lines: [], own: false, reversed };
-				setLang(kept.language);
+				// A slow store read must respect a selection the reader just made.
+				if (!selected.current) setLang(kept.language);
 				readIn.current = kept.language;
 				readsRef.current = pages;
 				setReads(pages);
-				setPhase("done");
+				setPhase(
+					selected.current && selected.current !== kept.language
+						? "ready"
+						: "done",
+				);
 			} catch {
 				if (live && current === request)
 					storeFailed(() => {
@@ -302,7 +314,7 @@ export function ReadText({
 	const notRead = unread.filter((page) => failed.includes(page));
 	const missing = unread.filter((page) => !failed.includes(page));
 
-	const keep = (next: Record<number, PageRead>, language: OcrLanguage) => {
+	const keep = (next: Record<number, PageRead>, language: OcrLanguages) => {
 		if (!docKey) return;
 		const pages: Record<string, ReadLine[]> = {};
 		const blank: number[] = [];
@@ -334,13 +346,22 @@ export function ReadText({
 		let dirty = false;
 		// Read in another language, what was read before gives way now
 		// that it is being replaced, and not a moment sooner.
-		if (lang !== readIn.current) {
-			languages.current.set(readIn.current, readsRef.current);
+		const switched = lang !== readIn.current;
+		if (switched) {
+			// Bound cached page text even when several pairs are tried.
+			if (Object.keys(readsRef.current).length)
+				languages.current.set(readIn.current, readsRef.current);
 			const kept = switchReadLanguage(
 				readsRef.current,
 				languages.current.get(lang),
 			);
 			languages.current.delete(lang);
+			if (languages.current.size > 3) {
+				const oldest = languages.current.keys().next().value;
+				if (oldest) languages.current.delete(oldest);
+			}
+			setFailed([]);
+			setLit(null);
 			readsRef.current = kept;
 			setReads(kept);
 			readIn.current = lang;
@@ -363,7 +384,7 @@ export function ReadText({
 		for (const page of todo) delete before[page];
 		readsRef.current = before;
 		setReads(before);
-		const bad = failed.filter((page) => !todo.includes(page));
+		const bad = switched ? [] : failed.filter((page) => !todo.includes(page));
 		setFailed([...bad]);
 		let job = new OcrReader(lang);
 		reader.current = job;
@@ -445,9 +466,10 @@ export function ReadText({
 		}
 	};
 
-	const changeLanguage = (next: OcrLanguage) => {
+	const changeLanguage = (next: OcrLanguages) => {
+		if (runningRef.current) return;
+		selected.current = next;
 		setLang(next);
-		if (phase === "reading") return;
 		// Only what was worked out depends on the language.
 		const scannedPages =
 			languages.current.size > 0 ||
@@ -642,21 +664,52 @@ export function ReadText({
 		</div>
 	);
 	const languagePicker = (
-		<label className={s.language}>
-			<span>{t("Language of the document")}</span>
-			<select
-				value={lang}
-				disabled={phase === "reading" || exporting}
-				onChange={(e) => changeLanguage(e.target.value as OcrLanguage)}
-				data-testid="read-language"
-			>
-				{ocrLanguages.map(([code, name]) => (
-					<option key={code} value={code}>
-						{name}
-					</option>
-				))}
-			</select>
-		</label>
+		<div className={s.languages}>
+			<label className={s.language}>
+				<span>{t("Language of the document")}</span>
+				<select
+					aria-label={t("Language of the document")}
+					value={primary}
+					disabled={phase === "reading" || exporting}
+					onChange={(e) =>
+						changeLanguage(
+							selectedLanguages(e.target.value as OcrLanguage, secondary),
+						)
+					}
+					data-testid="read-language"
+				>
+					{ocrLanguages.map(([code, name]) => (
+						<option key={code} value={code}>
+							{name}
+						</option>
+					))}
+				</select>
+			</label>
+			<label className={s.language}>
+				<span>{t("Second language")}</span>
+				<select
+					aria-label={t("Second language")}
+					value={secondary}
+					disabled={phase === "reading" || exporting}
+					onChange={(e) =>
+						changeLanguage(
+							selectedLanguages(primary, e.target.value as OcrLanguage | ""),
+						)
+					}
+					data-testid="read-second-language"
+				>
+					<option value="">{t("Off")}</option>
+					{ocrLanguages.map(
+						([code, name]) =>
+							code !== primary && (
+								<option key={code} value={code}>
+									{name}
+								</option>
+							),
+					)}
+				</select>
+			</label>
+		</div>
 	);
 
 	return createPortal(

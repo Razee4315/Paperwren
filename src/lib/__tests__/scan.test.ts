@@ -422,6 +422,23 @@ describe("scans to PDF", () => {
 		expect(await words(pdf)).toEqual([""]);
 	});
 
+	it("fits both card sides on one A4 sheet with a single footer", async () => {
+		const bytes = await jpeg();
+		const front = { bytes, width: 856, height: 540 };
+		const back = { bytes, width: 540, height: 856 };
+		const pdf = await scansToPdf([front, back], {
+			paper: "card",
+			mark: SCAN_MARK,
+		});
+		const doc = await PDFDocument.load(pdf);
+		expect(doc.getPageCount()).toBe(1);
+		expect(doc.getPage(0).getSize()).toEqual({ width: 595.28, height: 841.89 });
+		expect(await words(pdf)).toEqual([SCAN_MARK]);
+		for (const pages of [[front], [front, back, front]]) {
+			await expect(scansToPdf(pages, { paper: "card" })).rejects.toThrow();
+		}
+	});
+
 	it("refuses no pages", async () => {
 		await expect(scansToPdf([])).rejects.toThrow();
 	});

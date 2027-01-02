@@ -28,6 +28,7 @@ export interface KeptPage {
 
 export interface KeptScan {
 	id: string;
+	expires: number;
 	paper: string;
 	/** In order. None when its hour had passed. */
 	pages: KeptPage[];
@@ -74,6 +75,9 @@ function db(): Promise<IDBDatabase> {
 		};
 		request.onsuccess = () => {
 			const database = request.result;
+			database.onclose = () => {
+				opened = null;
+			};
 			database.onversionchange = () => {
 				database.close();
 				opened = null;
@@ -98,9 +102,12 @@ async function write(
 		work.oncomplete = () => resolve();
 		work.onabort = () => reject(work.error ?? new Error("not kept"));
 		work.onerror = () => reject(work.error ?? new Error("not kept"));
-		change(work.objectStore(SCANS), work.objectStore(PHOTOS));
-		// Not held open for an answer: the app may be stopped any moment.
-		work.commit?.();
+		try {
+			change(work.objectStore(SCANS), work.objectStore(PHOTOS));
+		} catch (error) {
+			work.abort();
+			reject(error);
+		}
 	});
 }
 
@@ -116,26 +123,29 @@ async function read<T>(store: string, from: (s: IDBObjectStore) => IDBRequest) {
 const photosOf = (id: string) => IDBKeyRange.bound(`${id}/`, `${id}0`);
 
 // ---------- Scans being made now ----------
-// Held by a lock, which goes with the page that took it: another window's
-// scan is not offered here, and one whose page was stopped is.
-const lockName = (id: string) => `paperwren-scan-${id}`;
-async function beingMade(): Promise<Set<string>> {
-	const held = await navigator.locks
-		?.query()
-		.then((state) => state.held ?? [])
-		.catch(() => []);
-	return new Set((held ?? []).map((lock) => lock.name ?? ""));
+// Reserve a draft before showing Continue. A query alone would let two
+// windows offer the same interruption and overwrite each other's changes.
+function reserve(id: string) {
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const ready = new Promise<boolean>((resolve) => {
+		if (!navigator.locks) return resolve(true);
+		void navigator.locks
+			.request(`paperwren-scan-${id}`, { ifAvailable: true }, (lock) => {
+				resolve(!!lock);
+				if (lock) return held;
+			})
+			.catch(() => resolve(false));
+	});
+	return { id, release, ready };
 }
 
 const due = (scan: Stored, now = Date.now()) =>
-	now - scan.touched > KEEP_MS || scan.touched > now + KEEP_MS;
-
-/** Take the pages out, leaving only that there were some. */
-const forget = (scan: Stored) =>
-	write((scans, photos) => {
-		photos.delete(photosOf(scan.id));
-		scans.put({ ...scan, pages: [], lost: true });
-	});
+	!Number.isFinite(scan.touched) ||
+	now - scan.touched >= KEEP_MS ||
+	scan.touched > now + KEEP_MS;
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -143,46 +153,123 @@ let timer: ReturnType<typeof setTimeout> | undefined;
  * runs, when it does. */
 export async function expireScans(): Promise<void> {
 	if (!has()) return;
-	clearTimeout(timer);
-	const all = await read<Stored[]>(SCANS, (s) => s.getAll());
 	let next = Number.POSITIVE_INFINITY;
-	for (const scan of all) {
-		if (!scan.pages.length) continue;
-		if (due(scan)) await forget(scan);
-		else next = Math.min(next, scan.touched + KEEP_MS - Date.now());
+	// A fresh edit can race a sweep from another window. Read and expire
+	// in one transaction so a stale list cannot remove the newer photos.
+	await write((scans, photos) => {
+		const all = scans.getAll();
+		all.onsuccess = () => {
+			for (const scan of all.result as Stored[]) {
+				if (!scan.pages.length) continue;
+				if (due(scan)) {
+					photos.delete(photosOf(scan.id));
+					scans.put({ ...scan, pages: [], lost: true });
+				} else next = Math.min(next, scan.touched + KEEP_MS);
+			}
+			flag(all.result.length > 0);
+		};
+	});
+	clearTimeout(timer);
+	if (Number.isFinite(next)) {
+		timer = setTimeout(
+			() => {
+				if (document.hidden) {
+					document.addEventListener("visibilitychange", retry, { once: true });
+				} else retry();
+			},
+			Math.max(0, next - Date.now()),
+		);
 	}
-	if (next < Number.POSITIVE_INFINITY)
-		timer = setTimeout(() => void expireScans().catch(() => {}), next + 1000);
-	else if (!all.length) flag(false);
 }
 
-/** The latest scan nobody is making any more, or null. What is left of
- * one that has expired is said once (`lost`, with no pages). */
-export async function keptScan(): Promise<KeptScan | null> {
+function retry() {
+	void expireScans().catch(() => {});
+}
+
+/** Read a consistent snapshot in one transaction, even on a long scan.
+ * A lost photo must not hide the remaining pages or another draft. */
+async function snapshot(id: string) {
+	let result: KeptScan | null = null;
+	await write((scans, photos) => {
+		const item = scans.get(id);
+		item.onsuccess = () => {
+			const scan: Stored | undefined = item.result;
+			if (!scan) return;
+			const pages: KeptPage[] = [];
+			const current = {
+				id,
+				pages,
+				paper: scan.paper,
+				lost: scan.lost,
+				expires: scan.touched + KEEP_MS,
+			};
+			result = current;
+			const remove = () => {
+				photos.delete(photosOf(id));
+				scans.delete(id);
+				current.lost = true;
+			};
+			if (!scan.pages.length || due(scan)) return remove();
+			for (const [index, page] of scan.pages.entries()) {
+				const photo = photos.get(photoKey(id, page.key));
+				photo.onsuccess = () => {
+					const source = photo.result;
+					if (source instanceof Blob && source.size)
+						pages.push({ ...page, source });
+					else current.lost = true;
+					if (index === scan.pages.length - 1 && !pages.length) remove();
+				};
+			}
+		};
+	});
+	return result as KeptScan | null;
+}
+
+async function recover(
+	offer?: (lock: ReturnType<typeof reserve>) => void,
+): Promise<KeptScan | null> {
 	if (!has()) return null;
 	await expireScans();
-	const making = await beingMade();
-	const all = (await read<Stored[]>(SCANS, (s) => s.getAll()))
-		.filter((scan) => !making.has(lockName(scan.id)))
-		.sort((a, b) => b.touched - a.touched);
-	const latest = all.find((scan) => scan.pages.length) ?? all[0];
-	for (const scan of all) if (!scan.pages.length) await dropScan(scan.id);
-	if (!latest) return null;
-	const { id, paper, pages, lost } = latest;
-	const found: KeptPage[] = [];
-	for (const page of pages) {
-		const source = await read<Blob | undefined>(PHOTOS, (s) =>
-			s.get(photoKey(id, page.key)),
-		);
-		if (source) found.push({ ...page, source });
+	const all = (await read<Stored[]>(SCANS, (s) => s.getAll())).sort(
+		(a, b) => b.touched - a.touched,
+	);
+	let missing: KeptScan | null = null;
+	for (const { id } of all) {
+		const lock = reserve(id);
+		if (!(await lock.ready)) continue;
+		let retained = false;
+		try {
+			const scan = await snapshot(id);
+			if (!scan) continue;
+			if (!scan.pages.length) {
+				missing ??= scan;
+				continue;
+			}
+			if (offer) {
+				offer(lock);
+				retained = true;
+			}
+			return scan;
+		} finally {
+			if (!retained) lock.release();
+		}
 	}
-	return { id, paper, pages: found, lost: lost || found.length < pages.length };
+	return missing;
 }
 
-export const dropScan = (id: string) =>
+export const keptScan = () => recover();
+
+export const dropScan = (id: string, expires?: number) =>
 	write((scans, photos) => {
-		photos.delete(photosOf(id));
-		scans.delete(id);
+		const remove = () => {
+			photos.delete(photosOf(id));
+			scans.delete(id);
+		};
+		if (expires === undefined) return remove();
+		const item = scans.get(id);
+		item.onsuccess = () => {
+			if (item.result?.touched === expires - KEEP_MS) remove();
+		};
 	});
 
 /** Keeps one scan as it is made. */
@@ -192,77 +279,94 @@ export class ScanKeeper {
 	/** The pages whose photos are on the device. */
 	private written = new Set<number>();
 	private queue: Promise<unknown> = Promise.resolve();
-	private lost = false;
-	private touched = 0;
 	/** Something of it may be on the device. */
 	private any = false;
-	private unlock: (() => void) | null = null;
+	private lock: ReturnType<typeof reserve> | null = null;
+	private offer: ReturnType<typeof reserve> | null = null;
+	private revision = 0;
 
-	private lock() {
-		if (this.unlock) return;
-		this.unlock = () => {};
-		void navigator.locks
-			?.request(
-				lockName(this.id),
-				() =>
-					new Promise<void>((done) => {
-						this.unlock = done;
-					}),
-			)
-			.catch(() => {});
+	recover() {
+		const revision = this.revision;
+		return recover((lock) => {
+			if (revision !== this.revision) lock.release();
+			else this.offer = lock;
+		});
+	}
+
+	dismiss(scan: KeptScan) {
+		if (this.offer?.id === scan.id) {
+			this.offer.release();
+			this.offer = null;
+		}
+	}
+
+	async discard(scan: KeptScan) {
+		try {
+			await dropScan(scan.id, scan.expires);
+		} finally {
+			this.dismiss(scan);
+		}
 	}
 
 	/** Go on with a kept scan: what is on the device is this one's now. */
 	adopt(scan: KeptScan) {
+		this.lock?.release();
+		if (this.offer?.id === scan.id) {
+			this.lock = this.offer;
+			this.offer = null;
+		} else this.lock = reserve(scan.id);
 		this.id = scan.id;
 		this.written = new Set(scan.pages.map((page) => page.key));
-		this.touched = Date.now();
 		this.any = true;
-		this.lock();
 	}
 
 	/** Keep the scan as it is now. Resolves once it is on the device, or
 	 * could not be put there: a scan is never held up by this. */
 	keep(pages: KeptPage[], paper: string): Promise<void> {
 		if (!has()) return Promise.resolve();
-		this.lock();
+		this.lock ??= reserve(this.id);
+		const lock = this.lock;
 		this.any = true;
 		flag(true);
 		const run = this.queue.then(async () => {
-			// Left open for its whole hour: the photos have gone, and are
-			// put there again with this change.
-			if (Date.now() - this.touched > KEEP_MS) this.written.clear();
-			this.touched = Date.now();
-			const stored = (list: KeptPage[]): Stored => ({
-				id: this.id,
-				touched: this.touched,
-				paper,
-				pages: list.map(({ source: _, ...page }) => page),
-				lost: this.lost,
-			});
-			const fresh = pages.filter((page) => !this.written.has(page.key));
-			const now = new Set(pages.map((page) => page.key));
-			const gone = [...this.written].filter((key) => !now.has(key));
-			const put = (list: KeptPage[], add: KeptPage[]) =>
+			const { id } = lock;
+			if (!(await lock.ready) || id !== this.id) return;
+			const written = this.written;
+			const put = (addPhotos: boolean) =>
 				write((scans, photos) => {
-					for (const key of gone) photos.delete(photoKey(this.id, key));
-					for (const page of add)
-						photos.put(page.source, photoKey(this.id, page.key));
-					scans.put(stored(list));
+					// A sweep may have expired this draft since the last edit.
+					// Only skip photos known to be present in this transaction.
+					const existing = scans.get(id);
+					existing.onsuccess = () => {
+						const prior: Stored | undefined = existing.result;
+						const available = new Set(prior?.pages.map((p) => p.key));
+						const list: Stored["pages"] = [];
+						for (const { source, ...page } of pages) {
+							if (!available.delete(page.key) || !written.has(page.key)) {
+								if (!addPhotos) continue;
+								photos.put(source, photoKey(id, page.key));
+							}
+							list.push(page);
+						}
+						for (const key of available) photos.delete(photoKey(id, key));
+						scans.put({
+							id,
+							touched: Date.now(),
+							paper,
+							pages: list,
+							lost: list.length < pages.length,
+						} satisfies Stored);
+					};
 				});
 			try {
-				await put(pages, fresh);
-				for (const page of fresh) this.written.add(page.key);
+				await put(true);
+				if (id === this.id)
+					this.written = new Set(pages.map((page) => page.key));
 			} catch {
 				// No room for more. The pages already there stay, and it is
 				// known that they are not all.
-				this.lost = true;
-				await put(
-					pages.filter((page) => this.written.has(page.key)),
-					[],
-				).catch(() => {});
+				await put(false).catch(() => {});
 			}
-			for (const key of gone) this.written.delete(key);
 			await expireScans().catch(() => {});
 		});
 		this.queue = run.catch(() => {});
@@ -272,11 +376,11 @@ export class ScanKeeper {
 	/** Saved, or discarded: nothing of it stays. */
 	clear(): Promise<void> {
 		if (!this.any) return Promise.resolve();
+		const id = this.id;
 		this.any = false;
 		const run = this.queue.then(async () => {
-			this.written.clear();
-			this.lost = false;
-			await dropScan(this.id);
+			if (this.id === id) this.written.clear();
+			await dropScan(id);
 			await expireScans();
 		});
 		this.queue = run.catch(() => {});
@@ -285,7 +389,11 @@ export class ScanKeeper {
 
 	/** The scanner has gone: what is still kept may be offered again. */
 	release() {
-		this.unlock?.();
-		this.unlock = null;
+		this.revision++;
+		this.offer?.release();
+		this.offer = null;
+		const lock = this.lock;
+		this.lock = null;
+		if (lock) void this.queue.then(lock.release);
 	}
 }
