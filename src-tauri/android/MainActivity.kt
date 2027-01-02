@@ -480,12 +480,15 @@ class MainActivity : TauriActivity() {
   override val handleBackNavigation: Boolean = false
   private var bridgeInstalled = false
 
+  private var webViewDensity = 0
+
   /** Called by Wry when the WebView exists but before the page loads.
    * addJavascriptInterface only becomes visible to JavaScript on the
    * NEXT page load, so installing it here (not after load) is what
    * makes window.__paperwrenAndroid available to the app at all. */
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    webViewDensity = resources.configuration.densityDpi
     webView.isVerticalScrollBarEnabled = false
     webView.isHorizontalScrollBarEnabled = false
     addJsBridge(webView)
@@ -568,8 +571,8 @@ class MainActivity : TauriActivity() {
 
   /** The activity is kept through every change (configChanges, written by
    * scripts/install-android.mjs): made anew, it would lose the open
-   * document and a form half filled in. The WebView follows the display
-   * size, the language and dark mode by itself. The phone's text size it
+   * document and a form half filled in. The WebView follows the language
+   * and dark mode by itself. The phone's text size it
    * takes only when it is made, so a new one is handed on here, worked
    * out as the WebView does. */
   override fun onConfigurationChanged(newConfig: Configuration) {
@@ -577,6 +580,21 @@ class MainActivity : TauriActivity() {
     findWebView()?.let { webView ->
       val zoom = (newConfig.fontScale * 100).toInt()
       if (zoom > 0 && webView.settings.textZoom != zoom) webView.settings.textZoom = zoom
+      if (webViewDensity != newConfig.densityDpi) {
+        webViewDensity = newConfig.densityDpi
+        // Display size can change without changing a single physical pixel.
+        // Older WebViews then keep the old CSS viewport, clipping the bottom
+        // and right controls. Deliver a size change after configuration has
+        // reached the view, restoring its bounds before the next draw.
+        webView.post {
+          if (webView.isAttachedToWindow && webView.width > 1 && webView.height > 1) {
+            val right = webView.right
+            val bottom = webView.bottom
+            webView.layout(webView.left, webView.top, right - 1, bottom - 1)
+            webView.layout(webView.left, webView.top, right, bottom)
+          }
+        }
+      }
       // The bars' room is told in CSS pixels, which a new display size
       // changes even where the bars keep theirs.
       ViewCompat.requestApplyInsets(webView)

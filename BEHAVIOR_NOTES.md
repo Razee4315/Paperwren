@@ -1776,6 +1776,7 @@ Checked in the Vite dev server in headless Edge, and in the files the app saved.
 
 ### Reading a PDF
 
+- On a phone or a narrow desktop window, open a scan. When Read text replaces Find, check that More still offers Find.
 - **Share and Save a copy** of a marked PDF ask: with the marks, or the original. Confirm on Android and Windows.
 - **Select all, then Copy** takes the whole document, with progress and Cancel. Before: only the pages drawn. Confirm on a Mac through the Edit menu.
 - **Scans.** Find, Read aloud and Copy say that it is a scan and offer Read text. Find also looks in what has been read.
@@ -1812,12 +1813,12 @@ Checked in the Vite dev server in headless Edge, and in the files the app saved.
 - A folder past the limits lists the newest 2,000 documents and says so. Before: a false "could not be read".
 - On a phone with recent files, Home shows three tools, so the files start higher.
 - Locked notes can be deleted, and the Notes password changed or given up. Backup is in Settings too, with bookmarks, and signatures if ticked (version 4, which older versions refuse).
-- The number beside the tabs lists and searches them. Ctrl+Shift+T reopens the one closed last.
+- The number beside the tabs lists and searches them. Ctrl+Shift+T reopens the one closed last. On desktop, open the tab list while several files load and confirm you can still type in Search.
 - **Text size** on a computer uses the webview's own zoom, so a document at a set zoom grows too. Confirm on a Mac and Linux.
 
 ### Windows and Android
 
 - **Network shares.** Before: with a file open from `\\server\share`, no copy could be saved anywhere. Now it can, and such a file opens once the person chose it. The page has no fs or dialog permission any more on a computer: every read and every picker goes through the app's own commands (`chosen.rs`, `pick_files`). Something missed there fails only in a packaged build: click through the list in `docs/unused-commands.md`.
 - **File types.** Before: setup made Paperwren the default for about two dozen types, and uninstalling gave nothing back. Now it is offered under Open with and in Default apps only, and an update gives back what earlier versions took. `scripts/check-windows-installer.ps1` checks it in CI.
-- **Android** keeps the app open when the text size, display size or language changes. Before, it started again and lost unsaved work. A tool or unsaved work shows the app in the switcher. On a phone, open a PDF from another app. Confirm it stays hidden until you open Fill & sign, even before you add a mark.
+- **Android** keeps the app open when the text size, display size or language changes. Before, it started again and lost unsaved work. A tool or unsaved work shows the app in the switcher. On a phone, open a PDF from another app. Confirm it stays hidden until you open Fill & sign, even before you add a mark. Increase Display size and check the page controls still fit on screen.
 - An empty file left by a failed save is taken away again. After a crash the app says one sentence in the reader's language, with the details behind a button.

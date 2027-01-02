@@ -3170,6 +3170,19 @@ export default function PdfView({
 		</>
 	);
 	const pdfMenu = (close: () => void, showSide?: (id: string) => void) => {
+		// Read text replaces Find in narrow windows on phones and computers.
+		const findScan = offer === "scan" && window.innerWidth < 600 && (
+			<SheetTile
+				icon={<Search size={20} />}
+				onClick={() => {
+					close();
+					setFindOpen(true);
+				}}
+				testId="pdf-find-tile"
+			>
+				{t("Find")}
+			</SheetTile>
+		);
 		const own = (
 			<>
 				<SheetTile
@@ -3248,19 +3261,7 @@ export default function PdfView({
 								/>
 							)}
 							{own}
-							{/* A narrow bar leaves Find out beside Read text. */}
-							{offer === "scan" && window.innerWidth < 600 && (
-								<SheetTile
-									icon={<Search size={20} />}
-									onClick={() => {
-										close();
-										setFindOpen(true);
-									}}
-									testId="pdf-find-tile"
-								>
-									{t("Find")}
-								</SheetTile>
-							)}
+							{findScan}
 							{files.length > 0 && (
 								<SheetTile
 									icon={<Paperclip size={20} />}
@@ -3293,6 +3294,7 @@ export default function PdfView({
 				<SheetHeading>{t("More")}</SheetHeading>
 				<SheetTiles>
 					{isDesktop && own}
+					{isDesktop && findScan}
 					<SheetTile
 						icon={<ScanText size={20} />}
 						hint={t("Copy its words, even from a scan")}

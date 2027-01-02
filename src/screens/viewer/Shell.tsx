@@ -1099,7 +1099,13 @@ export function Shell({
 	useDarkPagesOffer(main, paper && active && !!onPrint);
 	useEffect(() => {
 		const held = document.activeElement;
-		if (active && held instanceof HTMLElement && !shell.current?.contains(held))
+		// Loading can finish after a menu has already taken the keyboard.
+		if (
+			active &&
+			ownsKeys() &&
+			held instanceof HTMLElement &&
+			!shell.current?.contains(held)
+		)
 			held.blur();
 	}, [active]);
 
