@@ -41,6 +41,13 @@ describe("paper against a coloured background", () => {
 		expect(quadGap(found.quad, outline)).toBeLessThan(4);
 	});
 
+	it("reconsiders three good sides when the fourth clips a corner", () => {
+		const image = photo((x, y) => x >= 40 && x < 200 && y >= 36 && y < 260);
+		const guess: Quad = [{ x: 40, y: 79 }, outline[1], outline[2], outline[3]];
+		const result = choosePage(image, null, guess);
+		expect(quadGap(result.quad, outline)).toBeLessThan(4);
+	});
+
 	it("keeps the frame when the paper runs past it", () => {
 		const image = photo((x, y) => x >= 40 && x < 200 && y < 260);
 		const found = choosePage(image, null, null);

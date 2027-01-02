@@ -212,6 +212,7 @@ export function choosePage(
 		if (wider?.support === 4 && wider.score > predicted.score)
 			predicted = wider;
 	}
+	let pick: ReturnType<typeof candidate> = null;
 	if (traced && traced.support >= 3) {
 		const preferTrace =
 			!predicted ||
@@ -223,25 +224,49 @@ export function choosePage(
 				traced.score >= predicted.score - 5) ||
 			(traced.score > predicted.score + 8 &&
 				area(traced.quad) >= area(predicted.quad) * 0.8);
-		if (preferTrace) return { quad: traced.quad, found: true, by: "edges" };
+		if (preferTrace) pick = traced;
 	}
 	// The model's score measures document presence, not corner accuracy.
 	if (
+		!pick &&
 		predicted &&
 		predicted.score >= 8 &&
 		predicted.support >= 2 &&
 		predicted.support + predicted.atFrame >= 3
 	)
-		return { quad: predicted.quad, found: true, by: "model" };
+		pick = predicted;
+	const primary: Found = pick
+		? { quad: pick.quad, found: true, by: pick === traced ? "edges" : "model" }
+		: wholePhoto(width, height);
+	if (pick && pick.support === 4 && pick.score >= 30) return primary;
 	// A hand can break a contour or hide a corner. Try the unbroken
 	// portions of each side independently before giving up.
-	const recovered = candidate(photo, fromSides(photo), 0.15);
+	const sides = fromSides(photo);
+	// On a pale desk a line of type may pull just one corner inward.
+	// Only challenge a plausible crop with a slightly larger one that
+	// agrees on at least two corners. Avoid fitting the same page twice.
+	if (pick && sides) {
+		const { quad } = pick;
+		const ratio = area(sides) / area(quad);
+		const near = Math.hypot(width, height) * 0.03;
+		if (
+			ratio < 1.025 ||
+			ratio > 1.45 ||
+			sides.filter(
+				(p, i) => Math.hypot(p.x - quad[i].x, p.y - quad[i].y) < near,
+			).length < 2
+		)
+			return primary;
+	}
+	const recovered = candidate(photo, sides, 0.15);
 	if (
 		recovered &&
 		recovered.support >= 3 &&
 		recovered.support + recovered.atFrame === 4 &&
-		recovered.score >= 9
+		recovered.score >= 9 &&
+		(!pick ||
+			(recovered.support === 4 && area(recovered.quad) > area(pick.quad)))
 	)
 		return { quad: recovered.quad, found: true, by: "edges" };
-	return wholePhoto(width, height);
+	return primary;
 }
