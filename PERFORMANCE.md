@@ -488,6 +488,8 @@ With the new detector and page proportions, [CI](https://github.com/Razee4315/Pa
 
 With split pages, ID cards and draft recovery, [CI](https://github.com/Razee4315/Paperwren/actions/runs/53292928451) measured 41.34 kB for the scanner and 114.27 kB for entry JS. The two halves render in sequence. The bilingual read of an English and Russian fixture took 2.7 s including opening and checking the result. Both languages share a single worker. The Read text chunk was 20.76 kB. These are browser measurements. The live outline samples at most five frames per second at 320 pixels on the long side. It uses the existing edge finder and keeps no frame history. Word export loads its writer on demand.
 
+With live capture and Word export, [CI](https://github.com/Razee4315/Paperwren/actions/runs/53294778626) measured 45.49 kB for Scan, 21.39 kB for Read text and 1.55 kB for the Word writer. Entry JS stayed at 114.27 kB. The optimized arm64 test APK remained 29.3 MiB. The Android 14 emulator skipped frames during capture with software rendering. The preview now requests 15 fps. Physical camera timing remains unmeasured.
+
 ### Tried and not kept
 
 | Idea | Result |

@@ -31,6 +31,7 @@ export function CaptureSession({
 	const busy = useRef(false);
 	const alive = useRef(false);
 	const [taking, setTaking] = useState(false);
+	const [finishing, setFinishing] = useState(false);
 	const [auto, setAuto] = useState(false);
 	const [tracker] = useState(() => new LivePage());
 	const [outline, setOutline] = useState<{
@@ -52,10 +53,16 @@ export function CaptureSession({
 	});
 	const native = mode === "system";
 	const finish = useCallback(() => {
-		if (!busy.current) onDone();
+		// The count can update before the draft transaction finishes.
+		// Honour Done during that interval without abandoning the photo.
+		if (busy.current) setFinishing(true);
+		else onDone();
 	}, [onDone]);
 	const close = useBackClose("scan-camera", true, finish);
 	const onTop = useModalFocus(root, close);
+	useEffect(() => {
+		if (finishing && !taking) close();
+	}, [finishing, taking, close]);
 
 	const capture = useCallback(async () => {
 		if (busy.current || !alive.current || document.hidden || !onTop()) return;
@@ -128,7 +135,14 @@ export function CaptureSession({
 	// Only mounted after Take a photo. A denial stays in the picker until
 	// the reader explicitly asks for the camera again.
 	useEffect(() => {
-		if (!visible || mode !== "preview" || !onTop() || document.hidden) return;
+		if (
+			finishing ||
+			!visible ||
+			mode !== "preview" ||
+			!onTop() ||
+			document.hidden
+		)
+			return;
 		let closed = false;
 		let stream: MediaStream | undefined;
 		const view = video.current;
@@ -149,6 +163,7 @@ export function CaptureSession({
 					audio: false,
 					video: {
 						facingMode: { ideal: "environment" },
+						frameRate: { ideal: 15 },
 						width: { ideal: 2560 },
 						height: { ideal: 1920 },
 					},
@@ -172,10 +187,10 @@ export function CaptureSession({
 			stop();
 			view.srcObject = null;
 		};
-	}, [mode, visible, onTop]);
+	}, [mode, visible, onTop, finishing]);
 
 	useEffect(() => {
-		if (!live || !visible || mode !== "preview") {
+		if (finishing || !live || !visible || mode !== "preview") {
 			setOutline(null);
 			return;
 		}
@@ -229,7 +244,7 @@ export function CaptureSession({
 			window.clearInterval(timer);
 			canvas.width = canvas.height = 0;
 		};
-	}, [auto, capture, live, mode, onTop, tracker, visible]);
+	}, [auto, capture, live, mode, onTop, tracker, visible, finishing]);
 
 	return createPortal(
 		<div
@@ -335,8 +350,8 @@ export function CaptureSession({
 						/>
 					)}
 				</Button>
-				<Button onClick={close} disabled={taking} data-testid="scan-finish">
-					{t("Done")}
+				<Button onClick={close} disabled={finishing} data-testid="scan-finish">
+					{finishing ? t("Saving…") : t("Done")}
 				</Button>
 			</footer>
 		</div>,

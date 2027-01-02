@@ -162,6 +162,30 @@ test("auto capture waits for a stable page and needs a new page before the next 
 	await expect(page.getByTestId("scan-page")).toHaveCount(2);
 });
 
+test("Done releases the camera during encoding and still keeps the photo", async ({
+	page,
+}) => {
+	await openCamera(page);
+	await expect(page.getByTestId("scan-outline")).toBeVisible();
+	await page.evaluate(() => {
+		const original = HTMLCanvasElement.prototype.toBlob;
+		HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
+			HTMLCanvasElement.prototype.toBlob = original;
+			window.addEventListener(
+				"resume-encoding",
+				() => original.call(this, callback, type, quality),
+				{ once: true },
+			);
+		};
+	});
+	await page.getByTestId("scan-shutter").click();
+	await page.getByTestId("scan-finish").click();
+	await expect.poll(() => tracks(page)).toEqual(["ended"]);
+	await page.evaluate(() => window.dispatchEvent(new Event("resume-encoding")));
+	await expect(page.getByTestId("scan-session")).toBeHidden();
+	await expect(page.getByTestId("scan-page")).toHaveCount(1);
+});
+
 test("camera denial leaves the file chooser available without a permission loop", async ({
 	page,
 }) => {

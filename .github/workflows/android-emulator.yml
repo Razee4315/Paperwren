@@ -99,7 +99,7 @@ jobs:
           if-no-files-found: error
 
   walk:
-    name: Walk through (API ${{ matrix.api }})
+    name: Walk through (API ${{ matrix.api }}, ${{ matrix.suite }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -109,6 +109,10 @@ jobs:
         # 30 has a WebView too old for the app, which must say so; 31 has
         # one close to the oldest it supports; 34 is a recent Android.
         api: [30, 31, 34]
+        suite: [documents]
+        include:
+          - api: 34
+            suite: camera
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -150,14 +154,14 @@ jobs:
           # The camera walk uses the emulator's own synthetic picture.
           emulator-options: >-
             -no-window -no-snapshot -gpu swiftshader -noaudio -no-boot-anim
-            -camera-back ${{ matrix.api == 34 && 'emulated' || 'none' }}
+            -camera-back ${{ matrix.suite == 'camera' && 'emulated' || 'none' }}
             ${{ matrix.api == 34 && '-feature GuestAngle' || '' }}
-          script: bash scripts/android-emulator-check.sh artifacts/paperwren-x86_64.apk shots
+          script: bash scripts/android-emulator-check.sh artifacts/paperwren-x86_64.apk shots ${{ matrix.suite }}
 
       - name: Keep the screenshots and the log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: android-emulator-api${{ matrix.api }}
+          name: android-emulator-api${{ matrix.api }}-${{ matrix.suite }}
           path: shots
           if-no-files-found: warn
