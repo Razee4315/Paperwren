@@ -100,6 +100,8 @@ function Install([string[]] $With = @()) {
     # These updates run back to back. Let Windows release both binaries before
     # setup replaces them. Never retry a failed install or ignore its exit code.
     foreach ($path in @($exe, (Join-Path $app "uninstall.exe"))) {
+      # The first repair simulates leftover associations after uninstall.
+      if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
       $deadline = [DateTime]::UtcNow.AddSeconds(30)
       while ($true) {
         try {
