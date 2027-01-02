@@ -476,6 +476,10 @@ Every row is a change that is on `px/main`. "Measured" says what was observed an
 
 | Office files and comics with photos (`perf/other-documents`) | `safeZip.ts`: entries are unpacked by `DecompressionStream`, counted piece by piece against the same limits, yielding every 12 ms; Word reuses the photos unpacked by the check and shows those over 256 KB by address, not as base64 | **Dev server**, headless Edge, one or two runs each, generated files with 12 MP photos, before to after. First content: Word, 24 photos (78 MB) **35.2 to 2.1-2.5 s**; PowerPoint, 40 photos (131 MB) 3.9 to 1.7 s; ODT, 20 photos 3.3 to 1.2 s; comic page 0.80 to 0.23-0.30 s. Longest freeze: 26.1 to 0.1-0.3 s, 3.1 to 0.3 s, 1.3 to 0.3 s, 0.6 s to none. Looked at and left alone: a 1,500-paragraph Word file 0.8-1.0 s, 360,000-cell workbook 3.3-4.7 s (in a worker, spread across SheetJS), CSV 1.8 s, 11 MB text 0.1 s, Markdown 0.9 s, EPUB 0.5 s, 48 MP photo 0.2 s. Not measured on a phone or in a release build |
 
+### Scan editor
+
+Find edges used to hold the controls for at least 650 ms, including a repeat search on a blank photo. The minimum wait after this change is 0 ms. These are the delay limits in the editor, not detector timings. The browser check records elapsed time through the controls. The [scan benchmark](docs/scan-quality.md) records image quality separately.
+
 ### Tried and not kept
 
 | Idea | Result |

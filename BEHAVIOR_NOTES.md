@@ -1822,3 +1822,8 @@ Checked in the Vite dev server in headless Edge, and in the files the app saved.
 - **File types.** Before: setup made Paperwren the default for about two dozen types, and uninstalling gave nothing back. Now it is offered under Open with and in Default apps only, and an update gives back what earlier versions took. `scripts/check-windows-installer.ps1` checks it in CI.
 - **Android** keeps the app open when the text size, display size or language changes. Before, it started again and lost unsaved work. A tool or unsaved work shows the app in the switcher. On a phone, open a PDF from another app. Confirm it stays hidden until you open Fill & sign, even before you add a mark. Increase Display size and check the page controls still fit on screen.
 - An empty file left by a failed save is taken away again. After a crash the app says one sentence in the reader's language, with the details behind a button.
+
+## Adjusting the edges of a scan
+
+- On Android and desktop, move a corner or a whole edge past the opposite side. It should stop before the page folds over. Try the arrow keys too. Check that the saved text still reads the right way round.
+- On a blank photo, move the edges and try Find edges. If no page is found, the outline stays where you put it. Whole photo still resets it. Older drafts with an unusable crop show the full photo for review.

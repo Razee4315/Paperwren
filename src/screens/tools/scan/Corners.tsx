@@ -1,5 +1,10 @@
 import { msg, t } from "@/lib/i18n";
-import { type Point, type Quad, isConvex } from "@/lib/scan/geometry";
+import {
+	type Point,
+	type Quad,
+	moveHandle,
+	validCrop,
+} from "@/lib/scan/geometry";
 import {
 	type KeyboardEvent,
 	type PointerEvent,
@@ -122,7 +127,7 @@ export function Corners({
 	const [active, setActive] = useState<number | null>(null);
 	const loupe = useRef<HTMLCanvasElement>(null);
 	const scale = box.scale || 1;
-	const good = isConvex(quad);
+	const good = validCrop(quad, width, height);
 	// The outline as last changed here, ahead of the next render: keys
 	// held down repeat faster than the screen redraws.
 	const latest = useRef(quad);
@@ -134,25 +139,11 @@ export function Corners({
 		const k = rect.width / width;
 		return { x: (e.clientX - rect.left) / k, y: (e.clientY - rect.top) / k };
 	};
-	const clamp = (p: Point): Point => ({
-		x: Math.min(width, Math.max(0, p.x)),
-		y: Math.min(height, Math.max(0, p.y)),
-	});
-	/** Move corner or edge `which` of `start` by (dx, dy). */
-	const moved = (start: Quad, which: number, dx: number, dy: number): Quad => {
-		const next = start.map((p) => ({ ...p })) as Quad;
-		const ends = which < 4 ? [which] : [which - 4, (which - 3) % 4];
-		// An edge moves only as far as both its corners can.
-		let mx = dx;
-		let my = dy;
-		for (const i of ends) {
-			mx = Math.min(width - start[i].x, Math.max(-start[i].x, mx));
-			my = Math.min(height - start[i].y, Math.max(-start[i].y, my));
-		}
-		for (const i of ends)
-			next[i] = clamp({ x: start[i].x + mx, y: start[i].y + my });
-		return next;
-	};
+	useEffect(() => {
+		if (showHandles) return;
+		drag.current = null;
+		setActive(null);
+	}, [showHandles]);
 	const focusPoint = (q: Quad, which: number): Point => {
 		if (which < 4) return q[which];
 		const a = q[which - 4];
@@ -161,7 +152,7 @@ export function Corners({
 	};
 
 	const down = (which: number) => (e: PointerEvent<SVGElement>) => {
-		if (e.button !== 0) return;
+		if (e.button !== 0 || drag.current) return;
 		e.preventDefault();
 		try {
 			(e.currentTarget as Element).setPointerCapture(e.pointerId);
@@ -169,13 +160,24 @@ export function Corners({
 			// The svg still hears the moves while the pointer stays over it.
 		}
 		drag.current = { which, from: toImage(e), start: quad, id: e.pointerId };
+		// Stop any glide immediately so the picture stays under the finger.
+		onChange(quad);
 		setActive(which);
 	};
 	const move = (e: PointerEvent<SVGElement>) => {
 		const d = drag.current;
-		if (!d || d.id !== e.pointerId) return;
+		if (!showHandles || !d || d.id !== e.pointerId) return;
 		const at = toImage(e);
-		onChange(moved(d.start, d.which, at.x - d.from.x, at.y - d.from.y));
+		onChange(
+			moveHandle(
+				d.start,
+				d.which,
+				at.x - d.from.x,
+				at.y - d.from.y,
+				width,
+				height,
+			),
+		);
 	};
 	const up = (e: PointerEvent<SVGElement>) => {
 		if (drag.current?.id !== e.pointerId) return;
@@ -194,7 +196,8 @@ export function Corners({
 		if (!d) return;
 		e.preventDefault();
 		e.stopPropagation();
-		const next = moved(latest.current, which, d[0], d[1]);
+		if (drag.current) return;
+		const next = moveHandle(latest.current, which, d[0], d[1], width, height);
 		latest.current = next;
 		onChange(next);
 	};
@@ -292,6 +295,7 @@ export function Corners({
 						onPointerMove={move}
 						onPointerUp={up}
 						onPointerCancel={up}
+						onLostPointerCapture={up}
 						data-testid="scan-corners"
 					>
 						<title>{t("The page's outline")}</title>

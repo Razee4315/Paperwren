@@ -2,10 +2,11 @@ import { msg, t } from "@/lib/i18n";
 import { findPage, warmUp } from "@/lib/scan/detect";
 import {
 	type Quad,
+	clampQuad,
 	fullQuad,
-	isConvex,
 	quadGap,
 	scaleQuad,
+	validCrop,
 } from "@/lib/scan/geometry";
 import { type Photo, ScanJob, decodePhoto, photoScale } from "@/lib/scan/job";
 import { LOOKS, type Look } from "@/lib/scan/pixels";
@@ -149,7 +150,7 @@ export function ScanEditor({
 	/** Ease the outline from where it is to where it should be. */
 	const glide = useCallback((from: Quad, to: Quad) => {
 		const run = ++gliding.current;
-		if (reduced()) {
+		if (reduced() || quadGap(from, to) < 0.01) {
 			target.current = null;
 			setQuad(to);
 			return;
@@ -158,7 +159,12 @@ export function ScanEditor({
 		const start = performance.now();
 		const step = (now: number) => {
 			if (!alive.current || gliding.current !== run) return;
-			const k = Math.min(1, (now - start) / 420);
+			const k = Math.max(0, Math.min(1, (now - start) / 420));
+			if (k === 1) {
+				setQuad(to);
+				target.current = null;
+				return;
+			}
 			const e = 1 - (1 - k) ** 3;
 			setQuad(
 				from.map((p, i) => ({
@@ -166,8 +172,7 @@ export function ScanEditor({
 					y: p.y + (to[i].y - p.y) * e,
 				})) as Quad,
 			);
-			if (k < 1) requestAnimationFrame(step);
-			else target.current = null;
+			requestAnimationFrame(step);
 		};
 		requestAnimationFrame(step);
 	}, []);
@@ -181,25 +186,32 @@ export function ScanEditor({
 		return to;
 	};
 
+	const finding = useRef(false);
 	const find = useCallback(
 		async (p: Photo, from: Quad) => {
+			if (finding.current) return;
+			finding.current = true;
 			setPhase("finding");
-			const started = performance.now();
 			try {
 				const result = await findPage(p.find);
-				// Long enough to see what happened, never a flash.
-				const wait = 650 - (performance.now() - started);
-				if (wait > 0) await new Promise((r) => setTimeout(r, wait));
 				if (!alive.current) return;
 				const scale = photoScale(p);
-				const to = scaleQuad(result.quad, scale.find / scale.view);
-				setFound(result.found);
-				setPhase("edges");
-				glide(from, to);
+				const { width, height } = p.view;
+				const to = clampQuad(
+					scaleQuad(result.quad, scale.find / scale.view),
+					width,
+					height,
+				);
+				// On a miss the detector offers the whole photo. Only an explicit
+				// reset should replace a hand-adjusted outline with it.
+				const usable = result.found && validCrop(to, width, height);
+				setFound(usable);
+				if (usable) glide(from, to);
 			} catch {
-				if (!alive.current) return;
-				setFound(false);
-				setPhase("edges");
+				if (alive.current) setFound(false);
+			} finally {
+				finding.current = false;
+				if (alive.current) setPhase("edges");
 			}
 		},
 		[glide],
@@ -226,7 +238,13 @@ export function ScanEditor({
 				setPhoto(p);
 				const whole = fullQuad(p.view.width, p.view.height);
 				if (initial) {
-					setQuad(scaleQuad(initial.quad, 1 / scale.view));
+					setQuad(
+						clampQuad(
+							scaleQuad(initial.quad, 1 / scale.view),
+							p.view.width,
+							p.view.height,
+						),
+					);
 					setPhase("edges");
 				} else {
 					setQuad(whole);
@@ -267,7 +285,8 @@ export function ScanEditor({
 	);
 
 	const scale = photo ? photoScale(photo) : null;
-	const good = !!quad && isConvex(quad);
+	const good =
+		!!photo && !!quad && validCrop(quad, photo.view.width, photo.view.height);
 
 	const previewRevision = useRef(0);
 	const cancelDelay = useRef<(() => void) | null>(null);
@@ -280,10 +299,16 @@ export function ScanEditor({
 	}, []);
 	useEffect(() => cancelPreview, [cancelPreview]);
 	const toLooks = async () => {
-		if (lookingRef.current) return;
+		if (lookingRef.current || finding.current) return;
 		// A tap on Next mid-glide means the outline where it was going.
 		const outline = settle();
-		if (!photo || !outline || !scale || !job.current || !isConvex(outline))
+		if (
+			!photo ||
+			!outline ||
+			!scale ||
+			!job.current ||
+			!validCrop(outline, photo.view.width, photo.view.height)
+		)
 			return;
 		// The same outline as last time: its looks are ready.
 		if (looks && looksFor.current && quadGap(looksFor.current, outline) < 0.5) {
@@ -456,6 +481,7 @@ export function ScanEditor({
 					onChange={(q) => {
 						gliding.current++;
 						target.current = null;
+						if (q !== quad) setFound(true);
 						setQuad(q);
 					}}
 					showHandles={phase === "edges"}
@@ -480,11 +506,11 @@ export function ScanEditor({
 					<Button
 						variant="ghost"
 						disabled={phase !== "edges" || !photo}
-						onClick={() =>
-							photo &&
-							quad &&
-							glide(quad, fullQuad(photo.view.width, photo.view.height))
-						}
+						onClick={() => {
+							if (!photo || !quad) return;
+							setFound(true);
+							glide(quad, fullQuad(photo.view.width, photo.view.height));
+						}}
 						data-testid="scan-whole"
 					>
 						<Maximize size={18} />
@@ -493,7 +519,10 @@ export function ScanEditor({
 					<Button
 						variant="ghost"
 						disabled={phase !== "edges" || !photo}
-						onClick={() => photo && quad && find(photo, quad)}
+						onClick={() => {
+							const from = settle();
+							if (photo && from) void find(photo, from);
+						}}
 						data-testid="scan-find"
 					>
 						<ScanSearch size={18} />

@@ -40,18 +40,77 @@ export function orderCorners(points: Point[]): Quad {
 const cross = (o: Point, a: Point, b: Point) =>
 	(a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
 
-/** True when the outline has no dent and no crossing: a shape a page
- * could make. */
-export function isConvex(q: Quad): boolean {
-	let sign = 0;
+const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** The warp expects clockwise corners. A backward outline would mirror the page. */
+export function isConvex(
+	q: Quad,
+	minimumTurn = 1e-9,
+	minAltitude = 0,
+): boolean {
 	for (let i = 0; i < 4; i++) {
-		const c = cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]);
-		if (Math.abs(c) < 1e-9) return false;
-		const s = Math.sign(c);
-		if (sign && s !== sign) return false;
-		sign = s;
+		const a = q[i];
+		const b = q[(i + 1) % 4];
+		const c = q[(i + 2) % 4];
+		const turn = cross(a, b, c);
+		if (!Number.isFinite(turn) || turn < minimumTurn) return false;
+		if (minAltitude && turn < minAltitude * Math.max(dist(a, b), dist(b, c)))
+			return false;
 	}
 	return true;
+}
+
+/** Each turn measures twice the triangle made by three adjacent corners.
+ * A floor on all four keeps both the page and each corner from collapsing.
+ * Also leave a few pixels across even the narrowest strip of a long receipt. */
+export function validCrop(q: Quad, width: number, height: number): boolean {
+	return (
+		width > 0 &&
+		height > 0 &&
+		isConvex(
+			q,
+			(width * height) / 400,
+			Math.min(6, Math.min(width, height) * 0.02),
+		)
+	);
+}
+
+/** Handles 0–3 move one corner, 4–7 move the edge starting at that corner. */
+export function moveHandle(
+	start: Quad,
+	which: number,
+	dx: number,
+	dy: number,
+	width: number,
+	height: number,
+): Quad {
+	const ends = which < 4 ? [which] : [which - 4, (which - 3) % 4];
+	// Both ends of an edge stop when either reaches the frame.
+	let mx = dx;
+	let my = dy;
+	for (const i of ends) {
+		mx = Math.min(width - start[i].x, Math.max(-start[i].x, mx));
+		my = Math.min(height - start[i].y, Math.max(-start[i].y, my));
+	}
+	const at = (amount: number) => {
+		const next: Quad = [...start];
+		for (const i of ends) {
+			next[i] = { x: start[i].x + mx * amount, y: start[i].y + my * amount };
+		}
+		return next;
+	};
+	const wanted = at(1);
+	if (validCrop(wanted, width, height)) return wanted;
+	// Each turn varies linearly as the handle moves. Find the last usable
+	// position even when a single pointer event jumped across the entire page.
+	let low = 0;
+	let high = 1;
+	for (let step = 0; step < 16; step++) {
+		const mid = (low + high) / 2;
+		if (validCrop(at(mid), width, height)) low = mid;
+		else high = mid;
+	}
+	return low ? at(low) : start;
 }
 
 export function area(q: Quad): number {
@@ -63,8 +122,6 @@ export function area(q: Quad): number {
 	}
 	return Math.abs(a) / 2;
 }
-
-const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export const scaleQuad = (q: Quad, by: number): Quad =>
 	q.map((p) => ({ x: p.x * by, y: p.y * by })) as Quad;

@@ -4,8 +4,8 @@ import {
 	area,
 	clampQuad,
 	fullQuad,
-	isConvex,
 	quadGap,
+	validCrop,
 } from "./geometry";
 import type { Pixels } from "./pixels";
 
@@ -125,7 +125,8 @@ function candidate(
 	if (!corners) return null;
 	const { width, height } = photo;
 	const q = clampQuad(corners, width, height);
-	if (!isConvex(q) || !(area(q) >= width * height * minimum)) return null;
+	if (!validCrop(q, width, height) || !(area(q) >= width * height * minimum))
+		return null;
 	const sides = q.map((p, i) => fitSide(photo, p, q[(i + 1) % 4], widen));
 	const refined = clampQuad(
 		sides.map((side, i) => crossing(sides[(i + 3) % 4], side)) as Quad,
@@ -149,7 +150,7 @@ function candidate(
 		}
 	}
 	const fits =
-		isConvex(refined) &&
+		validCrop(refined, width, height) &&
 		quadGap(q, refined) < Math.min(width, height) * (widen ? 0.35 : 0.1) &&
 		area(refined) >= width * height * minimum;
 	if (!fits) return null;

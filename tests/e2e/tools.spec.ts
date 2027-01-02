@@ -97,6 +97,57 @@ test("transparent scans have white paper and antialiased ink", async ({
 		.toEqual([26, 13]);
 });
 
+test("a missed edge search keeps the hand crop and a drag cannot flip it", async ({
+	page,
+}) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await boot(page, {}, "?touch");
+	await page.getByTestId("open-tools").click();
+	await page.getByTestId("tool-scan").click();
+	// A blank photo has no detectable sides, even with the model loaded.
+	const blank = await page.evaluate(() => {
+		const canvas = document.createElement("canvas");
+		canvas.width = 400;
+		canvas.height = 500;
+		return canvas.toDataURL().split(",")[1];
+	});
+	await page.getByTestId("scan-photos-input").setInputFiles({
+		name: "blank.png",
+		mimeType: "image/png",
+		buffer: Buffer.from(blank, "base64"),
+	});
+	const next = page.getByTestId("scan-next");
+	await expect(next).toBeEnabled({ timeout: 30_000 });
+	const top = page.getByTestId("scan-edge-0");
+	const bottom = page.getByTestId("scan-edge-2");
+	const outline = page.getByTestId("scan-corners").locator("polygon");
+	const whole = await outline.getAttribute("points");
+	await top.press("Shift+ArrowDown");
+	for (let i = 0; i < 10; i++) await bottom.press("Shift+ArrowUp");
+	const hand = await outline.getAttribute("points");
+	expect(hand).not.toBe(whole);
+	const start = await page.evaluate(() => performance.now());
+	await page.getByTestId("scan-find").click();
+	await expect(next).toBeEnabled();
+	const elapsed = (await page.evaluate(() => performance.now())) - start;
+	console.log(`Repeat edge search including UI: ${Math.round(elapsed)} ms`);
+	await expect(outline).toHaveAttribute("points", hand ?? "");
+	const box = await top.boundingBox();
+	const other = await bottom.boundingBox();
+	if (!box || !other) throw new Error("Missing scan handles");
+	const x = box.x + box.width / 2;
+	await page.mouse.move(x, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(x, other.y + other.height + 15);
+	await page.mouse.up();
+	const y = async () => Number(await top.getAttribute("cy"));
+	expect(await y()).toBeGreaterThan(10);
+	expect(await y()).toBeLessThan(Number(await bottom.getAttribute("cy")));
+	await expect(next).toBeEnabled();
+	await page.getByTestId("scan-whole").click();
+	await expect(outline).toHaveAttribute("points", whole ?? "");
+});
+
 test("returning to scan edges invalidates a delayed look", async ({ page }) => {
 	await boot(page, {}, "?touch");
 	await page.getByTestId("open-tools").click();
@@ -237,10 +288,44 @@ test("a scan the app was stopped in can be carried on with", async ({
 	await expect.poll(kept).toBe(2);
 	// As Android does behind the camera: the page goes, and starts again.
 	await page.reload();
+	// An older editor could save a whole edge beyond the opposite one.
+	// Recover that page for review while keeping the other page intact.
+	await page.evaluate(
+		() =>
+			new Promise<void>((done, fail) => {
+				const open = indexedDB.open("paperwren-scan");
+				open.onerror = () => fail(open.error);
+				open.onsuccess = () => {
+					const tx = open.result.transaction("scans", "readwrite");
+					const scans = tx.objectStore("scans");
+					const all = scans.getAll();
+					all.onsuccess = () => {
+						const [scan] = all.result;
+						scan.pages[0].quad = [
+							{ x: 10, y: 750 },
+							{ x: 590, y: 750 },
+							{ x: 590, y: 700 },
+							{ x: 10, y: 700 },
+						];
+						scan.pages[0].checkEdges = false;
+						scans.put(scan);
+					};
+					tx.onabort = () => fail(tx.error);
+					tx.oncomplete = () => {
+						open.result.close();
+						done();
+					};
+				};
+			}),
+	);
 	await openScan();
 	await expect(page.getByTestId("scan-kept")).toContainText("2 pages");
 	await page.getByTestId("scan-kept-go").click();
 	await expect(scanned(page, "ready")).toHaveCount(2, { timeout: 30_000 });
+	await expect(page.getByTestId("scan-page").first()).toContainText(
+		"Check the edges",
+	);
+	expect(await scanColour(page)).toEqual([true, true]);
 
 	// Discarded with its question: gone from the device too.
 	await page.getByTestId("tools-back").click();

@@ -4,7 +4,7 @@ import { unreadNote } from "@/lib/errors";
 import { t, tn } from "@/lib/i18n";
 import { SCAN_MARK, scansToPdf } from "@/lib/pdfTools";
 import { findPage, releaseDetector, warmUp } from "@/lib/scan/detect";
-import { scaleQuad } from "@/lib/scan/geometry";
+import { fullQuad, scaleQuad, validCrop } from "@/lib/scan/geometry";
 import { type Photo, ScanJob, decodePhoto, photoScale } from "@/lib/scan/job";
 import {
 	type KeptPage,
@@ -263,6 +263,16 @@ export function ScanTool({
 					}
 					photo.find.width = 0;
 					photo.find.height = 0;
+					// Older drafts could store a reversed edge. Offer the photo
+					// for review instead of silently mirroring the next export.
+					const { width, height } = photo;
+					const placed = page();
+					if (placed && !validCrop(placed.quad, width, height)) {
+						update(key, () => ({
+							quad: fullQuad(width, height),
+							checkEdges: true,
+						}));
+					}
 					const now = page();
 					if (!now) return;
 					handed = true;

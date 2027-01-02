@@ -9,11 +9,13 @@ import {
 	clampQuad,
 	fullQuad,
 	isConvex,
+	moveHandle,
 	orderCorners,
 	pageSize,
 	project,
 	quadGap,
 	rectToQuad,
+	validCrop,
 } from "../scan/geometry";
 import { choosePage } from "../scan/pageEdges";
 import {
@@ -71,6 +73,7 @@ describe("scan geometry", () => {
 
 	it("tells a page shape from a crossed one", () => {
 		expect(isConvex(tilted)).toBe(true);
+		expect(isConvex([tilted[0], tilted[3], tilted[2], tilted[1]])).toBe(false);
 		const crossed: Quad = [tilted[0], tilted[2], tilted[1], tilted[3]];
 		expect(isConvex(crossed)).toBe(false);
 		const flat: Quad = [
@@ -80,6 +83,47 @@ describe("scan geometry", () => {
 			{ x: 0, y: 10 },
 		];
 		expect(isConvex(flat)).toBe(false);
+	});
+
+	it("rejects collapsed corners, tiny boxes and strips, but keeps narrow receipts", () => {
+		expect(validCrop(fullQuad(30, 30), 1000, 1000)).toBe(false);
+		expect(validCrop(fullQuad(1000, 5), 1000, 1000)).toBe(false);
+		expect(validCrop(fullQuad(45, 1000), 1000, 1000)).toBe(true);
+		expect(validCrop(fullQuad(4, 3), 4, 3)).toBe(true);
+		const dent = fullQuad(1000, 1000);
+		dent[0] = { x: 499, y: 500 };
+		expect(validCrop(dent, 1000, 1000)).toBe(false);
+		dent[0].y = Number.NaN;
+		expect(validCrop(dent, 1000, 1000)).toBe(false);
+	});
+
+	it("stops a fast corner drag just before the opposite diagonal", () => {
+		const start = fullQuad(600, 800);
+		const moved = moveHandle(start, 0, 600, 800, 600, 800);
+		expect(validCrop(moved, 600, 800)).toBe(true);
+		expect(moved[0].x).toBeGreaterThan(290);
+		expect(moved[0].x).toBeLessThan(300);
+		expect(moved.slice(1)).toEqual(start.slice(1));
+		expect(start[0]).toEqual({ x: 0, y: 0 });
+	});
+
+	it("keeps a dragged edge in front of its opposite, including repeated key steps", () => {
+		const start = fullQuad(600, 800, 0.1);
+		let moved = moveHandle(start, 4, 0, 1000, 600, 800);
+		for (let i = 0; i < 5; i++) moved = moveHandle(moved, 4, 0, 16, 600, 800);
+		expect(validCrop(moved, 600, 800)).toBe(true);
+		expect(moved[0].y).toBeCloseTo(714, 1);
+		expect(moved[0].y).toEqual(moved[1].y);
+		expect(moved.slice(2)).toEqual(start.slice(2));
+		const back = moveHandle(moved, 4, 0, -16, 600, 800);
+		expect(back[0].y).toBeCloseTo(698, 1);
+	});
+
+	it("moves both ends of a tilted edge only as far as the frame", () => {
+		const moved = moveHandle(tilted, 7, -100, 0, 200, 250);
+		expect(moved[3].x).toBe(0);
+		expect(moved[0].x).toBe(10);
+		expect(moved.slice(1, 3)).toEqual(tilted.slice(1, 3));
 	});
 
 	it("measures area, size and gaps", () => {
