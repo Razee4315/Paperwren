@@ -96,8 +96,24 @@ function Assert-Offered([string] $When) {
 }
 
 function Install([string[]] $With = @()) {
+  if ($With -contains "/UPDATE") {
+    # These updates run back to back. Let Windows release both binaries before
+    # setup replaces them. Never retry a failed install or ignore its exit code.
+    foreach ($path in @($exe, (Join-Path $app "uninstall.exe"))) {
+      $deadline = [DateTime]::UtcNow.AddSeconds(30)
+      while ($true) {
+        try {
+          [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None).Dispose()
+          break
+        } catch [IO.IOException] {
+          if (($_.Exception.HResult -band 0xffff) -notin 32, 33 -or [DateTime]::UtcNow -ge $deadline) { throw }
+          Start-Sleep -Milliseconds 250
+        }
+      }
+    }
+  }
   $run = Start-Process $Setup -ArgumentList (@("/S") + $With) -Wait -PassThru
-  if ($run.ExitCode -ne 0) { throw "setup ended with $($run.ExitCode)" }
+  if ($run.ExitCode -ne 0) { throw "setup /S $With ended with $($run.ExitCode)" }
   if (-not (Test-Path $exe)) { throw "nothing was installed at $exe" }
 }
 function Uninstall {

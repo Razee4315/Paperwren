@@ -416,11 +416,12 @@ test.describe("read text", () => {
 			timeout: 90_000,
 		});
 		await page.getByTestId("read-close").click();
-		await expect(page.getByTestId("find-count")).toHaveText("1 of 1", {
+		// The scan repeats its three lines five times. Each group has one "library".
+		await expect(page.getByTestId("find-count")).toHaveText("1 of 5", {
 			timeout: 20_000,
 		});
 		await expect(note).toBeEmpty();
-		await expect(page.locator(".pw-scan-hits > div")).toHaveCount(1);
+		await expect(page.locator(".pw-scan-hits > div")).toHaveCount(5);
 		// And what is not in it is not, without more about scans.
 		await page.getByTestId("find-input").fill("zebra");
 		await expect(page.getByTestId("find-count")).toHaveText("No results");
