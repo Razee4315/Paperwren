@@ -139,6 +139,48 @@ describe("scan geometry", () => {
 		expect(clampQuad(fullQuad(10, 10, -0.5), 10, 10)).toEqual(fullQuad(10, 10));
 	});
 
+	it("recovers an off-centre sheet at different angles without increasing the pixel budget", () => {
+		const photo = { width: 2400, height: 3000 };
+		for (const tilt of [-35, 0, 30]) {
+			const angle = (tilt * Math.PI) / 180;
+			const q = fullQuad(210, 297).map(({ x, y }) => {
+				const d = 2250 / (450 - (y - 148.5) * Math.sin(angle));
+				return {
+					x: 1200 + (x - 90) * d,
+					y: 1500 + ((y - 148.5) * Math.cos(angle) - 25) * d,
+				};
+			}) as Quad;
+			const simple = pageSize(q);
+			const corrected = pageSize(q, 3200, photo);
+			expect(corrected.width / corrected.height).toBeCloseTo(210 / 297, 2);
+			expect(corrected.width * corrected.height).toBeLessThanOrEqual(
+				(simple.width + 2) * (simple.height + 2),
+			);
+			const preview = pageSize(q, 600, photo);
+			expect(preview.height).toBe(600);
+			expect(preview.width / preview.height).toBeCloseTo(210 / 297, 2);
+			const sideways = q.map(({ x, y }) => ({ x: 3000 - y, y: x })) as Quad;
+			sideways.unshift(sideways.pop() as Quad[number]);
+			const turned = pageSize(sideways, 3200, { width: 3000, height: 2400 });
+			expect(turned).toEqual({
+				width: corrected.height,
+				height: corrected.width,
+			});
+		}
+	});
+
+	it("leaves a strongly skewed nonrectangular selection alone", () => {
+		const q: Quad = [
+			{ x: 100, y: 100 },
+			{ x: 800, y: 100 },
+			{ x: 520, y: 600 },
+			{ x: 0, y: 600 },
+		];
+		expect(pageSize(q, 1200, { width: 800, height: 1000 })).toEqual(
+			pageSize(q),
+		);
+	});
+
 	it("maps the rectangle's corners onto the quad", () => {
 		const h = rectToQuad(140, 190, tilted);
 		const corners = [

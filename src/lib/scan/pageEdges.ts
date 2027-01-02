@@ -1,3 +1,4 @@
+import { fromSides } from "./fallback";
 import {
 	type Point,
 	type Quad,
@@ -46,9 +47,46 @@ function fitSide(
 	// column. Prefer a little extra margin to clipping the column.
 	const inwardCost = widen ? 0 : Math.min(2, 500 / span);
 
-	function grey(x: number, y: number) {
+	// The paper and desk can be equally bright but different colours.
+	// Sample once per side to choose a channel. Requiring consistent
+	// polarity across the side keeps isolated ink from choosing it.
+	const totals = [0, 0, 0];
+	let votes = 0;
+	for (const distance of [8, Math.max(12, range)]) {
+		for (let sample = 1; sample < 16; sample++) {
+			const x = a.x + dx * (sample / 16);
+			const y = a.y + dy * (sample / 16);
+			const ox = distance * nx;
+			const oy = distance * ny;
+			if (
+				x < Math.abs(ox) ||
+				x + Math.abs(ox) >= width ||
+				y < Math.abs(oy) ||
+				y + Math.abs(oy) >= height
+			)
+				continue;
+			const inside = (Math.floor(y + oy) * width + Math.floor(x + ox)) * 4;
+			const outside = (Math.floor(y - oy) * width + Math.floor(x - ox)) * 4;
+			for (let c = 0; c < 3; c++)
+				totals[c] += Math.max(
+					-60,
+					Math.min(60, data[inside + c] - data[outside + c]),
+				);
+			votes++;
+		}
+	}
+	const grey = (totals[0] + 2 * totals[1] + totals[2]) / 4;
+	let channel = -1;
+	let strongest = Math.max(6 * votes, Math.abs(grey) * 1.5);
+	for (let c = 0; c < 3; c++) {
+		if (Math.abs(totals[c]) <= strongest) continue;
+		channel = c;
+		strongest = Math.abs(totals[c]);
+	}
+	function tone(x: number, y: number) {
 		if (x < 0 || y < 0 || x >= width || y >= height) return Number.NaN;
 		const i = (Math.floor(y) * width + Math.floor(x)) * 4;
+		if (channel >= 0) return data[i + channel];
 		return (data[i] + 2 * data[i + 1] + data[i + 2]) / 4;
 	}
 
@@ -62,13 +100,13 @@ function fitSide(
 			const offset = left + t * (right - left);
 			const x = a.x + dx * t + nx * offset;
 			const y = a.y + dy * t + ny * offset;
-			const near = grey(x + nx, y + ny) - grey(x - nx, y - ny);
-			const far = grey(x + 3 * nx, y + 3 * ny) - grey(x - 3 * nx, y - 3 * ny);
+			const near = tone(x + nx, y + ny) - tone(x - nx, y - ny);
+			const far = tone(x + 3 * nx, y + 3 * ny) - tone(x - 3 * nx, y - 3 * ny);
 			// Cap each vote so isolated high contrast marks cannot win.
 			if (!Number.isFinite(far)) continue;
 			// A printed border returns to the paper colour on both sides.
 			const across =
-				grey(x + 8 * nx, y + 8 * ny) - grey(x - 8 * nx, y - 8 * ny);
+				tone(x + 8 * nx, y + 8 * ny) - tone(x - 8 * nx, y - 8 * ny);
 			if (!(across * far > 0) || Math.abs(across) < 4) continue;
 			contrast +=
 				Math.max(-60, Math.min(60, near)) + Math.max(-60, Math.min(60, far));
@@ -195,5 +233,15 @@ export function choosePage(
 		predicted.support + predicted.atFrame >= 3
 	)
 		return { quad: predicted.quad, found: true, by: "model" };
+	// A hand can break a contour or hide a corner. Try the unbroken
+	// portions of each side independently before giving up.
+	const recovered = candidate(photo, fromSides(photo), 0.15);
+	if (
+		recovered &&
+		recovered.support >= 3 &&
+		recovered.support + recovered.atFrame === 4 &&
+		recovered.score >= 9
+	)
+		return { quad: recovered.quad, found: true, by: "edges" };
 	return wholePhoto(width, height);
 }

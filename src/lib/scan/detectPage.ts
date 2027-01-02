@@ -2,7 +2,8 @@ import modelUrl from "scanic-ml/dist/doccornernet_lean.ort?url";
 import ortMjs from "scanic-ml/dist/ort-wasm-simd-threaded.mjs?url";
 import ortWasm from "scanic-ml/dist/ort-wasm-simd-threaded.wasm?url";
 import { type Quad, orderCorners } from "./geometry";
-import { type Found, choosePage, wholePhoto } from "./pageEdges";
+import { type Found, choosePage } from "./pageEdges";
+import { refinePage } from "./refinePage";
 
 type Scanic = typeof import("scanic");
 type Corners = NonNullable<
@@ -40,10 +41,8 @@ export async function detectPage(
 			.scanDocument(image, { mode: "detect", maxProcessingDimension: 1024 })
 			.catch(() => null),
 	]);
-	if (!model && !edges) throw new Error("page detectors unavailable");
 	const byModel = model?.success ? asQuad(model.corners) : null;
 	const byEdges = edges?.success ? asQuad(edges.corners) : null;
-	if (!byModel && !byEdges) return wholePhoto(width, height);
 	let pixels: ImageData;
 	if ("getContext" in image) {
 		const ctx = image.getContext("2d");
@@ -57,5 +56,9 @@ export async function detectPage(
 		pixels = ctx.getImageData(0, 0, width, height);
 		canvas.width = canvas.height = 0;
 	}
-	return choosePage(pixels, byModel, byEdges);
+	const found = choosePage(pixels, byModel, byEdges);
+	// Permit a retry on a DOM canvas if neither detector could run here.
+	if (!found.found && !model && !edges)
+		throw new Error("page detectors unavailable");
+	return refinePage(pixels, found);
 }

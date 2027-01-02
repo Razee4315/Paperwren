@@ -5,8 +5,8 @@ picker, automatic edges and straightened preview. CI runs it against the built
 app. Search the browser job log for `scan-quality` or open the Playwright
 attachment `scan-quality.json`. No benchmark images ship in the app.
 
-The tilted book photograph and a generated front-facing sheet have accuracy
-limits. The other scenes measure a narrow receipt, a dark letterhead, paper and
+The tilted book photograph and five generated scenes have accuracy limits.
+The scenes cover a front-facing sheet, a narrow receipt, a dark letterhead, paper and
 desk with matching brightness, and A4 tilted by 30 degrees. The simulated camera
 is 450 mm from the tilted sheet centre and has a focal length of 750 pixels.
 

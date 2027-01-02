@@ -140,46 +140,113 @@ function paperTone(src: Pixels) {
 				}
 			for (let c = 0; c < 3; c++) grids[c][gy * gw + gx] = maxes[c];
 		}
-	// Wider than a heading's stroke: the brightest within a few cells,
-	// then an average to smooth the steps between cells away.
-	const spread = (g: Float32Array, r: number, pick: "max" | "mean") => {
-		const tmp = new Float32Array(g.length);
-		const out = new Float32Array(g.length);
-		for (let y = 0; y < gh; y++)
-			for (let x = 0; x < gw; x++) {
-				let v = 0;
-				let n = 0;
-				for (let k = -r; k <= r; k++) {
-					const xx = Math.min(gw - 1, Math.max(0, x + k));
-					const s = g[y * gw + xx];
-					if (pick === "max") v = Math.max(v, s);
-					else v += s;
-					n++;
-				}
-				tmp[y * gw + x] = pick === "max" ? v : v / n;
-			}
-		for (let y = 0; y < gh; y++)
-			for (let x = 0; x < gw; x++) {
-				let v = 0;
-				let n = 0;
-				for (let k = -r; k <= r; k++) {
-					const yy = Math.min(gh - 1, Math.max(0, y + k));
-					const s = tmp[yy * gw + x];
-					if (pick === "max") v = Math.max(v, s);
-					else v += s;
-					n++;
-				}
-				out[y * gw + x] = pick === "max" ? v : v / n;
-			}
-		return out;
+	// The brightest quarter estimates the paper's tint. A shadow changes
+	// the brightness, while a stamp often changes the tint as well.
+	const n = gw * gh;
+	const light = new Uint8Array(n);
+	const hist = new Uint32Array(256);
+	for (let i = 0; i < n; i++) {
+		light[i] = (grids[0][i] + grids[1][i] + grids[2][i]) / 3;
+		hist[light[i]]++;
+	}
+	let paper = 255;
+	let brightest = hist[paper];
+	while (paper > 0 && brightest < n / 4) brightest += hist[--paper];
+	// A black frame gives no estimate. Avoid amplifying sensor noise.
+	if (!paper) return { tones: grids, gw, gh, cell, paper: 255 };
+	const tint = [0, 0, 0];
+	let sum = 0;
+	for (let i = 0; i < n; i++) {
+		if (light[i] < paper) continue;
+		sum += light[i];
+		for (let c = 0; c < 3; c++) tint[c] += grids[c][i];
+	}
+	for (let c = 0; c < 3; c++) tint[c] /= sum || 1;
+
+	// Trace continuous paper from bright cells and from shaded margins.
+	// Stop where any channel changes sharply. This leaves printed boxes
+	// and pictures out of the illumination estimate, even in grey.
+	const known = new Uint8Array(n);
+	const queue = new Int32Array(n);
+	let tail = 0;
+	for (let i = 0; i < n; i++) {
+		const v = light[i];
+		if (
+			v < paper * 0.5 ||
+			(v < paper && i >= gw && i < n - gw && i % gw !== 0 && i % gw !== gw - 1)
+		)
+			continue;
+		if (
+			Math.abs(grids[0][i] - tint[0] * v) > 22 ||
+			Math.abs(grids[1][i] - tint[1] * v) > 22 ||
+			Math.abs(grids[2][i] - tint[2] * v) > 22
+		)
+			continue;
+		known[i] = 1;
+		queue[tail++] = i;
+	}
+	const follow = (i: number, j: number) => {
+		if (
+			known[j] ||
+			Math.abs(grids[0][i] - grids[0][j]) > 24 ||
+			Math.abs(grids[1][i] - grids[1][j]) > 24 ||
+			Math.abs(grids[2][i] - grids[2][j]) > 24
+		)
+			return;
+		known[j] = 1;
+		queue[tail++] = j;
 	};
-	const tones = grids.map((g) => spread(spread(g, 2, "max"), 3, "mean"));
-	// The paper overall: most of the page is paper, so its bright half.
-	const lum = new Float32Array(gw * gh);
-	for (let i = 0; i < lum.length; i++)
-		lum[i] = (tones[0][i] + tones[1][i] + tones[2][i]) / 3;
-	const sorted = Float32Array.from(lum).sort();
-	const paper = sorted[Math.floor(sorted.length * 0.75)] || 255;
+	for (let head = 0; head < tail; head++) {
+		const i = queue[head];
+		if (i >= gw) follow(i, i - gw);
+		if (i < n - gw) follow(i, i + gw);
+		if (i % gw) follow(i, i - 1);
+		if (i % gw !== gw - 1) follow(i, i + 1);
+	}
+
+	// Bridge interruptions between paper samples. A horizontal line of
+	// text can span a whole row, so fill those rows vertically afterwards.
+	const fill = (start: number, step: number, length: number) => {
+		let left = -1;
+		for (let x = 0; x <= length; x++) {
+			const right = start + x * step;
+			if (x < length && !known[right]) continue;
+			if (x - left > 1 && (left >= 0 || x < length)) {
+				const a = left >= 0 ? start + left * step : right;
+				const b = x < length ? right : a;
+				for (let k = left + 1; k < x; k++) {
+					const i = start + k * step;
+					const t = (k - left) / (x - left);
+					for (let c = 0; c < 3; c++) {
+						const g = grids[c];
+						g[i] = g[a] + (g[b] - g[a]) * t;
+					}
+					known[i] = 1;
+				}
+			}
+			left = x;
+		}
+	};
+	for (let y = 0; y < gh; y++) fill(y * gw, 1, gw);
+	for (let x = 0; x < gw; x++) fill(x, gw, gh);
+
+	// Smooth small variations. A large jump between neighbours can be
+	// a shadow edge, where mixing in brighter paper would leave a halo.
+	const tones = grids.map((g) => {
+		const out = new Float32Array(n);
+		if (!tail) return out.fill(paper);
+		for (let i = 0; i < n; i++) {
+			const v = g[i];
+			const a = i >= gw ? g[i - gw] : v;
+			const b = i + gw < n ? g[i + gw] : v;
+			const c = i % gw ? g[i - 1] : v;
+			const d = i % gw !== gw - 1 ? g[i + 1] : v;
+			const across = Math.abs(c - d) < 24 ? c + d : 2 * v;
+			const down = Math.abs(a - b) < 24 ? a + b : 2 * v;
+			out[i] = (across + down + 2 * v) / 6;
+		}
+		return out;
+	});
 	return { tones, gw, gh, cell, paper };
 }
 

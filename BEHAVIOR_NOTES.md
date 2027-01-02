@@ -1827,3 +1827,9 @@ Checked in the Vite dev server in headless Edge, and in the files the app saved.
 
 - On Android and desktop, move a corner or a whole edge past the opposite side. It should stop before the page folds over. Try the arrow keys too. Check that the saved text still reads the right way round.
 - On a blank photo, move the edges and try Find edges. If no page is found, the outline stays where you put it. Whole photo still resets it. Older drafts with an unusable crop show the full photo for review.
+
+## Finding and straightening a page
+
+- On Android and desktop, try white paper on a pale blue desk, a coloured letterhead, a page with a photo surrounded by text and a receipt with a finger over one corner. Check the margins and inspect the full photo when detection is uncertain.
+- Photograph a rectangular sheet at an angle. Turn the preview and save As scanned. Check that circles stay round and the PDF has the same shape as the preview. The estimate assumes a centred main camera. Cropped photos and wide lenses can give different results.
+- Compare Clean with Original under uneven light. Check that stamps, signatures, shaded boxes and photos are still legible.

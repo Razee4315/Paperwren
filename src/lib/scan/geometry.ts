@@ -133,14 +133,54 @@ export const clampQuad = (q: Quad, width: number, height: number): Quad =>
 		y: Math.min(height, Math.max(0, p.y)),
 	})) as Quad;
 
-/** The straightened page's size in pixels: as long as its longer
- * opposite edges, no side above `maxSide`. */
+/** A unit square mapped onto the photo gives two 3D page axes after
+ * undoing the camera projection. Their lengths give the page proportions.
+ * Use the centre of the original image, before trimming it for the worker. */
+function cameraAspect(
+	q: Quad,
+	width: number,
+	height: number,
+	fallback: number,
+) {
+	if (!isConvex(q)) return fallback;
+	const [a, b, , d, e, , g, h] = rectToQuad(1, 1, q);
+	// Almost parallel sides need no correction. Reject a plane whose depth
+	// approaches zero or whose axes disagree with a rectangular page.
+	if (
+		Math.max(Math.abs(g), Math.abs(h)) < 0.025 ||
+		Math.min(1 + g, 1 + h, 1 + g + h) < 0.25
+	)
+		return fallback;
+	// Approximate a phone's main lens without depending on EXIF or a device API.
+	const f = 0.75 * Math.max(width, height);
+	const ux = a - (width * g) / 2;
+	const uy = d - (height * g) / 2;
+	const uz = f * g;
+	const vx = b - (width * h) / 2;
+	const vy = e - (height * h) / 2;
+	const vz = f * h;
+	const u = Math.hypot(ux, uy, uz);
+	const v = Math.hypot(vx, vy, vz);
+	if (Math.abs(ux * vx + uy * vy + uz * vz) > 0.18 * u * v) return fallback;
+	const ratio = u / v;
+	return ratio > fallback / 1.65 && ratio < fallback * 1.65 ? ratio : fallback;
+}
+
+/** Preserve the sampling budget of the longer visible edge in each
+ * direction, even when the camera model changes the output shape. */
 export function pageSize(
 	q: Quad,
 	maxSide = Number.POSITIVE_INFINITY,
+	photo?: { width: number; height: number },
 ): { width: number; height: number } {
-	const w = Math.max(dist(q[0], q[1]), dist(q[3], q[2]));
-	const h = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
+	let w = Math.max(dist(q[0], q[1]), dist(q[3], q[2]));
+	let h = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
+	if (photo && w && h) {
+		const aspect = cameraAspect(q, photo.width, photo.height, w / h);
+		const factor = Math.sqrt(aspect / (w / h));
+		w *= factor;
+		h /= factor;
+	}
 	const by = Math.min(1, maxSide / Math.max(w, h, 1));
 	return {
 		width: Math.max(1, Math.round(w * by)),

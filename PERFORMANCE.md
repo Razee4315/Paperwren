@@ -480,6 +480,10 @@ Every row is a change that is on `px/main`. "Measured" says what was observed an
 
 Find edges used to hold the controls for at least 650 ms, including a repeat search on a blank photo. The minimum wait after this change is 0 ms. These are the delay limits in the editor, not detector timings. The browser check records elapsed time through the controls. The [scan benchmark](docs/scan-quality.md) records image quality separately.
 
+The repeat search on a blank page took 112 and 175 ms in Chromium on [two](https://github.com/Razee4315/Paperwren/actions/runs/53286972112) [runs](https://github.com/Razee4315/Paperwren/actions/runs/53288276944) of `19f8d64`. The scanner chunk went from 34.98 to 35.27 kB and its detector worker from 4.51 to 4.61 kB. Entry JS stayed at 114.27 kB. Both runs measured 42.83% overlap on the tinted desk, 15.38% clipping on the letterhead and 32.55% aspect error on the tilted sheet. These are generated images. A photograph of a book scored 98.95% overlap.
+
+On a generated 320 by 240 sheet in Node, Clean raised the mean brightness of eight shaded pixels from 184 to 255. A pale stamp went from white to RGB (110, 153, 255) and a grey panel from white to 178. The light estimate uses the small paper grid and adds no full image pass. With exact projected corners, the 30 degree sheet went from 33% aspect error to under 0.1% at roughly the same output pixel count. CI measures the complete detector separately.
+
 ### Tried and not kept
 
 | Idea | Result |

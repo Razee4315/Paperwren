@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { PDFDocument } from "@cantoo/pdf-lib";
 import { type Page, expect, test } from "@playwright/test";
 import { type Corners, measure } from "../scan-quality/measure";
 import { boot } from "./helpers";
@@ -128,6 +129,29 @@ async function draw(page: Page, scene: Scene) {
 	}, scene);
 }
 
+test("a turned scan keeps the tilted sheet's proportions in its PDF", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1024, height: 768 });
+	await boot(page, {}, "?desktop");
+	await page.getByTestId("open-tools").click();
+	await page.getByTestId("tool-scan").click();
+	const { image, aspect } = await draw(page, "tilt");
+	await page.getByTestId("scan-photos-input").setInputFiles({
+		name: "tilted.jpg",
+		mimeType: "image/jpeg",
+		buffer: Buffer.from(image, "base64"),
+	});
+	await page.getByTestId("scan-next").click();
+	await page.getByTestId("scan-turn-right").click();
+	await page.getByTestId("scan-done").click();
+	const saved = page.waitForEvent("download");
+	await page.getByTestId("tool-go").click();
+	const pdf = await PDFDocument.load(readFileSync(await (await saved).path()));
+	const { width, height } = pdf.getPage(0).getSize();
+	expect(Math.abs(height / width / aspect - 1)).toBeLessThan(0.04);
+});
+
 async function scan(
 	page: Page,
 	label: Omit<Label, "file">,
@@ -221,12 +245,10 @@ test("measure automatic scan boundaries and straightened proportions", async ({
 			"image/jpeg",
 		);
 		rows.push({ scene, ...result });
-		if (scene === "paper") {
-			expect.soft(result.iou).toBeGreaterThan(0.94);
-			expect.soft(result.clipped).toBeLessThan(0.04);
-			expect.soft(result.worstCornerPx).toBeLessThan(15);
-			expect.soft(result.aspectError).toBeLessThan(0.04);
-		}
+		expect.soft(result.iou, scene).toBeGreaterThan(0.94);
+		expect.soft(result.clipped, scene).toBeLessThan(0.04);
+		expect.soft(result.worstCornerPx, scene).toBeLessThan(15);
+		expect.soft(result.aspectError, scene).toBeLessThan(0.04);
 	}
 	const json = JSON.stringify(rows, (_, value) =>
 		typeof value === "number" ? Number(value.toFixed(5)) : value,

@@ -85,7 +85,7 @@ function straighten(quad: Quad, quarters: number, maxSide: number): Pixels {
 		x: (p.x - x) * by,
 		y: (p.y - y) * by,
 	})) as Quad;
-	const { width, height } = pageSize(q, maxSide);
+	const { width, height } = pageSize(quad, maxSide, source);
 	return turn(warp(photoPixels(box, by), q, width, height), quarters);
 }
 
